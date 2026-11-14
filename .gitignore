@@ -1,0 +1,5 @@
+build/
+node_modules/
+scripts/__pycache__/
+NativeApp/Backend/build/out/
+.DS_Store

@@ -1,0 +1,57 @@
+{
+  "checkedAt": "2026-11-04T19:12:20.397962",
+  "referenceVersion": "1.40.1",
+  "appVersion": "3.0.1",
+  "sources": [
+    "https://apphousekitchen.com/aldente-overview/features/",
+    "https://github.com/AppHouseKitchen/AlDente-Battery_Care_and_Monitoring/releases"
+  ],
+  "nativeChecks": 47,
+  "backendCases": 92,
+  "fixes": [
+    "Physical adapter detection independent of software adapter disable",
+    "Top Up during discharge restores adapter and survives the next loop",
+    "Unplug releases discharge sleep suppression",
+    "Paused calibration retains control",
+    "Calibration resume re-enables charging",
+    "Calibration errors restore adapter and saved charge target",
+    "Atomic helper charge targets preserve sailing and rollback configuration",
+    "Top Up target changes preserve original sailing width",
+    "Start Discharge shortcut uses configured charge limit",
+    "Get State returns reference-style mode names",
+    "Helper startup readiness wait and persistent setup errors",
+    "Mock battery reads do not use real host battery",
+    "Live hardware testing: AdapterDetails negotiation distinguishes software adapter disable from cable absence"
+  ],
+  "unverified": [
+    "Full calibration cycle",
+    "Physical unplug release behavior",
+    "Closed-lid and reboot recovery",
+    "MagSafe hardware",
+    "Mute/lock restoration",
+    "Complete widget menu/drag interactions"
+  ],
+  "remainingDiagnostics": [
+    "Historical Last Full Charge",
+    "MagSafe cable firmware"
+  ],
+  "hardwareChecks": 13,
+  "hardwareSettingsRestored": true,
+  "macOSChargeLimit": 100,
+  "chargeGardenTarget": 80,
+  "energySampler": {
+    "count": 205,
+    "available": true
+  },
+  "integrationNotes": [
+    "Native macOS limit was 80%; changed to 100% with Optimized Battery Charging already off",
+    "User physically reconnected adapter; actual positive charging current confirmed",
+    "13 live checks passed; original 80% target, sailing delta, sleep and power policies restored"
+  ],
+  "finalBattery": {
+    "CurrentCapacity": 81,
+    "IsCharging": false,
+    "Amperage": 0,
+    "InstantAmperage": 0
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "/config": {
+    "limit": 80,
+    "preventIdleSleep": true,
+    "disableChargingPreSleep": true,
+    "preventSystemSleep": false,
+    "allowNonRootAccess": true,
+    "lowerLimitDelta": 2,
+    "controlMagSafeLED": "disabled",
+    "cron": ""
+  },
+  "/garden": {
+    "systemOverride": false,
+    "afterMacOSCalibration": "discharge",
+    "manualSleep": false,
+    "manualThreshold": 20,
+    "manualOnUnplug": true,
+    "manualUntil": "0001-01-01T00:00:00Z",
+    "blinkDuringDischarge": false,
+    "magSafeOffDuringSleep": false,
+    "keepAwakeDuringDischarge": false,
+    "version": 3,
+    "heatEnabled": false,
+    "maxTemperature": 35,
+    "automaticDischarge": false,
+    "dischargeTarget": 0,
+    "topUp": false,
+    "restoreLimit": 79,
+    "paused": false,
+    "heatHeld": false,
+    "heatUntil": "0001-01-01T00:00:00Z",
+    "ownsAdapter": false,
+    "status": "Maintaining charge limit",
+    "lastError": ""
+  },
+  "/garden/power": {
+    "adapter": "automatic",
+    "battery": "low",
+    "highSupported": false,
+    "lowSupported": true
+  },
+  "/telemetry?power=0": {
+    "calibration": {
+      "phase": "Idle",
+      "chargePercent": 81,
+      "pluggedIn": true,
+      "remainingHoldSeconds": 0,
+      "startedAt": "0001-01-01T00:00:00Z",
+      "paused": false,
+      "canPause": false,
+      "canCancel": false,
+      "message": "",
+      "scheduledAt": "0001-01-01T00:00:00Z"
+    }
+  }
+}

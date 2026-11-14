@@ -1,0 +1,31 @@
+{
+  "version": "3.1.0",
+  "nativeChecks": 60,
+  "backendCases": 94,
+  "changes": [
+    "Longevity profile: 50% target, 45\u201350% sailing, 35\u00b0C battery heat hold, both sources Low Power Mode",
+    "Normal sleep; forced discharge off; no new calibration schedule",
+    "Hardware snapshot/verification and rollback on command or preference-persistence failure",
+    "Persist observed saturation timestamps; reject rounded 100% charging readings; retain latch across restarts",
+    "Read adapter firmware without presenting it as MagSafe cable firmware",
+    "Release charging sleep assertion when feature is disabled; synchronize assertion lifecycle; retry failed releases"
+  ],
+  "research": [
+    "https://www.apple.com/batteries/maximizing-performance/",
+    "https://support.apple.com/en-us/101613",
+    "https://apphousekitchen.com/aldente-overview/features/"
+  ],
+  "limitations": [
+    "No claim of a universal optimum or recovery of existing chemical wear",
+    "No historical charge date is fabricated",
+    "MagSafe cable firmware remains unavailable; Hopper analysis blocked by macOS Automation permission",
+    "Full-cycle, lid/reboot and MagSafe hardware validation remain open"
+  ],
+  "liveProfileChecks": 14,
+  "status": "installed and active",
+  "batteryPercentAtApplication": 81,
+  "target": 50,
+  "selectedRaceTests": "passed",
+  "helperVersion": "0.8.0-chargegarden.3.2",
+  "fullParityCertified": false
+}

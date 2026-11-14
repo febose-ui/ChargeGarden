@@ -1,0 +1,130 @@
+{
+  "time": "2026-11-05T10:25:30.997114",
+  "reference": "https://apphousekitchen.com/aldente-overview/features/",
+  "hardwareWritesExercised": false,
+  "observed": {
+    "/config": {
+      "exitCode": 0,
+      "data": {
+        "limit": 80,
+        "preventIdleSleep": false,
+        "disableChargingPreSleep": true,
+        "preventSystemSleep": false,
+        "allowNonRootAccess": true,
+        "lowerLimitDelta": 5,
+        "controlMagSafeLED": "disabled",
+        "cron": ""
+      }
+    },
+    "/compatibility": {
+      "exitCode": 0,
+      "data": {
+        "chargingControl": true,
+        "chargeControlMode": "legacy",
+        "sleepHooks": true,
+        "magSafeLED": true,
+        "adapterControl": true,
+        "calibration": true
+      }
+    },
+    "/garden": {
+      "exitCode": 0,
+      "data": {
+        "systemOverride": false,
+        "afterMacOSCalibration": "discharge",
+        "manualSleep": false,
+        "manualThreshold": 20,
+        "manualOnUnplug": true,
+        "manualUntil": "0001-01-01T00:00:00Z",
+        "blinkDuringDischarge": false,
+        "magSafeOffDuringSleep": false,
+        "keepAwakeDuringDischarge": false,
+        "version": 3,
+        "heatEnabled": true,
+        "maxTemperature": 35,
+        "automaticDischarge": false,
+        "dischargeTarget": 0,
+        "topUp": false,
+        "restoreLimit": 80,
+        "paused": false,
+        "heatHeld": false,
+        "heatUntil": "0001-01-01T00:00:00Z",
+        "ownsAdapter": false,
+        "status": "Maintaining charge limit",
+        "lastError": ""
+      }
+    },
+    "/garden/power": {
+      "exitCode": 0,
+      "data": {
+        "adapter": "low",
+        "battery": "low",
+        "highSupported": false,
+        "lowSupported": true
+      }
+    },
+    "/telemetry?power=0": {
+      "exitCode": 0,
+      "data": {
+        "calibration": {
+          "phase": "Idle",
+          "chargePercent": 32,
+          "pluggedIn": false,
+          "remainingHoldSeconds": 0,
+          "startedAt": "0001-01-01T00:00:00Z",
+          "paused": false,
+          "canPause": false,
+          "canCancel": false,
+          "message": "",
+          "scheduledAt": "0001-01-01T00:00:00Z"
+        }
+      }
+    },
+    "/adapter": {
+      "exitCode": 0,
+      "data": true
+    },
+    "/charging": {
+      "exitCode": 0,
+      "data": true
+    },
+    "/garden/energy": {
+      "exitCode": 0,
+      "data": {
+        "processCount": 182,
+        "keys": [
+          "processes",
+          "sampledAt",
+          "source",
+          "unit"
+        ]
+      }
+    }
+  },
+  "fixes": [
+    "Exposed Pause/Resume and Stop Discharge in main charge widget; stopping also disables automatic discharge in the same helper request",
+    "Energy settings always expose power-mode controls despite compact widget preference",
+    "Heat/sailing editor values update when helper readings arrive",
+    "Visible warning when AlDente is also running",
+    "Searchable All Features directory links to settings and reports hardware/helper requirements"
+  ],
+  "limitations": [
+    "No charger connected: real charging transitions not retested",
+    "High Power Mode unsupported on this Mac",
+    "Full calibration/lid/reboot/MagSafe/audio/lock not verified",
+    "Pre-monitoring full-charge dates and cable firmware still unavailable"
+  ],
+  "verification": {
+    "nativeChecksPassed": 60,
+    "helperReadChecksPassed": 8,
+    "exportedShortcuts": 13,
+    "installedSignatureVerified": true,
+    "nativeUI": [
+      "Dashboard and Charge Control expose Pause Charging",
+      "All Features search filters High Power Mode",
+      "Feature Open navigates to Energy Use",
+      "Power controls remain visible with Compact Power Mode Widget enabled; original preference restored"
+    ],
+    "backendChecks": "Not rerun: helper source and executable unchanged"
+  }
+}

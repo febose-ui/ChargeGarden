@@ -1,0 +1,229 @@
+import Foundation
+
+enum CareAction: String, Codable, CaseIterable, Identifiable {
+    case setLimit, topUp, pause, resume, discharge, calibration, lowPowerOn, lowPowerOff, highPowerOn, highPowerOff
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .setLimit: return "Set charge limit"
+        case .topUp: return "Top up to 100%"
+        case .pause: return "Pause charging"
+        case .resume: return "Resume charging"
+        case .discharge: return "Discharge to target"
+        case .calibration: return "Start calibration"
+        case .lowPowerOn: return "Enable Low Power Mode"
+        case .lowPowerOff: return "Disable Low Power Mode"
+        case .highPowerOn: return "Enable High Power Mode"
+        case .highPowerOff: return "Disable High Power Mode"
+        }
+    }
+    var needsTarget: Bool { self == .setLimit || self == .discharge }
+}
+enum RepeatRule: String, CaseIterable, Codable, Identifiable {
+    case once, daily, weekdays, weekly, fortnightly, monthly, yearly
+    var id: String { rawValue }
+    var title: String { self == .fortnightly ? "Every 2 weeks" : self == .once ? "Don't repeat" : rawValue.capitalized }
+}
+struct ScheduledTask: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var name = "Charge limit"
+    var action = CareAction.setLimit
+    var target = 80
+    var start = Date().addingTimeInterval(3600)
+    var nextRun = Date().addingTimeInterval(3600)
+    var repeatRule = RepeatRule.daily
+    var weekdays: Set<Int> = []
+    var enabled = true
+    var catchUp = false
+    func next(after date: Date, calendar: Calendar = .current) -> Date? {
+        let time = calendar.dateComponents([.hour, .minute], from: start)
+        switch repeatRule {
+        case .once: return nil
+        case .daily:
+            return calendar.nextDate(after: date, matching: time, matchingPolicy: .nextTime)
+        case .weekdays, .weekly:
+            let selected = repeatRule == .weekdays ? Set(2...6) : (weekdays.isEmpty ? [calendar.component(.weekday, from: start)] : weekdays)
+            return selected.compactMap { weekday in
+                var match = time; match.weekday = weekday
+                return calendar.nextDate(after: date, matching: match, matchingPolicy: .nextTime)
+            }.min()
+        case .fortnightly:
+            var result = calendar.date(byAdding: .day, value: 14, to: start)!
+            if result <= date {
+                let days = calendar.dateComponents([.day], from: start, to: date).day ?? 0
+                result = calendar.date(byAdding: .day, value: (days / 14 + 1) * 14, to: start)!
+                if result <= date { result = calendar.date(byAdding: .day, value: 14, to: result)! }
+            }
+            return result
+        case .monthly, .yearly:
+            let anchorDay = calendar.component(.day, from: start)
+            let anchorMonth = calendar.component(.month, from: start)
+            var components = calendar.dateComponents([.year, .month], from: date)
+            for _ in 0..<25 {
+                if repeatRule == .yearly { components.month = anchorMonth }
+                guard let monthStart = calendar.date(from: components), let days = calendar.range(of: .day, in: .month, for: monthStart) else { return nil }
+                var candidate = components
+                candidate.day = min(anchorDay, days.count); candidate.hour = time.hour; candidate.minute = time.minute
+                if let result = calendar.date(from: candidate), result > date { return result }
+                if repeatRule == .yearly { components.year = (components.year ?? 2000) + 1 }
+                else { components = calendar.dateComponents([.year, .month], from: calendar.date(byAdding: .month, value: 1, to: monthStart)!) }
+            }
+            return nil
+        }
+    }
+}
+struct TaskHistory: Codable, Identifiable {
+    var id = UUID()
+    var date = Date()
+    var title: String
+    var result: String
+    var success: Bool
+}
+struct Preferences: Codable {
+    var target = 80
+    var iconStyle = "battery"
+    var menuPercentage = true
+    var menuHardware = false
+    var menuTemperature = false
+    var menuWatts = false
+    var showFlow = true
+    var showSpecs = true
+    var showActivity = true
+    var compact = false
+    var theme = "dark"
+    var accent = "green"
+    var temperatureFahrenheit = false
+    var stopOnQuit = false
+    var perUserLimits = false
+    var keepAwake = false
+    var keepDisplayAwake = false
+    var activityThreshold = 5.0
+    var includeBackground = false
+    var widgetOrder = ["specs", "health", "adapter", "levelGraph", "cyclesGraph", "temperatureGraph", "powerGraph", "healthGraph", "flow", "powerMode", "activity", "calibration", "sleep"]
+    var hiddenWidgets: [String] = []
+    var menuItems = ["percentage"]
+    var menuItemIcons: [String] = []
+    var menuSpacing = 5.0
+    var updateInterval = 10.0
+    var rightClickAction = "popover"
+    var lowPowerTint = true
+    var showDockIcon = true
+    var restoreWindowLayout = true
+    var showOnStartup = true
+    var reduceTransparency = false
+    var popupAnimation = true
+    var allowBelow80 = true
+    var muteDuringDisplaySleep = false
+    var lockWhenLidClosed = false
+    var sleepBatteryThreshold = 20
+    var sleepOnUnplug = true
+    var manualSleepDurationMinutes = 0
+    var graphMinutes = 60
+    var remainingAverageMinutes = 15
+    var backgroundDashboardUpdates = true
+    var energyUsageThreshold = "medium"
+    var compactPowerMode = false
+    var specificationFields = ["hardware", "voltage", "capacity", "cycles", "health", "temperature"]
+    var onboardingCompleted = false
+    var showOnboardingAfterReset = true
+    var popoverPreset = "dashboard"
+    var systemNotifications = true
+}
+struct SavedState: Codable {
+    var preferences = Preferences()
+    var schedules: [ScheduledTask] = []
+    var history: [TaskHistory] = []
+}
+struct StateStore {
+    let url: URL
+    static var standard: Self { Self(url: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ChargeGarden/state.json")) }
+    func load() throws -> SavedState {
+        guard FileManager.default.fileExists(atPath: url.path) else { return SavedState() }
+        let savedData = try Data(contentsOf: url)
+        guard var saved = try JSONSerialization.jsonObject(with: savedData) as? [String: Any] else { throw AutomationError.command("Settings file is not a dictionary.") }
+        let defaultsData = try JSONEncoder().encode(SavedState())
+        let defaults = try JSONSerialization.jsonObject(with: defaultsData) as! [String: Any]
+        var preferences = defaults["preferences"] as! [String: Any]
+        for (key, value) in saved["preferences"] as? [String: Any] ?? [:] { preferences[key] = value }
+        let oldPreferences = saved["preferences"] as? [String: Any] ?? [:]
+        if oldPreferences["menuItems"] == nil {
+            var items: [String] = []
+            if oldPreferences["menuPercentage"] as? Bool ?? true { items.append("percentage") }
+            if oldPreferences["menuHardware"] as? Bool ?? false { items.append("hardware") }
+            if oldPreferences["menuTemperature"] as? Bool ?? false { items.append("temperature") }
+            if oldPreferences["menuWatts"] as? Bool ?? false { items.append("power") }
+            preferences["menuItems"] = items
+        }
+        if oldPreferences["hiddenWidgets"] == nil {
+            var hidden: [String] = []
+            if oldPreferences["showFlow"] as? Bool == false { hidden.append("flow") }
+            if oldPreferences["showSpecs"] as? Bool == false { hidden.append("specs") }
+            if oldPreferences["showActivity"] as? Bool == false { hidden.append("activity") }
+            preferences["hiddenWidgets"] = hidden
+        }
+        // Settings saved before onboarding existed belong to people who already set the app up.
+        if oldPreferences["onboardingCompleted"] == nil { preferences["onboardingCompleted"] = true }
+        saved["preferences"] = preferences
+        return try JSONDecoder().decode(SavedState.self, from: JSONSerialization.data(withJSONObject: saved))
+    }
+    func save(_ state: SavedState) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(state).write(to: url, options: .atomic)
+    }
+}
+struct AutomationRequest: Equatable {
+    let action: CareAction
+    let target: Int
+    init(action: CareAction, target: Int = 80) { self.action = action; self.target = target }
+    init(url: URL) throws {
+        guard url.scheme == "chargegarden", url.host == "action", let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { throw AutomationError.invalidURL }
+        let items = parts.queryItems ?? []
+        guard let raw = items.first(where: { $0.name == "name" })?.value, let action = CareAction(rawValue: raw) else { throw AutomationError.invalidURL }
+        let targetString = items.first(where: { $0.name == "target" })?.value
+        let target = targetString.flatMap(Int.init) ?? (action.needsTarget ? -1 : 80)
+        guard !action.needsTarget || (20...100).contains(target) else { throw AutomationError.invalidTarget }
+        self.init(action: action, target: target)
+    }
+    var url: URL {
+        var c = URLComponents(); c.scheme = "chargegarden"; c.host = "action"
+        c.queryItems = [.init(name: "name", value: action.rawValue)] + (action.needsTarget ? [.init(name: "target", value: String(target))] : [])
+        return c.url!
+    }
+}
+enum AutomationError: LocalizedError {
+    case invalidURL, invalidTarget, helperUnavailable, unsupported(String), command(String)
+    var errorDescription: String? {
+        switch self {
+        case .invalidURL: return "Invalid ChargeGarden automation URL."
+        case .invalidTarget: return "Charge targets must be between 20 and 100 percent."
+        case .helperUnavailable: return "Install or update the charging helper first."
+        case .unsupported(let value), .command(let value): return value
+        }
+    }
+}
+struct Capabilities: Decodable, Equatable {
+    var chargingControl = false
+    var chargeControlMode = "unknown"
+    var sleepHooks = false
+    var magSafeLED = false
+    var adapterControl = false
+    var calibration = false
+}
+struct GardenStatus: Decodable {
+    var version = 0
+    var heatEnabled = false
+    var maxTemperature = 35.0
+    var automaticDischarge = false
+    var dischargeTarget = 0
+    var topUp = false
+    var restoreLimit = 80
+    var paused = false
+    var heatHeld = false
+    var ownsAdapter = false
+    var keepAwakeDuringDischarge = false
+    var blinkDuringDischarge = false
+    var magSafeOffDuringSleep = false
+    var status = ""
+    var lastError = ""
+}

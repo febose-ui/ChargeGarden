@@ -1,0 +1,85 @@
+{
+  "time": "2026-11-04T19:43:32.611742",
+  "version": "3.1.0",
+  "checks": {
+    "installed helper matches current build": true,
+    "50% target and 45\u201350% sailing": true,
+    "heat protection at 35\u00b0C": true,
+    "automatic and manual discharge off": true,
+    "adapter stays enabled": true,
+    "no Top Up or calibration active": true,
+    "low power on both sources": true,
+    "normal sleep policy": true,
+    "manual sleep and clamshell discharge holds off": true,
+    "system sleep is enabled": true,
+    "preferences match profile": true,
+    "charge controls visible": true,
+    "no scheduled calibration cycles added": true,
+    "charging stopped above target": true
+  },
+  "observed": {
+    "/config": {
+      "limit": 50,
+      "preventIdleSleep": false,
+      "disableChargingPreSleep": true,
+      "preventSystemSleep": false,
+      "allowNonRootAccess": true,
+      "lowerLimitDelta": 5,
+      "controlMagSafeLED": "disabled",
+      "cron": ""
+    },
+    "/garden": {
+      "systemOverride": false,
+      "afterMacOSCalibration": "discharge",
+      "manualSleep": false,
+      "manualThreshold": 20,
+      "manualOnUnplug": true,
+      "manualUntil": "0001-01-01T00:00:00Z",
+      "blinkDuringDischarge": false,
+      "magSafeOffDuringSleep": false,
+      "keepAwakeDuringDischarge": false,
+      "version": 3,
+      "heatEnabled": true,
+      "maxTemperature": 35,
+      "automaticDischarge": false,
+      "dischargeTarget": 0,
+      "topUp": false,
+      "restoreLimit": 79,
+      "paused": false,
+      "heatHeld": false,
+      "heatUntil": "0001-01-01T00:00:00Z",
+      "ownsAdapter": false,
+      "status": "Maintaining charge limit",
+      "lastError": ""
+    },
+    "/garden/power": {
+      "adapter": "low",
+      "battery": "low",
+      "highSupported": false,
+      "lowSupported": true
+    },
+    "/adapter": true,
+    "/charging": false,
+    "/telemetry?power=0": {
+      "calibration": {
+        "phase": "Idle",
+        "chargePercent": 81,
+        "pluggedIn": true,
+        "remainingHoldSeconds": 0,
+        "startedAt": "0001-01-01T00:00:00Z",
+        "paused": false,
+        "canPause": false,
+        "canCancel": false,
+        "message": "",
+        "scheduledAt": "0001-01-01T00:00:00Z"
+      }
+    },
+    "/version": "0.8.0-chargegarden.3.2"
+  },
+  "battery": {
+    "CurrentCapacity": 81,
+    "IsCharging": false,
+    "Amperage": 0,
+    "Temperature": 3065
+  }
+}

@@ -1,0 +1,268 @@
+#if SELF_TEST
+import Foundation
+
+@MainActor final class FakeBackend: ChargingBackend {
+    var calls: [String] = []
+    var failCLI = false
+    var failTarget = false
+    var upper = 80
+    var requestFailure = false
+    var lowerDelta = 5
+    var sleepSettings: [String: Bool] = ["preventIdleSleep": true, "preventSystemSleep": false, "disableChargingPreSleep": true]
+    var heatEnabled = false
+    var maxTemperature = 35.0
+    var automaticDischarge = false
+    var keepAwakeDischarge = false
+    var powerModes = ["battery": "automatic", "adapter": "automatic"]
+    var failPowerOnce = false
+    func request(_ endpoint: String, payload: [String: Any]?) async throws -> Data {
+        calls.append(endpoint + (payload.map { String(data: try! JSONSerialization.data(withJSONObject: $0, options: .sortedKeys), encoding: .utf8)! } ?? ""))
+        if requestFailure { throw AutomationError.command("Injected backend failure") }
+        if payload?["action"] as? String == "target" {
+            if failTarget { throw AutomationError.command("Injected target failure") }; upper = payload?["target"] as? Int ?? upper; lowerDelta = min(lowerDelta, upper - 20)
+        }
+        if endpoint == "/garden", let payload {
+            if let value = payload["heatEnabled"] as? Bool { heatEnabled = value }
+            if let value = payload["maxTemperature"] as? Double { maxTemperature = value }
+            if let value = payload["automaticDischarge"] as? Bool { automaticDischarge = value }
+            if let value = payload["keepAwakeDuringDischarge"] as? Bool { keepAwakeDischarge = value }
+        }
+        switch endpoint {
+        case "/config":
+            var object: [String: Any] = sleepSettings.mapValues { $0 as Any }; object["limit"] = upper; object["lowerLimitDelta"] = lowerDelta
+            return try JSONSerialization.data(withJSONObject: object)
+        case "/compatibility": return Data(#"{"chargingControl":true,"chargeControlMode":"legacy","sleepHooks":true,"magSafeLED":true,"adapterControl":true,"calibration":true}"#.utf8)
+        case "/garden":
+            var object = try JSONSerialization.jsonObject(with: Data(#"{"version":3,"heatEnabled":false,"maxTemperature":35,"automaticDischarge":false,"dischargeTarget":0,"topUp":false,"restoreLimit":80,"paused":false,"heatHeld":false,"ownsAdapter":false,"keepAwakeDuringDischarge":false,"blinkDuringDischarge":false,"magSafeOffDuringSleep":false,"status":"Maintaining charge limit","lastError":""}"#.utf8)) as! [String: Any]
+            object["heatEnabled"] = heatEnabled; object["maxTemperature"] = maxTemperature; object["automaticDischarge"] = automaticDischarge; object["keepAwakeDuringDischarge"] = keepAwakeDischarge
+            return try JSONSerialization.data(withJSONObject: object)
+        case "/garden/power":
+            if let mode = payload?["mode"] as? String, let source = payload?["source"] as? String {
+                if failPowerOnce { failPowerOnce = false; throw AutomationError.command("Injected power policy failure") }
+                for key in source == "both" ? ["battery", "adapter"] : [source] { powerModes[key] = mode }
+            }
+            return try JSONSerialization.data(withJSONObject: powerModes)
+        case "/telemetry?power=0": return Data(#"{"calibration":{"phase":"Idle"}}"#.utf8)
+        default: return Data("{}".utf8)
+        }
+    }
+    func cli(_ arguments: [String]) async throws -> String {
+        calls.append(arguments.joined(separator: " "))
+        if failCLI { throw AutomationError.command("Injected CLI failure") }
+        if arguments.first == "limit", let value = Int(arguments.last!) { upper = value }
+        if arguments.first == "lower-limit-delta", let value = Int(arguments.last!) { lowerDelta = value }
+        let keys = ["prevent-idle-sleep": "preventIdleSleep", "prevent-system-sleep": "preventSystemSleep", "disable-charging-pre-sleep": "disableChargingPreSleep"]
+        if let key = keys[arguments.first ?? ""] { sleepSettings[key] = arguments.last == "enable" }
+        return "OK"
+    }
+}
+@main struct NativeChecks {
+    @MainActor static func main() async throws {
+        var count = 0
+        func check(_ predicate: @autoclosure () -> Bool, _ message: String) {
+            precondition(predicate(), message); count += 1
+        }
+        let live = BatterySnapshot.read()
+        check(live.available && (0...100).contains(live.percent), "Live battery percentage")
+        check(live.temperature.map { (0...60).contains($0) } ?? false, "Live temperature must be physically plausible")
+        check(abs((BatterySnapshot.temperatureCelsius(raw: 3002) ?? 0) - 27.05) < 0.01, "SmartBattery decikelvin conversion")
+        check(BatterySnapshot.temperatureCelsius(raw: 0) == nil, "Missing temperature must not appear as 0 °C")
+        let fixture = BatterySnapshot.parse(["CurrentCapacity": 72, "AppleRawCurrentCapacity": 3500, "AppleRawMaxCapacity": 5000, "DesignCapacity": 6000, "NominalChargeCapacity": 5400, "Temperature": 3032, "Amperage": NSNumber(value: Int64(-1000)), "Voltage": 12000])
+        check(fixture.hardwarePercent == 70 && fixture.percent == 72, "Hardware and macOS percent remain distinct")
+        check(fixture.watts == -12 && fixture.health == 90, "Signed discharge power and health")
+        let disabledAdapter = BatterySnapshot.parse(["AppleRawExternalConnected": false, "ExternalConnected": false, "AdapterDetails": ["Watts": 35]])
+        check(disabledAdapter.physicalAdapter && !disabledAdapter.plugged, "Negotiated adapter remains physically attached during software discharge")
+        let command = await execute("/usr/bin/printf", ["battery transport"])
+        check(command.code == 0 && command.output == "battery transport", "Capture command output")
+        let missing = await execute("/no/such/chargegarden-tool", [])
+        check(missing.code != 0 && !missing.output.isEmpty, "Missing executable error")
+        let timeout = await execute("/bin/sleep", ["3"], timeout: 0.1)
+        check(timeout.code != 0, "Bounded command execution")
+        var calendar = Calendar(identifier: .gregorian); calendar.timeZone = TimeZone(identifier: "UTC")!
+        func date(_ string: String) -> Date { ISO8601DateFormatter().date(from: string)! }
+        var task = ScheduledTask(); task.start = date("2028-01-31T09:00:00Z"); task.repeatRule = .monthly
+        check(task.next(after: task.start, calendar: calendar) == date("2028-02-29T09:00:00Z"), "Monthly end-of-month clamping")
+        check(task.next(after: date("2028-02-29T09:00:00Z"), calendar: calendar) == date("2028-03-31T09:00:00Z"), "Monthly anchor survives short months")
+        task.repeatRule = .yearly; task.start = date("2028-02-29T09:00:00Z")
+        check(task.next(after: task.start, calendar: calendar) == date("2029-02-28T09:00:00Z"), "Leap-year schedule")
+        task.repeatRule = .weekdays; task.start = date("2026-11-06T09:00:00Z")
+        check(task.next(after: task.start, calendar: calendar) == date("2026-11-09T09:00:00Z"), "Weekdays skip weekends")
+        task.repeatRule = .weekly; task.weekdays = [2, 4]
+        check(task.next(after: task.start, calendar: calendar) == date("2026-11-09T09:00:00Z"), "Multiple weekly days")
+        task.repeatRule = .fortnightly; task.start = date("2026-11-01T09:00:00Z")
+        check(task.next(after: date("2026-11-30T10:00:00Z"), calendar: calendar) == date("2026-12-13T09:00:00Z"), "Fortnightly schedule catches up in one step")
+        task.repeatRule = .once; check(task.next(after: Date(), calendar: calendar) == nil, "One-shot schedule ends")
+        let request = AutomationRequest(action: .setLimit, target: 65)
+        let parsedRequest = try AutomationRequest(url: request.url)
+        check(parsedRequest == request, "URL action round-trip")
+        do { _ = try AutomationRequest(url: URL(string: "chargegarden://action?name=setLimit&target=999")!); preconditionFailure("invalid target accepted") } catch { count += 1 }
+        do { _ = try AutomationRequest(url: URL(string: "https://action?name=topUp")!); preconditionFailure("invalid scheme accepted") } catch { count += 1 }
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("ChargeGardenChecks-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let store = StateStore(url: temp.appendingPathComponent("state.json"))
+        var state = SavedState(); state.preferences.target = 65; state.schedules = [task]
+        try store.save(state); let restored = try store.load()
+        check(restored.preferences.target == 65 && restored.schedules == [task], "Atomic settings and schedule persistence")
+        let fake = FakeBackend(); let model = BatteryModel(backend: fake, store: store, startPolling: false)
+        model.ready = true; model.gardenReady = true
+        model.capabilities = try JSONDecoder().decode(Capabilities.self, from: await fake.request("/compatibility", payload: nil))
+        model.config = ["lowerLimitDelta": 20]
+        try await model.perform(.init(action: .setLimit, target: 20))
+        check(fake.calls.last?.contains("\"action\":\"target\"") == true && fake.upper == 20, "Target uses one atomic helper transaction")
+        check(model.state.preferences.target == 20, "Persist successful target")
+        await model.setSailing(10)
+        check(fake.calls.contains("lower-limit-delta 0"), "Sailing never sets a lower boundary below 20%")
+        fake.failTarget = true
+        do { try await model.perform(.init(action: .setLimit, target: 90)); preconditionFailure("failure swallowed") } catch { count += 1 }
+        check(model.state.preferences.target == 20 && !model.busy, "Failed command must preserve target and release busy state")
+        fake.failTarget = false
+        model.calibration = ["phase": "ChargeToFull"]
+        do { try await model.perform(.init(action: .topUp)); preconditionFailure("calibration conflict accepted") } catch { count += 1 }
+        model.calibration = [:]; model.capabilities.adapterControl = false
+        do { try await model.perform(.init(action: .discharge)); preconditionFailure("unsupported adapter accepted") } catch { count += 1 }
+        var due = ScheduledTask(); due.name = "Once"; due.action = .setLimit; due.target = 70; due.repeatRule = .once; due.nextRun = Date().addingTimeInterval(-2)
+        model.state.schedules = [due]
+        await model.runDueSchedules(now: Date())
+        let first = fake.calls.filter { $0.contains("\"target\":70") }.count
+        await model.runDueSchedules(now: Date())
+        check(first == 1 && fake.calls.filter { $0.contains("\"target\":70") }.count == 1, "Scheduled occurrence executes once across repeated ticks")
+        due.id = UUID(); due.nextRun = Date().addingTimeInterval(-3600); due.catchUp = false; due.target = 75
+        model.state.schedules = [due]; await model.runDueSchedules(now: Date())
+        check(!fake.calls.contains(where: { $0.contains("\"target\":75") }), "Missed tasks skip when catch-up is disabled")
+        due.id = UUID(); due.catchUp = true; model.state.schedules = [due]; await model.runDueSchedules(now: Date())
+        check(fake.calls.filter { $0.contains("\"target\":75") }.count == 1, "Catch-up executes one missed occurrence")
+        check(!model.state.history.isEmpty, "Task outcomes are recorded")
+        // Version 2 settings must survive added preferences without a reset.
+        let legacyURL = temp.appendingPathComponent("legacy.json")
+        let legacy = #"{"preferences":{"target":65,"menuPercentage":false,"menuHardware":true,"showFlow":false},"schedules":[],"history":[]}"#
+        try Data(legacy.utf8).write(to: legacyURL)
+        let migrated = try StateStore(url: legacyURL).load()
+        check(migrated.preferences.target == 65, "Migration preserves saved target")
+        check(migrated.preferences.menuItems == ["hardware"], "Migration preserves previous menu selections")
+        check(migrated.preferences.hiddenWidgets.contains("flow"), "Migration preserves hidden widgets")
+        check(migrated.preferences.sleepBatteryThreshold == 20 && migrated.preferences.sleepOnUnplug, "New sleep controls get safe defaults")
+        check(migrated.preferences.widgetOrder.contains("powerGraph"), "New graph widgets are available after migration")
+        let high = AutomationRequest(action: .highPowerOn)
+        let highRoundTrip = try AutomationRequest(url: high.url)
+        check(highRoundTrip == high, "High Power Mode URL action round-trip")
+        model.ready = true; model.gardenReady = true; model.calibration = [:]
+        try await model.perform(.init(action: .highPowerOn))
+        check(fake.calls.contains(where: { $0.contains("/garden/power") && $0.contains("high") }), "High Power action sends a validated energy-mode request")
+        model.careValues = ["systemOverride": true]
+        do { try await model.perform(.init(action: .setLimit, target: 80)); preconditionFailure("system override bypassed") } catch { count += 1 }
+        model.careValues = [:]; model.state.preferences.allowBelow80 = false
+        do { try await model.perform(.init(action: .setLimit, target: 50)); preconditionFailure("below-80 gate bypassed") } catch { count += 1 }
+        model.state.preferences.widgetOrder = ["specs", "health", "adapter"]
+        model.moveWidget("adapter", before: "specs")
+        check(model.state.preferences.widgetOrder == ["adapter", "specs", "health"], "Widget reordering persists actual order")
+        model.care = GardenStatus(); model.care?.topUp = true
+        check(model.shortcutState == "Topup", "Shortcut exposes Topup state")
+        model.care?.heatHeld = true
+        check(model.shortcutState == "HeatProtect", "Heat protection state takes priority over top-up")
+        model.calibration = ["phase": "ChargeToFull"]
+        check(model.shortcutState == "Calibration", "Calibration takes priority over care modes")
+        let estimateHistory = TelemetryHistory()
+        estimateHistory.points = [TelemetryPoint(percent: 80, temperature: 30, batteryWatts: 10, systemWatts: 20, health: 90, cycles: 100)]
+        let estimate = estimateHistory.remainingHours(capacity: 5000, voltage: 12, currentWatts: 5, averagingMinutes: 15)
+        check(abs((estimate ?? 0) - 2.4) < 0.001, "Battery-only estimate uses system consumption, not net charging power")
+        let currentEstimate = estimateHistory.remainingHours(capacity: 5000, voltage: 12, currentWatts: 40, averagingMinutes: 0)
+        check(abs((currentEstimate ?? 0) - 1.2) < 0.001, "Current-consumption estimate bypasses historical averaging")
+        let milestonesURL = temp.appendingPathComponent("milestones.json")
+        let milestones = BatteryMilestones(url: milestonesURL)
+        var fullBattery = BatterySnapshot(); fullBattery.available = true; fullBattery.percent = 100; fullBattery.charging = true; fullBattery.full = false
+        let fullTime = date("2026-11-04T09:00:00Z")
+        milestones.observe(fullBattery, now: fullTime)
+        check(milestones.lastFullCharge == nil, "Rounded 100% while charging is not saturation")
+        fullBattery.charging = false; fullBattery.full = true
+        milestones.observe(fullBattery, now: fullTime)
+        check(milestones.lastFullCharge == fullTime, "Observed saturation records its real observation time")
+        milestones.observe(fullBattery, now: fullTime.addingTimeInterval(60))
+        check(milestones.lastFullCharge == fullTime, "Holding full must not move the reached-full timestamp")
+        let reloadedMilestones = BatteryMilestones(url: milestonesURL)
+        reloadedMilestones.observe(fullBattery, now: fullTime.addingTimeInterval(120))
+        check(reloadedMilestones.lastFullCharge == fullTime, "Full-charge latch survives app restarts")
+        fullBattery.percent = 90; reloadedMilestones.observe(fullBattery, now: fullTime.addingTimeInterval(180))
+        fullBattery.percent = 100; reloadedMilestones.observe(fullBattery, now: fullTime.addingTimeInterval(240))
+        check(reloadedMilestones.lastFullCharge == fullTime.addingTimeInterval(240), "A later full-charge event updates the milestone")
+        let profileFake = FakeBackend()
+        let profileModel = BatteryModel(backend: profileFake, store: StateStore(url: temp.appendingPathComponent("profile.json")), startPolling: false)
+        await profileModel.refresh(); try await profileModel.applyLongevityProfile()
+        check(profileModel.longevityProfileActive && profileFake.upper == 50 && profileFake.lowerDelta == 5, "Longevity profile verifies its target, sailing and care policies")
+        check(profileFake.sleepSettings["preventIdleSleep"] == false && profileFake.sleepSettings["preventSystemSleep"] == false, "Longevity profile preserves normal sleep")
+        check(profileModel.state.preferences.target == 50 && profileModel.state.preferences.widgetOrder.first == "charge", "Longevity preferences persist after hardware verification")
+        check(!profileFake.calls.contains(where: { $0.contains("\"discharge\":true") }), "Longevity profile never forces a discharge")
+        profileFake.upper = 80; profileFake.lowerDelta = 2; profileFake.heatEnabled = false
+        profileFake.powerModes = ["battery": "automatic", "adapter": "automatic"]
+        profileFake.failPowerOnce = true
+        do { try await profileModel.applyLongevityProfile(); preconditionFailure("profile failure swallowed") } catch { count += 1 }
+        check(profileFake.upper == 80 && profileFake.lowerDelta == 2 && !profileFake.heatEnabled && profileFake.powerModes["adapter"] == "automatic" && !profileModel.busy, "Failed profile restores hardware policies and releases busy state")
+        let blocker = temp.appendingPathComponent("not-a-directory"); try Data().write(to: blocker)
+        let blockedModel = BatteryModel(backend: profileFake, store: StateStore(url: blocker.appendingPathComponent("state.json")), startPolling: false)
+        await blockedModel.refresh()
+        do { try await blockedModel.applyLongevityProfile(); preconditionFailure("profile persistence failure swallowed") } catch { count += 1 }
+        check(profileFake.upper == 80 && blockedModel.state.preferences.target == 80, "Failed settings save rolls hardware back and preserves preferences")
+        // macOS charging policy (Charge Limit / Optimized Charging) detection.
+        func policyFile(_ records: [ChargePolicyRecord], boot: String) throws -> Data {
+            let archiver = NSKeyedArchiver(requiringSecureCoding: false)
+            archiver.setClassName("ChargeCtrlPolicy", for: ChargePolicyRecord.self)
+            archiver.encode(records as NSArray, forKey: NSKeyedArchiveRootObjectKey); archiver.finishEncoding()
+            return try PropertyListSerialization.data(fromPropertyList: ["bootSessionUUID": boot, "policies": archiver.encodedData], format: .binary, options: 0)
+        }
+        let policyData = try policyFile([.init(limit: 100, reason: "other", terminated: false), .init(limit: 80, reason: "manualChargeLimit", terminated: false), .init(limit: 60, reason: "old", terminated: true)], boot: "boot-a")
+        let parsedPolicy = MacOSChargePolicy.parse(policyData, bootSession: "boot-a")
+        check(parsedPolicy?.limit == 80 && parsedPolicy?.isManualLimit == true, "macOS charge cap is read from powerd's active policies, ignoring ended ones")
+        let uncappedData = try policyFile([.init(limit: 100, reason: "x", terminated: false)], boot: "boot-a")
+        check(MacOSChargePolicy.parse(policyData, bootSession: "boot-b") == nil && MacOSChargePolicy.parse(uncappedData, bootSession: "boot-a") == nil, "Policies from an earlier boot or at 100% do not count as a cap")
+        let livePolicy = MacOSChargePolicy.read()
+        check(livePolicy.map { (20...99).contains($0.limit) } ?? true, "Live macOS charging policy reads as a plausible cap or none")
+        check(migrated.preferences.onboardingCompleted && !SavedState().preferences.onboardingCompleted, "Existing users skip onboarding; new users see it")
+        check(PopoverPreset.all.allSatisfy { ($0.widgets ?? []).allSatisfy { id in WidgetDefinition.all.contains { $0.id == id } } }, "Popover presets only use real widgets")
+        check(BatteryModel.chargedOverLimit(percent: 85, limit: 80, topUp: false, calibrating: false, systemOverride: false) && !BatteryModel.chargedOverLimit(percent: 81, limit: 80, topUp: false, calibrating: false, systemOverride: false) && !BatteryModel.chargedOverLimit(percent: 100, limit: 80, topUp: true, calibrating: false, systemOverride: false) && !BatteryModel.chargedOverLimit(percent: 100, limit: 100, topUp: false, calibrating: false, systemOverride: false), "Over-limit notice ignores holding wobble, Top Up and a 100% limit")
+        let guideFake = FakeBackend()
+        let guideURL = temp.appendingPathComponent("guide.json")
+        let guide = BatteryModel(backend: guideFake, store: StateStore(url: guideURL), startPolling: false)
+        await guide.refresh()
+        var unplugged = BatterySnapshot(); unplugged.available = true; unplugged.percent = 70
+        guide.battery = unplugged
+        for action in [CareAction.topUp, .discharge, .calibration] {
+            do { try await guide.perform(.init(action: action, target: 50)); preconditionFailure("\(action) accepted while unplugged") } catch { count += 1 }
+        }
+        guide.battery = BatterySnapshot.parse(["CurrentCapacity": 70, "ExternalConnected": true, "AppleRawExternalConnected": true, "AdapterDetails": ["Watts": 30]])
+        check(guide.battery.physicalAdapter, "Fixture battery is on adapter power")
+        do { try await guide.perform(.init(action: .discharge, target: 75)); preconditionFailure("discharge above current charge accepted") } catch { check(error.localizedDescription.contains("below the current battery percentage"), "Discharge to a limit above the current charge is refused with guidance") }
+        guide.macOSPolicy = .init(limit: 80, reason: "manualChargeLimit")
+        check(guide.macOSLimitConflict == nil && guide.notices.isEmpty, "macOS cap at or above the limit is not flagged")
+        guide.care?.topUp = true
+        check(guide.macOSLimitConflict?.limit == 80 && guide.notices.contains { $0.kind == .macOSLimit }, "macOS cap below Top Up is flagged")
+        guide.care?.topUp = false; guide.macOSPolicy = nil
+        guide.careValues["systemOverride"] = true; guide.battery.charging = true; guide.battery.percent = 85
+        check(guide.needsCableReconnect && guide.notices.first?.kind == .reconnectCable, "macOS calibration charging past the limit asks to reconnect the cable")
+        guide.careValues["systemOverride"] = false
+        let plan = SetupPlan.recommend(usage: "home", popoverPreset: "health")
+        check(plan.target == 60 && plan.sailing == 5 && SetupPlan.recommend(usage: "go", popoverPreset: "power").target == 90, "Quick Setup recommends limits by usage")
+        let setupResults = await guide.applySetup(plan)
+        check(guideFake.upper == 60 && guideFake.lowerDelta == 5 && guideFake.heatEnabled && guide.state.preferences.popoverPreset == "health" && guide.state.preferences.onboardingCompleted && setupResults.count == 3, "Quick Setup applies limit, sailing, heat protection and popover style")
+        guide.log("Test", "entry", success: true)
+        guide.state.preferences.compact = true; guide.state.preferences.showDockIcon = false; guide.persist()
+        guide.resetSettings()
+        check(guide.state.preferences.target == 60 && !guide.state.preferences.compact && guide.state.preferences.showDockIcon && guide.state.preferences.popoverPreset == "dashboard" && !guide.state.history.isEmpty, "Reset Settings restores defaults but keeps the limit and history")
+        check(!guide.state.preferences.onboardingCompleted && FileManager.default.fileExists(atPath: guideURL.path + ".before-reset"), "Reset Settings backs up the old file and shows onboarding again")
+        guide.clearTaskHistory()
+        let clearedHistory = try StateStore(url: guideURL).load().history
+        check(guide.state.history.isEmpty && clearedHistory.isEmpty, "Clear Task History empties the saved history")
+        var mapped = SoCPower()
+        for (name, watts) in [("CPU Energy", 1.0), ("ECPU", 0.7), ("PCPU0", 0.3), ("ECPU0_SRAM", 0.1), ("GPU", 2.0), ("GPU Energy", 2.0), ("DISP", 0.2), ("DISPEXT", 0.1), ("DRAM", 0.5), ("AVE", 0.05)] { SoCPowerSampler.add(name: name, watts: watts, to: &mapped) }
+        check(abs(mapped.total - 3.85) < 1e-9 && mapped.cpu == 1 && mapped.gpu == 2 && abs(mapped.display - 0.3) < 1e-9, "Chip power counts top-level IOReport blocks once")
+        let loss = BatterySnapshot.parse(["ExternalConnected": true, "PowerTelemetryData": ["SystemPowerIn": 30000, "SystemLoad": 11000, "AdapterEfficiencyLoss": 765]])
+        check(loss.adapterLossWatts == 0.765 && BatterySnapshot.parse(["PowerTelemetryData": ["AdapterEfficiencyLoss": 765]]).adapterLossWatts == nil, "Charger conversion loss only reported while adapter power flows")
+        let chip = SoCPowerSampler()
+        if chip.available {
+            _ = chip.sample(); try await Task.sleep(nanoseconds: 600_000_000)
+            let reading = chip.sample()
+            check(reading.map { $0.total > 0 && $0.total < 200 && $0.cpu > 0 } ?? false, "Live chip power is measured and physically plausible")
+        }
+        print("Passed \(count) native checks covering live telemetry, units, scheduling, persistence, automation, backend failures and conflict handling.")
+        print("Live telemetry: \(live.percent)%, \(live.cycles) cycles, \(String(format: "%.2f", live.temperature ?? 0)) °C")
+    }
+}
+#endif
