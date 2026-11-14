@@ -1,7 +1,6 @@
 # Claims
 | Agent | Files | Since |
 |---|---|---|
-| Claude (AlDente parity run) | NativeApp/**, docs/**, scripts/**, AGENTS.md, FEATURES.md | 2026-11-14 20:47 |
 
 # Handoff log
 - Codex: Added `index.html`, 85 vendored assets, dependency-free `server.mjs`, package scripts and README. Reference: AlDente pricing page.
@@ -53,3 +52,8 @@
 - Claude (2026-11-14 09:21): Closed most parity gaps from the 07:02 list. New `NativeApp/Guidance.swift` (macOS powerd charge-policy reader, notices, `Notifier` macOS notifications, popover presets, Quick Setup Survey + `OnboardingView`); hooks in Model.swift (`perform` unplugged/too-high guards, `manualSleep` unplug guard, `evaluateNotices`, policy read every 20 s visible / 300 s background), Core.swift (prefs `onboardingCompleted`, `showOnboardingAfterReset`, `popoverPreset`, `systemNotifications`; old files migrate to onboardingCompleted=true), Widgets/ReferenceLayout/SettingsViews/App/FeatureDirectory. FEATURES.md section added; AGENTS.md now 82 checks.
 - Verified: build-app.sh clean (no warnings), check-native.sh **82** passed (19 new), installed binary == build, signature ok, relaunched. Live policy read = macOS Charge Limit 80% ("manualChargeLimit"), user's ChargeGarden target is also 80 so no conflict banner. Background CPU 0.10 s/90 s (unchanged).
 - Open: UI not visually inspected (no screen-recording permission); notification permission prompt appears on first notification. Not built: stop charging while powered off, in-app helper removal (both need helper changes + admin reinstall). USB reading / MagSafe cable firmware have no data source.
+
+- Claude (2026-11-14 22:17): AlDente features-page parity run, app 3.2.0 installed to ~/Applications (backups in ~/Applications/backups). Spec `docs/aldente_features.md`; status table, perf numbers and owner checklist in `docs/ALDENTE_FEATURES_PARITY.md` (Parts B–D). 7 commits from 3ee91cd baseline to 3eb6a5c+. New: Policy.swift, ParityChecks.swift, Popover.swift, PowerFlow.swift, StatusBar live icons, helper garden v4 (LED spec table, ledOverride, clamshell discharge, info logs + rotation), scripts/install-local.sh, scripts/measure-popover.sh. URL actions now go through AppDelegate (they used to open a dashboard window each).
+- Verified: build-app.sh 0 warnings; check-native.sh **170** passed; build-backend.sh **98** Go cases passed. Live on helper v3: set limit 78/79→80, Stop/Start Charging (1675→0→1261 mA), Top Up on/cancel (100→80), Low Power Mode on/off via pmset, manual sleep (SleepDisabled 1→0), Heat Protection hold + 5 min release. Idle app CPU 0.30 %/600 s, footprint 71 MB, popover show 30–65 ms (no animation). Final: limit 80, lower 75, adapter enabled, LPM battery=1/AC=0 as found.
+- Open: **helper v4 NOT installed** (needs admin password; app shows Update helper…) so MagSafe LED rules, LED shortcut, clamshell discharge, resume-after-wake and info-level logs are inactive. Shortcuts app listing unconfirmed (App Intents linkd errors at launch, ad-hoc signing). Nothing inspected on screen. Discharge/calibration not run live. Idle CPU rose 0.05→0.30 % (not investigated). Mac was unplugged at ~21:51, 61 % on battery.
+

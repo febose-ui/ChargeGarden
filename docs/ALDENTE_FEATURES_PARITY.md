@@ -189,3 +189,45 @@ Nothing in the UI was looked at on screen (no screen-recording permission), so e
 4. **Power Flow has no Display / USB numbers on this Mac** (row 15).
 5. **Nothing was seen on screen.** Layout, hover, drag, press-and-hold, icons and the popover are checked by rule, not by eye.
 6. Discharge and Automatic Discharge were not re-run live tonight; the last live discharge evidence is from 4 Nov.
+
+---
+
+## Part C — Performance (measured 14 Nov 2026, popover and dashboard closed, on battery)
+
+| Measure | Before (3.1.1, 20:56) | After (3.2.0, 22:05–22:15) | Target | Met |
+|---|---|---|---|---|
+| App idle CPU | 0.06 s / 120 s = 0.05 % | 0.30 s / 120 s = 0.25 %; 1.80 s / 600 s = 0.30 % | < 0.5 % | yes, but **higher than before** |
+| Helper idle CPU | 0.07 s / 120 s = 0.06 % | 0.41 s / 600 s = 0.07 % | near 0 | yes |
+| App memory footprint | 67 MB | 67 MB at start → 70 MB at 2 min → 71 MB at 5, 10 and 10.5 min | < ~80 MB, no growth | yes (settles at 71 MB) |
+| `leaks` | not measured | 281 leaks, 14 KB total (system frameworks) | — | fine |
+| Popover open, animation off | not measured | 29–65 ms click to fully shown | < 150 ms | yes |
+| Popover open, animation on (this Mac's setting) | ~165 ms to build + ~530 ms animation ≈ 700 ms | ~50 ms until the popover is on screen with content, ~560 ms until the macOS open animation has finished | < 150 ms | **only if you count first content**; turn off Settings → Popover → animation for the 30–65 ms figure |
+| Memory after 10 URL/Shortcut actions | ~200 MB (each action opened a hidden dashboard window) | unchanged, 0 extra windows | — | fixed |
+| Build warnings | 0 | 0 | 0 | yes |
+| ChargeGarden errors in `log show` | — | 0 from ChargeGarden's own code; ~15 lines per launch from Apple frameworks (App Intents `linkd.autoShortcut` registration, Siri eligibility, FrontBoard status-item scene) | 0 | **no** |
+
+Raw files: `docs/perf/before-idle-120s.txt`, `docs/perf/after-idle-600s.txt`, `docs/perf/heat-protection-live.txt`.
+Re-measure the popover with `scripts/measure-popover.sh`.
+
+Not measured: dashboard page-switch time, layout jump (nothing could be watched on screen). The idle CPU rise
+from 0.05 % to 0.30 % was not chased down; the "before" figure was taken plugged in and the "after" on battery
+(more power-source notifications), and the popover view is now kept alive, so either may be the cause.
+
+Helper log level / rotation: done in helper v4, **not active** until the helper is updated.
+
+## Part D — Needs owner
+
+1. **Update the helper (blocks five rows).** Open the Dashboard → *Update helper…* → enter your password. Then run
+   `"/Library/Application Support/ChargeGarden/batt" version` → expect Daemon `0.8.0-chargegarden.4.0`, and
+   `batt status` → Upper limit 80 %. `ps aux | grep "batt daemon"` should no longer show `--log-level=debug`.
+2. **Shortcuts app.** Open Shortcuts → new shortcut → search "ChargeGarden". Expect 17 actions. Run *Get Charge Limit* → 80. If nothing is listed, the ad-hoc signature is the cause and the URL actions are the working route.
+3. **MagSafe LED** (after step 1; Settings → MagSafe LED → Indicate Charge Limit on). At 80 % and plugged in: green within 30 s. Below 75 %: orange. Start Discharge: steady orange, or blinking orange with Blink on. Always Off: dark within 30 s.
+4. **Top Up unplug.** Plugged in, press Top Up, then pull the cable. Within 30 s `batt status` shows Upper limit 80 %.
+5. **Discharge.** Plugged in above 75 %, set limit 5 % under the current level and press Discharge. Within 60 s `pmset -g batt` says "Battery Power" with the cable still in; it stops at the target and returns to "AC Power". With an external display and the lid closed (after step 1) the Mac must stay awake until it finishes.
+6. **Stop Charging when Sleeping.** Plugged in below the limit, close the lid for 5 minutes, open it: the percentage has not risen, and charging resumes within 2 minutes.
+7. **Stop Charging when App Closed.** Turn the setting on, quit ChargeGarden while charging: current drops to 0 within 60 s (`ioreg -rn AppleSmartBattery | grep '"Amperage"'`). Relaunch: charging resumes within 60 s.
+8. **Lock on lid close / mute / display sleep.** With Disable Sleep until Charge Limit and the three advanced options on, plugged in, no external display: close the lid → screen is locked when reopened; let the display sleep → sound is muted, and unmuted on wake.
+9. **Fast User Switching.** Switch to another macOS user and back: `batt status` shows your limit within 10 s of coming back.
+10. **Full Calibration.** Start it when you can leave the Mac plugged in for several hours: expect charge to 100 % → discharge to 10 % with the cable in → charge to 100 % → back to 80 %. Never run by me.
+11. **Look at it.** Live Status icon style (Settings → Menu Bar → Main Icon Style), popover edit mode by holding the bottom edge, dragging widgets, hover-Quit in the energy list, the dashed sailing range under the limit slider, Power Flow diagram. None of this has been seen on screen.
+12. **Charger.** The Mac was unplugged at about 21:51 and is at 61 % on battery. Plug it in; it will charge to 80 % and hold.
