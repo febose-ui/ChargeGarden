@@ -103,7 +103,6 @@ struct Preferences: Codable {
     var perUserLimits = true
     /// Set when ChargeGarden stopped charging because it quit with "Stop Charging when App Closed".
     var pausedForQuit = false
-    var keepAwake = false
     var keepDisplayAwake = false
     var activityThreshold = 5.0
     var includeBackground = false

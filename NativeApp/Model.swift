@@ -54,7 +54,6 @@ import ServiceManagement
     @Published var socPower: SoCPower?
     let socSampler = SoCPowerSampler()
     private var socSampling = false
-    private var screenObservers: [NSObjectProtocol] = []
     /// The cap macOS itself enforces (Charge Limit / Optimized Battery Charging), if any.
     @Published var macOSPolicy: MacOSChargePolicy?
     /// "Charged above the limit" notice, evaluated once shortly after launch.
@@ -63,19 +62,6 @@ import ServiceManagement
     private var launchCheckDone = false
     private var reconnectNotified = false
     private var lastPolicyRead = Date.distantPast
-    /// Display sleep/wake observers cost ~90 ms to register (a WindowServer connection), so they
-    /// exist only while "Mute when display is off" is enabled.
-    private func updateScreenObservers() {
-        let wanted = polling && state.preferences.muteDuringDisplaySleep
-        if wanted && screenObservers.isEmpty {
-            let workspace = NSWorkspace.shared.notificationCenter
-            for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification] {
-                screenObservers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in guard let self else { return }; self.sleepExtras.synchronize(model: self) } })
-            }
-        } else if !wanted && !screenObservers.isEmpty {
-            screenObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver); screenObservers = []
-        }
-    }
     @Published var popoverShown = false { didSet { if popoverShown != oldValue { visibilityChanged() } } }
     /// Popover edit mode (Settings → Popover → Open in Edit Mode, or press and hold the bottom edge).
     @Published var popoverEditing = false
@@ -107,6 +93,15 @@ import ServiceManagement
     }
     /// macOS Low Power Mode is available (every Apple silicon MacBook on macOS 12+).
     var lowPowerSupported: Bool { powerModes["lowSupported"] as? Bool ?? true }
+    /// ChargeGarden (through its helper) is currently keeping the Mac awake.
+    var sleepPreventedByChargeGarden: Bool {
+        (careValues["manualSleep"] as? Bool ?? false) || (care?.ownsAdapter == true && care?.keepAwakeDuringDischarge == true) || calibrationActive
+            || (config["preventSystemSleep"] as? Bool == true && battery.charging && battery.physicalAdapter)
+    }
+    /// "Allow Display Sleep and Screen Saver: Never" holds a display assertion while sleep is prevented.
+    func updateDisplayAssertion() {
+        awake.update(system: false, display: SleepPolicy.holdDisplay(neverSleepDisplay: state.preferences.keepDisplayAwake, sleepPrevented: sleepPreventedByChargeGarden))
+    }
     var directControl: Bool { ready && capabilities.chargeControlMode == "legacy" }
     /// Inputs for the shared rules in Policy.swift, from the latest battery and helper readings.
     var policyInputs: ChargePolicy.Inputs {
@@ -139,13 +134,12 @@ import ServiceManagement
             let enabled = await Task.detached(priority: .utility) { SMAppService.mainApp.status == .enabled }.value
             self?.update(\.loginEnabled, enabled)
         }
-        awake.update(system: state.preferences.keepAwake, display: state.preferences.keepDisplayAwake)
         Task { await refresh() }
         restartTimer()
         // Battery percentage, plug and charge-state changes are pushed by IOKit instead of polled.
         powerSourceMonitor = PowerSourceMonitor { [weak self] in Task { @MainActor in self?.scheduleRefresh() } }
         let workspace = NSWorkspace.shared.notificationCenter
-        updateScreenObservers()
+        sleepExtras.configure(model: self)
         observers.append(workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in self?.telemetry.save() } })
         observers.append(NotificationCenter.default.addObserver(forName: Notification.Name.NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.lastActivityRead = .distantPast; self?.scheduleRefresh() }
@@ -191,9 +185,9 @@ import ServiceManagement
         // No menu bar icon and no percentage: keep the app reachable through the Dock (spec: Menu Bar).
         if state.preferences.iconStyle == "none" && !state.preferences.menuItems.contains("percentage") { state.preferences.showDockIcon = true; state.preferences.showOnStartup = true }
         persist()
-        awake.update(system: state.preferences.keepAwake, display: state.preferences.keepAwake && state.preferences.keepDisplayAwake)
+        updateDisplayAssertion()
         restartTimer()
-        updateScreenObservers()
+        sleepExtras.configure(model: self)
         let policy: NSApplication.ActivationPolicy = state.preferences.showDockIcon ? .regular : .accessory
         if NSApplication.shared.activationPolicy() != policy { NSApplication.shared.setActivationPolicy(policy) }
     }
@@ -268,7 +262,6 @@ import ServiceManagement
         if visible && !state.preferences.hiddenWidgets.contains("flow") { sampleSoCPower() }
         // Graphs sample at the update interval while on screen and every 30 s in the background.
         if state.preferences.backgroundDashboardUpdates || visible { telemetry.append(snapshot, minimumSpacing: visible ? max(4, pollInterval * 0.9) : 30) }
-        if state.preferences.keepAwake && (battery.percent <= state.preferences.sleepBatteryThreshold || state.preferences.sleepOnUnplug && !battery.physicalAdapter) { state.preferences.keepAwake = false; awake.update(system: false, display: false); persist() }
         sleepExtras.synchronize(model: self)
         guard !busy && !refreshing else { return }
         refreshing = true
@@ -297,8 +290,7 @@ import ServiceManagement
             }
             if let error = care?.lastError, !error.isEmpty { update(\.message, "Helper: " + error) }
             else if message == "Connecting to charging helper…" || message.hasPrefix("Install") { message = gardenReady ? "Charging helper connected" : "Update the helper to enable the new battery-care features." }
-            let preventing = (careValues["manualSleep"] as? Bool ?? false) || care?.ownsAdapter == true || calibrationActive || (config["preventSystemSleep"] as? Bool == true && battery.charging)
-            awake.update(system: state.preferences.keepAwake, display: preventing && state.preferences.keepDisplayAwake)
+            updateDisplayAssertion()
             sleepExtras.synchronize(model: self)
             update(\.details, String(decoding: data, as: UTF8.self) + (careData.map { "\n\nCare policy:\n" + String(decoding: $0, as: UTF8.self) } ?? ""))
             if polling { evaluateNotices(); await resumeAfterAppClosedIfNeeded() }
@@ -509,7 +501,7 @@ extension BatteryModel {
         catch { message = error.localizedDescription }
         busy = false; await refresh()
     }
-    func manualSleep(_ enabled: Bool) async {
+    func manualSleep(_ enabled: Bool, minutes: Int? = nil) async {
         guard gardenReady && !busy else { return }
         if enabled && state.preferences.sleepOnUnplug && !BatterySnapshot.read().physicalAdapter {
             message = blocked("Prevent Sleep isn't available while unplugged", "\"Re-enable Sleep when Unplugged\" is turned on, so sleep can't be prevented manually while the charger is disconnected.").localizedDescription
@@ -517,7 +509,7 @@ extension BatteryModel {
         }
         busy = true
         do {
-            _ = try await backend.request("/garden/sleep", payload: ["enabled": enabled, "threshold": state.preferences.sleepBatteryThreshold, "onUnplug": state.preferences.sleepOnUnplug, "minutes": state.preferences.manualSleepDurationMinutes])
+            _ = try await backend.request("/garden/sleep", payload: ["enabled": enabled, "threshold": state.preferences.sleepBatteryThreshold, "onUnplug": state.preferences.sleepOnUnplug, "minutes": enabled ? (minutes ?? state.preferences.manualSleepDurationMinutes) : 0])
             message = enabled ? "Manual sleep prevention enabled." : "Normal sleep restored."
         } catch { message = error.localizedDescription }
         busy = false; await refresh()

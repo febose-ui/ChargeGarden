@@ -61,6 +61,12 @@ import Foundation
         check(task.firstRun(now: now, calendar: cal2) == task.start, "A future start is kept")
         check(CareAction.scheduleActions(highPower: false).count == 7, "Schedule offers the spec's seven actions without High Power Mode")
 
+        check(Date.goJSON("2026-11-14T21:30:00.123456789Z") != nil && Date.goJSON("2026-11-14T21:30:00Z") != nil && (Date.goJSON("0001-01-01T00:00:00Z")?.timeIntervalSince1970 ?? 0) < 0, "Sleep Control end time parses Go timestamps; zero means indefinitely")
+        check(SleepPolicy.shouldLock(lidJustClosed: true, enabled: true, sleepPrevented: true, pluggedIn: true, externalDisplay: false), "Lock on lid close: plugged in, sleep disabled, no external display")
+        check(!SleepPolicy.shouldLock(lidJustClosed: true, enabled: true, sleepPrevented: true, pluggedIn: true, externalDisplay: true), "No lock in clamshell mode with an external display")
+        check(!SleepPolicy.shouldLock(lidJustClosed: true, enabled: true, sleepPrevented: true, pluggedIn: false, externalDisplay: false), "No lock when unplugged")
+        check(!SleepPolicy.shouldLock(lidJustClosed: true, enabled: true, sleepPrevented: false, pluggedIn: true, externalDisplay: false), "No lock when ChargeGarden isn't keeping the Mac awake")
+        check(SleepPolicy.holdDisplay(neverSleepDisplay: true, sleepPrevented: true) && !SleepPolicy.holdDisplay(neverSleepDisplay: false, sleepPrevented: true) && !SleepPolicy.holdDisplay(neverSleepDisplay: true, sleepPrevented: false), "Display sleep: Never holds the display only while sleep is prevented")
         // Power Flow: the four cases from the spec.
         let atLimit = PowerFlowModel.make(adapter: 9.6, battery: 0, system: 9.6, externalPower: true, soc: 1.2)
         check(atLimit.flowCase == .atLimit && atLimit.adapterToMac == 9.6 && atLimit.adapterToBattery == 0, "Power Flow 1: at the limit the charger powers the Mac")

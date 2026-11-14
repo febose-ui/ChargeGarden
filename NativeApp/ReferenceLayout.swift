@@ -136,29 +136,37 @@ struct ChargeReferenceSettings: View {
 }
 struct AdvancedSleepSettings: View {
     @ObservedObject var model: BatteryModel
+    @State private var showAdvanced = false
+    func flag(_ key: String) -> Bool { model.config[key] as? Bool == true }
     var body: some View {
-        CareCard(title: "Prevent Overcharging During Sleep", symbol: "moon.zzz") {
-            Picker("Sleep behavior", selection: Binding(get: { model.config["preventSystemSleep"] as? Bool == true ? "prevent" : model.config["disableChargingPreSleep"] as? Bool == true ? "pause" : "continue" }, set: { option in Task {
-                await model.backendSetting(["prevent-system-sleep", "disable"])
-                await model.backendSetting(["prevent-idle-sleep", "disable"])
-                await model.backendSetting(["disable-charging-pre-sleep", option == "pause" ? "enable" : "disable"])
-                if option == "prevent" { await model.backendSetting(["prevent-system-sleep", "enable"]) }
-            } })) { Text("Continue as Before").tag("continue"); Text("Stop Charging when Sleeping").tag("pause"); Text("Disable Sleep until Charge Limit").tag("prevent") }.disabled(!model.ready || !model.capabilities.sleepHooks || model.busy)
-            Text("Firmware-managed targets can persist during sleep without these hooks.").font(.caption).foregroundStyle(.secondary)
+        CareCard(title: "Sleep Behavior", symbol: "moon.zzz") {
+            Toggle("Stop Charging when Sleeping", isOn: Binding(get: { flag("disableChargingPreSleep") }, set: { on in Task { await model.backendSetting(["disable-charging-pre-sleep", on ? "enable" : "disable"]) } }))
+                .disabled(!model.ready || !model.capabilities.sleepHooks || model.busy)
+            Text("Charging pauses right before the Mac sleeps, so it wakes at the same level instead of charging to 100%. It resumes after waking.").font(.caption).foregroundStyle(.secondary)
+            Toggle("Disable Sleep until Charge Limit", isOn: Binding(get: { flag("preventSystemSleep") }, set: { on in Task { await model.backendSetting(["prevent-system-sleep", on ? "enable" : "disable"]) } }))
+                .disabled(!model.ready || !model.capabilities.sleepHooks || model.busy)
+            Text("While plugged in and charging toward your limit, the Mac stays awake (even with the lid closed). At the limit, or when you unplug, normal sleep comes back.").font(.caption).foregroundStyle(.secondary)
         }
         ManualSleepWidget(model: model)
         CareCard(title: "Manual Sleep Control", symbol: "moon") {
             Stepper("Re-enable Sleep at \(model.state.preferences.sleepBatteryThreshold)%", value: model.preference(\.sleepBatteryThreshold), in: 5...95)
             Toggle("Re-enable Sleep when Unplugged", isOn: model.preference(\.sleepOnUnplug))
-            Stepper("Custom duration: \(model.state.preferences.manualSleepDurationMinutes) minutes (0 = until stopped)", value: model.preference(\.manualSleepDurationMinutes), in: 0...1440, step: 15)
+            Text("With this on, Sleep Control ends as soon as you unplug and can't be started on battery.").font(.caption).foregroundStyle(.secondary)
         }
-        CareCard(title: "Advanced Settings", symbol: "slider.horizontal.3") {
-            Toggle("Allow Discharge with Lid Closed", isOn: Binding(get: { model.care?.keepAwakeDuringDischarge ?? false }, set: { value in Task { await model.changeCare(["keepAwakeDuringDischarge": value]) } })).disabled(!model.gardenReady || !model.capabilities.adapterControl || model.busy)
-            Toggle("Stop Charging when App Closed", isOn: model.preference(\.stopOnQuit)).disabled(!model.directControl || !model.gardenReady)
-            Toggle("Lock Screen when Lid Closed while Sleep Disabled", isOn: model.preference(\.lockWhenLidClosed))
-            Toggle("Keep Display Awake while Sleep Disabled", isOn: model.preference(\.keepDisplayAwake))
-            Toggle("Mute when Display is off and Sleep is Disabled", isOn: model.preference(\.muteDuringDisplaySleep))
-            Text("Sleep sessions preserve and restore the previous system policy. Audio and lock options run while ChargeGarden is open. Manual Sleep and physical hardware behavior still depend on macOS.").font(.caption).foregroundStyle(.secondary)
+        CareCard(title: "Advanced", symbol: "slider.horizontal.3") {
+            DisclosureGroup("Show Advanced Settings", isExpanded: $showAdvanced) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("These apply whenever ChargeGarden keeps your Mac awake: Disable Sleep until Charge Limit, Sleep Control, Calibration Mode or Discharge with the lid closed.").font(.caption).foregroundStyle(.secondary)
+                    Picker("Allow Display Sleep and Screen Saver", selection: model.preference(\.keepDisplayAwake)) { Text("Follow macOS").tag(false); Text("Never").tag(true) }
+                    Toggle("Mute when Display is off and Sleep is Disabled", isOn: model.preference(\.muteDuringDisplaySleep))
+                    Toggle("Lock Screen when Lid Closed while Sleep Disabled", isOn: model.preference(\.lockWhenLidClosed))
+                    Text("Locks when you close the lid while plugged in, ChargeGarden is keeping the Mac awake and no external display is connected.").font(.caption).foregroundStyle(.secondary)
+                    Toggle("Stop Charging when App Closed", isOn: model.preference(\.stopOnQuit)).disabled(!model.directControl || !model.gardenReady)
+                    Text("On: quitting ChargeGarden stops charging at the current level until you open it again. Off: the helper keeps holding your charge limit while the app is closed, so the Mac never charges past it.").font(.caption).foregroundStyle(.secondary)
+                    Toggle("Discharge with Lid Closed", isOn: Binding(get: { model.care?.keepAwakeDuringDischarge ?? false }, set: { value in Task { await model.changeCare(["keepAwakeDuringDischarge": value]) } })).disabled(!model.gardenReady || !model.capabilities.adapterControl || model.busy)
+                    Text("Keeps the Mac awake during Discharge so it continues with the lid closed. In clamshell mode (external display) ChargeGarden does this automatically.").font(.caption).foregroundStyle(.secondary)
+                }.padding(.top, 6)
+            }
         }
     }
 }

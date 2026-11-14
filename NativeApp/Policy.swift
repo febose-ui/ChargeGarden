@@ -130,3 +130,13 @@ extension ScheduledTask {
         return next(after: now, calendar: calendar) ?? now
     }
 }
+
+extension Date {
+    /// Parses Go's RFC 3339 JSON times, with or without fractional seconds.
+    static func goJSON(_ text: String) -> Date? {
+        let plain = ISO8601DateFormatter()
+        if let date = plain.date(from: text) { return date }
+        let fractional = ISO8601DateFormatter(); fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return fractional.date(from: text)
+    }
+}

@@ -51,7 +51,7 @@ import Foundation
             let verifiedCare = try JSONDecoder().decode(GardenStatus.self, from: JSONSerialization.data(withJSONObject: currentCare))
             var updated = state
             updated.preferences.target = 50; updated.preferences.allowBelow80 = true
-            updated.preferences.keepAwake = false; updated.preferences.keepDisplayAwake = false
+            updated.preferences.keepDisplayAwake = false
             updated.preferences.perUserLimits = true
             if !updated.preferences.widgetOrder.contains("charge") { updated.preferences.widgetOrder.insert("charge", at: 0) }
             updated.preferences.hiddenWidgets.removeAll { $0 == "charge" }
