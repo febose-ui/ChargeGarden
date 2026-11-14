@@ -1,0 +1,5 @@
+22:35:18 t0 app_cpu_s=2.59 helper_cpu_s=236.02 app_rss_kb= 90608
+ 67184 helper_rss_kb= 17216 56 MB
+22:37:18 t120 app_cpu_s=2.7 helper_cpu_s=236.2 app_rss_kb= 89440 helper_rss_kb= 16576 56 MB
+22:40:18 t300 app_cpu_s=2.76 helper_cpu_s=236.31 app_rss_kb= 90528 helper_rss_kb= 21120 56 MB
+22:45:19 t600 app_cpu_s=2.95 helper_cpu_s=236.47 app_rss_kb= 48176 helper_rss_kb= 14656 56 MB

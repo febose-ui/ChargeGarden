@@ -134,8 +134,7 @@ doing anything on this Mac yet. One click fixes all of them: Dashboard → *Upda
 
 Evidence words: *Live* = observed on this Mac tonight; *Unit* = automated check (170 Swift checks in
 `scripts/check-native.sh`, 98 Go cases in `scripts/build-backend.sh`); *Code* = implemented, read, not exercised.
-Nothing in the UI was looked at on screen (no screen-recording permission), so every purely visual claim is
-*Unit*/*Code* at best and is on the owner checklist.
+Layout was reviewed from offscreen renders (Part C2); interactions (hover, drag, press-and-hold) were not seen.
 
 | # | Feature / sub-option | Now | Evidence |
 |---|---|---|---|
@@ -170,7 +169,7 @@ Nothing in the UI was looked at on screen (no screen-recording permission), so e
 | 15 | — SoC / Display / USB / Other | PARTIAL | SoC (IOReport) and Other are real. **Display and USB rows only appear if macOS reports them; this Mac reports neither**, so here the breakdown is SoC + Other. No data source found. |
 | 16 | Sailing Mode — interval, examples, off during Top Up/Calibration, dashed range on the slider | WORKS | Live: 80/75 in `batt status`; Go `TestSailingRangeAndReconnection`; Unit (5 checks). Dashed line unseen. |
 | 17 | Schedule — all actions, repeats, catch-up, history | WORKS | Unit (schedule checks in `Checks.swift` + 6 parity checks). No real task was left to fire tonight. |
-| 18 | Shortcuts — 17 actions exported (Top Up, Pause Charging, Set Charge Limit, Start Calibration, Start Discharge, Get State / Percentage / Temperature / Charge Limit, Enable/Disable Low Power Mode, …) | PARTIAL | Metadata lists all 17 and the logic behind each is the same `perform` path tested live via URLs. **Not confirmed inside the Shortcuts app.** The system log shows App Intents registration errors at launch (`com.apple.linkd.autoShortcut`), probably because the app is ad-hoc signed; whether the actions still show up in Shortcuts needs a look → owner checklist. |
+| 18 | Shortcuts — 17 actions exported (Top Up, Pause Charging, Set Charge Limit, Start Calibration, Start Discharge, Get State / Percentage / Temperature / Charge Limit, Enable/Disable Low Power Mode, …) | WORKS (not opened in Shortcuts) | Metadata lists all 17. **Live**: the system App Intents daemon logs `Registering "local.chargegarden.app" in the metadata store` and `✓ Completed indexing transaction for local.chargegarden.app` at every install, so the actions are registered with macOS. The logic behind each is the `perform` path tested live via URLs. The in-app connection errors at launch concern Siri phrase updates only. Not opened in the Shortcuts app itself → owner checklist. |
 | 18 | — Set MagSafe LED Green / Orange / Orange blinking / Off | NEEDS HELPER UPDATE | Refuses with "needs the updated helper" on v3 (Unit). |
 | 18 | — Enable/Disable High Power Mode | NOT POSSIBLE ON THIS MAC | |
 | 18 | — URL actions | WORKS | **Live**: setLimit, stopCharging, resume, topUp, lowPowerOn/Off all changed real state (see rows 4, 12, 20, 22). |
@@ -184,43 +183,58 @@ Nothing in the UI was looked at on screen (no screen-recording permission), so e
 ### Still not right (honest list)
 
 1. **Helper v4 is not installed.** MagSafe LED rules, LED shortcut, clamshell discharge, resume-after-wake and info-level rotated logs are all waiting on it.
-2. **Shortcuts app not confirmed**, and launch logs carry App Intents registration errors.
+2. **Shortcuts app not opened by hand** (macOS confirms the 17 actions are registered); Apple-framework error lines remain at launch.
 3. **Menu bar values share one status item** (row 13).
 4. **Power Flow has no Display / USB numbers on this Mac** (row 15).
-5. **Nothing was seen on screen.** Layout, hover, drag, press-and-hold, icons and the popover are checked by rule, not by eye.
+5. **Interaction was not seen.** Layout, icons and the popover were reviewed from offscreen renders (`docs/snapshots/`); hover, drag, press-and-hold and the real menu bar were not.
 6. Discharge and Automatic Discharge were not re-run live tonight; the last live discharge evidence is from 4 Nov.
 
 ---
 
-## Part C — Performance (measured 14 Nov 2026, popover and dashboard closed, on battery)
+## Part C — Performance (14 Nov 2026, popover and dashboard closed)
 
-| Measure | Before (3.1.1, 20:56) | After (3.2.0, 22:05–22:15) | Target | Met |
-|---|---|---|---|---|
-| App idle CPU | 0.06 s / 120 s = 0.05 % | 0.30 s / 120 s = 0.25 %; 1.80 s / 600 s = 0.30 % | < 0.5 % | yes, but **higher than before** |
-| Helper idle CPU | 0.07 s / 120 s = 0.06 % | 0.41 s / 600 s = 0.07 % | near 0 | yes |
-| App memory footprint | 67 MB | 67 MB at start → 70 MB at 2 min → 71 MB at 5, 10 and 10.5 min | < ~80 MB, no growth | yes (settles at 71 MB) |
-| `leaks` | not measured | 281 leaks, 14 KB total (system frameworks) | — | fine |
-| Popover open, animation off | not measured | 29–65 ms click to fully shown | < 150 ms | yes |
-| Popover open, animation on (this Mac's setting) | ~165 ms to build + ~530 ms animation ≈ 700 ms | ~50 ms until the popover is on screen with content, ~560 ms until the macOS open animation has finished | < 150 ms | **only if you count first content**; turn off Settings → Popover → animation for the 30–65 ms figure |
-| Memory after 10 URL/Shortcut actions | ~200 MB (each action opened a hidden dashboard window) | unchanged, 0 extra windows | — | fixed |
-| Build warnings | 0 | 0 | 0 | yes |
-| ChargeGarden errors in `log show` | — | 0 from ChargeGarden's own code; ~15 lines per launch from Apple frameworks (App Intents `linkd.autoShortcut` registration, Siri eligibility, FrontBoard status-item scene) | 0 | **no** |
+| Measure | Before (3.1.1, 20:56) | First pass (22:05) | Now (3.2.0, 22:35–22:45) | Target | Met |
+|---|---|---|---|---|---|
+| App idle CPU | 0.06 s / 120 s = 0.05 % | 0.30 % | 0.11 s / 120 s = 0.09 %; 0.36 s / 600 s = 0.06 % | < 0.5 % | yes |
+| Helper idle CPU | 0.06 % | 0.07 % | 0.45 s / 600 s = 0.08 % | near 0 | yes |
+| App memory footprint | 67 MB | 71 MB | 56 MB at 0, 2, 5 and 10 min (flat) | < ~80 MB, no growth | yes |
+| Popover: click → view built and handed to macOS | ~165 ms | ~50 ms (but the hidden view kept re-rendering) | 88–121 ms, first click included | < 150 ms | yes |
+| Popover: click → macOS open animation finished | ~700 ms | ~560 ms | ~650–690 ms with the animation on (this Mac's setting); 30–65 ms measured with it off in the first pass | < 150 ms | **only with the animation off** |
+| Memory after 10 URL/Shortcut actions | ~200 MB (a hidden dashboard window per action) | fixed | 0 extra windows | — | fixed |
+| Build warnings | 0 | 0 | 0 | 0 | yes |
+| Errors in `log show` for ChargeGarden | — | — | 0 from ChargeGarden's code; ~14 lines per launch from Apple frameworks (App Intents in-process connection, Siri eligibility, ViewBridge) | 0 | **no** — these need a real Developer ID signature, not code changes |
 
-Raw files: `docs/perf/before-idle-120s.txt`, `docs/perf/after-idle-600s.txt`, `docs/perf/heat-protection-live.txt`.
-Re-measure the popover with `scripts/measure-popover.sh`.
+What changed between the first pass and now: the first-pass 0.30 % came from keeping the closed popover's view
+alive inside its hidden window, where SwiftUI kept re-rendering it (the energy list alone was 12 of 40 s samples).
+The view is now built once, kept, and taken out of the window while the popover is closed. A 35 s `sample`
+shows 32 ms of main-thread work in total.
 
-Not measured: dashboard page-switch time, layout jump (nothing could be watched on screen). The idle CPU rise
-from 0.05 % to 0.30 % was not chased down; the "before" figure was taken plugged in and the "after" on battery
-(more power-source notifications), and the popover view is now kept alive, so either may be the cause.
+Raw files: `docs/perf/before-idle-120s.txt`, `after-idle-600s.txt` (first pass), `after2-idle-600s.txt` (now).
+Tools: `scripts/measure-popover.sh` (uses `chargegarden://popover?state=open|closed`), `scripts/sample-summary.py`.
 
-Helper log level / rotation: done in helper v4, **not active** until the helper is updated.
+Not measured: dashboard page-switch time. Helper log level / rotation: done in helper v4, **not active** until the helper is updated.
+
+## Part C2 — What the UI looks like
+
+`ChargeGarden --snapshots <dir>` renders every dashboard page, the popover (normal and edit mode) and the live
+status icons to PNG without showing anything on screen. The current set is in `docs/snapshots/` (15 files).
+I looked at all the main ones: popover, popover edit mode, status icons, Dashboard, Charge Control, Menu Bar,
+Sleep Behavior, Energy Use, Schedule, General. Found and fixed: graph headlines showed "664.0 Cycles" / "62.0 %";
+menu bar slider labels touched their sliders. Everything else rendered as intended with live data (Power Flow
+32.4 W → +16.4 W battery / 16.7 W Mac; energy list with three real apps; sailing range dashed under the slider).
+Snapshots can't show hover, drag, press-and-hold or the real menu bar, so those stay on the checklist.
+
+**Seen in the snapshot and worth knowing:** macOS's own Charge Limit (System Settings → Battery → Charging) is
+set to 80 %. ChargeGarden shows a warning for it: with that setting, **Top Up and Calibration stop at 80 %**
+on this Mac. I did not change it (it is yours to change).
 
 ## Part D — Needs owner
 
 1. **Update the helper (blocks five rows).** Open the Dashboard → *Update helper…* → enter your password. Then run
    `"/Library/Application Support/ChargeGarden/batt" version` → expect Daemon `0.8.0-chargegarden.4.0`, and
    `batt status` → Upper limit 80 %. `ps aux | grep "batt daemon"` should no longer show `--log-level=debug`.
-2. **Shortcuts app.** Open Shortcuts → new shortcut → search "ChargeGarden". Expect 17 actions. Run *Get Charge Limit* → 80. If nothing is listed, the ad-hoc signature is the cause and the URL actions are the working route.
+2. **Shortcuts app.** Open Shortcuts → new shortcut → search "ChargeGarden". Expect 17 actions. Run *Get Charge Limit* → 80.
+2b. **macOS Charge Limit.** System Settings → Battery → Charging is set to 80 %. Raise it to 100 % if you want Top Up and Calibration to go past 80 %.
 3. **MagSafe LED** (after step 1; Settings → MagSafe LED → Indicate Charge Limit on). At 80 % and plugged in: green within 30 s. Below 75 %: orange. Start Discharge: steady orange, or blinking orange with Blink on. Always Off: dark within 30 s.
 4. **Top Up unplug.** Plugged in, press Top Up, then pull the cable. Within 30 s `batt status` shows Upper limit 80 %.
 5. **Discharge.** Plugged in above 75 %, set limit 5 % under the current level and press Discharge. Within 60 s `pmset -g batt` says "Battery Power" with the cable still in; it stops at the target and returns to "AC Power". With an external display and the lid closed (after step 1) the Mac must stay awake until it finishes.
@@ -229,5 +243,4 @@ Helper log level / rotation: done in helper v4, **not active** until the helper 
 8. **Lock on lid close / mute / display sleep.** With Disable Sleep until Charge Limit and the three advanced options on, plugged in, no external display: close the lid → screen is locked when reopened; let the display sleep → sound is muted, and unmuted on wake.
 9. **Fast User Switching.** Switch to another macOS user and back: `batt status` shows your limit within 10 s of coming back.
 10. **Full Calibration.** Start it when you can leave the Mac plugged in for several hours: expect charge to 100 % → discharge to 10 % with the cable in → charge to 100 % → back to 80 %. Never run by me.
-11. **Look at it.** Live Status icon style (Settings → Menu Bar → Main Icon Style), popover edit mode by holding the bottom edge, dragging widgets, hover-Quit in the energy list, the dashed sailing range under the limit slider, Power Flow diagram. None of this has been seen on screen.
-12. **Charger.** The Mac was unplugged at about 21:51 and is at 61 % on battery. Plug it in; it will charge to 80 % and hold.
+11. **Try the interactions.** Live Status icon style (Settings → Menu Bar → Main Icon Style), popover edit mode by holding the bottom edge, dragging widgets, hover-Quit in the energy list. Static layout is in `docs/snapshots/`.

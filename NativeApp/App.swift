@@ -11,7 +11,12 @@ import UserNotifications
     func application(_ application: NSApplication, open urls: [URL]) {
         let model = BatteryModel.shared
         for url in urls {
-            if url.scheme == "chargegarden", url.host == "popover" { statusController?.togglePopover(); continue }
+            if url.scheme == "chargegarden", url.host == "popover" {
+                // chargegarden://popover toggles; ?state=open / ?state=closed set it explicitly.
+                let wanted = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "state" }?.value
+                if wanted == nil || (wanted == "open") != (statusController?.popoverIsShown ?? false) { statusController?.togglePopover() }
+                continue
+            }
             do { let request = try AutomationRequest(url: url); Task { await model.run(request) } }
             catch { model.message = error.localizedDescription }
         }
@@ -19,6 +24,12 @@ import UserNotifications
     func applicationDidFinishLaunching(_ notification: Notification) {
         let model = BatteryModel.shared
         UNUserNotificationCenter.current().delegate = self
+        if let directory = Snapshots.directory {
+            NSApplication.shared.setActivationPolicy(.accessory)
+            DispatchQueue.main.async { NSApplication.shared.windows.forEach { $0.orderOut(nil) } }
+            Task { await Snapshots.run(model: model, to: directory) }
+            return
+        }
         statusController = StatusBarController(model: model)
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.statusController?.prewarmPopover() }
         if CommandLine.arguments.contains("--install-helper") || CommandLine.arguments.contains("--apply-longevity") {

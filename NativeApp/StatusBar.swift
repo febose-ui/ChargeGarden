@@ -104,7 +104,12 @@ enum StatusIcon {
         if popover.contentViewController == nil { popover.contentViewController = popoverContent }
         model.popoverShown = true
     }
-    func popoverDidClose(_ notification: Notification) { model.popoverShown = false }
+    func popoverDidClose(_ notification: Notification) {
+        model.popoverShown = false
+        // Take the (still built) view out of the popover's hidden window: SwiftUI only re-renders a
+        // hosting view that sits in a window, so a closed popover costs no CPU when readings change.
+        popover.contentViewController = nil
+    }
     /// Click-to-visible time, logged at debug level (`log stream --level debug --predicate 'subsystem == "local.chargegarden.app"'`).
     private var popoverRequested: CFAbsoluteTime = 0
     private static let perfLog = Logger(subsystem: "local.chargegarden.app", category: "performance")
@@ -181,10 +186,11 @@ enum StatusIcon {
     }
     /// Builds and lays out the popover once, shortly after launch, so the first click is as fast as the rest.
     func prewarmPopover() {
-        guard popover.contentViewController == nil else { return }
-        popover.contentViewController = popoverContent
+        guard !popover.isShown else { return }
+        _ = popoverContent.view
         popoverContent.view.layoutSubtreeIfNeeded()
     }
+    var popoverIsShown: Bool { popover.isShown }
     func togglePopover() {
         guard let button = item.button else { return }
         if popover.isShown { popover.performClose(nil); return }

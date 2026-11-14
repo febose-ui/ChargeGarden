@@ -152,7 +152,7 @@ struct TelemetryGraph: View {
     var body: some View {
         let points = self.points
         return CareCard(title: definition.title, symbol: definition.symbol) {
-            if let point = points.last, let value = value(point) { Text(String(format: "%.1f ", value) + unit).font(.system(size: 30, weight: .semibold, design: .rounded)).foregroundStyle(model.accentColor) }
+            if let point = points.last, let value = value(point) { Text(String(format: kind == "temperatureGraph" || kind == "powerGraph" ? "%.1f " : "%.0f ", value) + unit).font(.system(size: 30, weight: .semibold, design: .rounded)).foregroundStyle(model.accentColor) }
             TelemetryChart(samples: points.compactMap { point in value(point).map { ChartSample(time: point.time, value: $0) } }, title: definition.title, color: model.accentColor).equatable()
             if kind == "levelGraph" { Text((model.battery.charging ? "Time to Full: " : "Time Remaining: ") + model.metric("remaining")).font(.caption).foregroundStyle(.secondary) }
             if kind == "powerGraph" {

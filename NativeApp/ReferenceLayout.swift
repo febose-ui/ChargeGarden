@@ -244,9 +244,9 @@ struct MenuBarSettings: View {
             }
         }
         CareCard(title: "Fine-tune", symbol: "slider.horizontal.3") {
-            Slider(value: model.preference(\.menuSpacing), in: 0...20, step: 1) { Text("Menu Bar Item Spacing") }
+            Slider(value: model.preference(\.menuSpacing), in: 0...20, step: 1) { Text("Menu Bar Item Spacing").padding(.trailing, 10) }
             Text("Gap between items: \(Int(model.state.preferences.menuSpacing)) pt (needs at least two items)").font(.caption)
-            Slider(value: model.preference(\.updateInterval), in: 2...20, step: 1) { Text("Menu Bar Update Interval") }
+            Slider(value: model.preference(\.updateInterval), in: 2...20, step: 1) { Text("Menu Bar Update Interval").padding(.trailing, 10) }
             Text("Values refresh every \(Int(model.state.preferences.updateInterval)) s (5–10 s recommended). State changes update the menu bar immediately.").font(.caption)
             Picker("Menu Bar Right-Click", selection: model.preference(\.rightClickAction)) {
                 Text("Do Nothing").tag("none"); Text("Start/Stop Charging").tag("toggleCharging")
