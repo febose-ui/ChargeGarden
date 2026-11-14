@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import Combine
+import os
 
 /// ChargeGarden's own menu bar glyphs: a leaf with a small badge for the current state.
 extension Notification.Name { static let chargeGardenShowPopover = Notification.Name("ChargeGardenShowPopover") }
@@ -104,6 +105,13 @@ enum StatusIcon {
         model.popoverShown = true
     }
     func popoverDidClose(_ notification: Notification) { model.popoverShown = false }
+    /// Click-to-visible time, logged at debug level (`log stream --level debug --predicate 'subsystem == "local.chargegarden.app"'`).
+    private var popoverRequested: CFAbsoluteTime = 0
+    private static let perfLog = Logger(subsystem: "local.chargegarden.app", category: "performance")
+    func popoverDidShow(_ notification: Notification) {
+        let ms = (CFAbsoluteTimeGetCurrent() - popoverRequested) * 1000
+        Self.perfLog.debug("popover shown in \(ms, format: .fixed(precision: 1)) ms")
+    }
     func update() {
         guard let button = item.button else { return }
         let preferences = model.state.preferences
@@ -171,12 +179,21 @@ enum StatusIcon {
         }
         togglePopover()
     }
+    /// Builds and lays out the popover once, shortly after launch, so the first click is as fast as the rest.
+    func prewarmPopover() {
+        guard popover.contentViewController == nil else { return }
+        popover.contentViewController = popoverContent
+        popoverContent.view.layoutSubtreeIfNeeded()
+    }
     func togglePopover() {
         guard let button = item.button else { return }
         if popover.isShown { popover.performClose(nil); return }
         popover.animates = model.state.preferences.popupAnimation
+        popoverRequested = CFAbsoluteTimeGetCurrent()
         if popover.contentViewController == nil { popover.contentViewController = popoverContent }
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        let ms = (CFAbsoluteTimeGetCurrent() - popoverRequested) * 1000
+        Self.perfLog.debug("popover show() returned in \(ms, format: .fixed(precision: 1)) ms")
         popover.contentViewController?.view.window?.makeKey()
     }
     private func showContext() {

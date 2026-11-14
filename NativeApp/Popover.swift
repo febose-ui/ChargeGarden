@@ -18,15 +18,12 @@ enum PopoverCatalog {
     }
 }
 
-/// Keeps the popover's SwiftUI tree mounted (so it opens instantly at its final size) while only
-/// rendering the widgets when the popover is actually on screen.
+/// The popover's SwiftUI tree stays mounted at its final size, so opening it only has to put an
+/// already laid-out view on screen. While it is closed the hosting view is in no window (nothing is
+/// drawn) and the model stops publishing live readings (`visibleUI`), so it costs nothing at idle.
 struct PopoverRoot: View {
     @ObservedObject var model: BatteryModel
-    var body: some View {
-        Group {
-            if model.popoverShown { PopoverView(model: model) } else { Color.clear }
-        }.frame(width: 440, height: 720)
-    }
+    var body: some View { PopoverView(model: model).frame(width: 440, height: 720) }
 }
 
 struct PopoverView: View {

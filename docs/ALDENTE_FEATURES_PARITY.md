@@ -124,6 +124,68 @@ Baseline counts (sub-option rows): WORKS 46 · PARTIAL 39 · MISSING 14 · NOT P
 
 ---
 
-## Part B — Current status
+## Part B — Current status (14 Nov 2026 22:10, app 3.2.0)
 
-Updated as fixes land; see the end of this file.
+**Read this first.** The app (3.2.0) is installed and running. The root helper that is *running* is still
+the old one (`0.8.0-chargegarden.3.2`, garden v3): installing the new helper (`…chargegarden.4.0`, garden v4,
+bundled inside the app) needs an administrator password, which was not available during this run. Every row
+that depends on helper v4 is marked **NEEDS HELPER UPDATE**: the code is built and unit-tested, but it is not
+doing anything on this Mac yet. One click fixes all of them: Dashboard → *Update helper…* → password.
+
+Evidence words: *Live* = observed on this Mac tonight; *Unit* = automated check (170 Swift checks in
+`scripts/check-native.sh`, 98 Go cases in `scripts/build-backend.sh`); *Code* = implemented, read, not exercised.
+Nothing in the UI was looked at on screen (no screen-recording permission), so every purely visual claim is
+*Unit*/*Code* at best and is on the owner checklist.
+
+| # | Feature / sub-option | Now | Evidence |
+|---|---|---|---|
+| 1 | Apps Using Significant Energy — dashboard + popover widget | WORKS | Helper `powermetrics` sampler → `EnergyWidget`. Live in the 3.0.1 run (138 rows); sampler only runs while the widget is on screen. Not re-watched on screen tonight. |
+| 1 | — Low / Medium / High | WORKS | Thresholds 5 / 20 / 100 energy impact, helpers grouped under their app, averaged. Unit (7 checks). |
+| 1 | — Include Background Processes | WORKS | Unit. |
+| 1 | — Quit on hover | WORKS | Hover shows Quit, acts at once, never offered for background services. Unit for the rule; hover itself unseen. |
+| 2 | Automatic Discharge (all four rows) | WORKS | Go `TestGardenAutomaticDischarge`, `TestGardenCalibrationTakesPriority`. Not run live tonight (charger was unplugged for most of the run, battery ≤ 71 %). |
+| 3 | Calibration — 4 phases, pause/resume/cancel, heat paused, After macOS Calibration, lock, schedule templates | WORKS | Go `TestCalibrationWaitsForRealFullCharge`, `TestPausedCalibrationRetainsControl`, `TestCalibrationResumeRestoresCharging`, `TestCalibrationErrorRestoresAdapterAndTarget`, `TestMacOSOverrideRejectsModeChange`. **Never run for real** (safety rule) → owner checklist. |
+| 3 | — Calibration widget appears by itself in the popover | WORKS | Unit "Calibration widget appears only while calibrating". |
+| 4 | Charge Limiter | WORKS | **Live**: `chargegarden://action?name=setLimit&target=78` → `batt status` "Upper limit: 78%", lower 73; back to 80 → 80/75. |
+| 5 | MagSafe LED — Indicate Charge Limit and every edge-case row (sailing, heat, sleep pause, app-closed pause, Top Up, calibration, steady orange in discharge, blink, Always Off, Off During Sleep + back on after wake) | NEEDS HELPER UPDATE | Go `TestGardenLEDDecisionSpecTables` (27 cases, one per spec row). Running helper v3 only does the old green/orange. The setting itself is currently **off** on this Mac (`controlMagSafeLED: disabled`), which is why `batt status` shows ✘ — that was never a bug. |
+| 5 | — MagSafe 2 behaviour | NOT POSSIBLE ON THIS MAC | MagSafe 3 Mac, arm64-only helper. |
+| 6 | Disable Sleep until Charge Limit | WORKS | Upstream batt assertion; Go `TestDisablingChargeSleepPreventionReleasesAssertion`. Not watched live tonight. |
+| 6 | — independent of Stop Charging when Sleeping | WORKS | Two toggles. Code. |
+| 6 | — Display sleep Follow macOS / Never; mute; lock on lid close | WORKS | Event-driven (IOKit clamshell + display notifications). Unit (5 checks) for the rules; the physical lid/display part is on the owner checklist. |
+| 7 | Discharge | WORKS | Go tests; **Live in the 3.0.1 run** (`audit/charging-integration-3.0.1.json`), not repeated tonight: unplugged / below 72 %. |
+| 7 | — sleep disabled in clamshell mode during discharge | NEEDS HELPER UPDATE | Go `TestDischargeKeepsAwake`; app reports the external display to helper v4. |
+| 8 | Fast User Switching — re-apply my limit (on by default), schedules wait while inactive | WORKS | Unit (5 checks). Real user switch → owner checklist. |
+| 8 | — other user doesn't run the app | WORKS | Root helper keeps the last limit. Code. |
+| 9 | Hardware Battery Percentage — menu bar item (whole %, `--`), popover row, features use macOS % | WORKS | Unit "Hardware percentage: whole percent, -- when unreadable". |
+| 10 | Heat Protection — Max. Temp + 5-minute hysteresis | WORKS | **Live**: threshold 25 °C at 30.7 °C → `heatHeld: true`, current 1261 mA → 0 mA within 15 s; threshold back to 35 °C → released exactly after the 5-minute window (21:48:27 → 21:53:59). Go `TestGardenHeatHysteresis`. |
+| 10 | — disabled during Calibration | WORKS | Go `TestGardenCalibrationTakesPriority`. |
+| 11 | Live Status Icons — four states (+ heat / Top Up / calibration badges), default style | WORKS | Unit (5 state checks). Default for new installs; **this Mac keeps its saved "Leaf" style** — pick *Live Status* in Settings → Menu Bar to see it. Glyphs unseen. |
+| 12 | Low Power Mode — Always Off / Always On / Only on Battery / Only on Power Adapter | WORKS | **Live**: `lowPowerOn` → `pmset -g custom` both sources 1; `lowPowerOff` → both 0; restored to battery 1 / AC 0 (what it was). Unit for the four-choice mapping. |
+| 12 | — popover widget Full / Compact | WORKS | Code. |
+| 12 | — High Power Mode | NOT POSSIBLE ON THIS MAC | MacBook Air M4; actions refuse with a clear message (Unit). |
+| 13 | Menu bar — icon styles incl. none, Show Percentage, LPM tint, Health/Specs/Adapter/Status items, reorder, hide icon per item, spacing 0–20 pt, interval 2–20 s, right-click choices, Reset, Clear All, Don't Show rule | WORKS | Unit (6 checks) + Code. The fake "Compact Battery" style is gone. |
+| 13 | — each value as its own menu bar item | PARTIAL | Values are drawn side by side inside ChargeGarden's single status item with the exact chosen gap. Looks the same, but macOS treats it as one item (you can't ⌘-drag values apart). Deliberate: one item is cheaper to redraw. |
+| 14 | Popover — edit mode (button + press-and-hold bottom edge), add/remove/drag, Specifications row picker, five graphs, Status widget, three presets, Show Percentage, Show on Startup | WORKS | Unit (6 checks: presets match the spec, every catalog entry renders a real widget). Gestures and drag unseen → owner checklist. |
+| 15 | Power Flow — four-case diagram, click Mac for breakdown, stream badge, < 1 W hidden, dashboard bar | WORKS | Unit (7 checks). |
+| 15 | — SoC / Display / USB / Other | PARTIAL | SoC (IOReport) and Other are real. **Display and USB rows only appear if macOS reports them; this Mac reports neither**, so here the breakdown is SoC + Other. No data source found. |
+| 16 | Sailing Mode — interval, examples, off during Top Up/Calibration, dashed range on the slider | WORKS | Live: 80/75 in `batt status`; Go `TestSailingRangeAndReconnection`; Unit (5 checks). Dashed line unseen. |
+| 17 | Schedule — all actions, repeats, catch-up, history | WORKS | Unit (schedule checks in `Checks.swift` + 6 parity checks). No real task was left to fire tonight. |
+| 18 | Shortcuts — 17 actions exported (Top Up, Pause Charging, Set Charge Limit, Start Calibration, Start Discharge, Get State / Percentage / Temperature / Charge Limit, Enable/Disable Low Power Mode, …) | PARTIAL | Metadata lists all 17 and the logic behind each is the same `perform` path tested live via URLs. **Not confirmed inside the Shortcuts app.** The system log shows App Intents registration errors at launch (`com.apple.linkd.autoShortcut`), probably because the app is ad-hoc signed; whether the actions still show up in Shortcuts needs a look → owner checklist. |
+| 18 | — Set MagSafe LED Green / Orange / Orange blinking / Off | NEEDS HELPER UPDATE | Refuses with "needs the updated helper" on v3 (Unit). |
+| 18 | — Enable/Disable High Power Mode | NOT POSSIBLE ON THIS MAC | |
+| 18 | — URL actions | WORKS | **Live**: setLimit, stopCharging, resume, topUp, lowPowerOn/Off all changed real state (see rows 4, 12, 20, 22). |
+| 19 | Sleep Control — durations, remaining time, Stop, re-enable at %, re-enable when unplugged | WORKS | **Live**: helper `/garden/sleep` on → `pmset -g` `SleepDisabled 1`; off → `0`. Go `TestManualSleepEscapeConditions`. Default for "when unplugged" is now off; **this Mac keeps its saved "on"**. |
+| 20 | Stop Charging when App Closed | WORKS | Was BROKEN (stayed paused forever). Unit (5 checks). **Live** for the pause itself: 1675 mA → 0 mA within 60 s, resume → 1261 mA. The quit/relaunch path was not exercised live (setting is off on this Mac) → owner checklist. |
+| 21 | Stop Charging when Sleeping — example 1 | WORKS | Setting on in `batt status`. Real sleep → owner checklist. |
+| 21 | — example 2 (resume after wake) | NEEDS HELPER UPDATE | Explicit resume added in helper v4; v3 relies on the next loop. |
+| 22 | Top Up | WORKS | **Live**: `topUp` → limit 100, status "Top Up · hold at 100% until unplugged", `restoreLimit 80`; cancel → `Upper limit: 80%`. Unplug-restore: Go `TestGardenTopUpHoldsUntilUnplugged`; physical unplug → owner checklist. |
+| — | Helper log level info by default, debug toggle, log rotation at 2 MB | NEEDS HELPER UPDATE | Go `TestRotateLogFile`, `TestApplyGardenLogLevel`. Running daemon is still `--log-level=debug`, `/tmp/batt.log` 158 KB unrotated. |
+
+### Still not right (honest list)
+
+1. **Helper v4 is not installed.** MagSafe LED rules, LED shortcut, clamshell discharge, resume-after-wake and info-level rotated logs are all waiting on it.
+2. **Shortcuts app not confirmed**, and launch logs carry App Intents registration errors.
+3. **Menu bar values share one status item** (row 13).
+4. **Power Flow has no Display / USB numbers on this Mac** (row 15).
+5. **Nothing was seen on screen.** Layout, hover, drag, press-and-hold, icons and the popover are checked by rule, not by eye.
+6. Discharge and Automatic Discharge were not re-run live tonight; the last live discharge evidence is from 4 Nov.

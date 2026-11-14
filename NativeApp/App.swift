@@ -7,10 +7,20 @@ import UserNotifications
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .list] }
     private var quitting = false
     private var statusController: StatusBarController?
+    /// chargegarden://action?name=… runs an action; chargegarden://popover toggles the popover.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let model = BatteryModel.shared
+        for url in urls {
+            if url.scheme == "chargegarden", url.host == "popover" { statusController?.togglePopover(); continue }
+            do { let request = try AutomationRequest(url: url); Task { await model.run(request) } }
+            catch { model.message = error.localizedDescription }
+        }
+    }
     func applicationDidFinishLaunching(_ notification: Notification) {
         let model = BatteryModel.shared
         UNUserNotificationCenter.current().delegate = self
         statusController = StatusBarController(model: model)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.statusController?.prewarmPopover() }
         if CommandLine.arguments.contains("--install-helper") || CommandLine.arguments.contains("--apply-longevity") {
             Task {
                 if CommandLine.arguments.contains("--install-helper") { await model.install() }
@@ -69,11 +79,11 @@ import UserNotifications
     @StateObject private var model = BatteryModel.shared
     var body: some Scene {
         WindowGroup("ChargeGarden") {
-            ReferenceAppView(model: model).onOpenURL { url in
-                do { let request = try AutomationRequest(url: url); Task { await model.run(request) } }
-                catch { model.message = error.localizedDescription }
-            }
-        }.defaultSize(width: 1000, height: 810).windowResizability(.contentMinSize)
+            ReferenceAppView(model: model)
+        }
+        // URL actions go to the app delegate, so running one never opens a dashboard window.
+        .handlesExternalEvents(matching: [])
+        .defaultSize(width: 1000, height: 810).windowResizability(.contentMinSize)
     }
 }
 #endif
