@@ -174,9 +174,11 @@ struct EnergyOptions: View {
     @ObservedObject var model: BatteryModel
     var body: some View {
         CareCard(title: "Energy Use", symbol: "waveform.path.ecg") {
-            Picker("Show Apps Above", selection: model.preference(\.energyUsageThreshold)) { Text("Low Usage").tag("low"); Text("Medium Usage").tag("medium"); Text("High Usage").tag("high") }
+            Picker("Show Apps Above", selection: model.preference(\.energyUsageThreshold)) { Text("Low Usage").tag("low"); Text("Medium Usage (macOS default)").tag("medium"); Text("High Usage").tag("high") }
+            Text("Low lists apps with light energy use too; Medium is close to what macOS reports; High only shows the most demanding apps, such as video editors, 3D tools and games.").font(.caption).foregroundStyle(.secondary)
             Toggle("Include Background Processes", isOn: model.preference(\.includeBackground))
-            Toggle("Compact Power Mode Widget", isOn: model.preference(\.compactPowerMode))
+            Text("Also lists background processes and system services (for example mediaanalysisd). They usually can't be quit safely, so they have no Quit button.").font(.caption).foregroundStyle(.secondary)
+            Picker("Power Mode widget", selection: model.preference(\.compactPowerMode)) { Text("Full").tag(false); Text("Compact (only while Low or High Power Mode is on)").tag(true) }
         }
     }
 }

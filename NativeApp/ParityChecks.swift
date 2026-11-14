@@ -67,6 +67,17 @@ import Foundation
         check(!SleepPolicy.shouldLock(lidJustClosed: true, enabled: true, sleepPrevented: true, pluggedIn: false, externalDisplay: false), "No lock when unplugged")
         check(!SleepPolicy.shouldLock(lidJustClosed: true, enabled: true, sleepPrevented: false, pluggedIn: true, externalDisplay: false), "No lock when ChargeGarden isn't keeping the Mac awake")
         check(SleepPolicy.holdDisplay(neverSleepDisplay: true, sleepPrevented: true) && !SleepPolicy.holdDisplay(neverSleepDisplay: false, sleepPrevented: true) && !SleepPolicy.holdDisplay(neverSleepDisplay: true, sleepPrevented: false), "Display sleep: Never holds the display only while sleep is prevented")
+        // Apps Using Significant Energy: helpers count toward their app; thresholds; background filter.
+        let samples = [EnergyProcess(pid: 10, name: "Browser", impact: 15), EnergyProcess(pid: 11, name: "Browser Helper (Renderer)", impact: 30), EnergyProcess(pid: 20, name: "mediaanalysisd", impact: 40), EnergyProcess(pid: 30, name: "Notes", impact: 6)]
+        let grouped = EnergyUsage.group(samples, previous: [], responsible: { $0 == 11 ? 10 : $0 }, apps: [10: ("Browser", true), 30: ("Notes", true)])
+        check(grouped.first { $0.pid == 10 }?.impact == 45 && grouped.count == 3, "Helper processes count toward the app that owns them")
+        check(EnergyUsage.rows(grouped, threshold: "medium", includeBackground: false).map(\.pid) == [10], "Medium shows regular apps at or above 20")
+        check(EnergyUsage.rows(grouped, threshold: "low", includeBackground: false).map(\.pid) == [10, 30], "Low also shows light apps")
+        check(EnergyUsage.rows(grouped, threshold: "medium", includeBackground: true).map(\.pid) == [10, 20], "Include Background Processes adds services like mediaanalysisd")
+        check(EnergyUsage.rows(grouped, threshold: "high", includeBackground: true).isEmpty, "High only shows the most power-hungry apps")
+        check(EnergyUsage.rows(grouped, threshold: "medium", includeBackground: true).first { $0.pid == 20 }?.canQuit == false, "Background processes can't be quit from the list")
+        let smoothedApps = EnergyUsage.group([EnergyProcess(pid: 10, name: "Browser", impact: 5)], previous: grouped, responsible: { $0 }, apps: [10: ("Browser", true)])
+        check(smoothedApps.first?.impact == 25, "Readings are averaged with the previous sample")
         // Power Flow: the four cases from the spec.
         let atLimit = PowerFlowModel.make(adapter: 9.6, battery: 0, system: 9.6, externalPower: true, soc: 1.2)
         check(atLimit.flowCase == .atLimit && atLimit.adapterToMac == 9.6 && atLimit.adapterToBattery == 0, "Power Flow 1: at the limit the charger powers the Mac")

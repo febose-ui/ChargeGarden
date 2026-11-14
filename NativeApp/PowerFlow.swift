@@ -82,7 +82,7 @@ struct PowerFlowView: View {
                 }
                 Text("SoC is the chip (CPU, GPU, Neural Engine, memory). Display and USB appear when the Mac reports them; Other is everything not measured separately. Streams under 1 W are hidden.").font(.caption2).foregroundStyle(.secondary)
             }
-        }
+        }.onAppear { model.widgetAppeared("flow") }.onDisappear { model.widgetDisappeared("flow") }
     }
 }
 
@@ -163,5 +163,6 @@ struct PowerFlowBar: View {
             }.font(.callout.monospacedDigit())
             if expanded { PowerFlowView(model: model) }
         }.padding(12).background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 14))
+        .onAppear { model.widgetAppeared("flow") }.onDisappear { model.widgetDisappeared("flow") }
     }
 }

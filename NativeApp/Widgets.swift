@@ -193,41 +193,67 @@ struct PowerModeWidget: View {
         }.disabled(!model.gardenReady || model.busy)
     }
 }
+/// Apps Using Significant Energy (spec section 1). Helper processes count toward the app that
+/// launched them, as in macOS; Quit appears when the pointer is over a row.
 struct EnergyWidget: View {
     @ObservedObject var model: BatteryModel
-    @State private var confirming: Int32?
-    struct Row { var process: EnergyProcess; var name: String; var regular: Bool }
-    /// One pass over the sampled processes with a single app lookup table, instead of creating
-    /// several NSRunningApplication objects per process on every redraw.
-    var rows: [Row] {
-        let threshold = model.state.preferences.energyUsageThreshold == "low" ? 0.1 : model.state.preferences.energyUsageThreshold == "high" ? 10.0 : 1.0
-        var apps: [Int32: NSRunningApplication] = [:]
-        for app in NSWorkspace.shared.runningApplications { apps[app.processIdentifier] = app }
-        return model.energyProcesses.lazy.filter { $0.impact >= threshold }.compactMap { process -> Row? in
-            let app = apps[Int32(process.pid)]
-            let regular = app?.activationPolicy == .regular
-            guard regular || self.model.state.preferences.includeBackground else { return nil }
-            return Row(process: process, name: app?.localizedName ?? process.name, regular: regular)
-        }.sorted { $0.process.impact > $1.process.impact }.prefix(8).map { $0 }
-    }
+    @State private var hovered: Int32?
     var body: some View {
-        let rows = self.rows
+        let rows = EnergyUsage.rows(model.energyApps, threshold: model.state.preferences.energyUsageThreshold, includeBackground: model.state.preferences.includeBackground)
         return CareCard(title: "Apps Using Significant Energy", symbol: "waveform.path.ecg") {
             if !model.energyError.isEmpty { Text(model.energyError).font(.caption).foregroundStyle(.secondary).lineLimit(3) }
-            else if rows.isEmpty { Text("No apps above the selected energy threshold.").font(.caption).foregroundStyle(.secondary) }
-            ForEach(rows, id: \.process.pid) { row in
-                HStack {
+            else if rows.isEmpty { Text("No apps above the selected energy level.").font(.caption).foregroundStyle(.secondary) }
+            ForEach(rows) { row in
+                HStack(spacing: 8) {
+                    if let icon = row.icon { Image(nsImage: icon).resizable().frame(width: 16, height: 16) } else { Image(systemName: "gearshape").frame(width: 16) }
                     Text(row.name).lineLimit(1)
-                    Spacer(); Text(String(format: "%.1f", row.process.impact)).monospacedDigit()
-                    if row.regular { Button("Quit…") { confirming = row.process.pid } }
-                }.font(.caption)
+                    Spacer()
+                    if hovered == row.pid && row.canQuit {
+                        Button("Quit") { NSRunningApplication(processIdentifier: row.pid)?.terminate() }.controlSize(.small)
+                    } else { Text(EnergyUsage.label(row.impact)).foregroundStyle(.secondary) }
+                }.font(.caption).frame(height: 20).contentShape(Rectangle())
+                .onHover { inside in hovered = inside ? row.pid : (hovered == row.pid ? nil : hovered) }
             }
-            Text("Measured energy impact · macOS powermetrics").font(.caption2).foregroundStyle(.secondary)
-        }.alert("Quit this app?", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } })) {
-            Button("Cancel", role: .cancel) { confirming = nil }
-            Button("Quit") { if let pid = confirming { NSRunningApplication(processIdentifier: pid)?.terminate() }; confirming = nil }
-        } message: { Text("The app may ask you to save your open work.") }
+            Text("Measured energy impact (macOS powermetrics), averaged over recent samples.").font(.caption2).foregroundStyle(.secondary)
+        }.onAppear { model.widgetAppeared("activity") }.onDisappear { model.widgetDisappeared("activity") }
     }
+}
+struct EnergyApp: Equatable, Identifiable {
+    var pid: Int32; var name: String; var impact: Double; var regular: Bool
+    var id: Int32 { pid }
+}
+enum EnergyUsage {
+    /// Energy-impact levels (per second, as powermetrics reports them) for "Show Apps Above".
+    /// Medium is the default and is where macOS's own battery menu starts listing apps.
+    static func threshold(_ level: String) -> Double { level == "low" ? 5 : level == "high" ? 100 : 20 }
+    static func label(_ impact: Double) -> String { impact >= 100 ? "High" : impact >= 20 ? "Medium" : "Low" }
+    struct Row: Identifiable { var pid: Int32; var name: String; var impact: Double; var canQuit: Bool; var icon: NSImage?; var id: Int32 { pid } }
+    static func rows(_ apps: [EnergyApp], threshold level: String, includeBackground: Bool) -> [Row] {
+        let minimum = threshold(level)
+        return apps.filter { $0.impact >= minimum && ($0.regular || includeBackground) }.sorted { $0.impact > $1.impact }.prefix(8).map { app in
+            let running = NSRunningApplication(processIdentifier: app.pid)
+            return Row(pid: app.pid, name: app.name, impact: app.impact, canQuit: app.regular && app.pid != ProcessInfo.processInfo.processIdentifier, icon: running?.icon)
+        }
+    }
+    /// Groups per-process samples under the app responsible for them and smooths each app's value
+    /// with the previous reading, so one busy second doesn't make an app jump in and out of the list.
+    static func group(_ processes: [EnergyProcess], previous: [EnergyApp], responsible: (Int32) -> Int32, apps: [Int32: (name: String, regular: Bool)]) -> [EnergyApp] {
+        var totals: [Int32: Double] = [:], names: [Int32: String] = [:]
+        for p in processes {
+            let owner = responsible(p.pid)
+            let key = apps[owner] != nil ? owner : p.pid
+            totals[key, default: 0] += p.impact
+            if names[key] == nil { names[key] = apps[key]?.name ?? (key == p.pid ? p.name : nil) }
+        }
+        let before = Dictionary(previous.map { ($0.pid, $0.impact) }, uniquingKeysWith: { a, _ in a })
+        return totals.map { pid, impact in
+            let smoothed = before[pid].map { ($0 + impact) / 2 } ?? impact
+            return EnergyApp(pid: pid, name: names[pid] ?? "Process \(pid)", impact: smoothed, regular: apps[pid]?.regular ?? false)
+        }
+    }
+    private typealias Responsible = @convention(c) (pid_t) -> pid_t
+    private static let responsibleFunction: Responsible? = dlsym(dlopen(nil, RTLD_NOW), "responsibility_get_pid_responsible_for_pid").map { unsafeBitCast($0, to: Responsible.self) }
+    static func responsiblePID(_ pid: Int32) -> Int32 { let owner = responsibleFunction?(pid) ?? pid; return owner > 0 ? owner : pid }
 }
 /// Sleep Control (spec section 19): prevent sleep on demand for a chosen time.
 struct ManualSleepWidget: View {

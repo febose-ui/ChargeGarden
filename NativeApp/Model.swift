@@ -17,7 +17,7 @@ import ServiceManagement
     @Published var config: [String: Any] = [:]
     @Published var calibration: [String: Any] = [:]
     @Published var careValues: [String: Any] = [:]
-    @Published var energyProcesses: [EnergyProcess] = []
+    @Published var energyApps: [EnergyApp] = []
     @Published var energyError = "Install the helper for measured energy usage."
     @Published var powerModes: [String: Any] = [:]
     let telemetry = TelemetryHistory()
@@ -65,6 +65,14 @@ import ServiceManagement
     @Published var popoverShown = false { didSet { if popoverShown != oldValue { visibilityChanged() } } }
     /// Popover edit mode (Settings → Popover → Open in Edit Mode, or press and hold the bottom edge).
     @Published var popoverEditing = false
+    /// How many instances of a sampled widget ("flow", "activity") are on screen; the chip-power and
+    /// energy samplers only run while their widget can be seen.
+    private(set) var onScreen: [String: Int] = [:]
+    func widgetAppeared(_ id: String) {
+        onScreen[id, default: 0] += 1
+        if onScreen[id] == 1 { if id == "activity" { lastActivityRead = .distantPast }; scheduleRefresh(after: 0) }
+    }
+    func widgetDisappeared(_ id: String) { onScreen[id] = max(0, onScreen[id, default: 0] - 1) }
     var uiVisible: Bool {
         popoverShown || NSApplication.shared.windows.contains { $0.title == "ChargeGarden" && $0.isVisible && !$0.isMiniaturized && $0.occlusionState.contains(.visible) }
     }
@@ -259,7 +267,7 @@ import ServiceManagement
         if snapshot != battery && (!background || visible || snapshot.menuFingerprint != battery.menuFingerprint) { battery = snapshot }
         milestones.observe(snapshot)
         if polling { checkCompetingController() }
-        if visible && !state.preferences.hiddenWidgets.contains("flow") { sampleSoCPower() }
+        if visible && onScreen["flow", default: 0] > 0 { sampleSoCPower() }
         // Graphs sample at the update interval while on screen and every 30 s in the background.
         if state.preferences.backgroundDashboardUpdates || visible { telemetry.append(snapshot, minimumSpacing: visible ? max(4, pollInterval * 0.9) : 30) }
         sleepExtras.synchronize(model: self)
@@ -313,13 +321,16 @@ import ServiceManagement
                 if let powerData = try? await backend.request("/garden/power", payload: nil), powerData != lastPowerData {
                     powerModes = (try? JSONSerialization.jsonObject(with: powerData)) as? [String: Any] ?? [:]; lastPowerData = powerData
                 }
-                if state.preferences.showActivity && visible {
+                if visible && onScreen["activity", default: 0] > 0 {
                     do {
                         let energy = try await backend.request("/garden/energy", payload: nil)
                         let object = try JSONSerialization.jsonObject(with: energy) as? [String: Any] ?? [:]
                         let rows = try JSONSerialization.data(withJSONObject: object["processes"] ?? [])
-                        update(\.energyProcesses, try JSONDecoder().decode([EnergyProcess].self, from: rows)); update(\.energyError, "")
-                    } catch { update(\.energyProcesses, []); update(\.energyError, "Energy sampler unavailable: " + error.localizedDescription) }
+                        let processes = try JSONDecoder().decode([EnergyProcess].self, from: rows)
+                        var apps: [Int32: (name: String, regular: Bool)] = [:]
+                        for app in NSWorkspace.shared.runningApplications { apps[app.processIdentifier] = (app.localizedName ?? "App", app.activationPolicy == .regular) }
+                        update(\.energyApps, EnergyUsage.group(processes, previous: energyApps, responsible: EnergyUsage.responsiblePID, apps: apps)); update(\.energyError, "")
+                    } catch { update(\.energyApps, []); update(\.energyError, "Energy sampler unavailable: " + error.localizedDescription) }
                 }
             }
             let power = await execute("/usr/bin/pmset", ["-g", "custom"])
