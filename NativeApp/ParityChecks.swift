@@ -166,6 +166,12 @@ import Foundation
         do { try await model.perform(.init(action: .highPowerOn)); check(false, "High Power Mode on a Mac without it") } catch { check(error.localizedDescription.contains("isn't available"), "High Power Mode is refused where macOS lacks it") }
         try await model.perform(.init(action: .lowPowerOn))
         check(fake.calls.last!.contains("\"mode\":\"low\""), "Enable Low Power Mode reaches the helper")
+        // Low Power Mode on Macs without High Power Mode: four choices read back from macOS.
+        check(LowPowerPolicy.from(battery: "low", adapter: "low") == .always && LowPowerPolicy.from(battery: "low", adapter: "automatic") == .battery && LowPowerPolicy.from(battery: "automatic", adapter: "low") == .adapter && LowPowerPolicy.from(battery: nil, adapter: nil) == .never, "Low Power Mode policy round trip")
+        model.care = try JSONDecoder().decode(GardenStatus.self, from: Data(#"{"version":4}"#.utf8))
+        await model.setLowPowerPolicy(.battery)
+        let powerCalls = fake.calls.filter { $0.hasPrefix("/garden/power{") }.suffix(2).joined()
+        check(powerCalls.contains("\"source\":\"battery\"") && powerCalls.contains("\"mode\":\"low\"") && powerCalls.contains("\"source\":\"adapter\""), "Only on Battery sets low on battery, automatic on adapter")
         model.care = nil
         return count
     }

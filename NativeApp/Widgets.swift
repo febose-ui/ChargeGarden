@@ -83,7 +83,13 @@ struct ChargeWidget: View {
                 TextField("Target", value: $model.limit, format: .number.precision(.fractionLength(0))).textFieldStyle(.roundedBorder).frame(width: 55).onSubmit { Task { await model.run(.init(action: .setLimit, target: Int(model.limit))) } }
                 Text("%")
             }
-            Slider(value: $model.limit, in: model.state.preferences.allowBelow80 ? 20...100 : 80...100, step: 1).accessibilityLabel("Charge limit")
+            let range: ClosedRange<Double> = model.state.preferences.allowBelow80 ? 20...100 : 80...100
+            Slider(value: $model.limit, in: range, step: 1).accessibilityLabel("Charge limit")
+            // Sailing range: a dashed line from the lower edge up to the limit.
+            if let delta = model.config["lowerLimitDelta"] as? Int, delta > 0, model.limit < 100 {
+                SailingRangeLine(lower: max(20, model.limit - Double(delta)), upper: model.limit, range: range, color: model.accentColor)
+                    .accessibilityLabel("Sailing range \(Int(max(20, model.limit - Double(delta))))% to \(Int(model.limit))%")
+            }
             HStack {
                 if model.care?.automaticDischarge != true {
                     Button("Discharge") { confirmingDischarge = true }.disabled(!model.gardenReady || !model.capabilities.adapterControl || !model.battery.physicalAdapter || Int(model.limit) >= model.battery.percent || model.busy || model.calibrationActive)
@@ -180,10 +186,20 @@ struct PowerModeWidget: View {
     var body: some View {
         let highSupported = model.powerModes["highSupported"] as? Bool ?? false
         if forceExpanded || !model.state.preferences.compactPowerMode || model.lowPowerBattery || model.lowPowerAdapter || model.powerModes["battery"] as? String == "high" || model.powerModes["adapter"] as? String == "high" {
-            CareCard(title: "Energy Mode", symbol: "leaf") {
-                modePicker("On Battery", source: "battery", high: highSupported)
-                modePicker("On Power Adapter", source: "adapter", high: highSupported)
-                if model.powerModes["highSupported"] as? Bool == false { Text("High Power Mode is not available on this Mac.").font(.caption2).foregroundStyle(.secondary) } else if !model.gardenReady { Text("Install the helper to detect available power modes.").font(.caption2).foregroundStyle(.secondary) }
+            if highSupported {
+                // Macs with High Power Mode: Automatic / Low / High per power source.
+                CareCard(title: "Energy Mode", symbol: "leaf") {
+                    modePicker("On Battery", source: "battery", high: true)
+                    modePicker("On Power Adapter", source: "adapter", high: true)
+                }
+            } else {
+                CareCard(title: "Low Power Mode", symbol: "leaf") {
+                    Picker("Low Power Mode", selection: Binding(get: { LowPowerPolicy.from(battery: model.powerModes["battery"] as? String, adapter: model.powerModes["adapter"] as? String) }, set: { policy in Task { await model.setLowPowerPolicy(policy) } })) {
+                        ForEach(LowPowerPolicy.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }.disabled(!model.gardenReady || model.busy || !model.lowPowerSupported)
+                    if !model.gardenReady { Text("Install the helper to change Low Power Mode.").font(.caption2).foregroundStyle(.secondary) }
+                    else if !model.lowPowerSupported { Text("This Mac doesn't support Low Power Mode.").font(.caption2).foregroundStyle(.secondary) }
+                }
             }
         }
     }
@@ -325,3 +341,18 @@ struct MenuMetric: Identifiable {
     ]
 }
 
+
+/// The dashed sailing range under the charge-limit slider (spec: Sailing Mode).
+struct SailingRangeLine: View {
+    var lower: Double, upper: Double, range: ClosedRange<Double>, color: Color
+    var body: some View {
+        GeometryReader { geo in
+            // The slider's track is inset by about half a knob on each side.
+            let inset = 10.0, width = max(1, geo.size.width - inset * 2), span = range.upperBound - range.lowerBound
+            let x0 = inset + width * (max(range.lowerBound, lower) - range.lowerBound) / span
+            let x1 = inset + width * (min(range.upperBound, upper) - range.lowerBound) / span
+            Path { p in p.move(to: CGPoint(x: x0, y: 2)); p.addLine(to: CGPoint(x: x1, y: 2)) }
+                .stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [4, 3]))
+        }.frame(height: 4).padding(.top, -6).help("Sailing: charging restarts only below the lower end of the dashed range.")
+    }
+}

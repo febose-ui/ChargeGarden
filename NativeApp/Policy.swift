@@ -159,3 +159,18 @@ enum MagSafeSettings {
         mode == "enabled" || (mode == "always-off" && remembered)
     }
 }
+
+/// Low Power Mode on Macs without High Power Mode (spec: one setting with four choices).
+enum LowPowerPolicy: String, CaseIterable {
+    case never, always, battery, adapter
+    var title: String { [.never: "Always Off", .always: "Always On", .battery: "Only on Battery", .adapter: "Only on Power Adapter"][self]! }
+    /// Reads the policy back from the per-source modes macOS stores.
+    static func from(battery: String?, adapter: String?) -> LowPowerPolicy {
+        switch (battery == "low", adapter == "low") {
+        case (true, true): return .always
+        case (true, false): return .battery
+        case (false, true): return .adapter
+        default: return .never
+        }
+    }
+}

@@ -74,19 +74,20 @@ struct AutomationSettings: View {
         } message: { Text("This permanently deletes the task history. It can't be undone.") }
         }
         }
-        .sheet(item: $editing) { task in ScheduleEditor(task: task) { model.saveSchedule($0) } }
+        .sheet(item: $editing) { task in ScheduleEditor(task: task, highPower: model.powerModes["highSupported"] as? Bool == true) { model.saveSchedule($0) } }
     }
 }
 struct ScheduleEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State var task: ScheduledTask
+    var highPower = false
     var save: (ScheduledTask) -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Scheduled battery action").font(.title2.bold())
             Form {
                 TextField("Name", text: $task.name)
-                Picker("Action", selection: $task.action) { ForEach(CareAction.allCases) { Text($0.title).tag($0) } }
+                Picker("Action", selection: $task.action) { ForEach(CareAction.scheduleActions(highPower: highPower) + (CareAction.scheduleActions(highPower: highPower).contains(task.action) ? [] : [task.action]), id: \.self) { Text($0.title).tag($0) } }
                 if task.action.needsTarget { Stepper("Target: \(task.target)%", value: $task.target, in: 20...100) }
                 DatePicker("Start", selection: $task.start)
                 Picker("Repeat", selection: $task.repeatRule) { ForEach(RepeatRule.allCases) { Text($0.title).tag($0) } }
@@ -97,7 +98,8 @@ struct ScheduleEditor: View {
                         }
                     }
                 }
-                Toggle("Catch up if missed while asleep or closed", isOn: $task.catchUp)
+                Toggle("Automatically Catch Up if Missed", isOn: $task.catchUp)
+                Text("ChargeGarden can't act while the Mac sleeps or is off. With this on, a missed run happens once at the next wake or launch. Use it only if you open the Mac most days.").font(.caption).foregroundStyle(.secondary)
                 Toggle("Enabled", isOn: $task.enabled)
             }.formStyle(.grouped)
             HStack { Spacer(); Button("Cancel") { dismiss() }; Button("Save task") { if task.name.trimmingCharacters(in: .whitespaces).isEmpty { task.name = task.action.title }; save(task); dismiss() }.buttonStyle(.borderedProminent) }

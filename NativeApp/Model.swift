@@ -538,6 +538,11 @@ extension BatteryModel {
         catch { message = error.localizedDescription }
         busy = false; await refresh()
     }
+    func setLowPowerPolicy(_ policy: LowPowerPolicy) async {
+        do { try await applyEnergyPolicy(policy.rawValue, high: false); message = "Low Power Mode: " + policy.title + "."; lastActivityRead = .distantPast }
+        catch { message = error.localizedDescription }
+        await refresh()
+    }
     func manualSleep(_ enabled: Bool, minutes: Int? = nil) async {
         guard gardenReady && !busy else { return }
         if enabled && state.preferences.sleepOnUnplug && !BatterySnapshot.read().physicalAdapter {
