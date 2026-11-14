@@ -7,11 +7,7 @@ struct ReferenceAppView: View {
     var body: some View {
         Group {
             if menu {
-                VStack(spacing: 0) {
-                    HStack { Label("ChargeGarden", systemImage: "leaf").font(.headline); Spacer(); Button { showMain() } label: { Image(systemName: "gearshape") } }.padding(16)
-                    ScrollView { WidgetDashboard(model: model, menu: true).padding(16) }
-                    statusFooter
-                }.frame(width: 440, height: 720)
+                PopoverView(model: model)
             } else {
                 HStack(spacing: 0) {
                     sidebar.frame(width: 200)
@@ -178,34 +174,75 @@ struct EnergyOptions: View {
 }
 struct MenuBarSettings: View {
     @ObservedObject var model: BatteryModel
+    let groups: [(String, [String])] = [
+        ("Battery Health", ["health", "capacity", "condition", "cycles"]),
+        ("Battery Specs", ["hardware", "temperature", "remaining", "current", "voltage", "power", "system"]),
+        ("Power Adapter Specs", ["adapterCurrent", "adapterVoltage", "adapterPower"]),
+        ("ChargeGarden Status (shown only while active)", ["calibration", "heat", "sailing", "topUp"])
+    ]
     var body: some View {
         CareCard(title: "Main Icon Style", symbol: "menubar.rectangle") {
             Picker("Style", selection: model.preference(\.iconStyle)) {
-                Text("Don't Show").tag("none"); Text("Leaf").tag("leaf"); Text("Live Status").tag("status"); Text("Battery").tag("battery"); Text("Battery Colored").tag("colored"); Text("Compact Battery").tag("ios")
+                Text("Live Status").tag("status"); Text("ChargeGarden Leaf").tag("leaf"); Text("Battery").tag("battery"); Text("Battery (coloured)").tag("colored"); Text("Don't Show").tag("none")
             }
+            Text("Live Status shows what the Mac is doing: leaf + bolt = charging, leaf + pause = holding at the limit, leaf + arrow = plugged in but running on battery, outline leaf = unplugged. Heat Protection, Top Up and Calibration add their own badge.").font(.caption).foregroundStyle(.secondary)
+            Toggle("Show Percentage", isOn: Binding(get: { model.state.preferences.menuItems.contains("percentage") }, set: { on in model.customize { p in p.menuItems.removeAll { $0 == "percentage" }; if on { p.menuItems.insert("percentage", at: 0) } } }))
             Toggle("Low Power Mode Tint", isOn: model.preference(\.lowPowerTint))
-            Slider(value: model.preference(\.menuSpacing), in: 0...20, step: 1) { Text("Item Spacing") }
-            Text("Item spacing: \(Int(model.state.preferences.menuSpacing))").font(.caption)
-            Slider(value: model.preference(\.updateInterval), in: 2...20, step: 1) { Text("Update Interval") }
-            Text("Update every \(Int(model.state.preferences.updateInterval)) seconds").font(.caption)
-            Picker("Right-Click", selection: model.preference(\.rightClickAction)) { Text("Like Left Click").tag("popover"); Text("Quick Actions").tag("context"); Text("Top Up").tag("topUp"); Text("Pause Charging").tag("pause"); Text("Open Dashboard").tag("dashboard") }
+        }
+        CareCard(title: "Menu Bar Item Catalog", symbol: "square.grid.3x3") {
+            Text("Click an item to add it; click it again to remove it.").font(.caption).foregroundStyle(.secondary)
+            ForEach(groups, id: \.0) { group in
+                Text(group.0).font(.caption.weight(.semibold))
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 6) {
+                    ForEach(group.1, id: \.self) { id in
+                        let on = model.state.preferences.menuItems.contains(id)
+                        Button { model.customize { p in if on { p.menuItems.removeAll { $0 == id } } else { p.menuItems.append(id) } } } label: {
+                            Label(MenuMetric.catalog.first { $0.id == id }?.title ?? id, systemImage: on ? "checkmark.circle.fill" : (MenuMetric.catalog.first { $0.id == id }?.symbol ?? "circle"))
+                        }.controlSize(.small).tint(on ? model.accentColor : nil)
+                    }
+                }
+            }
         }
         CareCard(title: "Selected Menu Bar Items", symbol: "line.3.horizontal") {
-            Text("Drag to reorder. Toggle the icon beside any value.").font(.caption).foregroundStyle(.secondary)
+            Text("Drag to reorder. Click an item to hide or show the icon next to its value.").font(.caption).foregroundStyle(.secondary)
+            if model.state.preferences.menuItems.isEmpty { Text("No items selected.").font(.caption).foregroundStyle(.secondary) }
             ForEach(model.state.preferences.menuItems, id: \.self) { id in
+                let metric = MenuMetric.catalog.first(where: { $0.id == id })
+                let iconHidden = id == "percentage" || model.state.preferences.hiddenItemIcons.contains(id)
                 HStack {
-                    Image(systemName: "line.3.horizontal")
-                    Text(MenuMetric.catalog.first(where: { $0.id == id })?.title ?? id)
+                    Image(systemName: "line.3.horizontal").foregroundStyle(.secondary)
+                    Button {
+                        guard id != "percentage" else { return }
+                        model.customize { p in if p.hiddenItemIcons.contains(id) { p.hiddenItemIcons.removeAll { $0 == id } } else { p.hiddenItemIcons.append(id) } }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if !iconHidden, let symbol = metric?.symbol { Image(systemName: symbol) }
+                            Text(model.metric(id).isEmpty ? (metric?.title ?? id) : model.metric(id)).monospacedDigit()
+                            Text(metric?.title ?? id).foregroundStyle(.secondary)
+                        }
+                    }.buttonStyle(.plain).help(id == "percentage" ? "The percentage sits next to the main icon" : iconHidden ? "Show icon" : "Hide icon")
                     Spacer()
-                    Toggle("Icon", isOn: Binding(get: { model.state.preferences.menuItemIcons.contains(id) }, set: { value in model.customize { if value { $0.menuItemIcons.append(id) } else { $0.menuItemIcons.removeAll { $0 == id } } } })).toggleStyle(.checkbox)
                     Button { model.customize { $0.menuItems.removeAll { $0 == id } } } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless)
-                }.font(.caption).padding(.vertical, 4).draggable(id).dropDestination(for: String.self) { items, _ in
+                }.font(.caption).padding(.vertical, 3).draggable(id).dropDestination(for: String.self) { items, _ in
                     guard let source = items.first, source != id, let from = model.state.preferences.menuItems.firstIndex(of: source) else { return false }
                     model.customize { $0.menuItems.remove(at: from); $0.menuItems.insert(source, at: $0.menuItems.firstIndex(of: id) ?? 0) }; return true
                 }
             }
-            Menu("Add Item") { ForEach(MenuMetric.catalog) { item in if !model.state.preferences.menuItems.contains(item.id) { Button(item.title) { model.customize { $0.menuItems.append(item.id) } } } } }
-            Button("Reset Menu Bar") { model.customize { $0.menuItems = ["percentage"]; $0.menuItemIcons = []; $0.iconStyle = "status" } }
+            HStack {
+                Button("Reset") { model.customize { $0.iconStyle = "status"; $0.menuItems = ["percentage"]; $0.hiddenItemIcons = []; $0.lowPowerTint = true } }
+                Button("Clear All", role: .destructive) { model.customize { $0.menuItems = [] } }
+            }
+        }
+        CareCard(title: "Fine-tune", symbol: "slider.horizontal.3") {
+            Slider(value: model.preference(\.menuSpacing), in: 0...20, step: 1) { Text("Menu Bar Item Spacing") }
+            Text("Gap between items: \(Int(model.state.preferences.menuSpacing)) pt (needs at least two items)").font(.caption)
+            Slider(value: model.preference(\.updateInterval), in: 2...20, step: 1) { Text("Menu Bar Update Interval") }
+            Text("Values refresh every \(Int(model.state.preferences.updateInterval)) s (5–10 s recommended). State changes update the menu bar immediately.").font(.caption)
+            Picker("Menu Bar Right-Click", selection: model.preference(\.rightClickAction)) {
+                Text("Do Nothing").tag("none"); Text("Start/Stop Charging").tag("toggleCharging")
+                if model.lowPowerSupported { Text("Turn Low Power Mode On/Off").tag("toggleLowPower") }
+                Text("Like Left Click").tag("popover"); Text("Open Dashboard").tag("dashboard"); Text("Quick Actions Menu").tag("context")
+            }
         }
     }
 }
@@ -213,26 +250,26 @@ struct WidgetSettings: View {
     @ObservedObject var model: BatteryModel
     var body: some View {
         CareCard(title: "Popover", symbol: "rectangle.3.group") {
+            Button("Open in Edit Mode") { model.popoverEditing = true; NotificationCenter.default.post(name: .chargeGardenShowPopover, object: nil) }
+            Text("You can also press and hold the bottom edge of the popover to start editing. In edit mode you add widgets and graphs, remove them, drag them into order and pick the Specifications rows.").font(.caption).foregroundStyle(.secondary)
+            Toggle("Show Percentage", isOn: model.preference(\.popoverShowPercentage))
             Toggle("Show on Startup", isOn: model.preference(\.showOnStartup))
             Toggle("Popup Animation", isOn: model.preference(\.popupAnimation))
-            Toggle("Compact Spacing", isOn: model.preference(\.compact))
             Picker("Graph History", selection: model.preference(\.graphMinutes)) { Text("15 minutes").tag(15); Text("1 hour").tag(60); Text("6 hours").tag(360); Text("24 hours").tag(1440) }
         }
-        CareCard(title: "Popover Style", symbol: "rectangle.on.rectangle") {
-            Picker("Style", selection: model.preference(\.popoverPreset)) { ForEach(PopoverPreset.all) { Text($0.title).tag($0.id) } }
-            Text(PopoverPreset.find(model.state.preferences.popoverPreset).detail).font(.caption).foregroundStyle(.secondary)
-            Text("Presets change only the menu bar popover. Choose Same as Dashboard to use the widget list below.").font(.caption).foregroundStyle(.secondary)
-        }
-        CareCard(title: "Widgets", symbol: "square.grid.2x2") {
-            Text("Enable widgets here; use Edit Layout in the dashboard to drag them into order.").font(.caption).foregroundStyle(.secondary)
-            ForEach(WidgetDefinition.all) { item in
-                Toggle(item.title, isOn: Binding(get: { !model.state.preferences.hiddenWidgets.contains(item.id) }, set: { value in model.customize { if !$0.widgetOrder.contains(item.id) { $0.widgetOrder.append(item.id) }; if value { $0.hiddenWidgets.removeAll { $0 == item.id } } else { $0.hiddenWidgets.append(item.id) } } }))
+        CareCard(title: "Popover Styles", symbol: "rectangle.on.rectangle") {
+            ForEach(PopoverPreset.all) { preset in
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 2) { Text(preset.title).font(.subheadline.weight(.semibold)); Text(preset.detail).font(.caption).foregroundStyle(.secondary) }
+                    Spacer()
+                    Button(model.state.preferences.popoverWidgets == preset.widgets ? "In use" : "Use") { model.customize { $0.popoverWidgets = preset.widgets; $0.popoverPreset = preset.id } }.disabled(model.state.preferences.popoverWidgets == preset.widgets)
+                }
             }
+            Text("A style only fills the popover's widget list; edit it freely afterwards.").font(.caption).foregroundStyle(.secondary)
         }
-        CareCard(title: "Specifications Fields", symbol: "list.bullet") {
-            ForEach(MenuMetric.catalog.filter { !["topUp", "heat", "sailing", "calibration"].contains($0.id) }) { item in
-                Toggle(item.title, isOn: Binding(get: { model.state.preferences.specificationFields.contains(item.id) }, set: { value in model.customize { if value { $0.specificationFields.append(item.id) } else { $0.specificationFields.removeAll { $0 == item.id } } } }))
-            }
+        CareCard(title: "Dashboard", symbol: "square.grid.2x2") {
+            Toggle("Compact Spacing", isOn: model.preference(\.compact))
+            Text("Add, remove and reorder dashboard widgets with Edit layout on the Dashboard.").font(.caption).foregroundStyle(.secondary)
         }
     }
 }

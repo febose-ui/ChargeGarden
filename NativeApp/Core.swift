@@ -111,6 +111,8 @@ struct Preferences: Codable {
     var hiddenWidgets: [String] = []
     var menuItems = ["percentage"]
     var menuItemIcons: [String] = []
+    /// Menu bar items whose icon the user hid (spec: click an item to hide the icon next to its value).
+    var hiddenItemIcons: [String] = []
     var menuSpacing = 5.0
     var updateInterval = 10.0
     var rightClickAction = "popover"
@@ -134,7 +136,10 @@ struct Preferences: Codable {
     var specificationFields = ["hardware", "voltage", "capacity", "cycles", "health", "temperature"]
     var onboardingCompleted = false
     var showOnboardingAfterReset = true
-    var popoverPreset = "dashboard"
+    var popoverPreset = "minimalist"
+    /// The popover's own widget list (spec: Popover Customization). Separate from the dashboard grid.
+    var popoverWidgets = ["status", "flow", "specs"]
+    var popoverShowPercentage = true
     var systemNotifications = true
 }
 struct SavedState: Codable {
@@ -169,9 +174,31 @@ struct StateStore {
             if oldPreferences["showActivity"] as? Bool == false { hidden.append("activity") }
             preferences["hiddenWidgets"] = hidden
         }
+        // Icons beside menu bar values used to be opt-in; they are now shown unless hidden.
+        if oldPreferences["hiddenItemIcons"] == nil, let items = preferences["menuItems"] as? [String] {
+            let shown = oldPreferences["menuItemIcons"] as? [String] ?? []
+            preferences["hiddenItemIcons"] = items.filter { !shown.contains($0) }
+        }
+        if let style = oldPreferences["iconStyle"] as? String, style == "ios" { preferences["iconStyle"] = "battery" }
+        if let action = oldPreferences["rightClickAction"] as? String {
+            preferences["rightClickAction"] = ["pause": "toggleCharging", "topUp": "context"][action] ?? action
+        }
+        // The popover used to mirror the dashboard (or a locked preset); give it its own list.
+        if oldPreferences["popoverWidgets"] == nil {
+            let preset = oldPreferences["popoverPreset"] as? String ?? "dashboard"
+            let presets = ["minimalist": ["status", "flow", "specs"], "health": ["status", "flow", "activity", "healthGraph", "specs"], "power": ["status", "flow", "activity", "powerMode", "levelGraph", "specs", "powerGraph"]]
+            if let list = presets[preset] { preferences["popoverWidgets"] = list }
+            else {
+                let order = preferences["widgetOrder"] as? [String] ?? [], hidden = preferences["hiddenWidgets"] as? [String] ?? []
+                preferences["popoverWidgets"] = ["status"] + order.filter { !hidden.contains($0) && $0 != "charge" && $0 != "calibration" && $0 != "status" }
+                preferences["popoverPreset"] = "custom"
+            }
+        }
         // Settings saved before onboarding existed belong to people who already set the app up.
         if oldPreferences["onboardingCompleted"] == nil { preferences["onboardingCompleted"] = true }
         saved["preferences"] = preferences
+        if saved["schedules"] == nil { saved["schedules"] = [Any]() }
+        if saved["history"] == nil { saved["history"] = [Any]() }
         return try JSONDecoder().decode(SavedState.self, from: JSONSerialization.data(withJSONObject: saved))
     }
     func save(_ state: SavedState) throws {

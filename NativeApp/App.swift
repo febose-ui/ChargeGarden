@@ -25,7 +25,14 @@ import UserNotifications
             }
         }
         NSApplication.shared.setActivationPolicy(model.state.preferences.showDockIcon ? .regular : .accessory)
-        if !model.state.preferences.showOnStartup { DispatchQueue.main.async { NSApplication.shared.windows.filter { $0.title == "ChargeGarden" }.forEach { $0.orderOut(nil) } } }
+        // Show on Startup opens the popover; without a menu bar item the dashboard window opens instead.
+        // The dashboard window is otherwise hidden at launch (it opens from the popover or the Dock).
+        let showPopover = model.state.preferences.showOnStartup && statusController?.statusItemVisible == true && model.state.preferences.onboardingCompleted
+        let keepWindow = model.state.preferences.showOnStartup && !showPopover
+        DispatchQueue.main.async {
+            if !keepWindow { NSApplication.shared.windows.filter { $0.title == "ChargeGarden" }.forEach { $0.orderOut(nil) } }
+            if showPopover { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.statusController?.togglePopover() } }
+        }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         sender.windows.first(where: { $0.title == "ChargeGarden" })?.makeKeyAndOrderFront(nil)

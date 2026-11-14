@@ -217,7 +217,7 @@ import Foundation
         let livePolicy = MacOSChargePolicy.read()
         check(livePolicy.map { (20...99).contains($0.limit) } ?? true, "Live macOS charging policy reads as a plausible cap or none")
         check(migrated.preferences.onboardingCompleted && !SavedState().preferences.onboardingCompleted, "Existing users skip onboarding; new users see it")
-        check(PopoverPreset.all.allSatisfy { ($0.widgets ?? []).allSatisfy { id in WidgetDefinition.all.contains { $0.id == id } } }, "Popover presets only use real widgets")
+        check(PopoverPreset.all.allSatisfy { $0.widgets.allSatisfy { id in WidgetDefinition.all.contains { $0.id == id } } }, "Popover presets only use real widgets")
         check(BatteryModel.chargedOverLimit(percent: 85, limit: 80, topUp: false, calibrating: false, systemOverride: false) && !BatteryModel.chargedOverLimit(percent: 81, limit: 80, topUp: false, calibrating: false, systemOverride: false) && !BatteryModel.chargedOverLimit(percent: 100, limit: 80, topUp: true, calibrating: false, systemOverride: false) && !BatteryModel.chargedOverLimit(percent: 100, limit: 100, topUp: false, calibrating: false, systemOverride: false), "Over-limit notice ignores holding wobble, Top Up and a 100% limit")
         let guideFake = FakeBackend()
         let guideURL = temp.appendingPathComponent("guide.json")
@@ -247,7 +247,7 @@ import Foundation
         guide.log("Test", "entry", success: true)
         guide.state.preferences.compact = true; guide.state.preferences.showDockIcon = false; guide.persist()
         guide.resetSettings()
-        check(guide.state.preferences.target == 60 && !guide.state.preferences.compact && guide.state.preferences.showDockIcon && guide.state.preferences.popoverPreset == "dashboard" && !guide.state.history.isEmpty, "Reset Settings restores defaults but keeps the limit and history")
+        check(guide.state.preferences.target == 60 && !guide.state.preferences.compact && guide.state.preferences.showDockIcon && guide.state.preferences.popoverPreset == "minimalist" && !guide.state.history.isEmpty, "Reset Settings restores defaults but keeps the limit and history")
         check(!guide.state.preferences.onboardingCompleted && FileManager.default.fileExists(atPath: guideURL.path + ".before-reset"), "Reset Settings backs up the old file and shows onboarding again")
         guide.clearTaskHistory()
         let clearedHistory = try StateStore(url: guideURL).load().history

@@ -8,7 +8,8 @@ struct WidgetDefinition: Identifiable {
     let symbol: String
     static let all: [Self] = [
         .init(id: "charge", title: "Charge control", symbol: "battery.75percent"),
-        .init(id: "specs", title: "Battery Specs", symbol: "bolt"),
+        .init(id: "status", title: "Status", symbol: "leaf"),
+        .init(id: "specs", title: "Specifications", symbol: "bolt"),
         .init(id: "health", title: "Battery Health", symbol: "heart"),
         .init(id: "adapter", title: "Power Adapter Specs", symbol: "powerplug"),
         .init(id: "flow", title: "Power Flow", symbol: "arrow.triangle.branch"),
@@ -18,45 +19,35 @@ struct WidgetDefinition: Identifiable {
         .init(id: "temperatureGraph", title: "Battery Temperature", symbol: "thermometer.medium"),
         .init(id: "powerGraph", title: "Power Consumption", symbol: "bolt"),
         .init(id: "healthGraph", title: "Maximum Capacity", symbol: "heart.fill"),
-        .init(id: "activity", title: "Apps Using Significant Energy", symbol: "waveform.path.ecg"),
+        .init(id: "activity", title: "High Usage Apps", symbol: "waveform.path.ecg"),
         .init(id: "calibration", title: "Calibration Mode", symbol: "slider.vertical.3"),
-        .init(id: "sleep", title: "Manual Sleep Control", symbol: "moon")
+        .init(id: "sleep", title: "Sleep Control", symbol: "moon")
     ]
 }
 struct WidgetDashboard: View {
     @ObservedObject var model: BatteryModel
-    var menu = false
     @State private var editing = false
-    /// A popover preset replaces the dashboard's widget list in the popover only.
-    var preset: [String]? { menu ? PopoverPreset.find(model.state.preferences.popoverPreset).widgets : nil }
-    var shown: [String] { (preset ?? model.state.preferences.widgetOrder.filter { !model.state.preferences.hiddenWidgets.contains($0) }).filter { !menu || $0 != "charge" } }
+    var shown: [String] { PopoverCatalog.visible(model.state.preferences.widgetOrder.filter { !model.state.preferences.hiddenWidgets.contains($0) && $0 != "calibration" }, calibrating: model.calibrationActive) }
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             NoticeBanners(model: model)
-            if menu { ChargeWidget(model: model) }
+            PowerFlowBar(model: model)
             HStack {
-                if !menu { Text("Dashboard").font(.title2.weight(.semibold)) }
+                Text("Dashboard").font(.title2.weight(.semibold))
                 Spacer()
-                if menu {
-                    Menu("Style: " + PopoverPreset.find(model.state.preferences.popoverPreset).title) {
-                        ForEach(PopoverPreset.all) { item in Button(item.title) { model.customize { $0.popoverPreset = item.id } } }
-                    }.fixedSize()
-                }
-                if preset == nil {
-                    Menu("Add Widgets") { ForEach(WidgetDefinition.all) { item in Button(item.title) { show(item.id) } } }.fixedSize()
-                    Button(editing ? "Done" : "Edit layout") { editing.toggle() }
-                }
+                Menu("Add Widgets") { ForEach(WidgetDefinition.all.filter { $0.id != "calibration" }) { item in Button(item.title) { show(item.id) } } }.fixedSize()
+                Button(editing ? "Done" : "Edit layout") { editing.toggle() }
             }
-            LazyVGrid(columns: menu ? [GridItem(.flexible())] : [GridItem(.flexible(), alignment: .top), GridItem(.flexible(), alignment: .top)], alignment: .leading, spacing: 16) {
+            LazyVGrid(columns: [GridItem(.flexible(), alignment: .top), GridItem(.flexible(), alignment: .top)], alignment: .leading, spacing: 16) {
                 ForEach(shown, id: \.self) { id in
                     VStack(alignment: .leading, spacing: 5) {
-                        if editing {
+                        if editing && id != "calibration" {
                             HStack {
                                 Image(systemName: "line.3.horizontal"); Text("Drag to reorder").font(.caption2); Spacer()
                                 Button { model.customize { $0.hiddenWidgets.append(id) } } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless)
                             }.foregroundStyle(.secondary)
                         }
-                        widget(id)
+                        Self.widget(id, model: model)
                     }
                     .draggable(id)
                     .dropDestination(for: String.self) { items, _ in guard editing, let source = items.first else { return false }; model.moveWidget(source, before: id); return true }
@@ -65,9 +56,10 @@ struct WidgetDashboard: View {
         }
     }
     func show(_ id: String) { model.customize { if !$0.widgetOrder.contains(id) { $0.widgetOrder.append(id) }; $0.hiddenWidgets.removeAll { $0 == id } } }
-    @ViewBuilder func widget(_ id: String) -> some View {
+    @ViewBuilder static func widget(_ id: String, model: BatteryModel) -> some View {
         switch id {
         case "charge": ChargeWidget(model: model)
+        case "status": StatusWidget(model: model)
         case "flow": PowerFlowView(model: model)
         case "specs": SpecificationsWidget(model: model, type: "specs")
         case "health": SpecificationsWidget(model: model, type: "health")
@@ -133,7 +125,7 @@ struct TelemetryGraph: View {
     @ObservedObject var model: BatteryModel
     @ObservedObject var history: TelemetryHistory
     var kind: String
-    var definition: WidgetDefinition { WidgetDefinition.all.first(where: { $0.id == kind }) ?? WidgetDefinition.all[6] }
+    var definition: WidgetDefinition { WidgetDefinition.all.first(where: { $0.id == kind }) ?? WidgetDefinition.all.first(where: { $0.id == "levelGraph" })! }
     /// Points in the visible window, thinned to at most ~240 so each chart stays cheap to lay out.
     var points: [TelemetryPoint] {
         let cutoff = Date().addingTimeInterval(-Double(model.state.preferences.graphMinutes) * 60)
@@ -275,27 +267,3 @@ struct MenuMetric: Identifiable {
     ]
 }
 
-struct PowerRibbonDiagram: View {
-    var adapter: Double?
-    var battery: Double
-    var system: Double?
-    var accent: Color
-    var body: some View {
-        Canvas { context, size in
-            guard let adapter, let system else { return }
-            let total = max(1, adapter + max(0, -battery))
-            let band = min(28, max(3, 28 * system / total))
-            func ribbon(from: CGPoint, to: CGPoint, width: Double, color: Color) {
-                var path = Path()
-                path.move(to: CGPoint(x: from.x, y: from.y - width / 2))
-                path.addCurve(to: CGPoint(x: to.x, y: to.y - width / 2), control1: CGPoint(x: size.width * 0.45, y: from.y - width / 2), control2: CGPoint(x: size.width * 0.55, y: to.y - width / 2))
-                path.addLine(to: CGPoint(x: to.x, y: to.y + width / 2))
-                path.addCurve(to: CGPoint(x: from.x, y: from.y + width / 2), control1: CGPoint(x: size.width * 0.55, y: to.y + width / 2), control2: CGPoint(x: size.width * 0.45, y: from.y + width / 2))
-                path.closeSubpath(); context.fill(path, with: .color(color.opacity(0.45)))
-            }
-            if adapter > 0.1 { ribbon(from: CGPoint(x: 14, y: size.height * 0.4), to: CGPoint(x: size.width - 14, y: size.height * 0.3), width: band, color: accent) }
-            if battery > 0.1 { ribbon(from: CGPoint(x: 14, y: size.height * 0.4), to: CGPoint(x: size.width - 14, y: size.height * 0.8), width: min(26, max(3, 28 * battery / total)), color: .cyan) }
-            if battery < -0.1 { ribbon(from: CGPoint(x: 14, y: size.height * 0.8), to: CGPoint(x: size.width - 14, y: size.height * 0.3), width: min(26, max(3, 28 * -battery / total)), color: .orange) }
-        }.frame(height: 70).accessibilityLabel("Live power flow from adapter and battery to the Mac")
-    }
-}

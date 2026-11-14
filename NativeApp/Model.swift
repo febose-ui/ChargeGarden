@@ -76,22 +76,18 @@ import ServiceManagement
             screenObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver); screenObservers = []
         }
     }
-    var popoverShown = false { didSet { if popoverShown != oldValue { visibilityChanged() } } }
+    @Published var popoverShown = false { didSet { if popoverShown != oldValue { visibilityChanged() } } }
+    /// Popover edit mode (Settings → Popover → Open in Edit Mode, or press and hold the bottom edge).
+    @Published var popoverEditing = false
     var uiVisible: Bool {
         popoverShown || NSApplication.shared.windows.contains { $0.title == "ChargeGarden" && $0.isVisible && !$0.isMiniaturized && $0.occlusionState.contains(.visible) }
     }
-    /// Menu bar metrics that change between battery notifications and so need periodic reads.
-    private var menuShowsLiveMetric: Bool {
-        let live: Set<String> = ["temperature", "power", "voltage", "current", "system", "adapterPower", "adapterVoltage", "adapterCurrent", "remaining", "hardware"]
-        return state.preferences.menuItems.contains(where: live.contains) || state.preferences.menuTemperature || state.preferences.menuWatts || state.preferences.menuHardware
-    }
+    /// Helper state is re-read at the menu bar update interval while ChargeGarden is on screen and
+    /// once a minute otherwise; percentage, plug and charging changes arrive instantly through IOPS
+    /// notifications, live menu bar values have their own lightweight timer (StatusBarController)
+    /// and lid changes come from an IOKit interest notification.
     private var pollInterval: Double {
-        let foreground = max(2, min(20, state.preferences.updateInterval))
-        if visibleUI { return foreground }
-        // Lid-close locking needs prompt clamshell detection; live menu metrics need regular reads.
-        if state.preferences.lockWhenLidClosed || menuShowsLiveMetric { return max(foreground, 15) }
-        // Percentage and plug changes arrive instantly through IOPS notifications.
-        return 60
+        visibleUI ? max(2, min(20, state.preferences.updateInterval)) : 60
     }
     private func update<T: Equatable>(_ keyPath: ReferenceWritableKeyPath<BatteryModel, T>, _ value: T) {
         if self[keyPath: keyPath] != value { self[keyPath: keyPath] = value }
@@ -109,6 +105,8 @@ import ServiceManagement
         default: return "Idle"
         }
     }
+    /// macOS Low Power Mode is available (every Apple silicon MacBook on macOS 12+).
+    var lowPowerSupported: Bool { powerModes["lowSupported"] as? Bool ?? true }
     var directControl: Bool { ready && capabilities.chargeControlMode == "legacy" }
     /// Inputs for the shared rules in Policy.swift, from the latest battery and helper readings.
     var policyInputs: ChargePolicy.Inputs {
@@ -125,22 +123,10 @@ import ServiceManagement
         if let care, !care.status.isEmpty, (care.topUp || care.paused || care.heatHeld || care.ownsAdapter) { return care.status }
         return battery.charging ? "Charging" : battery.plugged ? "Holding charge" : "On battery"
     }
-    var temperatureText: String {
-        guard let c = battery.temperature else { return "—" }
+    var temperatureText: String { temperatureText(battery.temperature) }
+    func temperatureText(_ celsius: Double?) -> String {
+        guard let c = celsius else { return "—" }
         return String(format: state.preferences.temperatureFahrenheit ? "%.1f °F" : "%.1f °C", state.preferences.temperatureFahrenheit ? c * 1.8 + 32 : c)
-    }
-    var menuSymbol: String {
-        if state.preferences.iconStyle == "leaf" { return "leaf.fill" }
-        if state.preferences.iconStyle == "status" { return care?.heatHeld == true ? "thermometer.sun.fill" : care?.topUp == true ? "bolt.circle.fill" : care?.ownsAdapter == true ? "arrow.down.circle.fill" : battery.charging ? "bolt.fill" : "pause.circle" }
-        return battery.charging ? "battery.100percent.bolt" : battery.percent < 15 ? "battery.0percent" : battery.percent < 40 ? "battery.25percent" : battery.percent < 65 ? "battery.50percent" : battery.percent < 90 ? "battery.75percent" : "battery.100percent"
-    }
-    var menuText: String {
-        var parts: [String] = []
-        if state.preferences.menuPercentage { parts.append("\(battery.percent)%") }
-        if state.preferences.menuHardware, let raw = battery.hardwarePercent { parts.append(String(format: "H %.0f%%", raw)) }
-        if state.preferences.menuTemperature { parts.append(temperatureText) }
-        if state.preferences.menuWatts { parts.append(String(format: "%.1f W", battery.watts)) }
-        return parts.joined(separator: " · ")
     }
     init(backend: ChargingBackend = LiveBackend(), store: StateStore = .standard, startPolling: Bool = true) {
         self.backend = backend; self.store = store
@@ -202,7 +188,8 @@ import ServiceManagement
     }
     func customize(_ change: (inout Preferences) -> Void) {
         change(&state.preferences)
-        if state.preferences.iconStyle == "none" && state.preferences.menuItems.isEmpty { state.preferences.showDockIcon = true }
+        // No menu bar icon and no percentage: keep the app reachable through the Dock (spec: Menu Bar).
+        if state.preferences.iconStyle == "none" && !state.preferences.menuItems.contains("percentage") { state.preferences.showDockIcon = true; state.preferences.showOnStartup = true }
         persist()
         awake.update(system: state.preferences.keepAwake, display: state.preferences.keepAwake && state.preferences.keepDisplayAwake)
         restartTimer()
@@ -275,7 +262,7 @@ import ServiceManagement
         let visible = uiVisible
         if visible != visibleUI { visibleUI = visible; telemetry.publishesChanges = visible; restartTimer() }
         let snapshot = BatterySnapshot.read()
-        if snapshot != battery && (!background || visible || menuShowsLiveMetric || snapshot.menuFingerprint != battery.menuFingerprint) { battery = snapshot }
+        if snapshot != battery && (!background || visible || snapshot.menuFingerprint != battery.menuFingerprint) { battery = snapshot }
         milestones.observe(snapshot)
         if polling { checkCompetingController() }
         if visible && !state.preferences.hiddenWidgets.contains("flow") { sampleSoCPower() }
@@ -542,12 +529,18 @@ extension BatteryModel {
     func finishUI() {
         sleepExtras.restoreMute(); awake.update(system: false, display: false); telemetry.flush()
     }
-    func metric(_ key: String) -> String {
+    /// Text for a menu bar item or Specifications row. The menu bar passes its own, more frequently
+    /// read snapshot so live values refresh without republishing the whole model.
+    func metric(_ key: String, battery b: BatterySnapshot? = nil) -> String {
+        let battery = b ?? self.battery
+        var inputs = policyInputs; inputs.percent = battery.percent; inputs.charging = battery.charging
+        inputs.physicalAdapter = battery.physicalAdapter; inputs.externalPower = battery.plugged; inputs.batteryWatts = battery.watts
         switch key {
         case "lastFull": return milestones.lastFullCharge?.formatted(date: .abbreviated, time: .shortened) ?? "Not observed yet"
         case "percentage": return "\(battery.percent)%"
-        case "hardware": return battery.hardwarePercent.map { String(format: "%.1f%%", $0) } ?? "—"
-        case "temperature": return temperatureText
+        // Spec: whole percent, "--" when the battery management system value can't be read.
+        case "hardware": return battery.hardwarePercent.map { String(format: "%.0f%%", $0.rounded(.down)) } ?? "--"
+        case "temperature": return temperatureText(battery.temperature)
         case "power": return String(format: "%+.1f W", battery.watts)
         case "voltage": return String(format: "%.2f V", battery.voltage)
         case "current": return String(format: "%+.2f A", battery.voltage > 0 ? battery.watts / battery.voltage : 0)
@@ -560,9 +553,10 @@ extension BatteryModel {
         case "adapterVoltage": return String(format: "%.2f V", battery.adapterVoltage)
         case "adapterCurrent": return String(format: "%.2f A", battery.adapterCurrent)
         case "remaining": return battery.minutesRemaining.map { "\($0 / 60)h \($0 % 60)m" } ?? "—"
-        case "calibration": return calibrationActive ? "Calibration" : ""
-        case "heat": return care?.heatHeld == true ? "Heat protection" : ""
-        case "sailing": return (config["lowerLimitDelta"] as? Int ?? 0) > 0 ? "Sailing" : ""
+        // Status items appear only while the feature is actually doing something.
+        case "calibration": return calibrationActive ? "Calibrating" : ""
+        case "heat": return care?.heatHeld == true ? "Cooling" : ""
+        case "sailing": return ChargePolicy.sailingActive(inputs) ? "Sailing" : ""
         case "topUp": return care?.topUp == true ? "Top Up" : ""
         default: return "—"
         }

@@ -2,6 +2,54 @@ import AppKit
 import SwiftUI
 import Combine
 
+/// ChargeGarden's own menu bar glyphs: a leaf with a small badge for the current state.
+extension Notification.Name { static let chargeGardenShowPopover = Notification.Name("ChargeGardenShowPopover") }
+
+enum StatusIcon {
+    static func symbol(for state: ChargePolicy.LiveState) -> (base: String, badge: String?) {
+        switch state {
+        case .charging: return ("leaf.fill", "bolt.fill")
+        case .holding: return ("leaf.fill", "pause.fill")
+        case .pluggedDischarging: return ("leaf.fill", "arrow.down")
+        case .onBattery: return ("leaf", nil)
+        }
+    }
+    /// Feature badges override the plain state while that feature owns charging.
+    static func badge(heat: Bool, topUp: Bool, calibrating: Bool) -> String? {
+        calibrating ? "arrow.triangle.2.circlepath" : heat ? "thermometer.medium" : topUp ? "plus" : nil
+    }
+    private static var cache: [String: NSImage] = [:]
+    static func image(base: String, badge: String?, description: String) -> NSImage? {
+        let key = base + "|" + (badge ?? "")
+        if let cached = cache[key] { return cached }
+        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
+        guard let leaf = NSImage(systemSymbolName: base, accessibilityDescription: description)?.withSymbolConfiguration(config) else { return nil }
+        guard let badge, let mark = NSImage(systemSymbolName: badge, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 8, weight: .heavy)) else {
+            leaf.isTemplate = true; cache[key] = leaf; return leaf
+        }
+        let size = NSSize(width: 20, height: 16)
+        let image = NSImage(size: size, flipped: false) { _ in
+            leaf.draw(in: NSRect(x: 0, y: 1, width: 15, height: 15))
+            // Knock a ring out of the leaf so the badge stays legible on any menu bar.
+            let ring = NSRect(x: 9, y: 0, width: 11, height: 11)
+            NSGraphicsContext.current?.compositingOperation = .clear
+            NSBezierPath(ovalIn: ring).fill()
+            NSGraphicsContext.current?.compositingOperation = .sourceOver
+            let m = mark.size, scale = min(8 / m.width, 8 / m.height)
+            mark.draw(in: NSRect(x: ring.midX - m.width * scale / 2, y: ring.midY - m.height * scale / 2, width: m.width * scale, height: m.height * scale))
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = description
+        cache[key] = image
+        return image
+    }
+    /// macOS-style battery glyph for the "Battery" style.
+    static func batterySymbol(percent: Int, charging: Bool) -> String {
+        charging ? "battery.100percent.bolt" : percent < 15 ? "battery.0percent" : percent < 40 ? "battery.25percent" : percent < 65 ? "battery.50percent" : percent < 90 ? "battery.75percent" : "battery.100percent"
+    }
+}
+
 @MainActor final class StatusBarController: NSObject, NSPopoverDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popover = NSPopover()
@@ -11,6 +59,11 @@ import Combine
     private var lastAppearance: String?
     private var lastTitle: NSAttributedString?
     private var lastToolTip: String?
+    /// Live values (temperature, watts, …) are read here at the user's update interval, straight from
+    /// IOKit, so the menu bar stays current without re-reading the helper or redrawing any window.
+    private var menuSnapshot: BatterySnapshot?
+    private var metricTimer: Timer?
+    static let liveMetrics: Set<String> = ["temperature", "power", "voltage", "current", "system", "adapterPower", "adapterVoltage", "adapterCurrent", "remaining", "hardware"]
     init(model: BatteryModel) {
         self.model = model; super.init()
         popover.behavior = .transient
@@ -20,80 +73,127 @@ import Combine
         subscription = model.objectWillChange.sink { [weak self] _ in
             guard let self, !self.updateQueued else { return }
             self.updateQueued = true
-            DispatchQueue.main.async { self.updateQueued = false; self.update() }
+            DispatchQueue.main.async { self.updateQueued = false; self.menuSnapshot = nil; self.update(); self.scheduleMetricTimer() }
         }
         update()
+        scheduleMetricTimer()
+        NotificationCenter.default.addObserver(forName: .chargeGardenShowPopover, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in guard let self else { return }; if !self.popover.isShown { self.togglePopover() } }
+        }
     }
-    // The popover's SwiftUI tree exists only while it is open, so hidden views are not re-rendered on
-    // every model change.
+    var statusItemVisible: Bool { item.isVisible }
+    private func scheduleMetricTimer() {
+        let preferences = model.state.preferences
+        let needed = preferences.menuItems.contains(where: Self.liveMetrics.contains)
+        let interval = max(2, min(20, preferences.updateInterval))
+        if !needed { metricTimer?.invalidate(); metricTimer = nil; return }
+        if let metricTimer, metricTimer.isValid, metricTimer.timeInterval == interval { return }
+        metricTimer?.invalidate()
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            Task { @MainActor in guard let self else { return }; self.menuSnapshot = BatterySnapshot.read(); self.update() }
+        }
+        timer.tolerance = interval * 0.2
+        RunLoop.main.add(timer, forMode: .common)
+        metricTimer = timer
+    }
+    // The popover's SwiftUI tree is built once and kept, so it opens instantly on every click; its
+    // views only observe the model while the popover is on screen.
+    private lazy var popoverContent = NSHostingController(rootView: PopoverRoot(model: model))
     func popoverWillShow(_ notification: Notification) {
-        if popover.contentViewController == nil { popover.contentViewController = NSHostingController(rootView: ReferenceAppView(model: model, menu: true)) }
+        if popover.contentViewController == nil { popover.contentViewController = popoverContent }
+        model.popoverShown = true
     }
-    func popoverDidShow(_ notification: Notification) { model.popoverShown = true }
-    func popoverDidClose(_ notification: Notification) { model.popoverShown = false; popover.contentViewController = nil }
+    func popoverDidClose(_ notification: Notification) { model.popoverShown = false }
     func update() {
         guard let button = item.button else { return }
         let preferences = model.state.preferences
+        let battery = menuSnapshot ?? model.battery
         let hasText = !preferences.menuItems.isEmpty
         let shouldShow = preferences.iconStyle != "none" || hasText
         if item.isVisible != shouldShow { item.isVisible = shouldShow }
-        let tint: NSColor = preferences.lowPowerTint && ((model.battery.plugged && model.lowPowerAdapter) || (!model.battery.plugged && model.lowPowerBattery)) ? .systemYellow : .labelColor
+        let lowPowerOn = (battery.plugged && model.lowPowerAdapter) || (!battery.plugged && model.lowPowerBattery)
+        let tint: NSColor? = preferences.lowPowerTint && lowPowerOn ? .systemYellow : nil
+        let state = model.liveState
+        let featureBadge = StatusIcon.badge(heat: model.care?.heatHeld == true, topUp: model.care?.topUp == true, calibrating: model.calibrationActive)
+        let description = "ChargeGarden · " + state.title
         // Only touch the status item when its appearance changed; every assignment makes the menu bar
         // relayout and redraw.
-        let appearance = [preferences.iconStyle, model.menuSymbol, model.statusTitle, tint.description, String(model.battery.percent <= 20)].joined(separator: "|")
+        let appearance = [preferences.iconStyle, state.rawValue, featureBadge ?? "", String(battery.percent / 5), String(battery.charging), String(lowPowerOn && preferences.lowPowerTint)].joined(separator: "|")
         if appearance != lastAppearance {
             lastAppearance = appearance
-            if preferences.iconStyle != "none" {
-            let baseImage = NSImage(systemSymbolName: model.menuSymbol, accessibilityDescription: model.statusTitle)
-            let image = preferences.iconStyle == "colored" ? baseImage?.withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [model.battery.percent <= 20 ? .systemRed : .systemGreen])) : baseImage
-            image?.isTemplate = preferences.iconStyle != "colored"
-            button.image = image
-            button.contentTintColor = preferences.iconStyle == "colored" ? (model.battery.percent <= 20 ? .systemRed : .systemGreen) : tint
-            } else { button.image = nil }
+            switch preferences.iconStyle {
+            case "none": button.image = nil
+            case "leaf": button.image = StatusIcon.image(base: "leaf.fill", badge: nil, description: description)
+            case "battery", "colored":
+                let image = NSImage(systemSymbolName: StatusIcon.batterySymbol(percent: battery.percent, charging: battery.charging), accessibilityDescription: description)
+                image?.isTemplate = preferences.iconStyle == "battery"
+                button.image = image
+            default: // "status": live status icon (the default)
+                let symbols = StatusIcon.symbol(for: state)
+                button.image = StatusIcon.image(base: symbols.base, badge: featureBadge ?? symbols.badge, description: description)
+            }
+            button.contentTintColor = preferences.iconStyle == "colored" ? (battery.percent <= 20 ? .systemRed : .systemGreen) : tint
         }
         let text = NSMutableAttributedString()
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        var color: NSColor = tint ?? .labelColor
+        if preferences.iconStyle == "colored" { color = .labelColor }
         for key in preferences.menuItems {
-            let value = model.metric(key); if value.isEmpty { continue }
-            if text.length > 0 { text.append(NSAttributedString(string: String(repeating: " ", count: max(1, Int(preferences.menuSpacing) / 2)))) }
-            if preferences.menuItemIcons.contains(key), let metric = MenuMetric.catalog.first(where: { $0.id == key }), let image = NSImage(systemSymbolName: metric.symbol, accessibilityDescription: metric.title) {
+            let value = model.metric(key, battery: battery); if value.isEmpty { continue }
+            if text.length > 0 {
+                // Exact gap between items: a space whose advance is the chosen spacing (0–20 pt).
+                text.append(NSAttributedString(string: "\u{200A}", attributes: [.font: font, .kern: max(0, preferences.menuSpacing) - 1]))
+            }
+            if key != "percentage", !preferences.hiddenItemIcons.contains(key), let metric = MenuMetric.catalog.first(where: { $0.id == key }), let image = NSImage(systemSymbolName: metric.symbol, accessibilityDescription: metric.title) {
                 image.isTemplate = true
                 let attachment = NSTextAttachment(); attachment.image = image; attachment.bounds = CGRect(x: 0, y: -2, width: 12, height: 12)
-                text.append(NSAttributedString(attachment: attachment)); text.append(NSAttributedString(string: " "))
+                text.append(NSAttributedString(attachment: attachment)); text.append(NSAttributedString(string: "\u{2009}", attributes: [.font: font]))
             }
-            text.append(NSAttributedString(string: value, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular), .foregroundColor: tint]))
+            text.append(NSAttributedString(string: value, attributes: [.font: font, .foregroundColor: color]))
         }
-        if lastTitle.map({ !$0.isEqual(to: text) }) ?? true { lastTitle = text; button.attributedTitle = text; button.imagePosition = .imageLeading }
+        if lastTitle.map({ !$0.isEqual(to: text) }) ?? true {
+            lastTitle = text; button.attributedTitle = text
+            button.imagePosition = text.length == 0 ? .imageOnly : .imageLeading
+        }
         let toolTip = "ChargeGarden · " + model.statusTitle
         if toolTip != lastToolTip { lastToolTip = toolTip; button.toolTip = toolTip }
     }
     @objc private func clicked() {
         if NSApplication.shared.currentEvent?.type == .rightMouseUp {
             switch model.state.preferences.rightClickAction {
+            case "none": return
             case "context": showContext(); return
-            case "topUp": Task { await model.run(.init(action: .topUp)) }; return
-            case "pause": Task { await model.run(.init(action: .pause)) }; return
+            case "toggleCharging": toggleCharging(); return
+            case "toggleLowPower": toggleLowPower(); return
             case "dashboard": showMain(); return
-            default: break
+            default: break // "popover": like left click
             }
         }
+        togglePopover()
+    }
+    func togglePopover() {
         guard let button = item.button else { return }
-        if popover.isShown { popover.performClose(nil) } else {
-            popover.animates = model.state.preferences.popupAnimation
-            if popover.contentViewController == nil { popover.contentViewController = NSHostingController(rootView: ReferenceAppView(model: model, menu: true)) }
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        }
+        if popover.isShown { popover.performClose(nil); return }
+        popover.animates = model.state.preferences.popupAnimation
+        if popover.contentViewController == nil { popover.contentViewController = popoverContent }
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
     }
     private func showContext() {
         let menu = NSMenu()
-        for (title, selector) in [("Top Up", #selector(topUp)), ("Pause Charging", #selector(pause)), ("Resume Charging", #selector(resume)), ("Dashboard", #selector(showMain)), ("Quit", #selector(quit))] {
+        let charging = model.care?.paused == true ? "Start Charging" : "Stop Charging"
+        for (title, selector) in [("Top Up", #selector(topUp)), (charging, #selector(toggleChargingAction)), ("Turn Low Power Mode \(lowPowerActive ? "Off" : "On")", #selector(toggleLowPowerAction)), ("Dashboard", #selector(showMain)), ("Quit", #selector(quit))] {
             let action = NSMenuItem(title: title, action: selector, keyEquivalent: ""); action.target = self; menu.addItem(action)
         }
         item.menu = menu; item.button?.performClick(nil); item.menu = nil
     }
+    private var lowPowerActive: Bool { model.battery.plugged ? model.lowPowerAdapter : model.lowPowerBattery }
+    private func toggleCharging() { Task { await model.run(.init(action: model.care?.paused == true ? .resume : .stopCharging)) } }
+    private func toggleLowPower() { Task { await model.run(.init(action: lowPowerActive ? .lowPowerOff : .lowPowerOn)) } }
+    @objc private func toggleChargingAction() { toggleCharging() }
+    @objc private func toggleLowPowerAction() { toggleLowPower() }
     @objc private func topUp() { Task { await model.run(.init(action: .topUp)) } }
-    @objc private func pause() { Task { await model.run(.init(action: .pause)) } }
-    @objc private func resume() { Task { await model.run(.init(action: .resume)) } }
-    @objc private func showMain() {
+    @objc func showMain() {
         popover.performClose(nil); model.selectedTab = "dashboard"
         NSApplication.shared.activate(ignoringOtherApps: true)
         NSApplication.shared.windows.first(where: { $0.title == "ChargeGarden" })?.makeKeyAndOrderFront(nil)

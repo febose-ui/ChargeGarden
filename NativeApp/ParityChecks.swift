@@ -61,6 +61,35 @@ import Foundation
         check(task.firstRun(now: now, calendar: cal2) == task.start, "A future start is kept")
         check(CareAction.scheduleActions(highPower: false).count == 7, "Schedule offers the spec's seven actions without High Power Mode")
 
+        // Power Flow: the four cases from the spec.
+        let atLimit = PowerFlowModel.make(adapter: 9.6, battery: 0, system: 9.6, externalPower: true, soc: 1.2)
+        check(atLimit.flowCase == .atLimit && atLimit.adapterToMac == 9.6 && atLimit.adapterToBattery == 0, "Power Flow 1: at the limit the charger powers the Mac")
+        let charging = PowerFlowModel.make(adapter: 30, battery: 18, system: 12, externalPower: true, soc: 3)
+        check(charging.flowCase == .charging && charging.adapterToBattery == 18 && charging.adapterToMac == 12, "Power Flow 2: charging splits the charger's power")
+        let unplugged = PowerFlowModel.make(adapter: nil, battery: -7, system: 7, externalPower: false, soc: 2)
+        check(unplugged.flowCase == .onBattery && unplugged.batteryToMac == 7 && unplugged.adapterToMac == 0, "Power Flow 3: on battery / Discharge")
+        let weak = PowerFlowModel.make(adapter: 20, battery: -10, system: 30, externalPower: true, soc: 25)
+        check(weak.flowCase == .chargerTooWeak && weak.adapterToMac == 20 && weak.batteryToMac == 10, "Power Flow 4: charger too weak, battery covers the rest")
+        check(atLimit.breakdown.map(\.id) == ["soc", "other"] && abs(atLimit.breakdown[1].watts - 8.4) < 1e-9, "Breakdown: SoC + Other = system load")
+        let tiny = PowerFlowModel.make(adapter: 9, battery: 0, system: 9, externalPower: true, soc: 0.6)
+        check(tiny.visibleBreakdown.map(\.id) == ["other"], "Streams under 1 W are hidden")
+        let withDisplay = PowerFlowModel.make(adapter: 20, battery: 0, system: 20, externalPower: true, soc: 5, display: 3, usb: 2.5)
+        check(withDisplay.breakdown.map(\.id) == ["soc", "display", "usb", "other"] && withDisplay.breakdown[3].watts == 9.5, "Display and USB streams appear when reported")
+        // Popover: presets and auto calibration widget.
+        check(PopoverPreset.find("minimalist").widgets == ["status", "flow", "specs"], "Minimalist preset matches the spec")
+        check(PopoverPreset.find("health").widgets == ["status", "flow", "activity", "healthGraph", "specs"], "Health Focused preset matches the spec")
+        check(PopoverPreset.find("power").widgets == ["status", "flow", "activity", "powerMode", "levelGraph", "specs", "powerGraph"], "Power User preset matches the spec")
+        check(PopoverCatalog.visible(["status"], calibrating: true) == ["calibration", "status"] && PopoverCatalog.visible(["status"], calibrating: false) == ["status"], "Calibration widget appears only while calibrating")
+        check((PopoverCatalog.widgets + PopoverCatalog.graphs).allSatisfy { item in WidgetDefinition.all.contains { $0.id == item.id } }, "Every popover catalog entry renders a real widget")
+        // Menu bar preference migration from 3.1.1 settings.
+        let oldMenu = temp.appendingPathComponent("menu-old.json")
+        try Data(#"{"preferences":{"menuItems":["percentage","temperature","power"],"menuItemIcons":["power"],"iconStyle":"ios","rightClickAction":"pause","popoverPreset":"dashboard","widgetOrder":["charge","specs","flow","calibration"],"hiddenWidgets":["flow"]}}"#.utf8).write(to: oldMenu)
+        let migratedMenu = try StateStore(url: oldMenu).load().preferences
+        check(migratedMenu.hiddenItemIcons == ["percentage", "temperature"], "Menu icons that were off stay hidden after migration")
+        check(migratedMenu.iconStyle == "battery" && migratedMenu.rightClickAction == "toggleCharging", "Removed menu options migrate to their nearest real equivalent")
+        check(migratedMenu.popoverWidgets == ["status", "specs"], "Popover that mirrored the dashboard keeps the same widgets")
+        check(Preferences().iconStyle == "status" && Preferences().perUserLimits && !Preferences().sleepOnUnplug, "Spec defaults: Live Status icon, user switching on, unplug option off")
+
         // Model-level behaviour with the fake helper.
         let store = StateStore(url: temp.appendingPathComponent("parity.json"))
         let fake = FakeBackend(); let model = BatteryModel(backend: fake, store: store, startPolling: false)
@@ -88,6 +117,18 @@ import Foundation
         model.care = try JSONDecoder().decode(GardenStatus.self, from: Data(#"{"version":3,"paused":true}"#.utf8))
         await model.resumeAfterAppClosedIfNeeded()
         check(fake.calls.last!.contains("\"action\":\"cancel\"") && !model.state.preferences.pausedForQuit, "Relaunch releases the app-closed pause")
+        // Menu bar values.
+        var hw = BatterySnapshot(); hw.hardwarePercent = 87.6
+        check(model.metric("hardware", battery: hw) == "87%" && model.metric("hardware", battery: BatterySnapshot()) == "--", "Hardware percentage: whole percent, -- when unreadable")
+        model.care = nil
+        model.config = ["limit": 80, "lowerLimitDelta": 5]
+        var sailingSnap = BatterySnapshot(); sailingSnap.percent = 77; sailingSnap.physicalAdapter = true; sailingSnap.plugged = true
+        check(model.metric("sailing", battery: sailingSnap) == "Sailing", "Sailing status item shows while sailing")
+        sailingSnap.percent = 80
+        check(model.metric("sailing", battery: sailingSnap).isEmpty, "Sailing status item hides at the limit")
+        model.state.preferences.iconStyle = "none"; model.state.preferences.menuItems = []; model.state.preferences.showDockIcon = false; model.state.preferences.showOnStartup = false
+        model.customize { _ in }
+        check(model.state.preferences.showDockIcon && model.state.preferences.showOnStartup, "Don't Show without percentage turns on the Dock icon and Show on Startup")
         return count
     }
 }

@@ -137,13 +137,14 @@ extension BatteryModel {
 
 // MARK: - Popover presets
 
+/// Starting points for the popover (spec: Popover Customization → Example setups). Applying one
+/// replaces the popover's widget list, which stays fully editable afterwards.
 struct PopoverPreset: Identifiable {
-    let id: String, title: String, detail: String, widgets: [String]?
+    let id: String, title: String, detail: String, widgets: [String]
     static let all: [Self] = [
-        .init(id: "dashboard", title: "Same as Dashboard", detail: "The popover shows the widgets you chose for the dashboard.", widgets: nil),
-        .init(id: "minimalist", title: "Minimalist", detail: "Status, Power Flow and essential battery stats", widgets: ["flow", "specs"]),
-        .init(id: "health", title: "Health Focused", detail: "Battery health, capacity, condition and cycle tracking", widgets: ["health", "healthGraph", "cyclesGraph", "temperatureGraph"]),
-        .init(id: "power", title: "Power User", detail: "Full stats, Power Flow, Energy Mode, graphs and power adapter info", widgets: ["specs", "flow", "powerMode", "adapter", "levelGraph", "powerGraph", "temperatureGraph", "health", "activity", "calibration", "sleep"])
+        .init(id: "minimalist", title: "Minimalist", detail: "Status, Power Flow and the essential battery values", widgets: ["status", "flow", "specs"]),
+        .init(id: "health", title: "Health Focused", detail: "Status, Power Flow, high-usage apps, the Maximum Capacity graph and battery values", widgets: ["status", "flow", "activity", "healthGraph", "specs"]),
+        .init(id: "power", title: "Power User", detail: "Status, Power Flow, high-usage apps, Power Mode, Battery Level graph, battery values and Power Consumption graph", widgets: ["status", "flow", "activity", "powerMode", "levelGraph", "specs", "powerGraph"])
     ]
     static func find(_ id: String) -> Self { all.first { $0.id == id } ?? all[0] }
 }
@@ -180,7 +181,7 @@ struct SetupPlan: Equatable {
 extension BatteryModel {
     /// Applies the survey result. Returns one line per step so the summary shows what happened.
     func applySetup(_ plan: SetupPlan) async -> [String] {
-        customize { $0.popoverPreset = plan.popoverPreset; if plan.target < 80 { $0.allowBelow80 = true }; $0.onboardingCompleted = true }
+        customize { $0.popoverPreset = plan.popoverPreset; $0.popoverWidgets = PopoverPreset.find(plan.popoverPreset).widgets; if plan.target < 80 { $0.allowBelow80 = true }; $0.onboardingCompleted = true }
         guard gardenReady else {
             customize { $0.target = plan.target }; limit = Double(plan.target)
             return ["Saved \(plan.target)% as your limit. It's applied when the helper is installed; set sailing and heat protection in Charge Control afterwards."]
@@ -276,7 +277,7 @@ struct OnboardingView: View {
                 case 4:
                     Text("Choose your preferred popover style").font(.title2.bold())
                     Text("This is what opens when you click the menu bar icon. You can change it any time under Popover.").font(.caption).foregroundStyle(.secondary)
-                    choices(PopoverPreset.all.filter { $0.id != "dashboard" }.map { ($0.id, $0.title, $0.detail) }, selection: $preset)
+                    choices(PopoverPreset.all.map { ($0.id, $0.title, $0.detail) }, selection: $preset)
                 default:
                     Text(results.isEmpty ? "ChargeGarden will be set up with these settings:" : "ChargeGarden is now set up").font(.title2.bold())
                     ForEach(results.isEmpty ? plan.summary : results, id: \.self) { Label($0, systemImage: results.isEmpty ? "circle.fill" : "checkmark").font(.callout) }
