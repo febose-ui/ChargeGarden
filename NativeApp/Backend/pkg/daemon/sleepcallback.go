@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/charlie0129/batt/pkg/compatibility"
-	"github.com/charlie0129/batt/pkg/config"
 	"github.com/sirupsen/logrus"
 )
 
@@ -90,12 +89,11 @@ func systemWillSleepCallback() {
 		return
 	}
 
+	// "Stop Charging when Sleeping" and "Disable Sleep until Charge Limit" are
+	// independent options: when the Mac sleeps anyway (at the limit, unplugged
+	// or put to sleep by the user), charging still pauses for the sleep.
 	if !conf.DisableChargingPreSleep() {
 		logrus.Debugln("DisableChargingPreSleep is disabled, allow sleep")
-		C.AllowPowerChange()
-		return
-	} else if conf.PreventSystemSleep() {
-		logrus.Warningln("prevent-system-sleep is active, no need in disable-charging-pre-sleep. Please disable it")
 		C.AllowPowerChange()
 		return
 	}
@@ -126,12 +124,9 @@ func systemWillSleepCallback() {
 			logrus.Errorf("DisableCharging failed: %v", err)
 			return
 		}
-		if conf.ControlMagSafeLED() != config.ControlMagSafeModeDisabled {
-			err = smcConn.DisableMagSafeLed()
-			if err != nil {
-				logrus.Errorf("DisableMagSafeLed failed: %v", err)
-			}
-		}
+		// The LED shows the sleep colour from gardenBeforeSleep (orange when
+		// paused below the limit, off with "Off During Sleep").
+		applyGardenLED()
 	} else {
 		logrus.Debugln("no maintained charging is in progress, allow sleep")
 	}
@@ -152,6 +147,7 @@ func systemHasPoweredOnCallback() {
 		return
 	}
 	lastWakeTime = time.Now()
+	gardenAfterWake()
 
 	if scheduler != nil {
 		scheduler.HandleWakeUp()
@@ -171,13 +167,6 @@ func systemHasPoweredOnCallback() {
 			logrus.Debugf("delaying next loop by %d seconds", postSleepLoopDelaySeconds)
 			wg.Add(1)
 			go func() {
-				if conf.DisableChargingPreSleep() && conf.ControlMagSafeLED() != config.ControlMagSafeModeDisabled {
-					err := smcConn.DisableMagSafeLed()
-					if err != nil {
-						logrus.Errorf("DisableMagSafeLed failed: %v", err)
-					}
-				}
-
 				// Use sleep instead of time.After because when the computer sleeps, we
 				// actually want the sleep to prolong as well.
 				sleep(postSleepLoopDelaySeconds)

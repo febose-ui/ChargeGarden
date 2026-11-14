@@ -218,7 +218,7 @@ func handleNoMaintain(isChargingEnabled bool) bool {
 			return false
 		}
 
-		if smcConn.CheckMagSafeExistence() {
+		if smcConn.CheckMagSafeExistence() && !gardenManagesLED() {
 			switch conf.ControlMagSafeLED() {
 			case config.ControlMagSafeModeAlwaysOff:
 				err := smcConn.DisableMagSafeLed()
@@ -237,7 +237,7 @@ func handleNoMaintain(isChargingEnabled bool) bool {
 		}
 	}
 
-	if smcConn.CheckMagSafeExistence() {
+	if smcConn.CheckMagSafeExistence() && !gardenManagesLED() {
 		// Set MagSafe LED according to config.
 		currentMagSafeLEDState, err := smcConn.GetMagSafeLedState()
 		if err != nil {
@@ -328,8 +328,9 @@ func handleChargingLogic(ignoreMissedLoops, isChargingEnabled, isPluggedIn bool,
 		maintainedChargingInProgress = false
 	}
 
-	// Should enable charging.
-	if batteryCharge < upper && batteryCharge <= lower && !isChargingEnabled {
+	// Should enable charging. A charge that "Stop Charging when Sleeping" paused
+	// below the limit resumes after wake even inside the sailing range.
+	if batteryCharge < upper && (batteryCharge <= lower || gardenResumeAfterSleep()) && !isChargingEnabled {
 		// If there are too many missed maintain loops, it could indicate that
 		// the system was in sleep mode, or macOS interrupted executing the
 		// maintain loop for some reason, or system has just woken up.
@@ -526,6 +527,11 @@ func maintainLegacyCharging(ignoreMissedLoops bool) bool {
 }
 
 func updateMagSafeLed(isChargingEnabled bool) {
+	// ChargeGarden picks the colour (spec LED tables) in applyGardenLED, which
+	// runs after every loop; writing here as well would flicker.
+	if gardenManagesLED() {
+		return
+	}
 	err := smcConn.SetMagSafeCharging(isChargingEnabled)
 	if err != nil {
 		logrus.Errorf("SetMagSafeCharging failed: %v", err)

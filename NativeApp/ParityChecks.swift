@@ -146,6 +146,27 @@ import Foundation
         model.state.preferences.iconStyle = "none"; model.state.preferences.menuItems = []; model.state.preferences.showDockIcon = false; model.state.preferences.showOnStartup = false
         model.customize { _ in }
         check(model.state.preferences.showDockIcon && model.state.preferences.showOnStartup, "Don't Show without percentage turns on the Dock icon and Show on Startup")
+        // Control MagSafe LED settings page: two controls map onto the helper's mode + sleep flag.
+        check(MagSafeSettings.helperMode(indicate: true, setting: .normal) == "enable" && MagSafeSettings.helperMode(indicate: false, setting: .offDuringSleep) == "disable" && MagSafeSettings.helperMode(indicate: true, setting: .alwaysOff) == "always-off", "MagSafe controls map to helper modes")
+        check(MagSafeSettings.setting(mode: "always-off", offDuringSleep: true) == .alwaysOff && MagSafeSettings.setting(mode: "enabled", offDuringSleep: true) == .offDuringSleep && MagSafeSettings.setting(mode: "disabled", offDuringSleep: false) == .normal, "LED Setting is read back from the helper")
+        check(MagSafeSettings.indicate(mode: "enabled", remembered: false) && MagSafeSettings.indicate(mode: "always-off", remembered: true) && !MagSafeSettings.indicate(mode: "disabled", remembered: true), "Indicate Charge Limit survives Always Off")
+        // Shortcuts: Set MagSafe LED colours (URL actions too), Low/High Power Mode, never scheduled.
+        for action in [CareAction.ledGreen, .ledOrange, .ledBlink, .ledOff, .ledAutomatic] {
+            let parsed = try AutomationRequest(url: AutomationRequest(action: action).url)
+            check(parsed.action == action && !CareAction.scheduleActions(highPower: true).contains(action), "LED action \(action.rawValue) is a URL action and not a schedule action")
+        }
+        model.care = try JSONDecoder().decode(GardenStatus.self, from: Data(#"{"version":3}"#.utf8))
+        do { try await model.perform(.init(action: .ledGreen)); check(false, "LED colour needs helper v4") } catch { check(true, "") }
+        model.care = try JSONDecoder().decode(GardenStatus.self, from: Data(#"{"version":4}"#.utf8))
+        try await model.perform(.init(action: .ledBlink))
+        check(fake.calls.last!.contains("\"ledOverride\":\"blink\""), "Orange (blinking) asks the helper to blink")
+        try await model.perform(.init(action: .ledAutomatic))
+        check(fake.calls.last!.contains("\"ledOverride\":\"\""), "Automatic clears the override")
+        model.powerModes = ["highSupported": false, "lowSupported": true]
+        do { try await model.perform(.init(action: .highPowerOn)); check(false, "High Power Mode on a Mac without it") } catch { check(error.localizedDescription.contains("isn't available"), "High Power Mode is refused where macOS lacks it") }
+        try await model.perform(.init(action: .lowPowerOn))
+        check(fake.calls.last!.contains("\"mode\":\"low\""), "Enable Low Power Mode reaches the helper")
+        model.care = nil
         return count
     }
 }

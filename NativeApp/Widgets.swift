@@ -271,7 +271,7 @@ struct ManualSleepWidget: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(active ? "Preventing Sleep" : "Sleep").font(.title3.weight(.semibold))
                     if active {
-                        if let until { Text(until, style: .timer).font(.caption.monospacedDigit()).foregroundStyle(.secondary) + Text(" left").font(.caption).foregroundStyle(.secondary) }
+                        if let until { Text("\(Text(until, style: .timer)) left").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
                         else { Text("Until you stop it (∞)").font(.caption).foregroundStyle(.secondary) }
                     } else { Text("Your Mac sleeps normally.").font(.caption).foregroundStyle(.secondary) }
                 }

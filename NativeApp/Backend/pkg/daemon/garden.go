@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/charlie0129/batt/pkg/compatibility"
-	"github.com/charlie0129/batt/pkg/smc"
 	"github.com/gin-gonic/gin"
 	"github.com/peterneutron/powerkit-go/pkg/powerkit"
 )
@@ -28,24 +27,32 @@ type GardenCare struct {
 	MagSafeOffDuringSleep    bool      `json:"magSafeOffDuringSleep"`
 	KeepAwakeDuringDischarge bool      `json:"keepAwakeDuringDischarge"`
 	SleepSnapshot            *int      `json:"sleepSnapshot,omitempty"`
-	Version                  int       `json:"version"`
-	HeatEnabled              bool      `json:"heatEnabled"`
-	MaxTemperature           float64   `json:"maxTemperature"`
-	AutomaticDischarge       bool      `json:"automaticDischarge"`
-	DischargeTarget          int       `json:"dischargeTarget"`
-	TopUp                    bool      `json:"topUp"`
-	RestoreLimit             int       `json:"restoreLimit"`
-	Paused                   bool      `json:"paused"`
-	HeatHeld                 bool      `json:"heatHeld"`
-	HeatUntil                time.Time `json:"heatUntil"`
-	OwnsAdapter              bool      `json:"ownsAdapter"`
-	Status                   string    `json:"status"`
-	LastError                string    `json:"lastError"`
+	// LEDOverride is a colour set by the "Set MagSafe LED" shortcut ("green",
+	// "orange", "blink", "off"); it lasts until the automatic colour changes.
+	LEDOverride string `json:"ledOverride"`
+	// ExternalDisplay is reported by the app; Discharge keeps the Mac awake in
+	// clamshell mode so it continues with the lid closed.
+	ExternalDisplay bool `json:"externalDisplay"`
+	// LogLevel is "info" unless debug logging was turned on in the app.
+	LogLevel           string    `json:"logLevel"`
+	Version            int       `json:"version"`
+	HeatEnabled        bool      `json:"heatEnabled"`
+	MaxTemperature     float64   `json:"maxTemperature"`
+	AutomaticDischarge bool      `json:"automaticDischarge"`
+	DischargeTarget    int       `json:"dischargeTarget"`
+	TopUp              bool      `json:"topUp"`
+	RestoreLimit       int       `json:"restoreLimit"`
+	Paused             bool      `json:"paused"`
+	HeatHeld           bool      `json:"heatHeld"`
+	HeatUntil          time.Time `json:"heatUntil"`
+	OwnsAdapter        bool      `json:"ownsAdapter"`
+	Status             string    `json:"status"`
+	LastError          string    `json:"lastError"`
 }
 
 var gardenMaintain = maintainLoopForced
 var gardenMu sync.Mutex
-var garden = GardenCare{Version: 3, MaxTemperature: 35}
+var garden = GardenCare{Version: 4, MaxTemperature: 35, LogLevel: "info"}
 var gardenPath string
 var gardenShuttingDown bool
 var gardenTemperature = readGardenTemperature
@@ -59,7 +66,11 @@ func initGarden(path string) {
 			garden = loaded
 		}
 	}
-	garden.Version = 3
+	garden.Version = 4
+	if garden.LogLevel != "debug" {
+		garden.LogLevel = "info"
+	}
+	applyGardenLogLevel(garden.LogLevel)
 	if garden.AfterMacOSCalibration == "" {
 		garden.AfterMacOSCalibration = "discharge"
 	}
@@ -94,6 +105,9 @@ func setGarden(c *gin.Context) {
 		AutomaticDischarge       *bool    `json:"automaticDischarge"`
 		Target                   int      `json:"target"`
 		Discharge                bool     `json:"discharge"`
+		LEDOverride              *string  `json:"ledOverride"`
+		ExternalDisplay          *bool    `json:"externalDisplay"`
+		LogLevel                 *string  `json:"logLevel"`
 	}
 	if err := c.ShouldBindJSON(&request); err != nil {
 		c.JSON(400, gin.H{"error": err.Error()})
@@ -101,6 +115,22 @@ func setGarden(c *gin.Context) {
 	}
 	if (request.BlinkDuringDischarge != nil && *request.BlinkDuringDischarge || request.MagSafeOffDuringSleep != nil && *request.MagSafeOffDuringSleep) && !capabilities.MagSafeLED {
 		c.JSON(409, gin.H{"error": "MagSafe LED control unavailable"})
+		return
+	}
+	if request.LEDOverride != nil {
+		switch *request.LEDOverride {
+		case "", "green", "orange", "blink", "off":
+		default:
+			c.JSON(400, gin.H{"error": "LED colour must be green, orange, blink or off"})
+			return
+		}
+		if *request.LEDOverride != "" && !capabilities.MagSafeLED {
+			c.JSON(409, gin.H{"error": "MagSafe LED control unavailable"})
+			return
+		}
+	}
+	if request.LogLevel != nil && *request.LogLevel != "info" && *request.LogLevel != "debug" {
+		c.JSON(400, gin.H{"error": "log level must be info or debug"})
 		return
 	}
 	if request.AfterMacOSCalibration != nil && *request.AfterMacOSCalibration != "discharge" && *request.AfterMacOSCalibration != "continue" {
@@ -159,6 +189,24 @@ func setGarden(c *gin.Context) {
 	}
 	if request.KeepAwakeDuringDischarge != nil {
 		garden.KeepAwakeDuringDischarge = *request.KeepAwakeDuringDischarge
+	}
+	if request.ExternalDisplay != nil {
+		garden.ExternalDisplay = *request.ExternalDisplay
+	}
+	if request.LogLevel != nil {
+		garden.LogLevel = *request.LogLevel
+		applyGardenLogLevel(garden.LogLevel)
+	}
+	if request.LEDOverride != nil {
+		garden.LEDOverride = *request.LEDOverride
+		if garden.LEDOverride != "" {
+			if charging, err := smcConn.IsChargingEnabled(); err == nil {
+				if in, ok := currentLEDInputs(charging); ok {
+					in.Override = ""
+					ledOverrideBasis, _ = gardenLEDDecision(in)
+				}
+			}
+		}
 	}
 	if request.HeatEnabled != nil {
 		garden.HeatEnabled = *request.HeatEnabled
@@ -356,7 +404,7 @@ func applyGardenCare() bool {
 			garden.LastError = err.Error()
 		}
 	}
-	if !garden.HeatEnabled && !garden.HeatHeld && !garden.Paused && !garden.AutomaticDischarge && garden.DischargeTarget == 0 && !garden.TopUp && !garden.OwnsAdapter && !garden.ManualSleep && garden.SleepSnapshot == nil {
+	if !garden.HeatEnabled && !garden.HeatHeld && !garden.Paused && !garden.AutomaticDischarge && garden.DischargeTarget == 0 && !garden.TopUp && !garden.OwnsAdapter && !garden.ManualSleep && garden.SleepSnapshot == nil && garden.LEDOverride == "" {
 		return false
 	}
 	before, _ := json.Marshal(garden)
@@ -548,7 +596,7 @@ var writeGardenSleep = func(value int) error {
 // Persist the previous system policy before changing it, and preserve it until
 // restoration succeeds. This survives helper restarts and failed writes.
 func gardenDischargeSleep(active bool) error {
-	if garden.ManualSleep || active && garden.KeepAwakeDuringDischarge {
+	if garden.ManualSleep || active && dischargeKeepsAwake(garden.KeepAwakeDuringDischarge, garden.ExternalDisplay) {
 		return ensureGardenSleep()
 	}
 	return restoreGardenSleep()
@@ -564,21 +612,41 @@ func shutdownGarden() {
 	}
 }
 
+// dischargeKeepsAwake: Discharge disables sleep when the user allows discharge
+// with the lid closed, and always in clamshell mode (external display), where
+// a sleeping Mac would stop discharging (spec: "Why sleep is disabled in
+// clamshell mode").
+func dischargeKeepsAwake(lidClosedOption, externalDisplay bool) bool {
+	return lidClosedOption || externalDisplay
+}
+
 func applyGardenLED() {
 	gardenMu.Lock()
 	defer gardenMu.Unlock()
-	if capabilities.MagSafeLED && garden.BlinkDuringDischarge && garden.OwnsAdapter {
-		if err := smcConn.SetMagSafeLedState(smc.LEDErrorPermSlow); err != nil {
-			garden.LastError = err.Error()
-		}
-	}
+	applyGardenLEDLocked()
 }
+
+// gardenBeforeSleep records whether sleep is what pauses charging, then shows
+// the sleep colour (off with "Off During Sleep", orange when paused below the
+// limit, otherwise the normal colour).
 func gardenBeforeSleep() {
 	gardenMu.Lock()
 	defer gardenMu.Unlock()
-	if capabilities.MagSafeLED && garden.MagSafeOffDuringSleep {
-		if err := smcConn.DisableMagSafeLed(); err != nil {
-			garden.LastError = err.Error()
+	gardenSleeping = true
+	gardenSleepPaused = false
+	if conf.DisableChargingPreSleep() && conf.UpperLimit() < 100 && smcConn != nil {
+		if charging, err := smcConn.IsChargingEnabled(); err == nil && charging {
+			if percent, err := smcGetBatteryCharge(); err == nil && percent < conf.UpperLimit() {
+				gardenSleepPaused = true
+			}
 		}
 	}
+	applyGardenLEDLocked()
+}
+
+func gardenAfterWake() {
+	gardenMu.Lock()
+	defer gardenMu.Unlock()
+	gardenSleeping = false
+	applyGardenLEDLocked()
 }

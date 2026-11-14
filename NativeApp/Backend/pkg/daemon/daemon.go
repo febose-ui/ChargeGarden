@@ -88,6 +88,7 @@ func setupRoutes() *gin.Engine {
 func Run(configPath string, unixSocketPath string, allowNonRoot bool) error {
 	var err error
 	initGarden(configPath + ".garden.json")
+	startGardenLogRotation()
 	conf, err = config.NewFile(configPath)
 	if err != nil {
 		logrus.Fatalf("failed to parse config during startup: %v", err)

@@ -83,7 +83,7 @@ struct ReferenceAppView: View {
                 Image(systemName: model.ready ? "checkmark.circle" : "info.circle").foregroundStyle(model.ready ? model.accentColor : .secondary)
                 Text(model.message).font(.caption).lineLimit(3).textSelection(.enabled)
                 Spacer()
-                if !model.gardenReady { Button(model.ready ? "Update helper…" : "Install helper…") { Task { await model.install() } }.disabled(model.busy || !model.battery.available) }
+                if !model.helperCurrent { Button(model.ready ? "Update helper…" : "Install helper…") { Task { await model.install() } }.disabled(model.busy || !model.battery.available) }
                 if model.busy { ProgressView().controlSize(.small) }
             }.padding(.horizontal, 16).padding(.bottom, 12)
         }
@@ -295,9 +295,18 @@ struct OtherAppearanceSettings: View {
             Toggle("Fahrenheit", isOn: model.preference(\.temperatureFahrenheit))
         }
         CareCard(title: "MagSafe LED", symbol: "lightbulb") {
-            Picker("LED Setting", selection: Binding(get: { model.config["controlMagSafeLED"] as? String ?? "disabled" }, set: { mode in Task { await model.backendSetting(["magsafe-led", mode == "enabled" ? "enable" : mode == "disabled" ? "disable" : "always-off"]) } })) { Text("System").tag("disabled"); Text("Indicate Charge Limit").tag("enabled"); Text("Always Off").tag("always-off") }.disabled(!model.capabilities.magSafeLED || model.busy)
-            Toggle("Blink Orange during Discharge", isOn: Binding(get: { model.care?.blinkDuringDischarge ?? false }, set: { value in Task { await model.changeCare(["blinkDuringDischarge": value]) } })).disabled(!model.gardenReady || !model.capabilities.magSafeLED || model.busy)
-            Toggle("Off During Sleep", isOn: Binding(get: { model.care?.magSafeOffDuringSleep ?? false }, set: { value in Task { await model.changeCare(["magSafeOffDuringSleep": value]) } })).disabled(!model.gardenReady || !model.capabilities.magSafeLED || model.busy)
+            let mode = model.config["controlMagSafeLED"] as? String ?? "disabled"
+            let setting = MagSafeSettings.setting(mode: mode, offDuringSleep: model.care?.magSafeOffDuringSleep ?? false)
+            let indicate = MagSafeSettings.indicate(mode: mode, remembered: model.state.preferences.magSafeIndicate)
+            let unavailable = !model.capabilities.magSafeLED || model.busy
+            Toggle("Indicate Charge Limit", isOn: Binding(get: { indicate }, set: { value in Task { await model.applyMagSafeSettings(indicate: value, setting: setting) } })).disabled(unavailable)
+            Text("Green once your charge limit is reached; orange while charging or discharging toward it. Off: macOS controls the LED.").font(.caption).foregroundStyle(.secondary)
+            Toggle("Blink Orange during Discharge", isOn: Binding(get: { model.care?.blinkDuringDischarge ?? false }, set: { value in Task { await model.changeCare(["blinkDuringDischarge": value]) } })).disabled(!model.gardenReady || unavailable || !indicate)
+            Picker("LED Setting", selection: Binding(get: { setting }, set: { value in Task { await model.applyMagSafeSettings(indicate: indicate, setting: value) } })) {
+                ForEach(MagSafeSettings.LEDSetting.allCases, id: \.self) { Text($0.title).tag($0) }
+            }.disabled(unavailable || !model.gardenReady)
+            if !model.capabilities.magSafeLED { Text("This Mac has no MagSafe LED ChargeGarden can control.").font(.caption).foregroundStyle(.secondary) }
+            else if !model.helperCurrent { Text("Update the helper for the full colour rules (sleep, Top Up, Heat Protection and Calibration).").font(.caption).foregroundStyle(.orange) }
         }
     }
 }
@@ -315,6 +324,8 @@ struct GeneralSettings: View {
             Button("Restore Settings…") { model.restoreSettings() }
             Button("Install / Update Helper…") { Task { await model.install() } }.disabled(model.busy)
             Button("Export Debug File…") { model.exportDiagnostics() }
+            Toggle("Detailed Helper Logging", isOn: Binding(get: { model.helperDebugLogging }, set: { value in Task { await model.changeCare(["logLevel": value ? "debug" : "info"]) } })).disabled(!model.helperCurrent || model.busy)
+            Text("Only for troubleshooting: the helper writes every charging decision to its log. The log is capped at 2 MB with one older copy kept.").font(.caption).foregroundStyle(.secondary)
         }
         CareCard(title: "Setup", symbol: "sparkles") {
             Button("Onboarding and Quick Setup Survey…") { model.customize { $0.onboardingCompleted = false }; model.selectedTab = "dashboard" }

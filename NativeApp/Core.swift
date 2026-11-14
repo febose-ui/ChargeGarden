@@ -2,6 +2,7 @@ import Foundation
 
 enum CareAction: String, Codable, CaseIterable, Identifiable {
     case setLimit, topUp, pause, resume, discharge, calibration, lowPowerOn, lowPowerOff, highPowerOn, highPowerOff, stopCharging
+    case ledGreen, ledOrange, ledBlink, ledOff, ledAutomatic
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -16,6 +17,11 @@ enum CareAction: String, Codable, CaseIterable, Identifiable {
         case .lowPowerOff: return "Disable Low Power Mode"
         case .highPowerOn: return "Enable High Power Mode"
         case .highPowerOff: return "Disable High Power Mode"
+        case .ledGreen: return "Set MagSafe LED: Green"
+        case .ledOrange: return "Set MagSafe LED: Orange"
+        case .ledBlink: return "Set MagSafe LED: Orange (blinking)"
+        case .ledOff: return "Set MagSafe LED: Off"
+        case .ledAutomatic: return "Set MagSafe LED: back to automatic"
         }
     }
     var needsTarget: Bool { self == .setLimit || self == .discharge }
@@ -24,6 +30,19 @@ enum CareAction: String, Codable, CaseIterable, Identifiable {
         [.setLimit, .calibration, .topUp, .pause, .discharge, .lowPowerOn, .lowPowerOff] + (highPower ? [.highPowerOn, .highPowerOff] : [])
     }
     var changesPowerModeOnly: Bool { [.lowPowerOn, .lowPowerOff, .highPowerOn, .highPowerOff].contains(self) }
+    /// The colour a "Set MagSafe LED" action asks the helper for ("" hands it back to the automatic colour).
+    var ledColor: String? {
+        switch self {
+        case .ledGreen: return "green"
+        case .ledOrange: return "orange"
+        case .ledBlink: return "blink"
+        case .ledOff: return "off"
+        case .ledAutomatic: return ""
+        default: return nil
+        }
+    }
+    /// Actions that don't change charging, so they may run while calibration or macOS owns charging.
+    var leavesChargingAlone: Bool { changesPowerModeOnly || ledColor != nil }
 }
 enum RepeatRule: String, CaseIterable, Codable, Identifiable {
     case once, daily, weekdays, weekly, fortnightly, monthly, yearly
@@ -126,6 +145,8 @@ struct Preferences: Codable {
     var lockWhenLidClosed = false
     var sleepBatteryThreshold = 20
     var sleepOnUnplug = false
+    /// "Indicate Charge Limit" remembered while the LED Setting is Always Off.
+    var magSafeIndicate = false
     var manualSleepDurationMinutes = 0
     var graphMinutes = 60
     var remainingAverageMinutes = 15

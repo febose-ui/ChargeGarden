@@ -140,3 +140,22 @@ extension Date {
         return fractional.date(from: text)
     }
 }
+
+/// Settings → MagSafe LED (spec: Control MagSafe LED). The helper stores one mode (System /
+/// Indicate Charge Limit / Always Off) plus an Off During Sleep flag; the settings page shows an
+/// "Indicate Charge Limit" switch and an LED Setting of Normal / Off During Sleep / Always Off.
+enum MagSafeSettings {
+    enum LEDSetting: String, CaseIterable { case normal, offDuringSleep, alwaysOff
+        var title: String { self == .normal ? "Normal" : self == .offDuringSleep ? "Off During Sleep" : "Always Off" }
+    }
+    /// The `batt magsafe-led` argument for a combination of the two controls.
+    static func helperMode(indicate: Bool, setting: LEDSetting) -> String {
+        setting == .alwaysOff ? "always-off" : indicate ? "enable" : "disable"
+    }
+    static func setting(mode: String, offDuringSleep: Bool) -> LEDSetting {
+        mode == "always-off" ? .alwaysOff : offDuringSleep ? .offDuringSleep : .normal
+    }
+    static func indicate(mode: String, remembered: Bool) -> Bool {
+        mode == "enabled" || (mode == "always-off" && remembered)
+    }
+}

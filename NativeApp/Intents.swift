@@ -77,8 +77,8 @@ struct StartDischargeIntent: AppIntent {
 struct GetBatteryStateIntent: AppIntent {
     static var title: LocalizedStringResource = "Get State"
     @MainActor func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        // "Exit" when the helper isn't running, as the spec's state list allows.
         let model = BatteryModel.shared; await model.refresh()
-        guard model.ready && model.gardenReady else { throw AutomationError.helperUnavailable }
         return .result(value: model.shortcutState)
     }
 }
@@ -106,19 +106,38 @@ struct GetChargeLimitIntent: AppIntent {
     }
 }
 enum MagSafeShortcutMode: String, AppEnum {
-    case system, indicateLimit, off
+    case green, orange, orangeBlinking, off, automatic
     static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "MagSafe LED")
-    static var caseDisplayRepresentations: [Self: DisplayRepresentation] = [.system: "Follow macOS", .indicateLimit: "Indicate Charge Limit", .off: "Always Off"]
+    static var caseDisplayRepresentations: [Self: DisplayRepresentation] = [.green: "Green", .orange: "Orange", .orangeBlinking: "Orange (blinking)", .off: "Off", .automatic: "Automatic (follow ChargeGarden)"]
+    var action: CareAction { [.green: .ledGreen, .orange: .ledOrange, .orangeBlinking: .ledBlink, .off: .ledOff, .automatic: .ledAutomatic][self]! }
 }
+/// Sets the LED colour until ChargeGarden's own colour would change (e.g. the limit is reached).
 struct SetMagSafeLEDIntent: AppIntent {
     static var title: LocalizedStringResource = "Set MagSafe LED"
+    static var description = IntentDescription("Show a colour on the MagSafe LED. It stays until the charging state changes, then the LED follows ChargeGarden again.")
     static var openAppWhenRun = true
-    @Parameter(title: "LED Mode") var mode: MagSafeShortcutMode
-    @MainActor func perform() async throws -> some IntentResult {
-        let model = BatteryModel.shared; await model.refresh()
-        try await model.applyMagSafe(mode == .system ? "disable" : mode == .off ? "always-off" : "enable")
-        await model.refresh(); return .result()
-    }
+    @Parameter(title: "Colour") var mode: MagSafeShortcutMode
+    @MainActor func perform() async throws -> some IntentResult { try await runBatteryShortcut(mode.action); return .result() }
+}
+struct EnableLowPowerModeIntent: AppIntent {
+    static var title: LocalizedStringResource = "Enable Low Power Mode"
+    static var openAppWhenRun = true
+    @MainActor func perform() async throws -> some IntentResult { try await runBatteryShortcut(.lowPowerOn); return .result() }
+}
+struct DisableLowPowerModeIntent: AppIntent {
+    static var title: LocalizedStringResource = "Disable Low Power Mode"
+    static var openAppWhenRun = true
+    @MainActor func perform() async throws -> some IntentResult { try await runBatteryShortcut(.lowPowerOff); return .result() }
+}
+struct EnableHighPowerModeIntent: AppIntent {
+    static var title: LocalizedStringResource = "Enable High Power Mode"
+    static var openAppWhenRun = true
+    @MainActor func perform() async throws -> some IntentResult { try await runBatteryShortcut(.highPowerOn); return .result() }
+}
+struct DisableHighPowerModeIntent: AppIntent {
+    static var title: LocalizedStringResource = "Disable High Power Mode"
+    static var openAppWhenRun = true
+    @MainActor func perform() async throws -> some IntentResult { try await runBatteryShortcut(.highPowerOff); return .result() }
 }
 enum PowerShortcutPolicy: String, AppEnum {
     case never, always, battery, adapter

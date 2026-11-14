@@ -72,7 +72,7 @@ func updateManualSleep() error {
 			}
 		}
 	}
-	active := garden.ManualSleep || garden.KeepAwakeDuringDischarge && garden.OwnsAdapter
+	active := garden.ManualSleep || dischargeKeepsAwake(garden.KeepAwakeDuringDischarge, garden.ExternalDisplay) && garden.OwnsAdapter
 	if active {
 		return ensureGardenSleep()
 	}

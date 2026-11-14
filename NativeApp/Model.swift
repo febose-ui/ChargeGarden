@@ -9,6 +9,9 @@ import ServiceManagement
     @Published var limit = 80.0
     @Published var ready = false
     @Published var gardenReady = false
+    /// The installed helper has every feature of the one bundled with this build (garden API version).
+    @Published var helperCurrent = false
+    static let helperVersion = 4
     @Published var competingController = false
     @Published var busy = false
     @Published var message = "Connecting to charging helper…"
@@ -116,7 +119,7 @@ import ServiceManagement
         ChargePolicy.Inputs(percent: battery.percent, charging: battery.charging, physicalAdapter: battery.physicalAdapter, externalPower: battery.plugged, batteryWatts: battery.watts,
                             limit: config["limit"] as? Int ?? state.preferences.target, sailingDelta: config["lowerLimitDelta"] as? Int ?? 0,
                             topUp: care?.topUp == true, heatHeld: care?.heatHeld == true, paused: care?.paused == true,
-                            discharging: care?.ownsAdapter == true, calibrating: calibrationActive, helperAvailable: ready)
+                            discharging: care?.ownsAdapter == true, calibrating: calibrationActive, helperAvailable: ready && gardenReady)
     }
     var liveState: ChargePolicy.LiveState { ChargePolicy.liveState(policyInputs) }
     var shortcutState: String { ChargePolicy.shortcutState(policyInputs) }
@@ -158,6 +161,8 @@ import ServiceManagement
                 DispatchQueue.main.async { Task { @MainActor in self?.visibilityChanged() } }
             })
         }
+        // Displays connecting or disconnecting (clamshell discharge needs to know).
+        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in await self?.reportExternalDisplayIfNeeded() } })
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in await self?.refresh() } })
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.sessionActive = false }
@@ -174,6 +179,17 @@ import ServiceManagement
             await run(.init(action: .setLimit, target: state.preferences.target))
         }
     }
+    /// Clamshell discharge: the helper keeps the Mac awake during Discharge while an external
+    /// display is connected, so it needs to know. Sent only when the answer changes.
+    func reportExternalDisplayIfNeeded() async {
+        guard helperCurrent, sessionActive else { return }
+        let external = SleepExtras.externalDisplayConnected()
+        guard careValues["externalDisplay"] as? Bool != external else { return }
+        _ = try? await backend.request("/garden", payload: ["externalDisplay": external])
+        careValues["externalDisplay"] = external
+    }
+    /// Helper log level: info by default, debug only while troubleshooting.
+    var helperDebugLogging: Bool { careValues["logLevel"] as? String == "debug" }
     /// "Stop Charging when App Closed": undo the pause this app made when it last quit.
     func resumeAfterAppClosedIfNeeded() async {
         guard gardenReady, !appClosedResumeChecked else { return }
@@ -292,16 +308,17 @@ import ServiceManagement
                     lastCareData = fetched
                 }
                 update(\.gardenReady, (care?.version ?? 0) >= 3)
-            } catch { if care != nil { care = nil }; update(\.gardenReady, false); lastCareData = nil }
+                update(\.helperCurrent, (care?.version ?? 0) >= BatteryModel.helperVersion)
+            } catch { if care != nil { care = nil }; update(\.gardenReady, false); update(\.helperCurrent, false); lastCareData = nil }
             if let data = try? await backend.request("/telemetry?power=0", payload: nil), data != lastCalibrationData, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
                 calibration = object["calibration"] as? [String: Any] ?? [:]; lastCalibrationData = data
             }
             if let error = care?.lastError, !error.isEmpty { update(\.message, "Helper: " + error) }
-            else if message == "Connecting to charging helper…" || message.hasPrefix("Install") { message = gardenReady ? "Charging helper connected" : "Update the helper to enable the new battery-care features." }
+            else if message == "Connecting to charging helper…" || message.hasPrefix("Install") { message = helperCurrent ? "Charging helper connected" : gardenReady ? "Charging helper connected · an update is available (MagSafe LED colours, clamshell discharge, quieter logging)." : "Update the helper to enable the new battery-care features." }
             updateDisplayAssertion()
             sleepExtras.synchronize(model: self)
             update(\.details, String(decoding: data, as: UTF8.self) + (careData.map { "\n\nCare policy:\n" + String(decoding: $0, as: UTF8.self) } ?? ""))
-            if polling { evaluateNotices(); await resumeAfterAppClosedIfNeeded() }
+            if polling { evaluateNotices(); await resumeAfterAppClosedIfNeeded(); await reportExternalDisplayIfNeeded() }
             await runDueSchedules(now: Date())
         } catch {
             update(\.ready, false); update(\.gardenReady, false); update(\.capabilities, Capabilities())
@@ -362,8 +379,10 @@ import ServiceManagement
             if !power.physicalAdapter { throw blocked("Calibration Not Possible", "Calibration Mode is only available when the power adapter is connected.") }
         default: break
         }
-        if careValues["systemOverride"] as? Bool == true && !request.action.changesPowerModeOnly { throw AutomationError.unsupported("macOS automatic calibration currently owns charging.") }
-        if calibrationActive && !request.action.changesPowerModeOnly { throw AutomationError.unsupported("Finish or cancel calibration before changing charge modes.") }
+        if (request.action == .highPowerOn || request.action == .highPowerOff) && powerModes["highSupported"] as? Bool == false { throw AutomationError.unsupported("High Power Mode isn't available on this Mac.") }
+        if request.action == .lowPowerOn || request.action == .lowPowerOff, !lowPowerSupported { throw AutomationError.unsupported("Low Power Mode isn't available on this Mac.") }
+        if careValues["systemOverride"] as? Bool == true && !request.action.leavesChargingAlone { throw AutomationError.unsupported("macOS automatic calibration currently owns charging.") }
+        if calibrationActive && !request.action.leavesChargingAlone { throw AutomationError.unsupported("Finish or cancel calibration before changing charge modes.") }
         busy = true; defer { busy = false }
         switch request.action {
         case .setLimit:
@@ -391,6 +410,10 @@ import ServiceManagement
             try requireGarden()
             let mode = request.action == .highPowerOn ? "high" : request.action == .lowPowerOn ? "low" : "automatic"
             _ = try await backend.request("/garden/power", payload: ["source": "both", "mode": mode])
+        case .ledGreen, .ledOrange, .ledBlink, .ledOff, .ledAutomatic:
+            try requireHelper(version: 4)
+            guard capabilities.magSafeLED else { throw AutomationError.unsupported("This Mac has no MagSafe LED ChargeGarden can control.") }
+            _ = try await backend.request("/garden", payload: ["ledOverride": request.action.ledColor ?? ""])
         }
     }
     /// Launch-time over-limit check and once-per-episode macOS calibration reconnect prompt.
@@ -409,6 +432,9 @@ import ServiceManagement
         reconnectNotified = reconnect
     }
     func requireGarden() throws { if !gardenReady { throw AutomationError.helperUnavailable } }
+    func requireHelper(version: Int) throws {
+        guard ready, (care?.version ?? 0) >= version else { throw AutomationError.unsupported("This needs the updated charging helper. Use Update helper… in the dashboard first.") }
+    }
     func run(_ request: AutomationRequest) async {
         do { try await perform(request); message = request.action.title + " requested."; log(request.action.title, message, success: true) }
         catch { message = error.localizedDescription; log(request.action.title, message, success: false) }
@@ -495,7 +521,7 @@ import ServiceManagement
         if result.code == 0 {
             for _ in 0..<20 {
                 await refresh()
-                if gardenReady { break }
+                if helperCurrent { break }
                 try? await Task.sleep(nanoseconds: 250_000_000)
             }
             if !gardenReady { message = "Setup installed the helper, but it did not become ready. Check the diagnostic report." }
@@ -602,6 +628,14 @@ extension BatteryModel {
         case "battery": try await applyEnergyMode(enabledMode, source: "battery"); try await applyEnergyMode("automatic", source: "adapter")
         case "adapter": try await applyEnergyMode("automatic", source: "battery"); try await applyEnergyMode(enabledMode, source: "adapter")
         default: try await applyEnergyMode("automatic", source: "both")
+        }
+    }
+    /// Applies both MagSafe controls; Off During Sleep needs the garden helper, the mode only batt.
+    func applyMagSafeSettings(indicate: Bool, setting: MagSafeSettings.LEDSetting) async {
+        state.preferences.magSafeIndicate = indicate; persist()
+        await backendSetting(["magsafe-led", MagSafeSettings.helperMode(indicate: indicate, setting: setting)])
+        if setting != .alwaysOff, (care?.magSafeOffDuringSleep ?? false) != (setting == .offDuringSleep) {
+            await changeCare(["magSafeOffDuringSleep": setting == .offDuringSleep])
         }
     }
     func applyMagSafe(_ mode: String) async throws {
