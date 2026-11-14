@@ -119,7 +119,8 @@ import Foundation
         model.calibration = ["phase": "ChargeToFull"]
         do { try await model.perform(.init(action: .topUp)); preconditionFailure("calibration conflict accepted") } catch { count += 1 }
         model.calibration = [:]; model.capabilities.adapterControl = false
-        do { try await model.perform(.init(action: .discharge)); preconditionFailure("unsupported adapter accepted") } catch { count += 1 }
+        model.battery.percent = 95; model.battery.physicalAdapter = true
+        do { try await model.perform(.init(action: .discharge, target: 80)); preconditionFailure("unsupported adapter accepted") } catch { count += 1 }
         var due = ScheduledTask(); due.name = "Once"; due.action = .setLimit; due.target = 70; due.repeatRule = .once; due.nextRun = Date().addingTimeInterval(-2)
         model.state.schedules = [due]
         await model.runDueSchedules(now: Date())
@@ -140,7 +141,7 @@ import Foundation
         check(migrated.preferences.target == 65, "Migration preserves saved target")
         check(migrated.preferences.menuItems == ["hardware"], "Migration preserves previous menu selections")
         check(migrated.preferences.hiddenWidgets.contains("flow"), "Migration preserves hidden widgets")
-        check(migrated.preferences.sleepBatteryThreshold == 20 && migrated.preferences.sleepOnUnplug, "New sleep controls get safe defaults")
+        check(migrated.preferences.sleepBatteryThreshold == 20 && !migrated.preferences.sleepOnUnplug, "New sleep controls get the spec defaults (re-enable at 20%, unplug option off)")
         check(migrated.preferences.widgetOrder.contains("powerGraph"), "New graph widgets are available after migration")
         let high = AutomationRequest(action: .highPowerOn)
         let highRoundTrip = try AutomationRequest(url: high.url)
@@ -229,7 +230,8 @@ import Foundation
         }
         guide.battery = BatterySnapshot.parse(["CurrentCapacity": 70, "ExternalConnected": true, "AppleRawExternalConnected": true, "AdapterDetails": ["Watts": 30]])
         check(guide.battery.physicalAdapter, "Fixture battery is on adapter power")
-        do { try await guide.perform(.init(action: .discharge, target: 75)); preconditionFailure("discharge above current charge accepted") } catch { check(error.localizedDescription.contains("below the current battery percentage"), "Discharge to a limit above the current charge is refused with guidance") }
+        try await guide.perform(.init(action: .discharge, target: 75))
+        check(guideFake.upper == 75 && !(guideFake.calls.last ?? "").contains("\"discharge\":true"), "Discharge to a level above the current charge sets the limit instead (spec: Schedule → Discharge to)")
         guide.macOSPolicy = .init(limit: 80, reason: "manualChargeLimit")
         check(guide.macOSLimitConflict == nil && guide.notices.isEmpty, "macOS cap at or above the limit is not flagged")
         guide.care?.topUp = true
@@ -261,6 +263,7 @@ import Foundation
             let reading = chip.sample()
             check(reading.map { $0.total > 0 && $0.total < 200 && $0.cpu > 0 } ?? false, "Live chip power is measured and physically plausible")
         }
+        count += try await ParityChecks.run(temp: temp)
         print("Passed \(count) native checks covering live telemetry, units, scheduling, persistence, automation, backend failures and conflict handling.")
         print("Live telemetry: \(live.percent)%, \(live.cycles) cycles, \(String(format: "%.2f", live.temperature ?? 0)) °C")
     }

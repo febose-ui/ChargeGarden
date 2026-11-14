@@ -230,26 +230,6 @@ enum UnixSocketHTTP {
         if !enabled && id != 0 { IOPMAssertionRelease(id); id = 0 }
     }
 }
-struct ActiveProcess: Identifiable {
-    var id: Int32
-    var name: String
-    var cpu: Double
-    var canQuit: Bool
-}
-func activeProcesses(threshold: Double, includeBackground: Bool) async -> [ActiveProcess] {
-    let result = await execute("/bin/ps", ["-A", "-o", "pid=,pcpu=,comm="])
-    guard result.code == 0 else { return [] }
-    return await MainActor.run {
-        let apps = Dictionary(uniqueKeysWithValues: NSWorkspace.shared.runningApplications.map { ($0.processIdentifier, $0) })
-        return result.output.split(separator: "\n").compactMap { line -> ActiveProcess? in
-            let parts = line.split(maxSplits: 2, whereSeparator: { $0.isWhitespace })
-            guard parts.count == 3, let pid = Int32(parts[0]), let cpu = Double(parts[1]), cpu >= threshold, pid != ProcessInfo.processInfo.processIdentifier else { return nil }
-            let app = apps[pid]
-            guard includeBackground || app?.activationPolicy == .regular else { return nil }
-            return ActiveProcess(id: pid, name: app?.localizedName ?? URL(fileURLWithPath: String(parts[2])).lastPathComponent, cpu: cpu, canQuit: app?.activationPolicy == .regular)
-        }.sorted { $0.cpu > $1.cpu }.prefix(8).map { $0 }
-    }
-}
 /// Delivers IOKit power-source change notifications (percentage, plug, charging state) on the main
 /// run loop, so the app does not need to poll for them.
 final class PowerSourceMonitor {

@@ -100,7 +100,7 @@ struct ChargeWidget: View {
                 if model.care?.dischargeTarget ?? 0 > 0 || model.care?.ownsAdapter == true {
                     Button("Stop Discharge") { Task { await model.changeCare(["action": "cancel", "automaticDischarge": false]) } }.disabled(!model.gardenReady || model.busy || model.calibrationActive)
                 } else if model.care?.topUp != true {
-                    Button(model.care?.paused == true ? "Resume Charging" : "Pause Charging") { Task { await model.run(.init(action: model.care?.paused == true ? .resume : .pause)) } }.disabled(!model.gardenReady || !model.directControl || model.busy || model.calibrationActive)
+                    Button(model.care?.paused == true ? "Start Charging" : "Stop Charging") { Task { await model.run(.init(action: model.care?.paused == true ? .resume : .stopCharging)) } }.disabled(!model.gardenReady || !model.directControl || model.busy || model.calibrationActive)
                 }
                 Spacer()
                 Button("Apply") { Task { await model.run(.init(action: .setLimit, target: Int(model.limit))) } }.disabled(!model.ready || model.busy || model.calibrationActive).buttonStyle(.borderedProminent)

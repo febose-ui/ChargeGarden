@@ -1,15 +1,16 @@
 import Foundation
 
 enum CareAction: String, Codable, CaseIterable, Identifiable {
-    case setLimit, topUp, pause, resume, discharge, calibration, lowPowerOn, lowPowerOff, highPowerOn, highPowerOff
+    case setLimit, topUp, pause, resume, discharge, calibration, lowPowerOn, lowPowerOff, highPowerOn, highPowerOff, stopCharging
     var id: String { rawValue }
     var title: String {
         switch self {
         case .setLimit: return "Set charge limit"
         case .topUp: return "Top up to 100%"
-        case .pause: return "Pause charging"
-        case .resume: return "Resume charging"
-        case .discharge: return "Discharge to target"
+        case .pause: return "Pause charging (limit = current %)"
+        case .resume: return "Start charging / cancel Top Up or Discharge"
+        case .stopCharging: return "Stop charging"
+        case .discharge: return "Discharge to"
         case .calibration: return "Start calibration"
         case .lowPowerOn: return "Enable Low Power Mode"
         case .lowPowerOff: return "Disable Low Power Mode"
@@ -18,6 +19,11 @@ enum CareAction: String, Codable, CaseIterable, Identifiable {
         }
     }
     var needsTarget: Bool { self == .setLimit || self == .discharge }
+    /// The seven Schedule actions from the spec, plus High Power Mode where the Mac has it.
+    static func scheduleActions(highPower: Bool) -> [CareAction] {
+        [.setLimit, .calibration, .topUp, .pause, .discharge, .lowPowerOn, .lowPowerOff] + (highPower ? [.highPowerOn, .highPowerOff] : [])
+    }
+    var changesPowerModeOnly: Bool { [.lowPowerOn, .lowPowerOff, .highPowerOn, .highPowerOff].contains(self) }
 }
 enum RepeatRule: String, CaseIterable, Codable, Identifiable {
     case once, daily, weekdays, weekly, fortnightly, monthly, yearly
@@ -81,7 +87,7 @@ struct TaskHistory: Codable, Identifiable {
 }
 struct Preferences: Codable {
     var target = 80
-    var iconStyle = "battery"
+    var iconStyle = "status"
     var menuPercentage = true
     var menuHardware = false
     var menuTemperature = false
@@ -94,7 +100,9 @@ struct Preferences: Codable {
     var accent = "green"
     var temperatureFahrenheit = false
     var stopOnQuit = false
-    var perUserLimits = false
+    var perUserLimits = true
+    /// Set when ChargeGarden stopped charging because it quit with "Stop Charging when App Closed".
+    var pausedForQuit = false
     var keepAwake = false
     var keepDisplayAwake = false
     var activityThreshold = 5.0
@@ -116,7 +124,7 @@ struct Preferences: Codable {
     var muteDuringDisplaySleep = false
     var lockWhenLidClosed = false
     var sleepBatteryThreshold = 20
-    var sleepOnUnplug = true
+    var sleepOnUnplug = false
     var manualSleepDurationMinutes = 0
     var graphMinutes = 60
     var remainingAverageMinutes = 15
@@ -226,4 +234,18 @@ struct GardenStatus: Decodable {
     var magSafeOffDuringSleep = false
     var status = ""
     var lastError = ""
+    init() {}
+    /// Tolerant decoding: older and newer helpers add or drop fields; missing ones keep their defaults.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func v<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { (try? c.decodeIfPresent(T.self, forKey: key)) ?? fallback }
+        version = v(.version, 0); heatEnabled = v(.heatEnabled, false); maxTemperature = v(.maxTemperature, 35)
+        automaticDischarge = v(.automaticDischarge, false); dischargeTarget = v(.dischargeTarget, 0); topUp = v(.topUp, false)
+        restoreLimit = v(.restoreLimit, 80); paused = v(.paused, false); heatHeld = v(.heatHeld, false); ownsAdapter = v(.ownsAdapter, false)
+        keepAwakeDuringDischarge = v(.keepAwakeDuringDischarge, false); blinkDuringDischarge = v(.blinkDuringDischarge, false)
+        magSafeOffDuringSleep = v(.magSafeOffDuringSleep, false); status = v(.status, ""); lastError = v(.lastError, "")
+    }
+    private enum CodingKeys: String, CodingKey {
+        case version, heatEnabled, maxTemperature, automaticDischarge, dischargeTarget, topUp, restoreLimit, paused, heatHeld, ownsAdapter, keepAwakeDuringDischarge, blinkDuringDischarge, magSafeOffDuringSleep, status, lastError
+    }
 }

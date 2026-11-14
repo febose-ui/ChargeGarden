@@ -16,7 +16,6 @@ import ServiceManagement
     @Published var care: GardenStatus?
     @Published var config: [String: Any] = [:]
     @Published var calibration: [String: Any] = [:]
-    @Published var processes: [ActiveProcess] = []
     @Published var careValues: [String: Any] = [:]
     @Published var energyProcesses: [EnergyProcess] = []
     @Published var energyError = "Install the helper for measured energy usage."
@@ -29,6 +28,9 @@ import ServiceManagement
     @Published var lowPowerAdapter = false
     @Published var loginEnabled = false
     @Published var selectedTab = "dashboard"
+    /// False while another user's session is on screen (Fast User Switching).
+    @Published var sessionActive = true
+    private var appClosedResumeChecked = false
     private var timer: Timer?
     private var refreshing = false
     let backend: ChargingBackend
@@ -108,17 +110,16 @@ import ServiceManagement
         }
     }
     var directControl: Bool { ready && capabilities.chargeControlMode == "legacy" }
-    var shortcutState: String {
-        if calibrationActive { return "Calibration" }
-        if care?.heatHeld == true { return "HeatProtect" }
-        if care?.topUp == true { return "Topup" }
-        if care?.ownsAdapter == true || !battery.physicalAdapter { return "Discharging" }
-        if care?.paused == true { return "Pause" }
-        if battery.charging { return "Charging" }
-        let upper = config["limit"] as? Int ?? state.preferences.target
-        let delta = config["lowerLimitDelta"] as? Int ?? 0
-        return delta > 0 && battery.percent < upper && battery.percent >= max(20, upper - delta) ? "Sailing" : "Pause"
+    /// Inputs for the shared rules in Policy.swift, from the latest battery and helper readings.
+    var policyInputs: ChargePolicy.Inputs {
+        ChargePolicy.Inputs(percent: battery.percent, charging: battery.charging, physicalAdapter: battery.physicalAdapter, externalPower: battery.plugged, batteryWatts: battery.watts,
+                            limit: config["limit"] as? Int ?? state.preferences.target, sailingDelta: config["lowerLimitDelta"] as? Int ?? 0,
+                            topUp: care?.topUp == true, heatHeld: care?.heatHeld == true, paused: care?.paused == true,
+                            discharging: care?.ownsAdapter == true, calibrating: calibrationActive, helperAvailable: ready)
     }
+    var liveState: ChargePolicy.LiveState { ChargePolicy.liveState(policyInputs) }
+    var shortcutState: String { ChargePolicy.shortcutState(policyInputs) }
+    var statusExplanation: String { ChargePolicy.explanation(policyInputs) }
     var statusTitle: String {
         if calibrationActive { return "Calibration · " + calibrationPhaseTitle }
         if let care, !care.status.isEmpty, (care.topUp || care.paused || care.heatHeld || care.ownsAdapter) { return care.status }
@@ -170,14 +171,31 @@ import ServiceManagement
             })
         }
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in await self?.refresh() } })
-        observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.sessionDidBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in
-                guard let self else { return }; await self.refresh()
-                if self.ready && self.state.preferences.perUserLimits && !self.calibrationActive {
-                    await self.run(.init(action: .setLimit, target: self.state.preferences.target))
-                }
-            }
+        observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.sessionActive = false }
         })
+        observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.sessionDidBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in await self?.sessionBecameActive() }
+        })
+    }
+    /// Fast User Switching: this user is back on screen, so their own limit applies again.
+    func sessionBecameActive() async {
+        sessionActive = true
+        await refresh()
+        if ready && SessionPolicy.reapplyLimit(enabled: state.preferences.perUserLimits, sessionActive: sessionActive, calibrating: calibrationActive, ownLimit: state.preferences.target, helperLimit: config["limit"] as? Int, topUp: care?.topUp == true) {
+            await run(.init(action: .setLimit, target: state.preferences.target))
+        }
+    }
+    /// "Stop Charging when App Closed": undo the pause this app made when it last quit.
+    func resumeAfterAppClosedIfNeeded() async {
+        guard gardenReady, !appClosedResumeChecked else { return }
+        appClosedResumeChecked = true
+        guard state.preferences.pausedForQuit else { return }
+        if AppClosedPolicy.shouldResumeOnLaunch(pausedForQuit: true, helperPaused: care?.paused == true) {
+            do { _ = try await backend.request("/garden", payload: ["action": "cancel"]); log("Stop Charging when App Closed", "Charging control resumed after relaunch.", success: true) }
+            catch { log("Stop Charging when App Closed", "Could not resume charging: " + error.localizedDescription, success: false); appClosedResumeChecked = false; return }
+        }
+        state.preferences.pausedForQuit = false; persist()
     }
     func persist() {
         do { try store.save(state) } catch { message = "Settings were not saved: " + error.localizedDescription }
@@ -296,7 +314,7 @@ import ServiceManagement
             awake.update(system: state.preferences.keepAwake, display: preventing && state.preferences.keepDisplayAwake)
             sleepExtras.synchronize(model: self)
             update(\.details, String(decoding: data, as: UTF8.self) + (careData.map { "\n\nCare policy:\n" + String(decoding: $0, as: UTF8.self) } ?? ""))
-            if polling { evaluateNotices() }
+            if polling { evaluateNotices(); await resumeAfterAppClosedIfNeeded() }
             await runDueSchedules(now: Date())
         } catch {
             update(\.ready, false); update(\.gardenReady, false); update(\.capabilities, Capabilities())
@@ -342,14 +360,20 @@ import ServiceManagement
             if calibrationActive { throw blocked("Top Up Not Possible", "Top Up isn't possible while Calibration Mode is running. Stop Calibration Mode before starting Top Up.") }
             if !power.physicalAdapter { throw blocked("Top Up Not Possible", "Top Up is only possible when the power adapter is connected.") }
         case .discharge:
+            // "Discharge to" a level at or above the current one just sets the limit (the Mac charges toward it).
+            if case .setLimit(let target) = ChargePolicy.dischargePlan(target: request.target, percent: power.percent) {
+                return try await perform(.init(action: .setLimit, target: target))
+            }
             if !power.physicalAdapter { throw blocked("Discharge Not Possible", "Discharge is only possible when the power adapter is connected.") }
-            if request.target >= power.percent { throw blocked("Charge Limit Too High", "To use Discharge, set your charge limit below the current battery percentage (\(power.percent)%).") }
+        case .pause:
+            // Spec: Pause Charging sets the charge limit to the current battery percentage.
+            return try await perform(.init(action: .setLimit, target: ChargePolicy.pauseTarget(percent: power.percent)))
         case .calibration:
             if !power.physicalAdapter { throw blocked("Calibration Not Possible", "Calibration Mode is only available when the power adapter is connected.") }
         default: break
         }
-        if careValues["systemOverride"] as? Bool == true && ![CareAction.lowPowerOn, .lowPowerOff, .highPowerOn, .highPowerOff].contains(request.action) { throw AutomationError.unsupported("macOS automatic calibration currently owns charging.") }
-        if calibrationActive && ![CareAction.lowPowerOn, .lowPowerOff, .highPowerOn, .highPowerOff].contains(request.action) { throw AutomationError.unsupported("Finish or cancel calibration before changing charge modes.") }
+        if careValues["systemOverride"] as? Bool == true && !request.action.changesPowerModeOnly { throw AutomationError.unsupported("macOS automatic calibration currently owns charging.") }
+        if calibrationActive && !request.action.changesPowerModeOnly { throw AutomationError.unsupported("Finish or cancel calibration before changing charge modes.") }
         busy = true; defer { busy = false }
         switch request.action {
         case .setLimit:
@@ -359,8 +383,9 @@ import ServiceManagement
             state.preferences.target = request.target; limit = Double(request.target); persist()
         case .topUp:
             try requireGarden(); _ = try await backend.request("/garden", payload: ["action": "topup"])
-        case .pause:
-            try requireGarden(); guard directControl else { throw AutomationError.unsupported("Direct charging pause is unavailable on this firmware.") }
+        case .pause: break // handled above as a limit change
+        case .stopCharging:
+            try requireGarden(); guard directControl else { throw AutomationError.unsupported("Stopping charging directly is unavailable on this firmware.") }
             _ = try await backend.request("/garden", payload: ["action": "pause"])
         case .resume:
             try requireGarden(); _ = try await backend.request("/garden", payload: ["action": "cancel"])
@@ -421,13 +446,14 @@ import ServiceManagement
         busy = false; await refresh()
     }
     func saveSchedule(_ task: ScheduledTask) {
-        var task = task; task.nextRun = task.start
+        var task = task; task.nextRun = task.firstRun(now: Date())
         if let i = state.schedules.firstIndex(where: { $0.id == task.id }) { state.schedules[i] = task } else { state.schedules.append(task) }
         persist()
     }
     func deleteSchedule(_ id: UUID) { state.schedules.removeAll { $0.id == id }; persist() }
     func runDueSchedules(now: Date) async {
-        guard ready && !busy else { return }
+        // Another user's session is on screen: their ChargeGarden owns charging (Fast User Switching).
+        guard ready && !busy && SessionPolicy.automationsAllowed(sessionActive: sessionActive) else { return }
         let due = state.schedules.filter { $0.enabled && $0.nextRun <= now }
         for task in due {
             guard let index = state.schedules.firstIndex(where: { $0.id == task.id }) else { continue }

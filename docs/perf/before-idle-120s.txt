@@ -1,0 +1,6 @@
+label=before-idle-120s window=120s date=2026-11-14 20:56:09 app_pid=13151 helper_pid=581
+app_cpu_s=.06 app_cpu_pct=.050
+helper_cpu_s=.07 helper_cpu_pct=.058
+app_rss_kb= 42224 helper_rss_kb= 20240
+footprint_start: ChargeGarden [13151]: 64-bit    Footprint: 67 MB (16384 bytes per page)
+footprint_end: ChargeGarden [13151]: 64-bit    Footprint: 67 MB (16384 bytes per page)

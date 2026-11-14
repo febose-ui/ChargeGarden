@@ -1,0 +1,132 @@
+import Foundation
+
+/// Pure decision rules shared by the menu bar, popover, Shortcuts, URL actions and schedules.
+/// Everything here is side-effect free so the self-test build can check each rule from the
+/// feature spec without touching the hardware.
+enum ChargePolicy {
+    /// The four states the Live Status icon shows (spec: "Live Status Icons").
+    enum LiveState: String, CaseIterable, Equatable {
+        case charging          // plugged in, energy from the adapter, battery charging
+        case holding           // plugged in, energy from the adapter, charging paused
+        case pluggedDischarging // plugged in, but the battery is powering the Mac (Discharge, or adapter too weak)
+        case onBattery         // unplugged
+        var title: String {
+            switch self {
+            case .charging: return "Plugged in · charging"
+            case .holding: return "Plugged in · holding charge"
+            case .pluggedDischarging: return "Plugged in · running on battery"
+            case .onBattery: return "On battery"
+            }
+        }
+    }
+    struct Inputs: Equatable {
+        var percent: Int
+        var charging: Bool
+        /// A cable/charger is physically attached (stays true while ChargeGarden switches the adapter off).
+        var physicalAdapter: Bool
+        /// macOS currently takes power from the adapter (false while Discharge has it switched off).
+        var externalPower: Bool
+        /// Battery power in watts; negative while the battery supplies the Mac.
+        var batteryWatts: Double
+        var limit: Int
+        var sailingDelta: Int
+        var topUp = false
+        var heatHeld = false
+        var paused = false
+        var discharging = false
+        var calibrating = false
+        var helperAvailable = true
+    }
+
+    /// A plugged-in Mac counts as "discharging" when the adapter is switched off by Discharge, or
+    /// when it draws more than 0.5 W from the battery (charger too weak for the load).
+    static func liveState(_ s: Inputs) -> LiveState {
+        guard s.physicalAdapter else { return .onBattery }
+        if s.charging { return .charging }
+        if s.discharging || !s.externalPower || s.batteryWatts < -0.5 { return .pluggedDischarging }
+        return .holding
+    }
+
+    /// Sailing is "active" only while it is what keeps the battery from charging: plugged in, not
+    /// charging, inside the sailing range below the limit, and no other mode owns charging.
+    static func sailingActive(_ s: Inputs) -> Bool {
+        guard s.sailingDelta > 0, s.physicalAdapter, s.externalPower, !s.charging else { return false }
+        guard !s.topUp, !s.heatHeld, !s.paused, !s.discharging, !s.calibrating, s.limit < 100 else { return false }
+        let lower = max(20, s.limit - s.sailingDelta)
+        return s.percent < s.limit && s.percent >= lower
+    }
+
+    /// Values for the Shortcuts "Get State" action (spec order: Charging, Pause, Sailing,
+    /// Discharging, Topup, HeatProtect, Calibration, Exit).
+    static func shortcutState(_ s: Inputs) -> String {
+        if !s.helperAvailable { return "Exit" }
+        if s.calibrating { return "Calibration" }
+        if s.heatHeld { return "HeatProtect" }
+        if s.topUp { return "Topup" }
+        if s.discharging || (s.physicalAdapter && !s.externalPower) { return "Discharging" }
+        if s.charging { return "Charging" }
+        if sailingActive(s) { return "Sailing" }
+        if !s.physicalAdapter { return "Discharging" }
+        return "Pause"
+    }
+
+    /// "Pause Charging" (Shortcuts / Schedule) sets the charge limit to the current percentage.
+    static func pauseTarget(percent: Int) -> Int { min(100, max(20, percent)) }
+
+    enum DischargePlan: Equatable { case discharge(Int), setLimit(Int) }
+    /// Schedule "Discharge to": below the current level it discharges; at or above it, it only sets
+    /// the limit so the Mac charges toward it (spec: Schedule → Task Actions).
+    static func dischargePlan(target: Int, percent: Int) -> DischargePlan {
+        target < percent ? .discharge(target) : .setLimit(target)
+    }
+
+    /// Plain-words status for the Status widget and tooltip.
+    static func explanation(_ s: Inputs) -> String {
+        if !s.helperAvailable { return "The charging helper isn't connected, so ChargeGarden is only watching the battery." }
+        if s.calibrating { return "Calibration Mode is running. It charges to full, discharges to 10%, charges to full again and then returns to your \(s.limit)% limit." }
+        if s.heatHeld { return "The battery is too warm, so charging is paused until it cools down (checked every 5 minutes)." }
+        if s.topUp { return s.percent >= 100 ? "Top Up reached 100% and holds it while you stay plugged in. Unplug to go back to your usual limit." : "Top Up is charging to 100% once. When you unplug, your usual limit comes back." }
+        if s.discharging { return "Discharging to \(s.limit)% while plugged in: the adapter is switched off until the battery gets there." }
+        switch liveState(s) {
+        case .onBattery: return "Running on battery. Your \(s.limit)% limit applies again when you plug in."
+        case .pluggedDischarging: return "Plugged in, but the charger can't keep up, so the battery is helping power your Mac."
+        case .charging: return s.limit >= 100 ? "Charging to 100%." : "Charging to your \(s.limit)% limit."
+        case .holding:
+            if s.paused { return "Charging is stopped. Start charging again from the popover or menu bar." }
+            if sailingActive(s) { return "Sailing: the battery rests between \(max(20, s.limit - s.sailingDelta))% and \(s.limit)% and only charges again at the lower edge." }
+            if s.percent > s.limit { return "Above your \(s.limit)% limit, so charging is paused. Use Discharge to bring it down." }
+            return "At your \(s.limit)% limit. Your Mac runs on adapter power and the battery rests."
+        }
+    }
+}
+
+/// "Stop Charging when App Closed" (spec section 20). ChargeGarden's root helper keeps enforcing the
+/// charge limit whether or not the app runs, so with the option off the Mac keeps charging to the
+/// limit (never to 100 %). With it on, charging stops at the current level when the app quits —
+/// even below the limit — and normal charging comes back the next time the app starts.
+enum AppClosedPolicy {
+    static func shouldPauseOnQuit(enabled: Bool, directControl: Bool, calibrating: Bool, topUp: Bool) -> Bool {
+        enabled && directControl && !calibrating && !topUp
+    }
+    /// On launch, release only a pause that ChargeGarden itself made when it quit.
+    static func shouldResumeOnLaunch(pausedForQuit: Bool, helperPaused: Bool) -> Bool { pausedForQuit && helperPaused }
+}
+
+/// Fast User Switching (spec section 8): only the user whose session is on screen may change charging.
+enum SessionPolicy {
+    static func automationsAllowed(sessionActive: Bool) -> Bool { sessionActive }
+    /// When a user switches back to their own account, their own limit is re-applied if it differs.
+    static func reapplyLimit(enabled: Bool, sessionActive: Bool, calibrating: Bool, ownLimit: Int, helperLimit: Int?, topUp: Bool) -> Bool {
+        enabled && sessionActive && !calibrating && !topUp && helperLimit != ownLimit
+    }
+}
+
+extension ScheduledTask {
+    /// First run for a task saved now. A start time already in the past is not "missed": repeating
+    /// tasks move to their next occurrence and one-shot tasks run right away.
+    func firstRun(now: Date, calendar: Calendar = .current) -> Date {
+        if start > now { return start }
+        if repeatRule == .once { return now }
+        return next(after: now, calendar: calendar) ?? now
+    }
+}

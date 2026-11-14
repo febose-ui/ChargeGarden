@@ -33,11 +33,16 @@ import UserNotifications
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let model = BatteryModel.shared
-        guard !quitting, model.gardenReady, model.state.preferences.stopOnQuit && model.directControl || model.careValues["manualSleep"] as? Bool == true else { model.finishUI(); return .terminateNow }
+        let pauseOnQuit = AppClosedPolicy.shouldPauseOnQuit(enabled: model.state.preferences.stopOnQuit, directControl: model.directControl, calibrating: model.calibrationActive, topUp: model.care?.topUp == true)
+        guard !quitting, model.gardenReady, pauseOnQuit || model.careValues["manualSleep"] as? Bool == true else { model.finishUI(); return .terminateNow }
         quitting = true
         Task {
             do {
-                if model.state.preferences.stopOnQuit && model.directControl { try await model.perform(.init(action: .pause)) }
+                if pauseOnQuit && model.care?.paused != true {
+                    try await model.perform(.init(action: .stopCharging))
+                    // Remember that this pause belongs to the quit, so the next launch releases it.
+                    model.state.preferences.pausedForQuit = true; model.persist()
+                }
                 try await model.stopManualSleepForQuit()
                 model.finishUI()
                 sender.reply(toApplicationShouldTerminate: true)
