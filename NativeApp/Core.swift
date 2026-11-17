@@ -161,6 +161,8 @@ struct Preferences: Codable {
     var popoverWidgets = ["status", "flow", "specs"]
     var popoverShowPercentage = true
     var systemNotifications = true
+    /// Actions the user has allowed to run from `chargegarden://action` URLs without a prompt.
+    var urlActionAllowlist = URLActionAllowlist()
 }
 struct SavedState: Codable {
     var preferences = Preferences()

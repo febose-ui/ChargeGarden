@@ -51,18 +51,49 @@ import UserNotifications
     private var quitting = false
     private var statusController: StatusBarController?
     /// chargegarden://action?name=… runs an action; chargegarden://popover toggles the popover.
+    /// State-changing actions are never auto-run from a link: they need an in-app confirmation
+    /// (or an explicit per-action allowlist). Popover and read-only paths stay prompt-free.
     func application(_ application: NSApplication, open urls: [URL]) {
         let model = BatteryModel.shared
         for url in urls {
-            if url.scheme == "chargegarden", url.host == "popover" {
+            switch URLActionGate.decide(url, allowlist: model.state.preferences.urlActionAllowlist) {
+            case .popover(let wanted):
                 // chargegarden://popover toggles; ?state=open / ?state=closed set it explicitly.
-                let wanted = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "state" }?.value
                 if wanted == nil || (wanted == "open") != (statusController?.popoverIsShown ?? false) { statusController?.togglePopover() }
-                continue
+            case .run(let request):
+                Task { await model.run(request) }
+            case .confirm(let request):
+                guard confirmURLAction(request, model: model) else {
+                    model.message = "Blocked a link asking to \(request.action.title.lowercased()). No battery settings were changed."
+                    continue
+                }
+                Task { await model.run(request) }
+            case .invalid(let message):
+                model.message = message
             }
-            do { let request = try AutomationRequest(url: url); Task { await model.run(request) } }
-            catch { model.message = error.localizedDescription }
         }
+    }
+
+    /// Modal, in-app confirmation for a state-changing URL action. Returns true only after an
+    /// explicit Allow. "Don't ask again" persists an action-scoped allowance (see
+    /// `URLActionAllowlist`) — macOS does not expose the opening app for URL-scheme opens, so
+    /// granting per action is the reliable equivalent of a per-source allowlist.
+    @MainActor private func confirmURLAction(_ request: AutomationRequest, model: BatteryModel) -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Allow this link to change battery settings?"
+        alert.informativeText = "An app or web page asked ChargeGarden to \(request.action.title.lowercased()). Only allow this if you trust the source. ChargeGarden will not change charging from a link without your approval."
+        alert.addButton(withTitle: "Allow")
+        alert.addButton(withTitle: "Cancel")
+        let remember = NSButton(checkboxWithTitle: "Don't ask again for this action", target: nil, action: nil)
+        remember.state = .off
+        alert.accessoryView = remember
+        guard alert.runModal() == .alertFirstButtonReturn else { return false }
+        if remember.state == .on {
+            model.state.preferences.urlActionAllowlist.allow(request.action)
+            model.persist()
+        }
+        return true
     }
     func applicationDidFinishLaunching(_ notification: Notification) {
         let model = BatteryModel.shared
