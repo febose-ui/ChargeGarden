@@ -72,10 +72,25 @@ func NewScheduler(task, preCheck TaskFunc, onUpcoming, onError NotifyFunc) *Sche
 }
 
 func (s *Scheduler) Stop() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	select {
 	case <-s.stopCh: // already closed
 	default:
 		close(s.stopCh)
+	}
+	// Mark stopped now, not when the goroutine notices. Otherwise a Stop immediately followed by
+	// Schedule+Start (disable then re-enable) saw running == true, sent the new schedule to the
+	// exiting goroutine and returned early, leaving no scheduler running at all.
+	s.running = false
+}
+
+// finishRun clears running only if no newer run has started since this goroutine's stopCh.
+func (s *Scheduler) finishRun(stopCh <-chan struct{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stopCh == stopCh {
+		s.running = false
 	}
 }
 
@@ -85,8 +100,15 @@ func (s *Scheduler) Start() {
 	if s.running {
 		return
 	}
+	// Stop closes stopCh permanently. Reopen it for a new run or a later Start would launch
+	// a goroutine that exits immediately, silently killing scheduled tasks for good.
+	select {
+	case <-s.stopCh:
+		s.stopCh = make(chan struct{})
+	default:
+	}
 	s.running = true
-	go s.runScheduled()
+	go s.runScheduled(s.stopCh)
 }
 
 func (s *Scheduler) Schedule(cronExpr string) error {
@@ -172,11 +194,9 @@ func (s *Scheduler) Status() (nextRun time.Time, running bool) {
 	return
 }
 
-func (s *Scheduler) runScheduled() {
+func (s *Scheduler) runScheduled(stopCh <-chan struct{}) {
 	defer func() {
-		s.mu.Lock()
-		s.running = false
-		s.mu.Unlock()
+		s.finishRun(stopCh)
 		logrus.Debug("scheduler stopped")
 	}()
 
@@ -250,11 +270,8 @@ func (s *Scheduler) runScheduled() {
 					}
 				}()
 				s.advanceNextRun()
-			case <-s.stopCh:
+			case <-stopCh:
 				timer.Stop()
-				s.mu.Lock()
-				s.running = false
-				s.mu.Unlock()
 				return
 			case msg := <-s.controlCh: // internal control messages
 				logrus.WithFields(logrus.Fields{

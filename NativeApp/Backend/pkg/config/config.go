@@ -21,6 +21,7 @@ type Config interface {
 	PreDisableLimit() int
 	AdapterDisableUntil() time.Time
 
+	SetLimits(int, int)
 	SetUpperLimit(int)
 	SetLowerLimit(int)
 	SetPreventIdleSleep(bool)

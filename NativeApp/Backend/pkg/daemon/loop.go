@@ -3,6 +3,7 @@ package daemon
 import (
 	"reflect"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/sirupsen/logrus"
@@ -14,7 +15,8 @@ import (
 )
 
 var (
-	maintainedChargingInProgress = false
+	// Written by the maintain loop, read by the C sleep callbacks on another goroutine.
+	maintainedChargingInProgress atomic.Bool
 	maintainLoopInnerLock        = &sync.Mutex{}
 	// wg is used to skip several loops when system woke up or before sleep
 	wg                      = &sync.WaitGroup{}
@@ -276,7 +278,7 @@ func handleNoMaintain(isChargingEnabled bool) bool {
 
 	cancelCalibrationForPermanentDisable()
 
-	maintainedChargingInProgress = false
+	maintainedChargingInProgress.Store(false)
 	return true
 }
 
@@ -300,7 +302,7 @@ func handleChargingLogic(ignoreMissedLoops, isChargingEnabled, isPluggedIn bool,
 			return false
 		}
 		isChargingEnabled = false
-		maintainedChargingInProgress = false
+		maintainedChargingInProgress.Store(false)
 	}
 	maintainLoopsMissed := !ignoreMissedLoops && checkMissedMaintainLoops(false)
 
@@ -325,7 +327,7 @@ func handleChargingLogic(ignoreMissedLoops, isChargingEnabled, isPluggedIn bool,
 			return false
 		}
 		isChargingEnabled = false
-		maintainedChargingInProgress = false
+		maintainedChargingInProgress.Store(false)
 	}
 
 	// Should enable charging. A charge that "Stop Charging when Sleeping" paused
@@ -357,7 +359,7 @@ func handleChargingLogic(ignoreMissedLoops, isChargingEnabled, isPluggedIn bool,
 			return false
 		}
 		isChargingEnabled = true
-		maintainedChargingInProgress = true
+		maintainedChargingInProgress.Store(true)
 	}
 
 	// Should disable charging.
@@ -373,7 +375,7 @@ func handleChargingLogic(ignoreMissedLoops, isChargingEnabled, isPluggedIn bool,
 			return false
 		}
 		isChargingEnabled = false
-		maintainedChargingInProgress = false
+		maintainedChargingInProgress.Store(false)
 	}
 
 	switch conf.ControlMagSafeLED() {
@@ -422,7 +424,7 @@ func maintainLoopInner(ignoreMissedLoops bool) bool {
 	case compatibility.ChargeControlLegacy:
 		return maintainLegacyCharging(ignoreMissedLoops)
 	default:
-		maintainedChargingInProgress = false
+		maintainedChargingInProgress.Store(false)
 		return false
 	}
 }
@@ -452,7 +454,7 @@ func maintainFirmwareChargeLimit() bool {
 		if changed {
 			logrus.Info("deactivated firmware charge limit")
 		}
-		maintainedChargingInProgress = false
+		maintainedChargingInProgress.Store(false)
 		return true
 	}
 
@@ -467,7 +469,7 @@ func maintainFirmwareChargeLimit() bool {
 	} else {
 		logrus.WithFields(logrus.Fields{"lower": lower, "upper": upper}).Trace("firmware charge limit is correct")
 	}
-	maintainedChargingInProgress = false
+	maintainedChargingInProgress.Store(false)
 	return true
 }
 
@@ -502,8 +504,13 @@ func maintainLegacyCharging(ignoreMissedLoops bool) bool {
 		return false
 	}
 
-	maintainedChargingInProgress = isChargingEnabled && isPluggedIn && calibrationState.Phase == calibration.PhaseIdle
-	printStatus(batteryCharge, lower, upper, isChargingEnabled, isPluggedIn, maintainedChargingInProgress, calibrationState.Phase != calibration.PhaseIdle)
+	// Read the phase once under the lock: calibrationState is reassigned and mutated by the
+	// calibration loop on other goroutines.
+	calibrationMu.Lock()
+	phase := calibrationPhaseLocked()
+	calibrationMu.Unlock()
+	maintainedChargingInProgress.Store(isChargingEnabled && isPluggedIn && phase == calibration.PhaseIdle)
+	printStatus(batteryCharge, lower, upper, isChargingEnabled, isPluggedIn, maintainedChargingInProgress.Load(), phase != calibration.PhaseIdle)
 
 	// If calibration is active, advance it and skip normal maintain logic.
 	if applyCalibrationWithinLoop(batteryCharge) {

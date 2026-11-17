@@ -174,8 +174,29 @@ func getGardenEnergy(c *gin.Context) {
 
 var gardenPowerCommand = func(args ...string) ([]byte, error) { return exec.Command("/usr/bin/pmset", args...).CombinedOutput() }
 
-func getGardenPower(c *gin.Context) {
+var (
+	highPowerModeRE = regexp.MustCompile(`highpowermode\s+1|powermode\s+2`)
+	lowPowerModeRE  = regexp.MustCompile(`lowpowermode\s+1|powermode\s+1`)
+	powerCapsMu     sync.Mutex
+	powerCapsCached []byte
+)
+
+func gardenPowerCaps() ([]byte, error) {
+	powerCapsMu.Lock()
+	defer powerCapsMu.Unlock()
+	if powerCapsCached != nil {
+		return powerCapsCached, nil
+	}
 	caps, err := gardenPowerCommand("-g", "cap")
+	if err != nil {
+		return nil, err
+	}
+	powerCapsCached = caps
+	return caps, nil
+}
+
+func getGardenPower(c *gin.Context) {
+	caps, err := gardenPowerCaps()
 	if err != nil {
 		c.JSON(503, gin.H{"error": err.Error()})
 		return
@@ -187,10 +208,10 @@ func getGardenPower(c *gin.Context) {
 	}
 	sections := strings.Split(string(settings), "AC Power:")
 	mode := func(text string) string {
-		if regexp.MustCompile(`highpowermode\s+1|powermode\s+2`).MatchString(text) {
+		if highPowerModeRE.MatchString(text) {
 			return "high"
 		}
-		if regexp.MustCompile(`lowpowermode\s+1|powermode\s+1`).MatchString(text) {
+		if lowPowerModeRE.MatchString(text) {
 			return "low"
 		}
 		return "automatic"

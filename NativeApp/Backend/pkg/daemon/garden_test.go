@@ -2,12 +2,15 @@ package daemon
 
 import (
 	"fmt"
-	"github.com/charlie0129/batt/pkg/calibration"
-	"github.com/charlie0129/batt/pkg/compatibility"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/charlie0129/batt/pkg/calibration"
+	"github.com/charlie0129/batt/pkg/compatibility"
+	"github.com/charlie0129/batt/pkg/config"
 )
 
 func TestGardenHeatHysteresis(t *testing.T) {
@@ -132,6 +135,23 @@ func TestGardenTopUpHoldsUntilUnplugged(t *testing.T) {
 	}
 }
 
+// A Top Up saved by an older helper (or a hand-edited garden.json) has no valid RestoreLimit.
+// Unplugging used to pass 0 to SetUpperLimit, which panics inside the maintain loop.
+func TestGardenTopUpWithCorruptRestoreLimitDoesNotPanic(t *testing.T) {
+	current, _, _ := setupGardenTest(t)
+	*current = 100
+	garden.TopUp = true
+	garden.RestoreLimit = 0
+	conf.SetUpperLimit(100)
+	old := gardenPluggedIn
+	t.Cleanup(func() { gardenPluggedIn = old })
+	gardenPluggedIn = func() (bool, error) { return false, nil }
+	applyGardenCare()
+	if garden.TopUp || conf.UpperLimit() != 80 || conf.LowerLimit() > 80 {
+		t.Fatalf("corrupt restore limit must fall back to 80%%, got %d/%d", conf.UpperLimit(), conf.LowerLimit())
+	}
+}
+
 func TestGardenCalibrationTakesPriority(t *testing.T) {
 	_, disabled, _ := setupGardenTest(t)
 	garden.AutomaticDischarge = true
@@ -240,6 +260,33 @@ func TestGardenAtomicTargetClampsSailing(t *testing.T) {
 		t.Fatal("sailing must never start below 20%")
 	}
 }
+
+func TestGardenTargetAtFloorWithRealConfig(t *testing.T) {
+	setupGardenTest(t)
+	// The real config validates that lower < upper; setting 20/20 through two calls panics
+	// and used to leave the daemon's maintenance mutexes locked forever.
+	realConf, err := config.NewFile(filepath.Join(t.TempDir(), "batt.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldConf := conf
+	conf = realConf
+	t.Cleanup(func() { conf = oldConf })
+	realConf.SetLimits(80, 75)
+	if code := gardenRequest(t, `{"action":"target","target":20}`); code != 200 {
+		t.Fatalf("HTTP %d", code)
+	}
+	if realConf.UpperLimit() != 20 || realConf.LowerLimit() != 20 {
+		t.Fatalf("limits = %d/%d, want 20/20", realConf.UpperLimit(), realConf.LowerLimit())
+	}
+	// Lowering both limits from a wide sailing band must also be atomic.
+	if code := gardenRequest(t, `{"action":"target","target":30}`); code != 200 {
+		t.Fatalf("HTTP %d", code)
+	}
+	if realConf.UpperLimit() != 30 || realConf.LowerLimit() != 30 {
+		t.Fatalf("limits = %d/%d, want 30/30", realConf.UpperLimit(), realConf.LowerLimit())
+	}
+}
 func TestGardenDischargeAboveCurrentSetsChargeTarget(t *testing.T) {
 	current, _, _ := setupGardenTest(t)
 	*current = 50
@@ -279,19 +326,32 @@ func TestCalibrationResumeRestoresCharging(t *testing.T) {
 	}
 }
 func TestCalibrationErrorRestoresAdapterAndTarget(t *testing.T) {
-	setupGardenTest(t)
+	_, disabled, enabled := setupGardenTest(t)
 	stubCalibrationSleep(t)
 	oldPath, oldAdapter := calibrationStatePath, smcIsAdapterEnabled
 	t.Cleanup(func() { calibrationStatePath = oldPath; smcIsAdapterEnabled = oldAdapter })
 	calibrationStatePath = ""
-	calibrationState = &calibration.State{Phase: calibration.PhaseDischarge, Threshold: 10, SnapshotUpperLimit: 65, SnapshotLowerLimit: 60}
+	calibrationState = &calibration.State{Phase: calibration.PhaseDischarge, Threshold: 10, SnapshotUpperLimit: 65, SnapshotLowerLimit: 60, SnapshotAdapterOn: false}
 	conf.SetUpperLimit(100)
-	restored := false
-	smcEnableAdapter = func() error { restored = true; return nil }
 	smcIsAdapterEnabled = func() (bool, error) { return false, fmt.Errorf("lost controller") }
 	applyCalibrationWithinLoop(70)
-	if calibrationState.Phase != calibration.PhaseError || !restored || conf.UpperLimit() != 65 || conf.LowerLimit() != 60 {
-		t.Fatal("calibration errors must restore adapter and saved limits")
+	if calibrationState.Phase != calibration.PhaseError || *disabled != 1 || *enabled != 0 || conf.UpperLimit() != 65 || conf.LowerLimit() != 60 {
+		t.Fatal("calibration errors must restore the adapter to its pre-calibration state and the saved limits")
+	}
+}
+
+func TestCalibrationErrorRestoresAdapterThatWasOn(t *testing.T) {
+	_, disabled, enabled := setupGardenTest(t)
+	stubCalibrationSleep(t)
+	oldPath, oldAdapter := calibrationStatePath, smcIsAdapterEnabled
+	t.Cleanup(func() { calibrationStatePath = oldPath; smcIsAdapterEnabled = oldAdapter })
+	calibrationStatePath = ""
+	calibrationState = &calibration.State{Phase: calibration.PhaseDischarge, Threshold: 10, SnapshotUpperLimit: 65, SnapshotLowerLimit: 60, SnapshotAdapterOn: true}
+	conf.SetUpperLimit(100)
+	smcIsAdapterEnabled = func() (bool, error) { return false, fmt.Errorf("lost controller") }
+	applyCalibrationWithinLoop(70)
+	if calibrationState.Phase != calibration.PhaseError || *enabled != 1 || *disabled != 0 {
+		t.Fatal("calibration errors must re-enable an adapter that was on before calibration")
 	}
 }
 

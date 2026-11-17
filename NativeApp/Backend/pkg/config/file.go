@@ -1,9 +1,12 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -107,7 +110,37 @@ func (c *ControlMagSafeMode) UnmarshalJSON(data []byte) error {
 		}
 		return nil
 	}
+	// Loading /etc/batt.json must never fail on this field: a fatal config error at start-up
+	// makes launchd restart the helper forever with no charge control at all. Requests are
+	// validated strictly by ParseControlMagSafeMode instead.
+	logrus.Warnf("invalid ControlMagSafeMode %s, falling back to %q", string(data), ControlMagSafeModeDisabled)
+	*c = ControlMagSafeModeDisabled
 	return nil
+}
+
+// ParseControlMagSafeMode strictly validates an API request body: one of the three mode strings
+// or a JSON boolean. Unlike UnmarshalJSON it rejects unknown values instead of falling back.
+func ParseControlMagSafeMode(data []byte) (ControlMagSafeMode, error) {
+	var s string
+	if err := json.Unmarshal(data, &s); err == nil {
+		switch s {
+		case ctrlMagSafeModeEnabledStr:
+			return ControlMagSafeModeEnabled, nil
+		case ctrlMagSafeModeDisabledStr:
+			return ControlMagSafeModeDisabled, nil
+		case ctrlMagSafeModeAlwaysOffStr:
+			return ControlMagSafeModeAlwaysOff, nil
+		}
+		return ControlMagSafeModeDisabled, fmt.Errorf("invalid MagSafe LED mode %q (want %q, %q or %q)", s, ctrlMagSafeModeEnabledStr, ctrlMagSafeModeDisabledStr, ctrlMagSafeModeAlwaysOffStr)
+	}
+	var b bool
+	if err := json.Unmarshal(data, &b); err == nil {
+		if b {
+			return ControlMagSafeModeEnabled, nil
+		}
+		return ControlMagSafeModeDisabled, nil
+	}
+	return ControlMagSafeModeDisabled, fmt.Errorf("invalid MagSafe LED mode %s", string(data))
 }
 
 type RawFileConfig struct {
@@ -156,6 +189,23 @@ func NewRawFileConfigFromConfig(c Config) (*RawFileConfig, error) {
 	return rawConfig, nil
 }
 
+// limitsLocked reads the upper limit and its sailing delta. The caller must hold f.mu.
+// Reading both together avoids the recursive RLock that UpperLimit() inside LowerLimit() used
+// to take: Go blocks a nested RLock whenever a writer is waiting, which can freeze the daemon.
+func (f *File) limitsLocked() (upper, delta int) {
+	if f.c.Limit != nil {
+		upper = *f.c.Limit
+	} else {
+		upper = *defaultFileConfig.Limit
+	}
+	if f.c.LowerLimitDelta != nil {
+		delta = *f.c.LowerLimitDelta
+	} else {
+		delta = *defaultFileConfig.LowerLimitDelta
+	}
+	return upper, delta
+}
+
 func (f *File) UpperLimit() int {
 	if f.c == nil {
 		panic("config is nil")
@@ -164,15 +214,8 @@ func (f *File) UpperLimit() int {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
 
-	var limit int
-
-	if f.c.Limit != nil {
-		limit = *f.c.Limit
-	} else {
-		limit = *defaultFileConfig.Limit
-	}
-
-	return limit
+	upper, _ := f.limitsLocked()
+	return upper
 }
 
 func (f *File) LowerLimit() int {
@@ -183,15 +226,8 @@ func (f *File) LowerLimit() int {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
 
-	var delta int
-
-	if f.c.LowerLimitDelta != nil {
-		delta = *f.c.LowerLimitDelta
-	} else {
-		delta = *defaultFileConfig.LowerLimitDelta
-	}
-
-	return f.UpperLimit() - delta
+	upper, delta := f.limitsLocked()
+	return upper - delta
 }
 
 func (f *File) PreventIdleSleep() bool {
@@ -332,35 +368,39 @@ func (f *File) CalibrationHoldDurationMinutes() int {
 	return val
 }
 
-func (f *File) SetUpperLimit(i int) {
+// SetLimits writes the upper and lower charge limits together. Equal limits are valid: the 20 %
+// floor with sailing disabled is represented as lower == upper. Setting them separately made
+// intermediate states invalid (and panicked) when lowering both at once.
+func (f *File) SetLimits(upper, lower int) {
 	if f.c == nil {
 		panic("config is nil")
 	}
-
-	delta := f.UpperLimit() - f.LowerLimit()
-	if i > 100 || i-delta < 0 {
-		panic("upper limit must be between 0 and 100 and greater than lower limit")
+	if upper < 0 || upper > 100 || lower < 0 || lower > upper {
+		panic("charge limits must satisfy 0 <= lower <= upper <= 100")
 	}
 
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.c.Limit = &i
+	f.c.Limit = &upper
+	delta := upper - lower
+	f.c.LowerLimitDelta = &delta
+}
+
+func (f *File) SetUpperLimit(i int) {
+	if f.c == nil {
+		panic("config is nil")
+	}
+	f.mu.RLock()
+	_, delta := f.limitsLocked()
+	f.mu.RUnlock()
+	f.SetLimits(i, i-delta)
 }
 
 func (f *File) SetLowerLimit(i int) {
 	if f.c == nil {
 		panic("config is nil")
 	}
-
-	if i < 0 || i >= f.UpperLimit() {
-		panic("lower limit must be between 0 and upper limit")
-	}
-
-	delta := f.UpperLimit() - i
-
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.c.LowerLimitDelta = &delta
+	f.SetLimits(f.UpperLimit(), i)
 }
 
 func (f *File) SetPreventIdleSleep(b bool) {
@@ -623,24 +663,39 @@ func (f *File) Save() error {
 		return pkgerrors.New("config is nil")
 	}
 
-	fp, err := os.OpenFile(f.filepath, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0644)
-	if err != nil {
-		return pkgerrors.Wrapf(err, "failed to open file %s", f.filepath)
-	}
-	defer func(fp *os.File) {
-		err := fp.Close()
-		if err != nil {
-			logrus.Warnf("failed to close file %s", f.filepath)
-		}
-	}(fp)
-
-	enc := json.NewEncoder(fp)
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
 	enc.SetIndent("", "  ")
-	err = enc.Encode(f.c)
-	if err != nil {
-		return pkgerrors.Wrapf(err, "failed to encode config to file %s", f.filepath)
+	if err := enc.Encode(f.c); err != nil {
+		return pkgerrors.Wrapf(err, "failed to encode config for %s", f.filepath)
 	}
 
+	// Write to a temporary file in the same directory and rename it into place. A crash or a
+	// full disk while writing used to truncate /etc/batt.json, losing every charging setting.
+	tmp, err := os.CreateTemp(filepath.Dir(f.filepath), ".batt-*.tmp")
+	if err != nil {
+		return pkgerrors.Wrapf(err, "failed to create temporary config for %s", f.filepath)
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName) // harmless after a successful rename
+	if err := tmp.Chmod(0644); err != nil {
+		tmp.Close()
+		return pkgerrors.Wrap(err, "failed to set config permissions")
+	}
+	if _, err := tmp.Write(buf.Bytes()); err != nil {
+		tmp.Close()
+		return pkgerrors.Wrap(err, "failed to write config")
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return pkgerrors.Wrap(err, "failed to flush config")
+	}
+	if err := tmp.Close(); err != nil {
+		return pkgerrors.Wrap(err, "failed to close config")
+	}
+	if err := os.Rename(tmpName, f.filepath); err != nil {
+		return pkgerrors.Wrapf(err, "failed to replace config %s", f.filepath)
+	}
 	return nil
 }
 

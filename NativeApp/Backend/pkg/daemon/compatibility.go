@@ -56,9 +56,8 @@ func disableUnsupportedCalibrationState() {
 	// Restore its saved limits without touching unsupported charging/adapter
 	// keys before discarding the workflow state.
 	if calibrationState.SnapshotUpperLimit >= 10 && calibrationState.SnapshotUpperLimit <= 100 &&
-		calibrationState.SnapshotLowerLimit >= 0 && calibrationState.SnapshotLowerLimit < calibrationState.SnapshotUpperLimit {
-		conf.SetUpperLimit(calibrationState.SnapshotUpperLimit)
-		conf.SetLowerLimit(calibrationState.SnapshotLowerLimit)
+		calibrationState.SnapshotLowerLimit >= 0 && calibrationState.SnapshotLowerLimit <= calibrationState.SnapshotUpperLimit {
+		conf.SetLimits(calibrationState.SnapshotUpperLimit, calibrationState.SnapshotLowerLimit)
 		if err := conf.Save(); err != nil {
 			logrus.WithError(err).Error("failed to restore limits from unsupported calibration state")
 		}

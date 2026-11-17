@@ -1,8 +1,10 @@
 package daemon
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"time"
@@ -509,8 +511,14 @@ func setControlMagSafeLED(c *gin.Context) {
 		return
 	}
 
-	var mode config.ControlMagSafeMode
-	if err := c.BindJSON(&mode); err != nil {
+	body, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.IndentedJSON(http.StatusBadRequest, err.Error())
+		_ = c.AbortWithError(http.StatusBadRequest, err)
+		return
+	}
+	mode, err := config.ParseControlMagSafeMode(bytes.TrimSpace(body))
+	if err != nil {
 		c.IndentedJSON(http.StatusBadRequest, err.Error())
 		_ = c.AbortWithError(http.StatusBadRequest, err)
 		return

@@ -157,21 +157,29 @@ func setGarden(c *gin.Context) {
 	defer chargeControlTransitionMu.Unlock()
 	maintainLoopInnerLock.Lock()
 	gardenMu.Lock()
+	// A panic anywhere in this handler (gin.Recovery turns it into a 500) must not leave the
+	// daemon's maintenance locks held forever, which would stop all charge maintenance.
+	var unlockOnce sync.Once
+	unlock := func() {
+		unlockOnce.Do(func() {
+			gardenMu.Unlock()
+			maintainLoopInnerLock.Unlock()
+		})
+	}
+	defer unlock()
 	old := garden
 	oldUpper, oldLower := conf.UpperLimit(), conf.LowerLimit()
 	oldUntil, oldPreLimit := conf.DisableUntil(), conf.PreDisableLimit()
 	fail := func(code int, err error) {
 		garden = old
-		conf.SetUpperLimit(oldUpper)
-		conf.SetLowerLimit(oldLower)
+		conf.SetLimits(oldUpper, oldLower)
 		if oldUntil.IsZero() {
 			conf.ClearDisableTimer()
 		} else {
 			conf.SetDisableTimer(oldUntil, oldPreLimit)
 		}
 		_ = conf.Save()
-		gardenMu.Unlock()
-		maintainLoopInnerLock.Unlock()
+		unlock()
 		c.JSON(code, gin.H{"error": err.Error()})
 	}
 	if calibrationOwnsChargeLimit() && request.Action != "" {
@@ -235,8 +243,7 @@ func setGarden(c *gin.Context) {
 		if delta > request.Target-20 {
 			delta = request.Target - 20
 		}
-		conf.SetUpperLimit(request.Target)
-		conf.SetLowerLimit(request.Target - delta)
+		conf.SetLimits(request.Target, request.Target-delta)
 		conf.ClearDisableTimer()
 		garden.TopUp = false
 		garden.Paused = false
@@ -302,7 +309,7 @@ func setGarden(c *gin.Context) {
 			return
 		}
 		if garden.TopUp {
-			conf.SetUpperLimit(garden.RestoreLimit)
+			restoreTopUpLimit()
 		}
 		garden.TopUp = false
 		garden.Paused = false
@@ -314,8 +321,8 @@ func setGarden(c *gin.Context) {
 		}
 		garden.Paused = true
 	case "resume", "cancel":
-		if garden.TopUp && garden.RestoreLimit >= 20 {
-			conf.SetUpperLimit(garden.RestoreLimit)
+		if garden.TopUp {
+			restoreTopUpLimit()
 		}
 		garden.TopUp = false
 		garden.Paused = false
@@ -351,10 +358,24 @@ func setGarden(c *gin.Context) {
 		fail(500, err)
 		return
 	}
-	gardenMu.Unlock()
-	maintainLoopInnerLock.Unlock()
+	unlock()
 	gardenMaintain()
 	getGarden(c)
+}
+
+// restoreTopUpLimit puts back the limit saved when Top Up began. A missing or corrupt saved value
+// (garden.json from an older helper, hand edits) must not reach SetUpperLimit, which panics on an
+// out-of-range limit; inside the maintain loop that panic would crash the helper. Falls back to 80.
+func restoreTopUpLimit() {
+	limit := garden.RestoreLimit
+	if limit < 20 || limit > 100 {
+		limit = 80
+	}
+	delta := conf.UpperLimit() - conf.LowerLimit()
+	if delta > limit-20 {
+		delta = limit - 20
+	}
+	conf.SetLimits(limit, limit-delta)
 }
 
 func readGardenTemperature() (float64, error) {
@@ -453,7 +474,7 @@ func applyGardenCare() bool {
 	}
 	if garden.TopUp {
 		if connected, err := gardenPluggedIn(); err == nil && !connected {
-			conf.SetUpperLimit(garden.RestoreLimit)
+			restoreTopUpLimit()
 			if err = conf.Save(); err != nil {
 				garden.LastError = err.Error()
 			} else {
@@ -495,7 +516,7 @@ func applyGardenCare() bool {
 		if err := gardenDischargeSleep(false); err != nil {
 			garden.LastError = err.Error()
 		}
-		maintainedChargingInProgress = false
+		maintainedChargingInProgress.Store(false)
 		return true
 	}
 	if wasHeld && !garden.HeatHeld && current < conf.UpperLimit() {
@@ -553,7 +574,7 @@ func setGardenPower(c *gin.Context) {
 			r.Mode = "low"
 		}
 	}
-	caps, err := gardenPowerCommand("-g", "cap")
+	caps, err := gardenPowerCaps()
 	if err != nil {
 		c.JSON(503, gin.H{"error": err.Error()})
 		return

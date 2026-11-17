@@ -38,6 +38,7 @@ func (m *mockConf) CalibrationDischargeThreshold() int             { return 15 }
 func (m *mockConf) CalibrationHoldDurationMinutes() int            { return 1 }
 func (m *mockConf) SetCalibrationDischargeThreshold(int)           {}
 func (m *mockConf) SetCalibrationHoldDurationMinutes(int)          {}
+func (m *mockConf) SetLimits(upper, lower int)                     { m.upper, m.lower = upper, lower }
 func (m *mockConf) SetUpperLimit(i int)                            { m.upper = i }
 func (m *mockConf) SetLowerLimit(i int)                            { m.lower = i }
 func (m *mockConf) SetPreventIdleSleep(bool)                       {}
@@ -159,6 +160,28 @@ func TestStartCalibrationRejectsTemporaryAdapterDisable(t *testing.T) {
 	}
 	if sleepCalls.prevent != 0 {
 		t.Fatal("rejected calibration acquired a sleep assertion")
+	}
+}
+
+func TestCalibrationTimesOutWhenFullChargeCannotBeConfirmed(t *testing.T) {
+	oldConf, oldState, oldPath := conf, calibrationState, calibrationStatePath
+	oldFull := calibrationBatteryFull
+	t.Cleanup(func() {
+		conf, calibrationState, calibrationStatePath = oldConf, oldState, oldPath
+		calibrationBatteryFull = oldFull
+	})
+	stubCalibrationSleep(t)
+	fake := newFakeSMC(100, 1, true) // rounded 100% but still charging: FullCharged is unavailable
+	fake.inject()
+	conf = &mockConf{upper: 80, lower: 75}
+	calibrationStatePath = ""
+	if err := startCalibration(10, 0); err != nil {
+		t.Fatal(err)
+	}
+	calibrationState.FullReachedAt = time.Now().Add(-time.Hour)
+	applyCalibrationWithinLoop(100)
+	if calibrationState.Phase != calibration.PhaseError || calibrationState.LastError == "" {
+		t.Fatal("calibration stuck at an unconfirmable full charge must enter the error phase")
 	}
 }
 

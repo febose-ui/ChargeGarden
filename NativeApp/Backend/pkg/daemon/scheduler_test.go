@@ -64,6 +64,83 @@ func TestSchedulerSkip(t *testing.T) {
 	}
 }
 
+func TestSchedulerRestartAfterStop(t *testing.T) {
+	taskCh := make(chan struct{}, 4)
+	s := NewScheduler(func() error { taskCh <- struct{}{}; return nil }, nil, nil, nil)
+	if err := s.Schedule("@every 1s"); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	s.nextRun = time.Now().Add(50 * time.Millisecond)
+	s.mu.Unlock()
+	s.Start()
+	select {
+	case <-taskCh:
+	case <-time.After(2 * time.Second):
+		t.Fatal("task did not run before stop")
+	}
+	s.Stop()
+	deadline := time.Now().Add(time.Second)
+	for {
+		_, running := s.Status()
+		if !running {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("scheduler did not stop")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	select {
+	case <-taskCh:
+	default:
+	}
+
+	// Re-enabling a schedule must launch a goroutine that actually runs; Stop had closed stopCh.
+	s.mu.Lock()
+	s.nextRun = time.Now().Add(50 * time.Millisecond)
+	s.mu.Unlock()
+	s.Start()
+	defer s.Stop()
+	select {
+	case <-taskCh:
+	case <-time.After(2 * time.Second):
+		t.Fatal("task did not run after scheduler restart")
+	}
+}
+
+// Disabling and immediately re-enabling a schedule (no wait between Stop and Start) must leave a
+// running scheduler; Start used to see the exiting goroutine's running flag and do nothing.
+func TestSchedulerImmediateRestart(t *testing.T) {
+	taskCh := make(chan struct{}, 4)
+	s := NewScheduler(func() error { taskCh <- struct{}{}; return nil }, nil, nil, nil)
+	if err := s.Schedule("@every 1h"); err != nil {
+		t.Fatal(err)
+	}
+	s.Start()
+	for i := 0; i < 50; i++ {
+		s.Stop()
+		if err := s.Schedule("@every 1s"); err != nil {
+			t.Fatal(err)
+		}
+		s.Start()
+	}
+	defer s.Stop()
+	time.Sleep(20 * time.Millisecond) // let any exiting goroutines finish
+	if _, running := s.Status(); !running {
+		t.Fatal("scheduler not running after immediate stop/start")
+	}
+	s.mu.Lock()
+	s.nextRun = time.Now().Add(50 * time.Millisecond)
+	s.mu.Unlock()
+	s.HandleWakeUp() // re-arm the live goroutine's timer against the new nextRun
+	select {
+	case <-taskCh:
+	case <-time.After(3 * time.Second):
+		t.Fatal("task did not run after immediate restart")
+	}
+}
+
 func TestSchedulerRunCycle(t *testing.T) {
 	notifyCh := make(chan struct{}, 1)
 	taskCh := make(chan struct{}, 1)

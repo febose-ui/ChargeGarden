@@ -8,6 +8,7 @@ import "C"
 
 import (
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"github.com/charlie0129/batt/pkg/compatibility"
@@ -20,8 +21,11 @@ var (
 )
 
 var (
-	lastWakeTime = time.Now()
+	// Written by the wake callbacks, read by canSystemSleepCallback on another goroutine.
+	lastWakeTime atomic.Int64
 )
+
+func init() { lastWakeTime.Store(time.Now().UnixNano()) }
 
 //export canSystemSleepCallback
 func canSystemSleepCallback() {
@@ -54,7 +58,7 @@ func canSystemSleepCallback() {
 	// because there may still be a maintain loop waiting (see the wg.Wait() in loop.go).
 	// So decisions may not be made yet. We need to wait.
 	// Actually, we wait the larger of preSleepLoopDelaySeconds and postSleepLoopDelaySeconds. This is not implemented yet.
-	if timeAfterWokenUp := time.Since(lastWakeTime); timeAfterWokenUp < time.Duration(preSleepLoopDelaySeconds)*time.Second {
+	if timeAfterWokenUp := time.Since(time.Unix(0, lastWakeTime.Load())); timeAfterWokenUp < time.Duration(preSleepLoopDelaySeconds)*time.Second {
 		logrus.Debugf("system has just waked up (%fs ago), deny idle sleep", timeAfterWokenUp.Seconds())
 		C.CancelPowerChange()
 		return
@@ -63,7 +67,7 @@ func canSystemSleepCallback() {
 	// Run a loop immediately to update `maintainedChargingInProgress` variable.
 	maintainLoopInner(false)
 
-	if maintainedChargingInProgress {
+	if maintainedChargingInProgress.Load() {
 		logrus.Debugln("maintained charging is in progress, deny idle sleep")
 		C.CancelPowerChange()
 		return
@@ -122,6 +126,9 @@ func systemWillSleepCallback() {
 		err := smcConn.DisableCharging()
 		if err != nil {
 			logrus.Errorf("DisableCharging failed: %v", err)
+			// Always acknowledge the sleep notification; otherwise macOS waits the full 30 s
+			// and the sleep/LED state stays half-updated.
+			C.AllowPowerChange()
 			return
 		}
 		// The LED shows the sleep colour from gardenBeforeSleep (orange when
@@ -146,7 +153,7 @@ func systemHasPoweredOnCallback() {
 	if capabilities.ChargeControlMode != compatibility.ChargeControlLegacy {
 		return
 	}
-	lastWakeTime = time.Now()
+	lastWakeTime.Store(time.Now().UnixNano())
 	gardenAfterWake()
 
 	if scheduler != nil {

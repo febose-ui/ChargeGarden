@@ -45,9 +45,12 @@ type State struct {
 	SnapshotAdapterOn  bool      `json:"snapshotAdapterOn"`
 	SnapshotChargingOn bool      `json:"snapshotChargingOn"`
 	HoldEndTime        time.Time `json:"holdEndTime"`
-	Threshold          int       `json:"threshold"`
-	HoldMinutes        int       `json:"holdMinutes"`
-	LastError          string    `json:"lastError"`
+	// FullReachedAt is when the charge first read >= 100% without a confirmed saturation.
+	// A bounded timeout there stops calibration when the FullCharged reading is unavailable.
+	FullReachedAt time.Time `json:"fullReachedAt,omitempty"`
+	Threshold     int       `json:"threshold"`
+	HoldMinutes   int       `json:"holdMinutes"`
+	LastError     string    `json:"lastError"`
 }
 
 // Status is a synthesized view model exposed via HTTP telemetry and GUI polling.

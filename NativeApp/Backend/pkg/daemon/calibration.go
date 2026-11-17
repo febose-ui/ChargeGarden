@@ -21,6 +21,31 @@ var calibrationBatteryFull = func() bool {
 	info, err := powerkit.GetSystemInfo(powerkit.FetchOptions{QueryIOKit: true, QuerySMC: false})
 	return err == nil && info != nil && info.IOKit != nil && info.IOKit.State.FullyCharged && !info.IOKit.State.IsCharging
 }
+
+// A persistent IOKit read failure makes calibrationBatteryFull() return false forever. Without a
+// timeout, a battery sitting at a rounded 100% would hold the limit at 100% indefinitely.
+var calibrationFullTimeout = 30 * time.Minute
+
+// confirmedFull advances a charge phase when saturation is observed. It returns an error state
+// when the Mac has reported >= 100% for longer than calibrationFullTimeout without confirmation.
+func confirmedFull(st *calibration.State, charge int, now time.Time) (full bool, timedOut bool) {
+	if charge < 100 {
+		st.FullReachedAt = time.Time{}
+		return false, false
+	}
+	if calibrationBatteryFull() {
+		st.FullReachedAt = time.Time{}
+		return true, false
+	}
+	if st.FullReachedAt.IsZero() {
+		st.FullReachedAt = now
+	} else if now.Sub(st.FullReachedAt) >= calibrationFullTimeout {
+		st.LastError = "could not confirm a full charge: the battery's FullyCharged reading is unavailable"
+		return false, true
+	}
+	return false, false
+}
+
 var (
 	smcGetBatteryCharge     = func() (int, error) { return smcConn.GetBatteryCharge() }
 	smcIsChargingEnabled    = func() (bool, error) { return smcConn.IsChargingEnabled() }
@@ -34,8 +59,21 @@ var (
 	allowCalibrationSleep   = AllowCalibrationSleep
 )
 
+// calibrationPhaseLocked returns the phase to callers that already hold calibrationMu.
+func calibrationPhaseLocked() calibration.Phase {
+	return calibrationState.Phase
+}
+
+// calibrationSessionActive is the safe accessor for callers outside the calibration lock.
 func calibrationSessionActive() bool {
-	return calibrationState.Phase != calibration.PhaseIdle && calibrationState.Phase != calibration.PhaseError
+	calibrationMu.Lock()
+	defer calibrationMu.Unlock()
+	return calibrationSessionActiveLocked()
+}
+
+func calibrationSessionActiveLocked() bool {
+	phase := calibrationPhaseLocked()
+	return phase != calibration.PhaseIdle && phase != calibration.PhaseError
 }
 
 // calibrationOwnsChargeLimit reports whether a calibration still has to write
@@ -58,7 +96,7 @@ func releaseCalibrationSleepAssertion() {
 func restoreCalibrationSleepAssertion() {
 	calibrationMu.Lock()
 	defer calibrationMu.Unlock()
-	if !calibrationSessionActive() {
+	if !calibrationSessionActiveLocked() {
 		return
 	}
 	if err := preventCalibrationSleep(); err != nil {
@@ -69,7 +107,7 @@ func restoreCalibrationSleepAssertion() {
 func calibrationNeedsMaintainLoop() bool {
 	calibrationMu.Lock()
 	defer calibrationMu.Unlock()
-	return calibrationSessionActive()
+	return calibrationSessionActiveLocked()
 }
 
 func enableChargingForCalibration() error {
@@ -164,6 +202,24 @@ func startCalibration(threshold, holdMinutes int) error {
 	if !conf.AdapterDisableUntil().IsZero() {
 		return ErrTemporaryAdapterDisableInProgress
 	}
+	// Snapshot the real hardware state before acquiring the sleep assertion or changing any
+	// state. A transient read failure would otherwise default to "off" and restore the Mac with
+	// charging or the adapter disabled after calibration.
+	upper := conf.UpperLimit()
+	lower := conf.LowerLimit()
+	chargingEnabled := true
+	if capabilities.ChargeControlMode != compatibility.ChargeControlFirmware {
+		var err error
+		chargingEnabled, err = smcIsChargingEnabled()
+		if err != nil {
+			return fmt.Errorf("read charging state before calibration: %w", err)
+		}
+	}
+	adapterEnabled, err := smcIsAdapterEnabled()
+	if err != nil {
+		return fmt.Errorf("read adapter state before calibration: %w", err)
+	}
+
 	if err := preventCalibrationSleep(); err != nil {
 		return fmt.Errorf("prevent sleep during calibration: %w", err)
 	}
@@ -180,14 +236,6 @@ func startCalibration(threshold, holdMinutes int) error {
 	if holdMinutes > 24*60 {
 		holdMinutes = 24 * 60
 	}
-	upper := conf.UpperLimit()
-	lower := conf.LowerLimit()
-	chargingEnabled := true
-	if capabilities.ChargeControlMode != compatibility.ChargeControlFirmware {
-		chargingEnabled, _ = smcIsChargingEnabled()
-	}
-	adapterEnabled, _ := smcIsAdapterEnabled()
-
 	if sseHub != nil {
 		sseHub.Publish(events.CalibrationAction, events.CalibrationActionEvent{
 			Action:  string(calibration.ActionStart),
@@ -283,7 +331,11 @@ func applyCalibrationWithinLoop(charge int) bool {
 
 	switch st.Phase {
 	case calibration.PhaseInitialCharge:
-		initiallyFull := charge >= 100 && calibrationBatteryFull()
+		initiallyFull, timedOut := confirmedFull(st, charge, time.Now())
+		if timedOut {
+			st.Phase = calibration.PhaseError
+			break
+		}
 		if err := smcEnableAdapter(); err != nil {
 			st.LastError = err.Error()
 			st.Phase = calibration.PhaseError
@@ -346,7 +398,12 @@ func applyCalibrationWithinLoop(charge int) bool {
 			}
 		}
 	case calibration.PhaseCharge:
-		if charge >= 100 && calibrationBatteryFull() {
+		full, timedOut := confirmedFull(st, charge, time.Now())
+		if timedOut {
+			st.Phase = calibration.PhaseError
+			break
+		}
+		if full {
 			logrus.WithField("holdDuration", time.Duration(st.HoldMinutes)*time.Minute).Info("charge phase complete. starting hold phase")
 			st.Phase = calibration.PhaseHold
 			st.HoldEndTime = time.Now().Add(time.Duration(st.HoldMinutes) * time.Minute)
@@ -387,8 +444,7 @@ func applyCalibrationWithinLoop(charge int) bool {
 			"isCharging":       st.SnapshotChargingOn,
 			"isAdapterEnabled": st.SnapshotAdapterOn,
 		}).Info("restoring previous battery config and finishing calibration")
-		conf.SetUpperLimit(st.SnapshotUpperLimit)
-		conf.SetLowerLimit(st.SnapshotLowerLimit)
+		conf.SetLimits(st.SnapshotUpperLimit, st.SnapshotLowerLimit)
 		if err := conf.Save(); err != nil {
 			st.LastError = err.Error()
 			st.Phase = calibration.PhaseError
@@ -403,11 +459,15 @@ func applyCalibrationWithinLoop(charge int) bool {
 		st.Phase = calibration.PhaseIdle
 	}
 	if st.Phase == calibration.PhaseError {
-		if err := smcEnableAdapter(); err != nil {
+		// Restore the adapter to its state before calibration, not unconditionally on.
+		if st.SnapshotAdapterOn {
+			if err := smcEnableAdapter(); err != nil {
+				st.LastError += "; adapter restoration failed: " + err.Error()
+			}
+		} else if err := smcDisableAdapter(); err != nil {
 			st.LastError += "; adapter restoration failed: " + err.Error()
 		}
-		conf.SetUpperLimit(st.SnapshotUpperLimit)
-		conf.SetLowerLimit(st.SnapshotLowerLimit)
+		conf.SetLimits(st.SnapshotUpperLimit, st.SnapshotLowerLimit)
 		if err := conf.Save(); err != nil {
 			st.LastError += "; target restoration failed: " + err.Error()
 		}
@@ -527,8 +587,7 @@ func cancelCalibration() error {
 	}
 
 	st := calibrationState
-	conf.SetUpperLimit(st.SnapshotUpperLimit)
-	conf.SetLowerLimit(st.SnapshotLowerLimit)
+	conf.SetLimits(st.SnapshotUpperLimit, st.SnapshotLowerLimit)
 	if err := conf.Save(); err != nil {
 		logrus.WithError(err).Warn("failed to save config while canceling calibration")
 	}
