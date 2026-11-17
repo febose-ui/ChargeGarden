@@ -123,3 +123,9 @@
   images. Bumped app to 3.2.2 (`CFBundleVersion` too); helper stays 4.1 (bundled, not installed). Remaining
   gaps are owner/sensor/permission blocked: helper v4, USB/display power, MagSafe cable firmware, interactive
   gestures.
+
+- Claude (2026-11-17 21:30) — re-check + parity session. Installed 3.2.2 matched master b94d5ef (32-byte UUID/signature diff). Checks: check-native 196 → **203** after the change, build-backend **110 tests/0 fail** in 4 packages (= the "114" results), race/vet/cmd-batt ok, build-app 0 warnings.
+  - Commits: `14c1b32` opt-in *Separate Menu Bar Items* (parity row 13 → WORKS opt-in; `StatusBar.swift` `MenuBarLayout`, 7 parity checks); `2d8b6ac` LIVE_TESTS temperature correction (raw is tenths of a kelvin: 3077 = 34.6 °C, not 30.8; verified against VirtualTemperature) + re-check log; `e35a2b9` 3.2.3 bump, parity/FEATURES/AGENTS counts, Menu Bar snapshots.
+  - Live: installed **3.2.3** (backup `build/backups/ChargeGarden-3.2.2-20261117-212749.app`, quit via NSRunningApplication.terminate, `scripts/install-local.sh`); limit **80/75** confirmed, heat on/35 °C, no active modes; battery 63% charging, 33.5 °C at 21:30. Owner's state.json untouched.
+  - Skipped: sleep/wake (idle 0.1–168 s), helper 4.1 (daemon still 3.2), UI automation (AX tree -25211/-1719, no Screen Recording). Row 15 Display/USB: no wattage source exists (backlight µA only, no voltage; no USB power-out), so it stays PARTIAL.
+  - Open/owner: Update helper…; grant osascript Accessibility + Screen Recording, then run `scripts/ui-automation.sh all`; parity Part D 11b (try Separate Menu Bar Items); clamshell; sleep/wake when idle.
