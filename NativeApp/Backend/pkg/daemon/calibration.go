@@ -194,7 +194,20 @@ func startCalibration(threshold, holdMinutes int) error {
 	defer calibrationMu.Unlock()
 
 	if calibrationState.Phase != calibration.PhaseIdle && calibrationState.Phase != calibration.PhaseError {
-		return ErrCalibrationInProgress
+		// A calibration is still active. This is the state left behind when a macOS
+		// automatic calibration (a system charging override) interrupts an internal
+		// session: the session is frozen while macOS owns charging, and a helper
+		// restart mid-override marks it paused. The "continue" follow-up calls start
+		// again, so treat the existing session as the continuation instead of
+		// returning ErrCalibrationInProgress, which would be surfaced to the user as
+		// an error. Resuming/leaving it running only performs hardware changes that
+		// resume already makes for an ordinary pause; it never restarts from scratch
+		// or writes a fresh charge-limit snapshot.
+		if calibrationState.Paused {
+			return resumeCalibrationLocked()
+		}
+		// Still running: it is already continuing, so the follow-up is satisfied.
+		return nil
 	}
 	if !conf.DisableUntil().IsZero() {
 		return ErrTemporaryDisableInProgress
@@ -536,6 +549,11 @@ func pauseCalibration() error {
 func resumeCalibration() error {
 	calibrationMu.Lock()
 	defer calibrationMu.Unlock()
+	return resumeCalibrationLocked()
+}
+
+// resumeCalibrationLocked resumes a paused calibration. The caller must hold calibrationMu.
+func resumeCalibrationLocked() error {
 	if calibrationState.Phase == calibration.PhaseIdle {
 		return ErrCalibrationNotRunning
 	}

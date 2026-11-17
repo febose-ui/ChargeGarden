@@ -265,6 +265,126 @@ func TestCalibrationFlow(t *testing.T) {
 	}
 }
 
+// TestCalibrationContinueAfterMacOSOverrideInterruption reproduces the edge case where a
+// macOS automatic calibration (a system charging override) interrupts an internal
+// calibration. While macOS owns charging the maintenance loop yields, freezing the
+// internal session; a helper restart mid-override marks it paused. The "continue"
+// follow-up calls startCalibration again and must not be rejected with
+// ErrCalibrationInProgress, which used to be reported to the user as an error.
+func TestCalibrationContinueAfterMacOSOverrideInterruption(t *testing.T) {
+	tests := []struct {
+		name         string
+		phase        calibration.Phase
+		paused       bool
+		wantPhase    calibration.Phase
+		wantPaused   bool
+		wantCharging bool
+		wantAdapter  bool
+	}{
+		{
+			name:         "paused interrupted session resumes in charge phase",
+			phase:        calibration.PhaseInitialCharge,
+			paused:       true,
+			wantPhase:    calibration.PhaseInitialCharge,
+			wantPaused:   false,
+			wantCharging: true,
+			wantAdapter:  true,
+		},
+		{
+			name:         "paused interrupted session resumes in discharge phase",
+			phase:        calibration.PhaseDischarge,
+			paused:       true,
+			wantPhase:    calibration.PhaseDischarge,
+			wantPaused:   false,
+			wantCharging: false,
+			wantAdapter:  false,
+		},
+		{
+			name:         "running interrupted session is left continuing",
+			phase:        calibration.PhaseDischarge,
+			paused:       false,
+			wantPhase:    calibration.PhaseDischarge,
+			wantPaused:   false,
+			wantCharging: false,
+			wantAdapter:  true, // unchanged from the fixture
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			previousConf, previousState, previousPath := conf, calibrationState, calibrationStatePath
+			previousOverride, previousGarden, previousGardenPath := gardenSystemOverride, garden, gardenPath
+			previousCaps := capabilities
+			t.Cleanup(func() {
+				conf, calibrationState, calibrationStatePath = previousConf, previousState, previousPath
+				gardenSystemOverride, garden, gardenPath = previousOverride, previousGarden, previousGardenPath
+				capabilities = previousCaps
+			})
+
+			sleepCalls := stubCalibrationSleep(t)
+			fake := newFakeSMC(50, 0, true)
+			fake.inject()
+			conf = &mockConf{upper: 80, lower: 75}
+			capabilities = compatibility.Capabilities{ChargingControl: true, ChargeControlMode: compatibility.ChargeControlLegacy, AdapterControl: true}
+			calibrationStatePath = ""
+			gardenPath = ""
+			garden.SystemOverride = false
+			garden.AfterMacOSCalibration = "continue"
+			calibrationState = &calibration.State{
+				Phase:              tt.phase,
+				Paused:             tt.paused,
+				SnapshotUpperLimit: 80,
+				SnapshotLowerLimit: 75,
+			}
+
+			// macOS takes over charging: the override flag flips while the internal
+			// session is still active. The maintenance loop would freeze it here.
+			gardenSystemOverride = func() bool { return true }
+			observeGardenSystemCalibration()
+			if !garden.SystemOverride {
+				t.Fatal("system override flag must be set while macOS calibrates")
+			}
+
+			// macOS calibration finishes and the "continue" follow-up arrives.
+			gardenSystemOverride = func() bool { return false }
+			observeGardenSystemCalibration()
+			if garden.SystemOverride {
+				t.Fatal("system override flag must be cleared after macOS calibration")
+			}
+			// The automatic "continue" follow-up must resume the interrupted session on
+			// override end (it used to be dropped while the session still owned the limit).
+			if calibrationState.Paused {
+				t.Fatal("automatic continuation was dropped: interrupted session is still paused")
+			}
+			if garden.LastError != "" {
+				t.Fatalf("automatic continuation reported an error: %s", garden.LastError)
+			}
+			// An explicit follow-up arriving afterwards is now a safe no-op, not an error.
+			if err := startCalibration(10, 0); err != nil {
+				t.Fatalf("continue follow-up reported an error: %v", err)
+			}
+
+			if got := calibrationState.Phase; got != tt.wantPhase {
+				t.Fatalf("phase = %s, want %s", got, tt.wantPhase)
+			}
+			if calibrationState.Paused != tt.wantPaused {
+				t.Fatalf("paused = %v, want %v", calibrationState.Paused, tt.wantPaused)
+			}
+			if fake.charging != tt.wantCharging {
+				t.Fatalf("charging = %v, want %v", fake.charging, tt.wantCharging)
+			}
+			if fake.adapter != tt.wantAdapter {
+				t.Fatalf("adapter = %v, want %v", fake.adapter, tt.wantAdapter)
+			}
+			// Resuming/continuing an existing session must not acquire a second sleep
+			// assertion; the one taken when the session started is still held.
+			if sleepCalls.prevent != 0 || sleepCalls.allow != 0 {
+				t.Fatalf("sleep assertion calls = prevent:%d allow:%d, want 0/0", sleepCalls.prevent, sleepCalls.allow)
+			}
+		})
+	}
+}
+
 func TestCalibrationFlowWithFirmwareChargeControl(t *testing.T) {
 	sleepCalls := stubCalibrationSleep(t)
 	value := func(key string, dataType gosmc.DataType, data ...byte) gosmc.Value {

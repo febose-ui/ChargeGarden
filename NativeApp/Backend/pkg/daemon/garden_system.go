@@ -61,7 +61,10 @@ func observeGardenSystemCalibration() {
 		_ = saveGarden()
 	}
 	gardenMu.Unlock()
-	if !previous || active || calibrationOwnsChargeLimit() {
+	// An interrupted internal calibration is exactly the session the "continue" preference
+	// wants to resume. startCalibration now treats an active session as a continuation, so
+	// only the automatic "discharge to limit" branch must stay out while one is active.
+	if !previous || active || (continuation != "continue" && calibrationOwnsChargeLimit()) {
 		return
 	}
 	if continuation == "continue" {
