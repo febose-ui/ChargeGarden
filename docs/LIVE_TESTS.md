@@ -5,6 +5,14 @@ All tests are run by the lead, one hardware action at a time, against the real h
 After every test the state is restored to: limit **80**, lower limit **75** (delta 5), adapter
 enabled, no discharge/top-up/calibration active. macOS's own Charge Limit is **never** changed.
 
+
+> **Correction (21:20).** The temperatures in this log were first written as raw `Temperature ÷ 100`
+> (e.g. 3077 → 30.8 °C). On this Mac the raw value is in tenths of a kelvin (3077 → 307.7 K − 273.15 =
+> **34.6 °C**). That is how the app (`BatterySnapshot.temperatureCelsius`, pinned by a native check) and the
+> helper (powerkit) read it. Evidence: at 21:18, raw 2994 gave 26.25 °C in tenths of a kelvin, versus
+> `VirtualTemperature` 2619 = 26.19 °C; ÷100 would have given 29.94 °C. Readings below are corrected in place.
+> Every reading stayed under the 40 °C abort line. The highest was ≈35.9 °C, during the Test 1 heat hold.
+
 ## Starting state (08:12, before any action)
 
 | Item | Reading |
@@ -14,7 +22,7 @@ enabled, no discharge/top-up/calibration active. macOS's own Charge Limit is **n
 | Installed helper | 0.8.0-chargegarden.3.2 (garden v3) — v4.1 is bundled but NOT installed |
 | macOS Charge Limit | 80%, reason `manualChargeLimit`, current boot session (not modified) |
 | Battery | 73% macOS (raw 2643/3651 = 72.4%), plugged in, charging (+931 mA), 666 cycles |
-| Temperature | raw 3077 → 30.8 °C (below the 40 °C abort threshold) |
+| Temperature | raw 3077 → **34.6 °C** (below the 40 °C abort threshold; first logged as 30.8 °C, see the correction above) |
 | HIDIdleTime | 0.21 s (owner actively using the Mac → sleep test skipped) |
 
 ## Results
@@ -23,8 +31,8 @@ _(filled in below, one test at a time)_
 
 ### Test 1 — Discharge with adapter connected — **PASS** (08:48–09:09)
 
-- **Before (08:48:18):** 74%, +1027 mA, IsCharging=Yes, plugged in, limit 80/75, temp 30.8 °C.
-- **Blocked first attempt:** Heat Protection held charging (`heatHeld=true`, `heatUntil` re-armed 08:52→08:57→09:02 even though ioreg showed 30.9 °C), so `ownsAdapter` stayed false and current 0 mA. Restored limit 80 immediately and retried.
+- **Before (08:48:18):** 74%, +1027 mA, IsCharging=Yes, plugged in, limit 80/75, temp 34.6 °C (raw 3077).
+- **Blocked first attempt:** Heat Protection held charging (`heatHeld=true`, `heatUntil` re-armed 08:52→08:57→09:02; ioreg raw ≈3090 = 35.9 °C, above the 35 °C threshold, so the hold was correct; first logged as 30.9 °C), so `ownsAdapter` stayed false and current 0 mA. Restored limit 80 immediately and retried.
 - **Retry (08:59:00):** temporarily set `heatEnabled=false` (test-only; restored at 09:08:22 to true / 35 °C), then `PUT /garden {"action":"target","target":70,"discharge":true}`.
 - **During (08:59–09:07):** helper `ownsAdapter=true`, status "Discharging to 70%", `pmset` "Now drawing from 'Battery Power' … discharging", raw Amperage `18446744073709550535` = **−2081 mA**, 74%→73%. Very low system load meant ~8 min per 1%, so stopped after 1 point rather than wait 30+ min for 70.
 - **Stop (09:07:45):** `PUT /garden {"action":"target","target":80}` → `dischargeTarget=0`, `ownsAdapter=false`, adapter flags back to Yes, log "Battery charge is below lower limit, enabling charging".
@@ -37,17 +45,15 @@ _(filled in below, one test at a time)_
 - **First phase (09:09:27):** `batt calibration status` → `Phase: InitialChargeToFull`, Charge 73%, Plugged In true, Paused false, Can Pause/Cancel true; `/telemetry?power=0` reports the same phase with `startedAt`, `canCancel=true`.
 - **UI state:** offscreen snapshot rendered from the live helper state shows the "Calibrating" chip, the "macOS is limiting charging to 80%" banner with its explanation, a Calibration Mode card ("Charging until full", Pause/Stop), and the Charge Limit card disabled with "Calibration · Charging until full". Correct.
 - **Cancel (09:11:01):** `batt calibration cancel` → "Calibration canceled and state restored." Phase Idle, limit 80/75, status "Maintaining charge limit", ownsAdapter=false, paused=false, topUp=false, dischargeTarget=0, heat protection intact.
-- **After:** 73%, **+1043 mA**, IsCharging=Yes, plugged in, temp 30.8 °C. Clean return.
-- Note: the snapshot showed 34.6 °C while charging, so the earlier Heat Protection hold was legitimate (near the 35 °C threshold), not a spurious sensor reading.
-
-### Test 3 — Top Up and macOS 80% cap — _in progress_
+- **After:** 73%, **+1043 mA**, IsCharging=Yes, plugged in, temp 34.6 °C (raw 3077). Clean return.
+- Note: the snapshot showed 34.6 °C while charging. That is the same raw 3077 reading, correctly converted (see the correction above), so the earlier Heat Protection hold was legitimate.
 
 ### Test 3 — Top Up and the macOS 80% cap — **PARTIAL / FOUND BUG** (09:11–10:17)
 
 - **Before (09:11:25):** 73%, +1043 mA, limit 80/75, no active modes.
 - **Start (09:11:25):** `PUT /garden {"action":"topup"}` → `topUp=true`, `restoreLimit=80`, helper limit 100, status "Top Up · hold at 100% until unplugged". UI (offscreen render) correctly showed "Cancel Top Up", "Holding at 100% until unplugged; then restoring 80%", and the macOS-limit banner claiming Top Up "will stop at 80%".
 - **Heat Protection blocked charging** (09:13–09:24): 0 mA, battery flat at 73%, `heatHeld=true`. Temporarily disabled heat (test-only) at 09:26 to observe the cap.
-- **Charging 09:27→09:43:** 73% → exactly **80%** at 09:43:13, temp 30.8 °C throughout.
+- **Charging 09:27→09:43:** 73% → exactly **80%** at 09:43:13, temp ≈34.6 °C throughout (raw ≈3077; first logged as 30.8 °C).
 - **BUG FOUND:** charging did **not** stop at the macOS cap. It continued 80% → 81% → **82%** (09:47) with +1.2–1.7 A, despite the powerd policy being `manualChargeLimit=80`, current boot, `terminated=false`. The helper's direct SMC charging control overrides macOS's policy, so the UI claim that macOS stops Top Up/Calibration at 80% is false on this Mac.
 - **Stop:** cancelled Top Up at 09:47:00; helper logged "Battery charge is above upper limit, disabling charging" and current reached 0 by 09:48:23. Status string stayed stale ("Top Up · hold at 100%…") for a short while after `topUp=false`, then corrected.
 - **Restore:** because the test left the battery at 82% (above the 80% cap), discharged back to 73% (09:48–10:16), then set limit 80 / delta 5 and restored `heatEnabled=true`, `maxTemperature=35`.
@@ -84,3 +90,21 @@ Wrote reusable `scripts/ui-automation.{applescript,sh}` and `scripts/UI_AUTOMATI
 - `shot`: `BLOCKED | … Screen Recording permission likely missing`.
 
 No screenshots or interaction results could be captured. These interactions remain manual until the owner grants Accessibility and Screen Recording to `osascript`.
+
+## Re-check session (17 Nov 2026, 21:10–21:30)
+
+| Item | Reading |
+|---|---|
+| Installed app before | 3.2.2, built 10:31:43. It differs from a fresh master (b94d5ef) build only by 32 bytes (build UUID + signature), so it was current |
+| Installed app after | **3.2.3** (master with separate menu bar items). Old app backed up to `build/backups/ChargeGarden-3.2.2-20261117-212749.app`, quit through `NSRunningApplication.terminate()` (normal quit path), installed with `scripts/install-local.sh` |
+| Helper | still `0.8.0-chargegarden.3.2` (CLI and daemon); bundled 4.1 not installed; daemon still `--log-level=debug` |
+| Limits after install | `batt status` Upper **80%**, Lower **75%**; `/garden` paused=false, ownsAdapter=false, topUp=false, dischargeTarget=0, heat on / 35 °C, "Maintaining charge limit" |
+| Battery | 21:16: 68%, unplugged, −14 W, 26.2 °C (raw 2993). 21:28: 63%, plugged in by the owner, charging toward 80% |
+| Checks on master | `check-native.sh` **196 passed** before the change, **203 passed** after it (+ signature). `build-backend.sh`: **110 tests passed, 0 failed** in 4 packages (the "114" used elsewhere counts the 4 package results too). `go test -race` daemon/config/client ok, `go vet ./...` clean, `go test ./cmd/batt` ok. `build-app.sh`: 0 warnings |
+| App after launch | 61 MB RSS, 0.0 % CPU, no error-level log lines from ChargeGarden in the first 2 minutes |
+
+- **Test 4 sleep/wake: SKIPPED again.** HIDIdleTime was 168 s at 21:16 and 0.1 s at 21:28 (the owner plugged in). Both are under the required 5 minutes, so `pmset sleepnow` was not run.
+- **Test 5 helper 4.1: SKIPPED again.** The daemon is still 3.2. Needs the owner's Update helper….
+- **Test 9 UI automation: still BLOCKED.** `probe` at 21:16: Accessibility for process listing PASS, Screen Recording BLOCKED ("could not create image from display"). Access to ChargeGarden's AX tree was still refused (`-25211`, and `-1719` for menu bar items). `popover` gave PRECOND (-25211) and `hold` gave PRECOND (bottom edge not found). The popover opened by the probe was closed again with `chargegarden://popover?state=closed`.
+- **Temperature units:** the earlier log divided by 100 instead of converting from tenths of a kelvin. Corrected above. No code change was needed.
+- **Power Flow Display/USB (parity row 15):** looked for a source, read-only. IOReport `Energy Model` has `DISP`/`DISPEXT` (the display *engine* inside the SoC, already counted in SoC). IOReport `backlight report` gives the panel backlight current (`MicroAmps value`), and the `AppleARMBacklight` node has calibration tables, but no LED voltage is exposed anywhere, so panel watts would be a guess. No USB port exposes a power-out reading: the port controllers report negotiation state only, and `PowerTelemetryData` holds system-level totals. Row 15 stays PARTIAL.
