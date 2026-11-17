@@ -1,26 +1,38 @@
 import SwiftUI
+import AppKit
 
 // MARK: - Motion
 
 /// One place for the app's animation vocabulary. Every preset is short and only runs in response
-/// to a user action or a value changing, so an idle app still costs nothing.
+/// to a user action or a value changing, so an idle app still costs nothing. The presets are
+/// computed so the system Reduce Motion setting is honoured even at call sites that do not inject
+/// the SwiftUI environment value (for example static transition definitions).
 enum Motion {
-    static let tab = Animation.snappy(duration: 0.28)
-    static let gentle = Animation.easeInOut(duration: 0.22)
-    static let gauge = Animation.spring(response: 0.45, dampingFraction: 0.8)
-    static let banner = Animation.snappy(duration: 0.3)
+    /// True when the user asked macOS to reduce motion. Read lazily so the current setting is used.
+    static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    static var tab: Animation { reduced ? .linear(duration: 0) : .snappy(duration: 0.28) }
+    static var gentle: Animation { reduced ? .linear(duration: 0) : .easeInOut(duration: 0.22) }
+    static var gauge: Animation { reduced ? .linear(duration: 0) : .spring(response: 0.45, dampingFraction: 0.8) }
+    static var banner: Animation { reduced ? .linear(duration: 0) : .snappy(duration: 0.3) }
 
     enum Transition {
-        static let banner = AnyTransition.move(edge: .top).combined(with: .opacity)
-        static let page = AnyTransition.asymmetric(
-            insertion: .move(edge: .top).combined(with: .opacity),
-            removal: .opacity
-        )
+        static var banner: AnyTransition {
+            reduced ? AnyTransition.opacity : AnyTransition.move(edge: .top).combined(with: .opacity)
+        }
+        static var page: AnyTransition {
+            reduced
+                ? AnyTransition.opacity
+                : AnyTransition.asymmetric(
+                    insertion: .move(edge: .top).combined(with: .opacity),
+                    removal: .opacity
+                )
+        }
     }
 
     /// Respect the system Reduce Motion setting without spreading conditionals through the views.
     static func run(_ reduce: Bool, _ body: () -> Void) {
-        if reduce { body() } else { withAnimation(tab, body) }
+        if reduce || reduced { body() } else { withAnimation(tab, body) }
     }
 }
 
@@ -88,7 +100,7 @@ enum BatteryHealth {
     }
 }
 
-/// Animated circular gauge for maximum capacity — the health summary AlDente puts front and centre.
+/// Animated circular gauge for maximum capacity — the health summary front and centre.
 struct BatteryHealthGauge: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -124,7 +136,7 @@ struct BatteryHealthGauge: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(available ? grade.color : .secondary)
                     Text("\(cycles) charge cycles").font(.caption).foregroundStyle(.secondary)
-                    Text(model.battery.condition).font(.caption).foregroundStyle(.secondary)
+                    if !model.battery.condition.isEmpty { Text("macOS condition: \(model.battery.condition)").font(.caption).foregroundStyle(.secondary) }
                     if let last = model.milestones.lastFullCharge {
                         Text("Full charge \(last.formatted(.dateTime.month(.abbreviated).day().hour().minute()))")
                             .font(.caption2).foregroundStyle(.secondary)
@@ -143,8 +155,8 @@ struct BatteryHealthGauge: View {
 
 // MARK: - Active modes
 
-/// AlDente surfaces the features currently owning charging as small status chips. The ordering is
-/// pure and checked, so the strip shows the most important mode first.
+/// The features currently owning charging are shown as small status chips. The ordering is pure and
+/// checked, so the strip shows the most important mode first.
 enum ActiveModes {
     static func keys(calibrating: Bool, heatHeld: Bool, topUp: Bool, discharging: Bool, sailing: Bool, paused: Bool, lowPower: Bool) -> [String] {
         var keys: [String] = []
@@ -181,6 +193,7 @@ enum ActiveModes {
 
 struct ActiveModesStrip: View {
     @ObservedObject var model: BatteryModel
+    @Environment(\.accessibilityReduceMotion) private var reduce
     var body: some View {
         let keys = ActiveModes.keys(
             calibrating: model.calibrationActive,
@@ -199,10 +212,10 @@ struct ActiveModesStrip: View {
                         .padding(.horizontal, 10).padding(.vertical, 5)
                         .background(ActiveModes.color(key, accent: model.accentColor).opacity(0.14), in: Capsule())
                         .foregroundStyle(ActiveModes.color(key, accent: model.accentColor))
-                        .transition(.scale.combined(with: .opacity))
+                        .transition(reduce ? AnyTransition.opacity : .scale.combined(with: .opacity))
                 }
             }
-            .animation(Motion.gentle, value: keys)
+            .animation(reduce ? nil : Motion.gentle, value: keys)
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Active modes: " + keys.map(ActiveModes.title).joined(separator: ", "))
         }

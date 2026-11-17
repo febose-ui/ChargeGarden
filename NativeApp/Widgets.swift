@@ -130,13 +130,22 @@ struct SpecificationsWidget: View {
     var fields: [(String, String)] {
         switch type {
         case "health": return [("Design Capacity", "\(model.battery.design) mAh"), ("Maximum Capacity", "\(model.battery.rawMaximumCapacity) mAh"), ("macOS Capacity", model.metric("capacity")), ("macOS Condition", model.metric("condition")), ("Cycle Count", model.metric("cycles")), ("Last Full Charge (observed)", model.metric("lastFull"))]
-        case "adapter": return [("Name", model.battery.adapterName), ("Manufacturer", model.battery.adapterManufacturer), ("Adapter Firmware", model.battery.adapterFirmware ?? "Unavailable"), ("Current", model.metric("adapterCurrent")), ("Voltage", model.metric("adapterVoltage")), ("Power", model.metric("adapterPower")), ("Rated Power", String(format: "%.0f W", model.battery.adapterMaxWatts))]
+        case "adapter":
+            // While unplugged the live adapter readings are not measurements — don't show 0.00 A /
+            // 0 W as if they were. Keep cached identity, mark live values as unavailable.
+            let plugged = model.battery.plugged
+            return [("Name", model.battery.adapterName), ("Manufacturer", model.battery.adapterManufacturer), ("Adapter Firmware", model.battery.adapterFirmware ?? "Unavailable"),
+                    ("Current", plugged ? model.metric("adapterCurrent") : "—"), ("Voltage", plugged ? model.metric("adapterVoltage") : "—"), ("Power", plugged ? model.metric("adapterPower") : "—"),
+                    ("Rated Power", model.battery.adapterMaxWatts > 0 ? String(format: "%.0f W", model.battery.adapterMaxWatts) : "—")]
         default: return model.state.preferences.specificationFields.map { key in (MenuMetric.catalog.first(where: { $0.id == key })?.title ?? key.capitalized, model.metric(key)) }
         }
     }
     var body: some View {
         CareCard(title: type == "health" ? "Battery Health" : type == "adapter" ? "Power Adapter Specs" : "Battery Specs", symbol: type == "health" ? "heart" : type == "adapter" ? "powerplug" : "bolt") {
             ForEach(Array(fields.enumerated()), id: \.offset) { _, item in HStack(alignment: .top) { Text(item.0).foregroundStyle(.secondary); Spacer(); Text(item.1).multilineTextAlignment(.trailing).textSelection(.enabled) }.font(.caption) }
+            if type == "adapter" && !model.battery.plugged {
+                Text("Unplugged — connect a charger to see live adapter readings.").font(.caption2).foregroundStyle(.secondary)
+            }
         }
     }
 }
@@ -246,7 +255,7 @@ struct EnergyWidget: View {
         let rows = EnergyUsage.rows(model.energyApps, threshold: model.state.preferences.energyUsageThreshold, includeBackground: model.state.preferences.includeBackground)
         let peak = max(1, rows.first?.impact ?? 1)
         return CareCard(title: "Apps Using Significant Energy", symbol: "waveform.path.ecg") {
-            if !model.energyError.isEmpty { Text(model.energyError).font(.caption).foregroundStyle(.secondary).lineLimit(3) }
+            if !model.energyError.isEmpty { Text(model.energyUnavailableMessage).font(.caption).foregroundStyle(.secondary).lineLimit(3) }
             else if rows.isEmpty { Text("No apps above the selected energy level.").font(.caption).foregroundStyle(.secondary) }
             ForEach(rows) { row in
                 HStack(spacing: 8) {
@@ -270,6 +279,18 @@ struct EnergyApp: Equatable, Identifiable {
     var pid: Int32; var name: String; var impact: Double; var regular: Bool
     var id: Int32 { pid }
 }
+extension BatteryModel {
+    /// The model's initial energy error tells the user to install the helper before it has ever
+    /// sampled. Once a helper is connected that line is misleading, so present an honest message
+    /// here. This is presentation only — it never changes persisted model state.
+    var energyUnavailableMessage: String {
+        guard gardenReady else { return "Install the helper to measure energy usage." }
+        if !helperCurrent { return "Update the helper to measure energy usage." }
+        if energyError.hasPrefix("Energy sampler unavailable") { return energyError }
+        return "Energy measurement isn't available right now."
+    }
+}
+
 enum EnergyUsage {
     /// Energy-impact levels (per second, as powermetrics reports them) for "Show Apps Above".
     /// Medium is the default and is where macOS's own battery menu starts listing apps.

@@ -17,7 +17,7 @@ struct CareCard<Content: View>: View {
         }.frame(maxWidth: .infinity, alignment: .leading).padding(18)
             .background(Color.accentColor.opacity(hovered && !reduceMotion ? 0.085 : 0.045), in: RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.accentColor.opacity(hovered && !reduceMotion ? 0.35 : 0), lineWidth: 1))
-            .animation(Motion.gentle, value: hovered)
+            .animation(reduceMotion ? nil : Motion.gentle, value: hovered)
             .onHover { hovered = $0 }
     }
 }

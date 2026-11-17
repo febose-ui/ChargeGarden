@@ -1,45 +1,92 @@
 import SwiftUI
 import AppKit
 
-/// `ChargeGarden --snapshots <dir>` renders every dashboard page, the popover and the live status
-/// icons to PNG files without showing anything on screen, so the UI can be reviewed (and compared
-/// between builds) on a Mac where screen recording isn't allowed. Reads state, never writes it.
+/// `ChargeGarden --snapshots <dir>` renders every dashboard page, the popover (normal and edit mode),
+/// onboarding and the live status icons to PNG files without showing anything on screen, so the UI can
+/// be reviewed (and compared between builds) on a Mac where screen recording isn't allowed. Every
+/// screen is rendered in both Light and Dark using a distinct filename prefix. Reads state, never
+/// writes it: the theme is swapped in memory only and the original value is restored before exit.
 @MainActor enum Snapshots {
     static var directory: URL? {
         guard let index = CommandLine.arguments.firstIndex(of: "--snapshots"), CommandLine.arguments.count > index + 1 else { return nil }
         return URL(fileURLWithPath: CommandLine.arguments[index + 1], isDirectory: true)
     }
     static let pages = ["dashboard", "charge", "features", "sleep", "energy", "schedule", "shortcuts", "popover", "menubar", "other", "general", "help"]
+
     static func run(model: BatteryModel, to directory: URL) async {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for _ in 0..<40 { await model.refresh(); if model.gardenReady { break }; try? await Task.sleep(nanoseconds: 250_000_000) }
         model.popoverShown = true // lets live readings and samplers publish as they do on screen
         try? await Task.sleep(nanoseconds: 6_000_000_000)
-        for page in pages {
-            model.selectedTab = page
-            await write(ReferenceAppView(model: model), size: CGSize(width: 1000, height: 1500), to: directory.appendingPathComponent("page-\(page).png"))
+
+        // Swap only the in-memory theme to produce both appearances from one live model. Nothing here
+        // calls customize()/persist(), so the user's saved theme is never written; the original value
+        // is restored below before the app terminates.
+        let savedTheme = model.state.preferences.theme
+        for theme in ["light", "dark"] {
+            model.state.preferences.theme = theme
+            let prefix = theme == "light" ? "light" : "dark"
+            for page in pages {
+                model.selectedTab = page
+                await write(ReferenceAppView(model: model), size: CGSize(width: 1000, height: 1500), dark: theme == "dark",
+                            to: directory.appendingPathComponent("\(prefix)-page-\(page).png"))
+            }
+            await write(ReferenceAppView(model: model, menu: true).frame(width: 440, height: 720), size: CGSize(width: 440, height: 720), dark: theme == "dark",
+                        to: directory.appendingPathComponent("\(prefix)-popover.png"))
+            model.popoverEditing = true
+            await write(ReferenceAppView(model: model, menu: true).frame(width: 440, height: 720), size: CGSize(width: 440, height: 720), dark: theme == "dark",
+                        to: directory.appendingPathComponent("\(prefix)-popover-editing.png"))
+            model.popoverEditing = false
+            // Onboarding normally appears inside a themed sheet, so give the standalone render the
+            // same background and colour scheme the sheet inherits from the main window.
+            await write(Themed(theme: theme) { OnboardingView(model: model) }, size: CGSize(width: 560, height: 470), dark: theme == "dark",
+                        to: directory.appendingPathComponent("\(prefix)-onboarding.png"))
         }
-        await write(ReferenceAppView(model: model, menu: true).frame(width: 440, height: 720), size: CGSize(width: 440, height: 720), to: directory.appendingPathComponent("popover.png"))
-        model.popoverEditing = true
-        await write(ReferenceAppView(model: model, menu: true).frame(width: 440, height: 720), size: CGSize(width: 440, height: 720), to: directory.appendingPathComponent("popover-editing.png"))
-        model.popoverEditing = false
+        model.state.preferences.theme = savedTheme
+
+        // The icon sheet already draws each glyph in a light and a dark menu-bar row.
         await write(IconSheet(), size: CGSize(width: 520, height: 150), to: directory.appendingPathComponent("status-icons.png"))
         NSApplication.shared.terminate(nil)
     }
-    private static func write<V: View>(_ view: V, size: CGSize, to url: URL) async {
+
+    private static func write<V: View>(_ view: V, size: CGSize, dark: Bool = false, to url: URL) async {
         let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
         host.frame = CGRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: size.width, height: size.height), styleMask: [.borderless], backing: .buffered, defer: false)
+        // SwiftUI's preferredColorScheme recolours SwiftUI views but AppKit-backed controls (menu
+        // pickers, toggles, steppers) resolve their colours from the window's effective appearance.
+        // Set it explicitly so both themes render faithfully offscreen.
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.contentView = host; window.orderBack(nil)
         host.layoutSubtreeIfNeeded()
         try? await Task.sleep(nanoseconds: 700_000_000)
         host.layoutSubtreeIfNeeded()
-        if let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
-            host.cacheDisplay(in: host.bounds, to: bitmap)
-            try? bitmap.representation(using: .png, properties: [:])?.write(to: url)
+        // Render at 1x pixels so the PNGs stay a reasonable size for review and for the repository.
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil,
+                                   pixelsWide: Int(size.width), pixelsHigh: Int(size.height),
+                                   bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                   colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        if let rep {
+            host.cacheDisplay(in: host.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: url)
         }
         window.orderOut(nil)
     }
+
+    /// Applies the same theme plumbing the app's windows use, for views (like onboarding) that
+    /// normally inherit it from a sheet's host window.
+    struct Themed<Content: View>: View {
+        let theme: String
+        @ViewBuilder var content: Content
+        var body: some View {
+            content
+                .background(theme == "dark" ? Color(white: 0.12) : Color(nsColor: .windowBackgroundColor))
+                .preferredColorScheme(theme == "light" ? .light : .dark)
+                .tint(model.accentColor)
+        }
+        var model: BatteryModel { BatteryModel.shared }
+    }
+
     /// The live status glyphs as they appear in a light and a dark menu bar.
     struct IconSheet: View {
         let states: [(String, ChargePolicy.LiveState, String?)] = [("Charging", .charging, nil), ("Holding", .holding, nil), ("Plugged, on battery", .pluggedDischarging, nil), ("Unplugged", .onBattery, nil), ("Heat", .holding, StatusIcon.badge(heat: true, topUp: false, calibrating: false)), ("Top Up", .charging, StatusIcon.badge(heat: false, topUp: true, calibrating: false)), ("Calibration", .charging, StatusIcon.badge(heat: false, topUp: false, calibrating: true))]

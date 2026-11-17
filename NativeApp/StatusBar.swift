@@ -205,7 +205,7 @@ enum StatusIcon {
     func togglePopover() {
         guard let button = item.button else { return }
         if popover.isShown { popover.performClose(nil); return }
-        popover.animates = model.state.preferences.popupAnimation
+        popover.animates = model.state.preferences.popupAnimation && !Motion.reduced
         popoverRequested = CFAbsoluteTimeGetCurrent()
         if popover.contentViewController == nil { popover.contentViewController = popoverContent }
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
