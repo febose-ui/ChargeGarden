@@ -78,6 +78,7 @@ By default, only root user is allowed to access the batt daemon for security rea
 // NewUninstallCommand .
 func NewUninstallCommand() *cobra.Command {
 	noResetCharging := false
+	alsoRemoveConfig := false
 
 	cmd := &cobra.Command{
 		Use:     "uninstall",
@@ -126,15 +127,40 @@ You must run this command as root.`,
 				}
 			}
 
+			if alsoRemoveConfig {
+				if err := removeHelperConfig(configPath); err != nil {
+					return err
+				}
+				logrus.Infof("removed helper configuration")
+			}
+
 			fmt.Println("successfully uninstalled")
 
-			cmd.Printf("Your config is kept in %s, in case you want to use `batt' again. If you want a complete uninstall, you can remove both config file and batt itself manually.\n", configPath)
+			if alsoRemoveConfig {
+				cmd.Printf("Uninstalled. The helper's config and saved care state were also removed.\n")
+			} else {
+				cmd.Printf("Your config is kept in %s, in case you want to use `batt' again. If you want a complete uninstall, you can remove both config file and batt itself manually.\n", configPath)
+			}
 
 			return nil
 		},
 	}
 
 	cmd.Flags().BoolVar(&noResetCharging, "no-reset-charging", false, "Do not reset charging limits after uninstalling. This is useful if you want to keep the current charging limits for future use.")
+	cmd.Flags().BoolVar(&alsoRemoveConfig, "also-remove-config", false, "Also delete the helper's own config and saved care state (charge limit, sailing, heat protection, LED preferences). Off by default.")
 
 	return cmd
+}
+
+// removeHelperConfig deletes only the helper's own configuration files: the main config and its
+// persisted care state. It never touches app data or backups, and a missing file is not an error.
+// Callers opt in explicitly; the default uninstall keeps these files.
+func removeHelperConfig(configPath string) error {
+	for _, path := range []string{configPath, configPath + ".garden.json"} {
+		err := os.Remove(path)
+		if err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("failed to remove %s: %w", path, err)
+		}
+	}
+	return nil
 }
