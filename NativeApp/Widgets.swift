@@ -80,11 +80,21 @@ struct ChargeWidget: View {
     @State private var confirmingDischarge = false
     var body: some View {
         CareCard(title: "Charge Limit", symbol: "battery.75percent") {
-            HStack {
-                Text(model.statusTitle).font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                TextField("Target", value: $model.limit, format: .number.precision(.fractionLength(0))).textFieldStyle(.roundedBorder).frame(width: 55).onSubmit { Task { await model.run(.init(action: .setLimit, target: Int(model.limit))) } }
-                Text("%")
+            HStack(spacing: 14) {
+                ChargeRing(model: model)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(model.statusTitle).font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        TextField("Target", value: $model.limit, format: .number.precision(.fractionLength(0))).textFieldStyle(.roundedBorder).frame(width: 55).onSubmit { Task { await model.run(.init(action: .setLimit, target: Int(model.limit))) } }
+                        Text("%").font(.caption)
+                    }
+                    if let delta = model.config["lowerLimitDelta"] as? Int, delta > 0, model.limit < 100 {
+                        Text("Sailing \(Int(max(20, model.limit - Double(delta))))–\(Int(model.limit))%").font(.caption2).foregroundStyle(.secondary)
+                    } else {
+                        Text("Target \(Int(model.limit))%").font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
             }
             let range: ClosedRange<Double> = model.state.preferences.allowBelow80 ? 20...100 : 80...100
             Slider(value: $model.limit, in: range, step: 1).accessibilityLabel("Charge limit")

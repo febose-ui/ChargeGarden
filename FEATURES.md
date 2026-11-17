@@ -1,4 +1,4 @@
-# ChargeGarden 3.2.1 feature coverage
+# ChargeGarden 3.2.2 feature coverage
 
 Objective: independently implement equivalent battery-care capabilities, following the user’s clarification; preserve ChargeGarden’s own identity rather than pursue literal visual or commercial-service replication.
 
@@ -39,7 +39,7 @@ Reference: installed AlDente **1.40.1**, checked against its public [feature des
 
 Version 3.0.1 uses physical adapter presence for discharge/top-up and manual-sleep policies, restores sleep/adapter state after unplug, keeps paused calibration in control, restores charging on resume and restores the saved target/adapter on calibration errors. Charge-target changes now use one helper transaction with validation and configuration rollback. Ending Top Up with a different target preserves the original sailing width. The individual Start Discharge shortcut uses the current target and validates its preconditions; Get State returns reference-style mode names. Helper setup waits for readiness and preserves useful error messages. Mock SMC controllers use fixture battery levels rather than live host telemetry.
 
-## Verified (current build — 3.2.1, 17 Nov 2026)
+## Verified (current build — 3.2.2, 17 Nov 2026)
 
 - **196 native checks**, including migration, telemetry units, runtime estimates, schedules, URL actions and their confirmation gate, profile verification/rollback, saturation milestones, backend failure handling, widget order and the Health Gauge.
 - **114 backend cases** across daemon, client, config and SMC packages, plus the `cmd/batt` uninstall tests, including charge saturation, sailing, top-up holding until unplugged, heat timing, manual sleep escape conditions, energy plist parsing and validated power commands.

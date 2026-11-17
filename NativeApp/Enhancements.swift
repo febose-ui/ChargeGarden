@@ -153,6 +153,55 @@ struct BatteryHealthGauge: View {
     }
 }
 
+// MARK: - Charge ring
+
+/// A compact circular reading of where the battery is against its limit — the charge card's
+/// equivalent of the health gauge. The dashed arc is the sailing band and the tick is the target.
+/// Pure geometry keeps it cheap; Reduce Motion removes the sweep and tick movement.
+struct ChargeRing: View {
+    @ObservedObject var model: BatteryModel
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    var size: CGFloat = 82
+    private struct Key: Equatable { let percent: Int; let limit: Int; let lower: Int }
+    var body: some View {
+        let percent = min(100, max(0, model.battery.percent))
+        let limit = Int(model.limit.rounded())
+        let delta = model.config["lowerLimitDelta"] as? Int ?? 0
+        let lower = max(20, limit - delta)
+        let key = Key(percent: percent, limit: limit, lower: lower)
+        let color = model.accentColor
+        ZStack {
+            Circle().stroke(Color.primary.opacity(0.10), lineWidth: 7)
+            if delta > 0 && limit < 100 {
+                Circle()
+                    .trim(from: CGFloat(lower) / 100, to: CGFloat(limit) / 100)
+                    .stroke(color.opacity(0.45), style: StrokeStyle(lineWidth: 7, lineCap: .butt, dash: [3, 3]))
+                    .rotationEffect(.degrees(-90))
+                    .animation(reduce ? nil : Motion.gentle, value: key)
+            }
+            Circle()
+                .trim(from: 0, to: CGFloat(percent) / 100)
+                .stroke(color, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .animation(reduce ? nil : Motion.gauge, value: key)
+            ZStack {
+                Rectangle().fill(Color.primary).frame(width: 2, height: 10)
+                    .offset(y: -(size / 2 - 3))
+            }
+            .frame(width: size, height: size)
+            .rotationEffect(.degrees(Double(limit) * 3.6))
+            .animation(reduce ? nil : Motion.gentle, value: key)
+            VStack(spacing: 0) {
+                Text("\(percent)%").font(.title3.weight(.semibold)).monospacedDigit()
+                Text("of \(limit)%").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Battery \(percent) percent, charge limit \(limit) percent" + (delta > 0 && limit < 100 ? ", sailing from \(lower) percent" : ""))
+    }
+}
+
 // MARK: - Active modes
 
 /// The features currently owning charging are shown as small status chips. The ordering is pure and

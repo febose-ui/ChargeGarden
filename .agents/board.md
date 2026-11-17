@@ -115,3 +115,11 @@
 - Verified final gate: build-backend.sh **114 pass / 0 fail**, `go test -race` daemon/config/client ok, `go vet ./...` clean, build-app.sh 0 warnings, check-native.sh **196 passed** + signature.
 - Final state (10:17 read-only): battery **73%**, **+1144 mA** charging, plugged in, limit **80**, lower **75** (delta 5), adapter enabled (paused=false, ownsAdapter=false, topUp=false, dischargeTarget=0, no calibration), heat protection true/35 °C, macOS Charge Limit untouched at 80%, helper still 0.8.0-chargegarden.3.2 bundled 4.1. No live helper removal, no full calibration, no sleep.
 - Owner: helper 4.1 still needs Update helper… + admin password; grant Accessibility/Screen Recording to osascript for interactive UI checks; optionally reconsider macOS Charge Limit 100% if predictable Top Up/Calibration is wanted (do NOT change it without the owner's decision).
+
+- Claude (2026-11-17 10:45) — "Closer to AlDente with what you can": added `ChargeRing` to `Enhancements.swift`
+  (current-level arc, target tick, dashed sailing arc, spoken label, Reduce Motion-safe) and wired it into
+  `ChargeWidget` in `Widgets.swift` beside the editable target. Reviewed the offscreen render: ring, tick and
+  sailing caption read clearly in both themes and fit the charge card. Regenerated all 31 `docs/snapshots/`
+  images. Bumped app to 3.2.2 (`CFBundleVersion` too); helper stays 4.1 (bundled, not installed). Remaining
+  gaps are owner/sensor/permission blocked: helper v4, USB/display power, MagSafe cable firmware, interactive
+  gestures.

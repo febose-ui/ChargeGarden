@@ -124,9 +124,9 @@ Baseline counts (sub-option rows): WORKS 46 · PARTIAL 39 · MISSING 14 · NOT P
 
 ---
 
-## Part B — Current status (14 Nov 2026 22:10, app 3.2.1)
+## Part B — Current status (14 Nov 2026 22:10, app 3.2.2)
 
-**Read this first.** The app (3.2.1) is installed and running. The root helper that is *running* is still
+**Read this first.** The app (3.2.2) is installed and running. The root helper that is *running* is still
 the old one (`0.8.0-chargegarden.3.2`, garden v3): installing the new helper (`…chargegarden.4.1`, garden v4,
 bundled inside the app) needs an administrator password, which was not available during this run. Every row
 that depends on helper v4 is marked **NEEDS HELPER UPDATE**: the code is built and unit-tested, but it is not

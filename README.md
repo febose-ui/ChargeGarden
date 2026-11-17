@@ -109,3 +109,13 @@ Five lanes closed the remaining gaps on top of the polish work:
 - **Packaging/docs** — logical commits for backend, app and docs; bundle version bumped to 3.2.1 with a `CFBundleVersion` key, helper version string to `0.8.0-chargegarden.4.1`; stale check counts and claims in FEATURES/README/parity docs corrected.
 
 "Stop charging while powered off" is **not implemented**: on Apple silicon no software runs while the Mac is off and firmware resets the limit, so the battery can reach 100% until macOS boots and ChargeGarden reapplies the saved 80% limit. This is stated plainly in the UI instead of being faked. Helper 4.1 is built and unit-tested but still needs the owner's administrator password to install; live hardware-changing paths were not exercised.
+
+## Closer-to-reference UI pass (17 Nov 2026, app 3.2.2)
+
+Added a **Charge Ring** to the Charge Limit card: an animated circular reading of the current battery
+level with a tick for the target and a dashed arc for the sailing band, with the target still editable
+beside it. It follows the Health Gauge's visual language, respects Reduce Motion, and has a spoken
+accessibility label. This is the largest remaining visual gap that can be closed without a helper
+update: MagSafe LED rules, clamshell discharge and info-level rotation still need the owner to install
+helper 4.1, USB/display power and MagSafe cable firmware have no data source on this Mac, and hover/drag
+checks need Accessibility permission. All 31 reference snapshots were regenerated in light and dark.
