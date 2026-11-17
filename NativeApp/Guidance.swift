@@ -107,7 +107,7 @@ extension BatteryModel {
             list.append(.init(kind: .reconnectCable, title: "Reconnect your charging cable", text: "Your battery is charging beyond the charge limit because macOS is running its own battery calibration. Unplug and reconnect the charging cable to give charge control back to ChargeGarden."))
         }
         if let policy = macOSLimitConflict {
-            list.append(.init(kind: .macOSLimit, title: "macOS is limiting charging to \(policy.limit)%", text: "\(policy.source) stops charging at \(policy.limit)%, so ChargeGarden can't charge above it — including your limit, Top Up and Calibration. Set macOS's Charge Limit to 100% and turn off Optimized Battery Charging to let ChargeGarden decide."))
+            list.append(.init(kind: .macOSLimit, title: "macOS is limiting charging to \(policy.limit)%", text: "\(policy.source) can stop charging at \(policy.limit)%, but ChargeGarden's helper controls charging directly and may override it — live testing showed Top Up charging past the cap. For predictable Top Up and Calibration, set macOS's Charge Limit to 100% and turn off Optimized Battery Charging in System Settings → Battery."))
         }
         if let launchNotice { list.append(launchNotice) }
         return list
@@ -243,7 +243,7 @@ struct MacOSPolicyStatus: View {
     var body: some View {
         if let policy = model.macOSPolicy {
             Label("macOS is limiting charging to \(policy.limit)% (\(policy.source)).", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(model.macOSLimitConflict == nil ? Color.secondary : Color.orange)
-            if model.macOSLimitConflict == nil { Text("That doesn't affect your current \(model.currentLimit)% limit, but Top Up and Calibration will stop at \(policy.limit)%.").font(.caption).foregroundStyle(.secondary) }
+            if model.macOSLimitConflict == nil { Text("That doesn't affect your current \(model.currentLimit)% limit. ChargeGarden's helper can override this cap, so Top Up or Calibration may charge past \(policy.limit)% — set macOS's Charge Limit to 100% for predictable behaviour.").font(.caption).foregroundStyle(.secondary) }
         } else {
             Label("macOS isn't limiting charging right now.", systemImage: "checkmark.circle").font(.caption).foregroundStyle(model.accentColor)
         }
