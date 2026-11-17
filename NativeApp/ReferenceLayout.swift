@@ -4,6 +4,7 @@ import AppKit
 struct ReferenceAppView: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var confirmingHelperUpdate = false
     var menu = false
     var body: some View {
         Group {
@@ -94,9 +95,13 @@ struct ReferenceAppView: View {
                 Image(systemName: model.ready ? "checkmark.circle" : "info.circle").foregroundStyle(model.ready ? model.accentColor : .secondary)
                 Text(model.message).font(.caption).lineLimit(3).textSelection(.enabled)
                 Spacer()
-                if !model.helperCurrent { Button(model.ready ? "Update helper…" : "Install helper…") { Task { await model.install() } }.disabled(model.busy || !model.battery.available) }
+                if !model.helperCurrent { Button(model.ready ? "Update helper…" : "Install helper…") { confirmingHelperUpdate = true }.disabled(model.busy || !model.battery.available) }
                 if model.busy { ProgressView().controlSize(.small) }
             }.padding(.horizontal, 16).padding(.bottom, 12)
+            .alert("Install or Update Charging Helper?", isPresented: $confirmingHelperUpdate) {
+                Button("Cancel", role: .cancel) {}
+                Button("Install / Update") { Task { await model.install() } }
+            } message: { Text(BatteryModel.helperV4Explanation) }
         }
     }
     func showMain() { DashboardWindowController.shared.show(model: model) }
@@ -174,6 +179,7 @@ struct AdvancedSleepSettings: View {
                     Text("Locks when you close the lid while plugged in, ChargeGarden is keeping the Mac awake and no external display is connected.").font(.caption).foregroundStyle(.secondary)
                     Toggle("Stop Charging when App Closed", isOn: model.preference(\.stopOnQuit)).disabled(!model.directControl || !model.gardenReady)
                     Text("On: quitting ChargeGarden stops charging at the current level until you open it again. Off: the helper keeps holding your charge limit while the app is closed, so the Mac never charges past it.").font(.caption).foregroundStyle(.secondary)
+                    Text("While the Mac is shut down, no software can limit charging. On Apple silicon the firmware resets the limit, so the battery can charge to 100%; ChargeGarden reapplies your saved limit once macOS boots. Intel Macs can keep the limit in hardware while off. This is an Apple firmware limitation the helper cannot change.").font(.caption).foregroundStyle(.secondary)
                     Toggle("Discharge with Lid Closed", isOn: Binding(get: { model.care?.keepAwakeDuringDischarge ?? false }, set: { value in Task { await model.changeCare(["keepAwakeDuringDischarge": value]) } })).disabled(!model.gardenReady || !model.capabilities.adapterControl || model.busy)
                     Text("Keeps the Mac awake during Discharge so it continues with the lid closed. In clamshell mode (external display) ChargeGarden does this automatically.").font(.caption).foregroundStyle(.secondary)
                 }.padding(.top, 6)
@@ -324,6 +330,16 @@ struct OtherAppearanceSettings: View {
 struct GeneralSettings: View {
     @ObservedObject var model: BatteryModel
     @State private var confirmingReset = false
+    @State private var confirmingHelperUpdate = false
+    @State private var confirmingRemoveHelper = false
+    @State private var alsoDeleteHelperSettings = false
+    private var removalDetail: String {
+        var text = "Stops and removes ChargeGarden's charging helper: its launch daemon (plist) and its binary. Charging returns to normal macOS control and may charge to 100%. ChargeGarden can no longer control charging until you reinstall the helper."
+        text += alsoDeleteHelperSettings
+            ? " The helper's saved settings (charge limit, sailing, heat protection and MagSafe LED preferences) will also be deleted."
+            : " The helper's saved settings are kept, so reinstalling restores your preferences."
+        return text + " Your ChargeGarden settings, schedules, task history and backups are never touched."
+    }
     var body: some View {
         CareCard(title: "General", symbol: "gearshape") {
             Toggle("Launch at Login", isOn: Binding(get: { model.loginEnabled }, set: { model.toggleLogin($0) }))
@@ -333,7 +349,7 @@ struct GeneralSettings: View {
             Text("Tells you when an action isn't possible (for example Top Up while unplugged), when the Mac charged above your limit and when macOS calibration needs the cable reconnected.").font(.caption).foregroundStyle(.secondary)
             Button("Back Up Settings…") { model.backupSettings() }
             Button("Restore Settings…") { model.restoreSettings() }
-            Button("Install / Update Helper…") { Task { await model.install() } }.disabled(model.busy)
+            Button("Install / Update Helper…") { confirmingHelperUpdate = true }.disabled(model.busy)
             Button("Export Debug File…") { model.exportDiagnostics() }
             Toggle("Detailed Helper Logging", isOn: Binding(get: { model.helperDebugLogging }, set: { value in Task { await model.changeCare(["logLevel": value ? "debug" : "info"]) } })).disabled(!model.helperCurrent || model.busy)
             Text("Only for troubleshooting: the helper writes every charging decision to its log. The log is capped at 2 MB with one older copy kept.").font(.caption).foregroundStyle(.secondary)
@@ -342,11 +358,23 @@ struct GeneralSettings: View {
             Button("Onboarding and Quick Setup Survey…") { model.customize { $0.onboardingCompleted = false }; model.selectedTab = "dashboard" }
             Toggle("Show Onboarding After Reset", isOn: model.preference(\.showOnboardingAfterReset))
             Button("Reset Settings…", role: .destructive) { confirmingReset = true }
+            Divider()
+            Toggle("Also delete helper settings when removing", isOn: $alsoDeleteHelperSettings).font(.caption)
+            Text("Off by default: removing the helper keeps its saved settings so reinstalling restores them.").font(.caption2).foregroundStyle(.secondary)
+            Button("Remove charging helper…", role: .destructive) { confirmingRemoveHelper = true }.disabled(model.busy)
         }
         .alert("Reset Settings?", isPresented: $confirmingReset) {
             Button("Cancel", role: .cancel) {}
             Button("Reset", role: .destructive) { model.resetSettings() }
         } message: { Text("All ChargeGarden settings go back to their defaults. Your charge limit, schedules and task history are kept, and the helper's battery-care settings don't change. A copy of the current settings is saved next to them as state.json.before-reset.") }
+        .alert("Install or Update Charging Helper?", isPresented: $confirmingHelperUpdate) {
+            Button("Cancel", role: .cancel) {}
+            Button("Install / Update") { Task { await model.install() } }
+        } message: { Text(BatteryModel.helperV4Explanation) }
+        .alert("Remove charging helper?", isPresented: $confirmingRemoveHelper) {
+            Button("Cancel", role: .cancel) {}
+            Button("Remove", role: .destructive) { Task { await model.removeHelper(alsoDeleteSettings: alsoDeleteHelperSettings) } }
+        } message: { Text(removalDetail) }
     }
 }
 struct SupportSettings: View {

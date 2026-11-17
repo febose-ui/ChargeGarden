@@ -47,14 +47,16 @@ struct FeatureDirectory: View {
             let matches = features.filter { search.isEmpty || ($0.title + " " + $0.detail).localizedCaseInsensitiveContains(search) }
             if matches.isEmpty { Text("No matching features.").foregroundStyle(.secondary) }
             ForEach(matches, id: \.title) { feature in
+                let status = availability(feature.requirement)
+                let usable = status == "Available" || status.hasPrefix("Checking") || status.hasPrefix("Requires")
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
                         Text(feature.title).font(.headline)
                         Spacer()
-                        Button("Open") { model.selectedTab = feature.page }
+                        Button("Open") { model.selectedTab = feature.page }.disabled(!usable)
                     }
                     Text(feature.detail).font(.caption).foregroundStyle(.secondary)
-                    Text(availability(feature.requirement)).font(.caption2).foregroundStyle(model.accentColor)
+                    Text(status).font(.caption2).foregroundStyle(usable ? model.accentColor : .secondary)
                 }.padding(.vertical, 8)
                 Divider()
             }

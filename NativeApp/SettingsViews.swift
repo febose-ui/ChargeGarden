@@ -45,7 +45,7 @@ struct AutomationSettings: View {
         }
         if section == "all" || section == "shortcuts" {
         CareCard(title: "Apple Shortcuts and URL actions", symbol: "command") {
-            Text("ChargeGarden includes the individual AlDente-style actions: Pause, Top Up, Set Charge Limit, Calibration, Discharge, Get State, Get Percentage, Get Temperature, Get Charge Limit, Set MagSafe LED, and Low/High Power Mode policies. Use Shortcuts to add these actions or copy a URL below.").font(.caption).foregroundStyle(.secondary)
+            Text("ChargeGarden includes individual battery actions: Pause, Top Up, Set Charge Limit, Calibration, Discharge, Get State, Get Percentage, Get Temperature, Get Charge Limit, Set MagSafe LED, and Low/High Power Mode policies. Use Shortcuts to add these actions or copy a URL below.").font(.caption).foregroundStyle(.secondary)
             Picker("Action", selection: $shortcutAction) { ForEach(CareAction.allCases) { Text($0.title).tag($0) } }
             if shortcutAction.needsTarget { Stepper("Target: \(shortcutTarget)%", value: $shortcutTarget, in: 20...100) }
             let link = AutomationRequest(action: shortcutAction, target: shortcutTarget).url.absoluteString

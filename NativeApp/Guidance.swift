@@ -55,6 +55,12 @@ struct MacOSChargePolicy: Equatable {
 
 // MARK: - Notices and macOS notifications
 
+extension BatteryModel {
+    /// Shown before the administrator prompt when installing or updating the helper, so the password
+    /// request is explained rather than surprising. Helper v4 is the version bundled with this build.
+    static let helperV4Explanation = "This installs the latest helper (v4). It adds the full MagSafe LED colour rules — green once your limit is reached, orange while charging or discharging, and the correct colours during sleep, Top Up, Heat Protection and Calibration — keeps Discharge running with the lid closed in clamshell mode, and uses quieter info-level logging with rotation. macOS will ask for your administrator password; ChargeGarden never sees or stores it."
+}
+
 struct AppNotice: Identifiable, Equatable {
     enum Kind: String { case overLimit, reconnectCable, macOSLimit }
     var kind: Kind
@@ -269,7 +275,8 @@ struct OnboardingView: View {
                 case 1:
                     Text("First things first: install the helper").font(.title2.bold())
                     Text("To control charging, ChargeGarden needs a small helper that runs in the background. It talks to macOS and the battery hardware to manage the charge limit, Discharge, Heat Protection and the rest. It uses very little energy and keeps your limit while ChargeGarden is closed.")
-                    Text("macOS will ask for your administrator password. You can remove the helper at any time; the README lists the steps.").font(.caption).foregroundStyle(.secondary)
+                    Text(BatteryModel.helperV4Explanation).font(.caption).foregroundStyle(.secondary)
+                    Text("You can remove the helper at any time from General → Setup → Remove charging helper…, or as the README describes.").font(.caption).foregroundStyle(.secondary)
                     if model.gardenReady { Label("Helper installed and connected", systemImage: "checkmark.circle.fill").foregroundStyle(model.accentColor) }
                     else { Button(model.ready ? "Update Helper…" : "Install Helper…") { Task { await model.install() } }.disabled(model.busy || !model.battery.available).buttonStyle(.borderedProminent) }
                 case 2:
