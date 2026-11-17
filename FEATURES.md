@@ -1,4 +1,4 @@
-# ChargeGarden 3.1.0 feature coverage
+# ChargeGarden 3.2.1 feature coverage
 
 Objective: independently implement equivalent battery-care capabilities, following the user’s clarification; preserve ChargeGarden’s own identity rather than pursue literal visual or commercial-service replication.
 
@@ -39,13 +39,16 @@ Reference: installed AlDente **1.40.1**, checked against its public [feature des
 
 Version 3.0.1 uses physical adapter presence for discharge/top-up and manual-sleep policies, restores sleep/adapter state after unplug, keeps paused calibration in control, restores charging on resume and restores the saved target/adapter on calibration errors. Charge-target changes now use one helper transaction with validation and configuration rollback. Ending Top Up with a different target preserves the original sailing width. The individual Start Discharge shortcut uses the current target and validates its preconditions; Get State returns reference-style mode names. Helper setup waits for readiness and preserves useful error messages. Mock SMC controllers use fixture battery levels rather than live host telemetry.
 
-## Verified
+## Verified (current build — 3.2.1, 17 Nov 2026)
 
-- **60 native checks**, including migration, telemetry units, runtime estimates, schedules, URL actions, profile verification/rollback, saturation milestones, backend failure handling and widget order.
-- **94 backend cases** across daemon, client, config and SMC packages, including charge saturation, sailing, top-up holding until unplugged, heat timing, manual sleep escape conditions, energy plist parsing and validated power commands.
-- Selected helper tests pass under the Go race detector.
-- App Intents export contains **13 discoverable actions**: the reference's 12 individual actions plus Control Battery.
-- Native UI inspected for the rebuilt dashboard, charge/calibration, advanced sleep, Shortcuts and menu settings. Native menu automation did not expose the Add Item menu; complete menu/drag interaction remains a manual check.
+- **196 native checks**, including migration, telemetry units, runtime estimates, schedules, URL actions and their confirmation gate, profile verification/rollback, saturation milestones, backend failure handling, widget order and the Health Gauge.
+- **110 backend cases** across daemon, client, config and SMC packages, plus the `cmd/batt` uninstall tests, including charge saturation, sailing, top-up holding until unplugged, heat timing, manual sleep escape conditions, energy plist parsing and validated power commands.
+- `go test -race` on daemon/config/client passes. `go vet ./...` is clean.
+- App Intents export contains **13 discoverable actions**: the reference's 12 individual actions plus Control Battery. They call the model directly and are never subject to the URL-confirmation gate.
+- The full UI was rendered offscreen in light and dark into `docs/snapshots/` (31 images: every page, popover, onboarding and status icons) and reviewed. Hover, drag and press-and-hold interactions cannot be captured offscreen and remain manual checks.
+- Idle app CPU is ~0.07% attributable to ChargeGarden over a 600 s sample, footprint stays flat at ~63–64 MB, and popover `show() returned` is ~60–95 ms. See `.agents/board.md` for the measurement detail.
+
+Earlier 3.0.1/3.1.1 live-hardware results below are historical evidence, not claims about the current build.
 
 ## Live hardware verification (3.0.1 baseline)
 
@@ -104,4 +107,6 @@ Checked against all 817 AlDente 1.40.1 interface strings in `audit/reference-inv
 - **Clear Task History** with confirmation.
 - **Popover presets**: Same as Dashboard, Minimalist, Health Focused, Power User (popover only).
 
-Still not matched: stop charging while powered off (needs helper/firmware work and a helper reinstall), in-app helper/app removal (README only), Power Flow USB reading and MagSafe 3 cable firmware (no data source), "Autocooker" (meaning unknown).
+Closed since: **in-app helper removal** now exists under General → Setup (confirmation, keeps config by default, optional "also delete helper settings"), and the helper's `uninstall` command gained an opt-in `--also-remove-config` flag. **Stop charging while powered off is not implementable on this Apple-silicon target**: no software runs when the Mac is off and the firmware resets the limit, so the battery can charge to 100% until macOS boots and ChargeGarden reapplies the saved limit. (Apple silicon cannot keep the limit in hardware while off; Intel Macs can.) This is stated plainly in the UI rather than faked.
+
+Still unmatched: Power Flow USB reading and MagSafe 3 cable firmware (no data source on this Mac), "Autocooker" (meaning unknown). Helper v4 is built and unit-tested but still requires the owner's administrator password to install.

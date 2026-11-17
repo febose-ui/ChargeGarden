@@ -124,17 +124,17 @@ Baseline counts (sub-option rows): WORKS 46 · PARTIAL 39 · MISSING 14 · NOT P
 
 ---
 
-## Part B — Current status (14 Nov 2026 22:10, app 3.2.0)
+## Part B — Current status (14 Nov 2026 22:10, app 3.2.1)
 
-**Read this first.** The app (3.2.0) is installed and running. The root helper that is *running* is still
-the old one (`0.8.0-chargegarden.3.2`, garden v3): installing the new helper (`…chargegarden.4.0`, garden v4,
+**Read this first.** The app (3.2.1) is installed and running. The root helper that is *running* is still
+the old one (`0.8.0-chargegarden.3.2`, garden v3): installing the new helper (`…chargegarden.4.1`, garden v4,
 bundled inside the app) needs an administrator password, which was not available during this run. Every row
 that depends on helper v4 is marked **NEEDS HELPER UPDATE**: the code is built and unit-tested, but it is not
 doing anything on this Mac yet. One click fixes all of them: Dashboard → *Update helper…* → password.
 
-Evidence words: *Live* = observed on this Mac tonight; *Unit* = automated check (189 Swift checks in
-`scripts/check-native.sh`, 107 Go cases in `scripts/build-backend.sh` — counts are for the current
-source; this table records the 14 Nov run); *Code* = implemented, read, not exercised.
+Evidence words: *Live* = observed on this Mac; *Unit* = automated check (see AGENTS.md for the
+current Swift and Go case counts); *Code* = implemented, read, not exercised. Historical live runs
+are recorded in `.agents/board.md` and `audit/`; this table records feature coverage, not a single night's run.
 Layout was reviewed from offscreen renders (Part C2); interactions (hover, drag, press-and-hold) were not seen.
 
 | # | Feature / sub-option | Now | Evidence |
@@ -220,8 +220,8 @@ Not measured: dashboard page-switch time. Helper log level / rotation: done in h
 
 ## Part C2 — What the UI looks like
 
-`ChargeGarden --snapshots <dir>` renders every dashboard page, the popover (normal and edit mode) and the live
-status icons to PNG without showing anything on screen. The current set is in `docs/snapshots/` (15 files).
+`ChargeGarden --snapshots <dir>` renders every dashboard page, the popover (normal and edit mode), onboarding and the live
+status icons to PNG without showing anything on screen. The current set is in `docs/snapshots/` (31 files: 12 pages in light and dark, popover and edit mode in both themes, onboarding in both themes, and the status-icon sheet).
 I looked at all the main ones: popover, popover edit mode, status icons, Dashboard, Charge Control, Menu Bar,
 Sleep Behavior, Energy Use, Schedule, General. Found and fixed: graph headlines showed "664.0 Cycles" / "62.0 %";
 menu bar slider labels touched their sliders. Everything else rendered as intended with live data (Power Flow
@@ -235,7 +235,7 @@ on this Mac. I did not change it (it is yours to change).
 ## Part D — Needs owner
 
 1. **Update the helper (blocks five rows).** Open the Dashboard → *Update helper…* → enter your password. Then run
-   `"/Library/Application Support/ChargeGarden/batt" version` → expect Daemon `0.8.0-chargegarden.4.0`, and
+   `"/Library/Application Support/ChargeGarden/batt" version` → expect Daemon `0.8.0-chargegarden.4.1`, and
    `batt status` → Upper limit 80 %. `ps aux | grep "batt daemon"` should no longer show `--log-level=debug`.
 2. **Shortcuts app.** Open Shortcuts → new shortcut → search "ChargeGarden". Expect 17 actions. Run *Get Charge Limit* → 80.
 2b. **macOS Charge Limit.** System Settings → Battery → Charging is set to 80 %. Raise it to 100 % if you want Top Up and Calibration to go past 80 %.
