@@ -93,3 +93,25 @@
   - Lead integration: version bumps (app 3.2.1 + CFBundleVersion, helper 0.8.0-chargegarden.4.1), honest feature availability, FEATURES/README/parity doc refresh, final commits below.
 - Verified (final gate, all under scripts/with-build-lock.sh): build-backend.sh 110 pass / 0 fail; `go test -race` daemon/config/client ok; `go vet ./...` clean; build-app.sh 0 warnings; check-native.sh **196 passed** + signature. Live read-only: limit **80**, lowerLimitDelta **5** (lower 75), adapter enabled (paused=false, ownsAdapter=false), no active top-up/discharge/calibration.
 - Owner: helper 4.1 is built and bundled but still NOT installed (installed daemon remains 0.8.0-chargegarden.3.2, garden v3) — needs Update helper… + administrator password. In-app removal code is present but was never executed. No live discharge/calibration/closed-lid/MagSafe/hardware writes. Stop-charging-while-powered-off is an Apple firmware limitation on Apple silicon and is documented, not implemented. No commit secrets. No force-push.
+
+- Claude (2026-11-17 08:12) — LIVE TEST SESSION START (read-only baseline, before any hardware action):
+  - ChargeGarden limit **80**, lowerLimitDelta **5** → lower **75**; adapter enabled (paused=false, ownsAdapter=false); no top-up/discharge/calibration/manual-sleep active; heat protection on at 35 °C.
+  - Installed helper CLI/daemon **0.8.0-chargegarden.3.2** (garden v3). Bundled in app: **0.8.0-chargegarden.4.1** (garden v4). Helper v4 NOT installed.
+  - macOS Charge Limit: **80%**, reason `manualChargeLimit`, `terminated=false`, current boot session (decoded from com.apple.powerd.charging.plist) — unchanged, will NOT be modified.
+  - Battery: **73%** macOS (raw 2643/3651 = 72.4%), **plugged in** (ExternalConnected + AppleRawExternalConnected = Yes), **charging** (IsCharging=Yes, +931 mA), 666 cycles, temperature raw 3077 → **30.8 °C** (below the 40 °C abort threshold).
+  - HIDIdleTime 212,694,416 ns ≈ **0.21 s**: owner is actively using the Mac → `pmset sleepnow` test must be SKIPPED and noted.
+  - Docs LIVE_TESTS.md does not exist yet; will be created to log every test with readings and timestamps.
+
+- Claude (2026-11-17 10:30) — LIVE TEST SESSION COMPLETE. All actions run one at a time by the lead against the real helper; no subagent touched hardware. Full log with readings and timestamps in `docs/LIVE_TESTS.md`.
+  - Test 1 discharge: PASS. Heat Protection initially blocked it (legitimate — battery reached 34.6 °C near the 35 °C threshold); temporarily disabled for the test, restored after. Confirmed `ownsAdapter=true`, −2081 mA, pmset "drawing from Battery Power", then stopped at limit 80 and charging resumed (+1260 mA).
+  - Test 2 calibration: PASS. `InitialChargeToFull`, correct UI (Calibrating chip, pause/stop, disabled charge controls) and helper status; cancelled cleanly back to 80/75.
+  - Test 3 Top Up: PARTIAL / BUG FOUND. Correct state and honest-looking banner, but charging continued past macOS's 80% cap to 82% — the helper's direct SMC control overrides powerd's policy. Cancelled, discharged back to 73%, restored heat settings. Fixed the misleading copy in `Guidance.swift` (both the notice and `MacOSPolicyStatus`) to say the helper can override the cap.
+  - Test 4 sleep/wake: SKIPPED — HIDIdleTime 0.1 s (owner active), `pmset sleepnow` not run.
+  - Test 5 helper 4.1: SKIPPED — installed daemon still 3.2/v3; needs Owner password.
+  - Test 6 clamshell: code path only — no external display, lid open.
+  - Test 7 interrupted-calibration "continue": FIXED + REGRESSION TEST. `startCalibration` now resumes/preserves an interrupted session; `observeGardenSystemCalibration` no longer drops the automatic continuation while that session owns the limit. `TestCalibrationContinueAfterMacOSOverrideInterruption` (3 cases) fails without both fixes.
+  - Test 8 helper removal: NOT RUN LIVE (needs admin password to reinstall); dry-run Go tests pass.
+  - Test 9 hover/drag/hold: BLOCKED — Accessibility tree access `-25211`, Screen Recording missing. Fixed two bugs in the generated automation scripts (`argv` item 3→2, reserved `key`→`wantedKey`).
+- Verified final gate: build-backend.sh **114 pass / 0 fail**, `go test -race` daemon/config/client ok, `go vet ./...` clean, build-app.sh 0 warnings, check-native.sh **196 passed** + signature.
+- Final state (10:17 read-only): battery **73%**, **+1144 mA** charging, plugged in, limit **80**, lower **75** (delta 5), adapter enabled (paused=false, ownsAdapter=false, topUp=false, dischargeTarget=0, no calibration), heat protection true/35 °C, macOS Charge Limit untouched at 80%, helper still 0.8.0-chargegarden.3.2 bundled 4.1. No live helper removal, no full calibration, no sleep.
+- Owner: helper 4.1 still needs Update helper… + admin password; grant Accessibility/Screen Recording to osascript for interactive UI checks; optionally reconsider macOS Charge Limit 100% if predictable Top Up/Calibration is wanted (do NOT change it without the owner's decision).

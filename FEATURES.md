@@ -42,7 +42,7 @@ Version 3.0.1 uses physical adapter presence for discharge/top-up and manual-sle
 ## Verified (current build — 3.2.1, 17 Nov 2026)
 
 - **196 native checks**, including migration, telemetry units, runtime estimates, schedules, URL actions and their confirmation gate, profile verification/rollback, saturation milestones, backend failure handling, widget order and the Health Gauge.
-- **110 backend cases** across daemon, client, config and SMC packages, plus the `cmd/batt` uninstall tests, including charge saturation, sailing, top-up holding until unplugged, heat timing, manual sleep escape conditions, energy plist parsing and validated power commands.
+- **114 backend cases** across daemon, client, config and SMC packages, plus the `cmd/batt` uninstall tests, including charge saturation, sailing, top-up holding until unplugged, heat timing, manual sleep escape conditions, energy plist parsing and validated power commands.
 - `go test -race` on daemon/config/client passes. `go vet ./...` is clean.
 - App Intents export contains **13 discoverable actions**: the reference's 12 individual actions plus Control Battery. They call the model directly and are never subject to the URL-confirmation gate.
 - The full UI was rendered offscreen in light and dark into `docs/snapshots/` (31 images: every page, popover, onboarding and status icons) and reviewed. Hover, drag and press-and-hold interactions cannot be captured offscreen and remain manual checks.
