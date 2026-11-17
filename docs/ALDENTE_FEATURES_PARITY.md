@@ -132,8 +132,9 @@ bundled inside the app) needs an administrator password, which was not available
 that depends on helper v4 is marked **NEEDS HELPER UPDATE**: the code is built and unit-tested, but it is not
 doing anything on this Mac yet. One click fixes all of them: Dashboard → *Update helper…* → password.
 
-Evidence words: *Live* = observed on this Mac tonight; *Unit* = automated check (170 Swift checks in
-`scripts/check-native.sh`, 98 Go cases in `scripts/build-backend.sh`); *Code* = implemented, read, not exercised.
+Evidence words: *Live* = observed on this Mac tonight; *Unit* = automated check (189 Swift checks in
+`scripts/check-native.sh`, 107 Go cases in `scripts/build-backend.sh` — counts are for the current
+source; this table records the 14 Nov run); *Code* = implemented, read, not exercised.
 Layout was reviewed from offscreen renders (Part C2); interactions (hover, drag, press-and-hold) were not seen.
 
 | # | Feature / sub-option | Now | Evidence |
@@ -197,8 +198,8 @@ Layout was reviewed from offscreen renders (Part C2); interactions (hover, drag,
 |---|---|---|---|---|---|
 | App idle CPU | 0.06 s / 120 s = 0.05 % | 0.30 % | 0.11 s / 120 s = 0.09 %; 0.36 s / 600 s = 0.06 % | < 0.5 % | yes |
 | Helper idle CPU | 0.06 % | 0.07 % | 0.45 s / 600 s = 0.08 % | near 0 | yes |
-| App memory footprint | 67 MB | 71 MB | 56 MB at 0, 2, 5 and 10 min (flat) | < ~80 MB, no growth | yes |
-| Popover: click → view built and handed to macOS | ~165 ms | ~50 ms (but the hidden view kept re-rendering) | 88–121 ms, first click included | < 150 ms | yes |
+| App memory footprint | 67 MB | 71 MB | **59 MB** after popover close (Dashboard created lazily on open and torn down on close; 84 MB while Dashboard open) | < ~80 MB, no growth | yes |
+| Popover: click → view built and handed to macOS | ~165 ms | ~50 ms (but the hidden view kept re-rendering) | **79.5–104.1 ms** (1st click **88.7 ms**) | < 150 ms | yes |
 | Popover: click → macOS open animation finished | ~700 ms | ~560 ms | ~650–690 ms with the animation on (this Mac's setting); 30–65 ms measured with it off in the first pass | < 150 ms | **only with the animation off** |
 | Memory after 10 URL/Shortcut actions | ~200 MB (a hidden dashboard window per action) | fixed | 0 extra windows | — | fixed |
 | Build warnings | 0 | 0 | 0 | 0 | yes |
@@ -206,8 +207,11 @@ Layout was reviewed from offscreen renders (Part C2); interactions (hover, drag,
 
 What changed between the first pass and now: the first-pass 0.30 % came from keeping the closed popover's view
 alive inside its hidden window, where SwiftUI kept re-rendering it (the energy list alone was 12 of 40 s samples).
-The view is now built once, kept, and taken out of the window while the popover is closed. A 35 s `sample`
-shows 32 ms of main-thread work in total.
+The view is now built once, prewarmed at 440×720, kept, and taken out of the window while the popover is closed.
+In addition, `WindowGroup("ChargeGarden")` was replaced with an on-demand `DashboardWindowController` that creates the
+Dashboard window lazily and tears down its `NSHostingController` on close; `popoverShown` and `details` no longer trigger
+whole-tree `@Published` invalidations; `BatteryModel.refresh()` reuses `/garden/power` instead of spawning `pmset -g custom`;
+menu bar metric symbols and `EnergyUsage` app icons are cached; and the Go daemon caches `pmset -g cap` and compiled regexes.
 
 Raw files: `docs/perf/before-idle-120s.txt`, `after-idle-600s.txt` (first pass), `after2-idle-600s.txt` (now).
 Tools: `scripts/measure-popover.sh` (uses `chargegarden://popover?state=open|closed`), `scripts/sample-summary.py`.

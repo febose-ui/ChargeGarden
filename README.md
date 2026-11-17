@@ -28,9 +28,9 @@ All 12 individual actions in the reference app's Shortcuts definition are implem
 - `NativeApp/Intents.swift`: individual and generic Shortcuts actions.
 - `NativeApp/Backend/`: modified GPL batt helper source.
 
-Run `scripts/build-app.sh` to compile Swift, extract App Intents metadata, bundle source/licenses and sign the application. Run `scripts/check-native.sh` for **60 native checks** and signature verification.
+Run `scripts/build-app.sh` to compile Swift, extract App Intents metadata, bundle source/licenses and sign the application. Run `scripts/check-native.sh` for **189 native checks** and signature verification.
 
-Run `scripts/build-backend.sh` with Go 1.24.5+ to run **94 backend cases** and rebuild the helper. Set `CHARGEGARDEN_GO=/absolute/path/to/go` when needed. Rebuild the app after changing helper source, so the bundled executable and source archive agree. Backend JSON test output is in `build/backend-checks.jsonl`; the latest race-test run is in `build/backend-race-v3.1.log`.
+Run `scripts/build-backend.sh` with Go 1.24.5+ to run **110 backend cases** and rebuild the helper. Set `CHARGEGARDEN_GO=/absolute/path/to/go` when needed. Rebuild the app after changing helper source, so the bundled executable and source archive agree. Backend JSON test output is in `build/backend-checks.jsonl`; the latest race-test run is in `build/backend-race-v3.1.log`.
 
 Automated checks cover behavior using fake hardware and read-only live telemetry. They do not establish that hardware-changing flows have run. Consult FEATURES.md before claiming live calibration, SMC, lid/reboot, MagSafe, audio or screen-lock integration is verified.
 
@@ -63,3 +63,37 @@ Audited the official feature inventory and the installed app on 2026-11-05. Fixe
 Verified: **60 native checks**, **8 read-only helper endpoint checks**, **13 exported Shortcuts**, installed signature, and native UI navigation/search plus compact-mode settings visibility (preference restored). ChargeGarden 3.1.1 is installed and running. Backend source/binary unchanged; backend tests were not rerun. Current saved/live limit is 80%, heat threshold35°C, sailing5%; the earlier 50% profile was subsequently changed and was not reapplied. AlDente was quit.
 
 This Mac reports High Power Mode unsupported. No charger was connected, so charging transitions were not retested. Long calibration/lid/reboot/MagSafe/audio/lock checks and historical full-charge/cable-firmware gaps remain as documented above. No complete parity claim. Evidence: `audit/pro-audit-3.1.1.json`.
+
+## Bug-fix pass (2026-11-16)
+
+Verified the in-progress performance pass, then audited the whole app and helper and fixed the confirmed defects. All fixes have regression tests.
+
+**Readings and estimates (Swift):**
+- `proc_listallpids` returns a PID count, not a byte count; the performance pass's division by `MemoryLayout<pid_t>.size` scanned only a quarter of running processes and could miss the AlDente helper (`NativeApp/Services.swift`).
+- Battery-only runtime estimates and the Power Consumption graph counted charge power as consumption when macOS did not report `SystemLoad`, and an empty averaging window fabricated an estimate from stale data. Both now use one shared `consumptionWatts` rule: measured system load, else discharge power only; untrustworthy rates show `—` (`NativeApp/Telemetry.swift`, `NativeApp/Widgets.swift`).
+- Full-charge detection required power within ±0.5 W and missed real saturation during a trickle at 100%; it now follows the helper's `FullyCharged && !IsCharging` signal while still rejecting a rounded 100% while charging or discharging (`NativeApp/BatteryMilestones.swift`).
+- A telemetry write failure cleared its dirty bit before the write succeeded, permanently losing that batch; failed writes now stay dirty and are retried (`NativeApp/Telemetry.swift`).
+
+**Helper/daemon (Go):**
+- `PUT /garden {"action":"target","target":20}` panicked with the real config validator and left two daemon mutexes locked forever, stopping charging maintenance. Upper/lower limits are now set atomically via `SetLimits`, equal limits are legal, and all handler lock paths are panic-safe (`pkg/config/file.go`, `pkg/daemon/garden.go`).
+- `LowerLimit()` took a recursive `RWMutex` read lock that can deadlock the daemon whenever a writer is waiting; it now reads both values under one lock.
+- Disabling and re-enabling a calibration schedule left it permanently dead because `Stop()` closed `stopCh` forever; `Start()` now creates a fresh channel and each goroutine captures its own (`pkg/daemon/scheduler.go`).
+- Calibration errors re-enabled the adapter unconditionally, overriding an intentionally disabled adapter; restore now respects the saved snapshot. Start-up SMC read errors are fatal instead of silently snapshotting "off", and a battery stuck at an unconfirmable 100% now times out to an error instead of hanging forever (`pkg/daemon/calibration.go`).
+- `calibrationState` phase and the cross-thread sleep flags are now read through locked/atomic accessors (`pkg/daemon/calibration.go`, `loop.go`, `sleepcallback.go`).
+- The sleep callback acknowledges sleep even when `DisableCharging` fails; MagSafe mode JSON validation rejects invalid types; `GetVersion` no longer panics on a short response (`pkg/daemon/sleepcallback.go`, `pkg/config/file.go`, `pkg/client/apis.go`).
+- A second pass found three more: helper config writes are now atomic (a crash or full disk no longer truncates `/etc/batt.json`), a failed second helper call in a per-source Low/High Power policy now rolls both sources back, and the cached `pmset -g cap` result was reviewed for staleness (left cached, as it is only used to pick the command flag and is stable across this Mac's power sources).
+- A third pass (Claude, 2026-11-16 10:24) found five more: disabling and immediately re-enabling the calibration schedule could leave no scheduler running, because `Stop()` only cleared `running` once its goroutine exited (`pkg/daemon/scheduler.go`); a corrupt or missing saved Top Up limit made unplugging or Discharge panic inside the maintain loop — all three restore paths now share a validated `restoreTopUpLimit` (`pkg/daemon/garden.go`); the stricter MagSafe mode decoder made a malformed `controlMagSafeLED` in `/etc/batt.json` a fatal start-up error (helper crash-loop) — loading is tolerant again and `PUT` requests are validated by `config.ParseControlMagSafeMode` (`pkg/config/file.go`, `pkg/daemon/handlers.go`); a failed telemetry write re-encoded and rewrote the full day of history on every sample, now retried at the normal 10-minute interval (`NativeApp/Telemetry.swift`); and with the Dock icon shown, the app menu's Settings… (⌘,) opened a blank window — it now opens the Dashboard's General page (`NativeApp/App.swift`).
+
+## AlDente Pro polish (2026-11-16)
+
+Added the missing visible polish without touching hardware logic:
+
+- **Health Gauge widget** — an animated circular maximum-capacity gauge with a cycle-aware health grade, condition and last observed full charge. Available on the dashboard and in the popover like AlDente's health-first layouts (`NativeApp/Enhancements.swift`).
+- **Quick charge presets** — one-tap 50% / 80% / 100% limits (Storage / Everyday / Travel) with an animated selected state, respecting the below-80% gate.
+- **Motion system** — one place for the app's animation vocabulary: springy button press feedback, animated sidebar selection and sliding page transitions, hover highlights on cards, sliding conflict banners and animated onboarding steps. All presets respect the system Reduce Motion setting and only run on user actions or value changes, so idle CPU is unchanged.
+- **Live level indicator** — the Charge Limit card now shows the current battery level against the target with an animated marker, and the Power Flow ribbons have a slow flowing dash that pauses whenever no ChargeGarden window is visible. Energy-use rows gained subtle animated impact bars (`NativeApp/Widgets.swift`, `NativeApp/PowerFlow.swift`).
+- **AlDente-style status chips** — active modes (Calibration, Heat Protection, Top Up, Discharge, Sailing, Paused, Low Power) appear as coloured pills at the top of the dashboard and popover, with priority ordering. The Battery Level graph shades the Sailing band between its lower boundary and the target (`NativeApp/Enhancements.swift`, `NativeApp/Widgets.swift`).
+
+A follow-up refinement hardened the same polish: the charge-limit level indicator and the energy-impact bars now share one reusable, accessible `LevelBar` whose fill and target marker animate together from a single value (instead of two stacked `animation` modifiers); the Health Gauge sweeps in on appear with a gradient ring, shows an honest `— / No health data` when a battery reading is missing instead of a false `0% / Poor`, and carries a spoken accessibility label; selected quick presets and the active-mode strip expose their state to VoiceOver. All motion still honours Reduce Motion and only runs on changes. A follow-up closed three gaps in that promise: conflict banners now cross-fade instead of sliding when Reduce Motion is on, the Power Flow expand/collapse goes through the shared `Motion.run`, and the button press animation is disabled under Reduce Motion.
+
+Checks: `scripts/build-app.sh` + `scripts/check-native.sh` (**189 native checks**, signature verified), `scripts/build-backend.sh` (**110 backend cases**) and `go test -race` on daemon/config/client all pass with no build warnings. Helper v4 remains uninstalled on this Mac (installed daemon is `0.8.0-chargegarden.3.2`), so helper-v4 behaviors are built and unit-tested but not live here; hardware-changing paths were not exercised. One known edge case remains unchanged: a macOS automatic calibration interrupting an internal calibration can still make the "continue" follow-up report an error, because fixing that flow safely needs live hardware verification.
