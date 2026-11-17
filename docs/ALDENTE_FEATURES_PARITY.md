@@ -124,7 +124,7 @@ Baseline counts (sub-option rows): WORKS 46 · PARTIAL 39 · MISSING 14 · NOT P
 
 ---
 
-## Part B — Current status (14 Nov 2026 22:10, app 3.2.2)
+## Part B — Current status (14 Nov 2026 22:10, app 3.2.2; row 13/15 updated 17 Nov 2026, app 3.2.3)
 
 **Read this first.** The app (3.2.2) is installed and running. The root helper that is *running* is still
 the old one (`0.8.0-chargegarden.3.2`, garden v3): installing the new helper (`…chargegarden.4.1`, garden v4,
@@ -164,10 +164,10 @@ Layout was reviewed from offscreen renders (Part C2); interactions (hover, drag,
 | 12 | — popover widget Full / Compact | WORKS | Code. |
 | 12 | — High Power Mode | NOT POSSIBLE ON THIS MAC | MacBook Air M4; actions refuse with a clear message (Unit). |
 | 13 | Menu bar — icon styles incl. none, Show Percentage, LPM tint, Health/Specs/Adapter/Status items, reorder, hide icon per item, spacing 0–20 pt, interval 2–20 s, right-click choices, Reset, Clear All, Don't Show rule | WORKS | Unit (6 checks) + Code. The fake "Compact Battery" style is gone. |
-| 13 | — each value as its own menu bar item | PARTIAL | Values are drawn side by side inside ChargeGarden's single status item with the exact chosen gap. Looks the same, but macOS treats it as one item (you can't ⌘-drag values apart). Deliberate: one item is cheaper to redraw. |
+| 13 | — each value as its own menu bar item | WORKS (opt-in) | Settings → Menu Bar → Fine-tune → *Separate Menu Bar Items* (3.2.3, off by default). Each value except the percentage gets its own status item with an autosave name, so it can be ⌘-dragged and stays put after a relaunch. Changing the list in Settings lines the items up in list order again. Status-only items hide while inactive. Unit (7 parity checks for the split, position rules and default). **Not seen on screen**: no Screen Recording/AX access, and this Mac's menu bar shows only the percentage, so owner check 11b. The shared item stays the default because it redraws the least. |
 | 14 | Popover — edit mode (button + press-and-hold bottom edge), add/remove/drag, Specifications row picker, five graphs, Status widget, three presets, Show Percentage, Show on Startup | WORKS | Unit (6 checks: presets match the spec, every catalog entry renders a real widget). Gestures and drag unseen → owner checklist. |
 | 15 | Power Flow — four-case diagram, click Mac for breakdown, stream badge, < 1 W hidden, dashboard bar | WORKS | Unit (7 checks). |
-| 15 | — SoC / Display / USB / Other | PARTIAL | SoC (IOReport) and Other are real. **Display and USB rows only appear if macOS reports them; this Mac reports neither**, so here the breakdown is SoC + Other. No data source found. |
+| 15 | — SoC / Display / USB / Other | PARTIAL | SoC (IOReport) and Other are real. **Display and USB rows only appear if macOS reports them; this Mac reports neither**, so here the breakdown is SoC + Other. No data source found. Re-checked 17 Nov 21:20 (read-only): IOReport `backlight report` gives the backlight current in µA, but no LED voltage is exposed, so watts would be a guess. `Energy Model` `DISP`/`DISPEXT` is the display engine inside the SoC. No USB port reports power out. See `docs/LIVE_TESTS.md` re-check session. |
 | 16 | Sailing Mode — interval, examples, off during Top Up/Calibration, dashed range on the slider | WORKS | Live: 80/75 in `batt status`; Go `TestSailingRangeAndReconnection`; Unit (5 checks). Dashed line unseen. |
 | 17 | Schedule — all actions, repeats, catch-up, history | WORKS | Unit (schedule checks in `Checks.swift` + 6 parity checks). No real task was left to fire tonight. |
 | 18 | Shortcuts — 17 actions exported (Top Up, Pause Charging, Set Charge Limit, Start Calibration, Start Discharge, Get State / Percentage / Temperature / Charge Limit, Enable/Disable Low Power Mode, …) | WORKS (not opened in Shortcuts) | Metadata lists all 17. **Live**: the system App Intents daemon logs `Registering "local.chargegarden.app" in the metadata store` and `✓ Completed indexing transaction for local.chargegarden.app` at every install, so the actions are registered with macOS. The logic behind each is the `perform` path tested live via URLs. The in-app connection errors at launch concern Siri phrase updates only. Not opened in the Shortcuts app itself → owner checklist. |
@@ -185,7 +185,7 @@ Layout was reviewed from offscreen renders (Part C2); interactions (hover, drag,
 
 1. **Helper v4 is not installed.** MagSafe LED rules, LED shortcut, clamshell discharge, resume-after-wake and info-level rotated logs are all waiting on it.
 2. **Shortcuts app not opened by hand** (macOS confirms the 17 actions are registered); Apple-framework error lines remain at launch.
-3. **Menu bar values share one status item** (row 13).
+3. ~~Menu bar values share one status item~~ (row 13). Fixed in 3.2.3 as an opt-in setting, not yet seen on screen.
 4. **Power Flow has no Display / USB numbers on this Mac** (row 15).
 5. **Interaction was not seen.** Layout, icons and the popover were reviewed from offscreen renders (`docs/snapshots/`); hover, drag, press-and-hold and the real menu bar were not.
 6. Discharge and Automatic Discharge were not re-run live tonight; the last live discharge evidence is from 4 Nov.
@@ -247,4 +247,5 @@ on this Mac. I did not change it (it is yours to change).
 8. **Lock on lid close / mute / display sleep.** With Disable Sleep until Charge Limit and the three advanced options on, plugged in, no external display: close the lid → screen is locked when reopened; let the display sleep → sound is muted, and unmuted on wake.
 9. **Fast User Switching.** Switch to another macOS user and back: `batt status` shows your limit within 10 s of coming back.
 10. **Full Calibration.** Start it when you can leave the Mac plugged in for several hours: expect charge to 100 % → discharge to 10 % with the cable in → charge to 100 % → back to 80 %. Never run by me.
+11b. **Separate menu bar items** (3.2.3). Settings → Menu Bar: add Temperature and Power, then turn on Fine-tune → *Separate Menu Bar Items*. Expect two new items left of the leaf, reading Temperature then Power. ⌘-drag one elsewhere, quit and relaunch ChargeGarden: it stays where you put it. Turn the setting off and both values return beside the icon.
 11. **Try the interactions.** Live Status icon style (Settings → Menu Bar → Main Icon Style), popover edit mode by holding the bottom edge, dragging widgets, hover-Quit in the energy list. Static layout is in `docs/snapshots/`.
