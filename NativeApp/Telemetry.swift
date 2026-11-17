@@ -14,19 +14,30 @@ struct TelemetryPoint: Codable, Identifiable {
     var cycles: Int?
     // The identifier is display-only; leaving it out of the file shrinks history by about 60%.
     private enum CodingKeys: String, CodingKey { case time, percent, temperature, batteryWatts, systemWatts, health, cycles }
+    /// Consumption for battery-only estimates and the power graph: macOS system load when it is
+    /// reported, otherwise the cell's discharge power. Positive batteryWatts is charge power and
+    /// must never be shown as consumption. Missing readings stay unavailable.
+    var consumptionWatts: Double? {
+        if let system = systemWatts, system > 0.1 { return system }
+        let discharge = -batteryWatts
+        return discharge > 0.1 ? discharge : nil
+    }
 }
 @MainActor final class TelemetryHistory: ObservableObject {
     /// Not @Published: graphs are only told about new samples while they are on screen.
-    var points: [TelemetryPoint] = [] { willSet { if publishesChanges { objectWillChange.send() } } }
-    var publishesChanges = true { didSet { if publishesChanges && !oldValue { objectWillChange.send() } } }
-    private let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ChargeGarden/telemetry.json")
+    var points: [TelemetryPoint] = [] { willSet { if publishesChanges { objectWillChange.send() } else { changedWhileHidden = true } } }
+    private var changedWhileHidden = false
+    var publishesChanges = true { didSet { if publishesChanges && !oldValue && changedWhileHidden { changedWhileHidden = false; objectWillChange.send() } } }
+    private let file: URL
     private var lastSave = Date()
     private var lastPrune = Date.distantPast
-    private var dirty = false
+    var dirty = false
+    private var revision = 0
     private static let writer = DispatchQueue(label: "local.chargegarden.telemetry-writer", qos: .background)
-    init() {
+    init(file: URL? = nil) {
+        self.file = file ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ChargeGarden/telemetry.json")
         // Decode the saved day of history off the main thread so launch is not blocked by it.
-        let file = file
+        let file = self.file
         Task.detached(priority: .utility) {
             guard let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode([TelemetryPoint].self, from: data) else { return }
             let cutoff = Date().addingTimeInterval(-86400)
@@ -59,7 +70,7 @@ struct TelemetryPoint: Codable, Identifiable {
         let now = Date()
         guard snapshot.available, points.last.map({ now.timeIntervalSince($0.time) >= minimumSpacing }) ?? true else { return }
         points.append(.init(percent: Double(snapshot.percent), temperature: snapshot.temperature, batteryWatts: snapshot.watts, systemWatts: snapshot.systemWatts, health: Double(snapshot.maximumHealth), cycles: snapshot.cycles))
-        dirty = true
+        dirty = true; revision += 1
         // Points are time-ordered: drop expired ones from the front once a minute instead of
         // filtering the whole day on every sample.
         if now.timeIntervalSince(lastPrune) >= 60 {
@@ -73,25 +84,63 @@ struct TelemetryPoint: Codable, Identifiable {
     }
     func save() {
         guard dirty else { return }
-        dirty = false; lastSave = Date()
-        let snapshot = points, file = file
+        let snapshot = points, file = file, revision = revision
+        // Throttle from the attempt, not the success: a failing disk (or a sample landing while
+        // the write runs) would otherwise re-encode and rewrite the whole day on every sample.
+        // A failed batch stays dirty and is retried at the next interval, sleep or quit.
+        lastSave = Date()
         Self.writer.async {
             guard let data = try? JSONEncoder().encode(snapshot) else { return }
-            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? data.write(to: file, options: .atomic)
+            do {
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: file, options: .atomic)
+                // Only retire the dirty bit if nothing newer was appended while the write ran;
+                // a failed write leaves it set so the next save (or flush) retries the batch.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.revision == revision else { return }
+                    self.dirty = false
+                }
+            } catch { /* Leave dirty set: no sample is lost to a transient I/O failure. */ }
         }
     }
-    /// Blocks until queued writes finish; used when the app quits.
-    func flush() { save(); Self.writer.sync {} }
-    func remainingHours(capacity: Int, voltage: Double, currentWatts: Double, averagingMinutes: Int) -> Double? {
-        let samples = points[firstIndex(atOrAfter: Date().addingTimeInterval(-Double(averagingMinutes) * 60))...]
-        let consumption = samples.compactMap { point -> Double? in
-            let value = point.systemWatts ?? abs(point.batteryWatts)
-            return value > 0.1 ? value : nil
+    /// Blocks until the pending history is written; used when the app quits. A failed write keeps
+    /// the data dirty so a later call can retry instead of silently dropping the batch.
+    func flush() {
+        guard dirty else { return }
+        let snapshot = points, file = file
+        var succeeded = false
+        Self.writer.sync {
+            guard let data = try? JSONEncoder().encode(snapshot) else { return }
+            do {
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: file, options: .atomic)
+                succeeded = true
+            } catch { /* Keep dirty so the next save retries. */ }
         }
-        let watts = averagingMinutes == 0 || consumption.isEmpty ? abs(currentWatts) : consumption.reduce(0, +) / Double(consumption.count)
-        guard watts > 0.1, capacity > 0, voltage > 0 else { return nil }
-        let percent = points.last?.percent ?? 0
+        if succeeded { dirty = false; lastSave = Date() }
+    }
+    /// Battery-only runtime estimate (hours). `currentWatts` is a *positive consumption* figure
+    /// supplied by the caller: macOS system load when available, otherwise the battery's discharge
+    /// power. Pass 0 when there is no trustworthy consumption reading (e.g. charging on a Mac that
+    /// does not report SystemLoad) so an unknown rate is shown as "—" instead of a wrong number.
+    func remainingHours(capacity: Int, voltage: Double, currentWatts: Double, averagingMinutes: Int) -> Double? {
+        guard !points.isEmpty, capacity > 0, voltage > 0 else { return nil }
+        let samples = points[firstIndex(atOrAfter: Date().addingTimeInterval(-Double(averagingMinutes) * 60))...]
+        let watts: Double
+        let percent: Double
+        if averagingMinutes == 0 {
+            // "Current" uses the caller's instantaneous rate and the latest state of charge.
+            watts = currentWatts
+            percent = points.last?.percent ?? 0
+        } else {
+            // An average needs readings inside the window and a state of charge from that same
+            // window; a stale point plus one current wattage would be a mislabelled "Current".
+            let consumption = samples.compactMap(\.consumptionWatts)
+            guard !consumption.isEmpty, let samplePercent = samples.last?.percent else { return nil }
+            watts = consumption.reduce(0, +) / Double(consumption.count)
+            percent = samplePercent
+        }
+        guard watts > 0.1, percent > 0 else { return nil }
         return Double(capacity) / 1000 * voltage * percent / 100 / watts
     }
 }

@@ -11,6 +11,7 @@ struct WidgetDefinition: Identifiable {
         .init(id: "status", title: "Status", symbol: "leaf"),
         .init(id: "specs", title: "Specifications", symbol: "bolt"),
         .init(id: "health", title: "Battery Health", symbol: "heart"),
+        .init(id: "healthGauge", title: "Health Gauge", symbol: "heart.circle"),
         .init(id: "adapter", title: "Power Adapter Specs", symbol: "powerplug"),
         .init(id: "flow", title: "Power Flow", symbol: "arrow.triangle.branch"),
         .init(id: "powerMode", title: "Energy Mode", symbol: "leaf"),
@@ -31,6 +32,7 @@ struct WidgetDashboard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             NoticeBanners(model: model)
+            ActiveModesStrip(model: model)
             PowerFlowBar(model: model)
             HStack {
                 Text("Dashboard").font(.title2.weight(.semibold))
@@ -63,6 +65,7 @@ struct WidgetDashboard: View {
         case "flow": PowerFlowView(model: model)
         case "specs": SpecificationsWidget(model: model, type: "specs")
         case "health": SpecificationsWidget(model: model, type: "health")
+        case "healthGauge": BatteryHealthGauge(model: model)
         case "adapter": SpecificationsWidget(model: model, type: "adapter")
         case "powerMode": PowerModeWidget(model: model)
         case "activity": EnergyWidget(model: model)
@@ -85,6 +88,16 @@ struct ChargeWidget: View {
             }
             let range: ClosedRange<Double> = model.state.preferences.allowBelow80 ? 20...100 : 80...100
             Slider(value: $model.limit, in: range, step: 1).accessibilityLabel("Charge limit")
+            ChargePresetBar(model: model)
+            // Where the battery actually is against the target — fill and target marker move together.
+            HStack(spacing: 8) {
+                Text("Level").font(.caption2).foregroundStyle(.secondary)
+                LevelBar(fraction: Double(min(100, model.battery.percent)) / 100,
+                         marker: model.limit / 100,
+                         color: model.accentColor,
+                         label: "Battery \(model.battery.percent)% of \(Int(model.limit))% target")
+                Text("\(model.battery.percent)% / \(Int(model.limit))%").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            }
             // Sailing range: a dashed line from the lower edge up to the limit.
             if let delta = model.config["lowerLimitDelta"] as? Int, delta > 0, model.limit < 100 {
                 SailingRangeLine(lower: max(20, model.limit - Double(delta)), upper: model.limit, range: range, color: model.accentColor)
@@ -147,16 +160,22 @@ struct TelemetryGraph: View {
         if let last = window.last, sampled.last?.time != last.time { sampled.append(last) }
         return sampled
     }
-    func value(_ p: TelemetryPoint) -> Double? { switch kind { case "levelGraph": return p.percent; case "temperatureGraph": return p.temperature.map { model.state.preferences.temperatureFahrenheit ? $0 * 1.8 + 32 : $0 }; case "healthGraph": return p.health; case "cyclesGraph": return p.cycles.map(Double.init); default: return p.systemWatts ?? abs(p.batteryWatts) } }
+    func value(_ p: TelemetryPoint) -> Double? { switch kind { case "levelGraph": return p.percent; case "temperatureGraph": return p.temperature.map { model.state.preferences.temperatureFahrenheit ? $0 * 1.8 + 32 : $0 }; case "healthGraph": return p.health; case "cyclesGraph": return p.cycles.map(Double.init); default: return p.consumptionWatts } }
     var unit: String { kind == "temperatureGraph" ? (model.state.preferences.temperatureFahrenheit ? "°F" : "°C") : kind == "powerGraph" ? "W" : kind == "cyclesGraph" ? "Cycles" : "%" }
     var body: some View {
         let points = self.points
         return CareCard(title: definition.title, symbol: definition.symbol) {
             if let point = points.last, let value = value(point) { Text(String(format: kind == "temperatureGraph" || kind == "powerGraph" ? "%.1f " : "%.0f ", value) + unit).font(.system(size: 30, weight: .semibold, design: .rounded)).foregroundStyle(model.accentColor) }
-            TelemetryChart(samples: points.compactMap { point in value(point).map { ChartSample(time: point.time, value: $0) } }, title: definition.title, color: model.accentColor).equatable()
+            let delta = model.config["lowerLimitDelta"] as? Int ?? 0
+            let upper = Double(model.config["limit"] as? Int ?? Int(model.limit))
+            let band: ClosedRange<Double>? = kind == "levelGraph" && delta > 0 && upper < 100 ? max(20, upper - Double(delta))...upper : nil
+            TelemetryChart(samples: points.compactMap { point in value(point).map { ChartSample(time: point.time, value: $0) } }, title: definition.title, color: model.accentColor, band: band).equatable()
             if kind == "levelGraph" { Text((model.battery.charging ? "Time to Full: " : "Time Remaining: ") + model.metric("remaining")).font(.caption).foregroundStyle(.secondary) }
             if kind == "powerGraph" {
-                let remaining = history.remainingHours(capacity: model.battery.capacity, voltage: model.battery.voltage, currentWatts: model.battery.systemWatts ?? abs(model.battery.watts), averagingMinutes: model.state.preferences.remainingAverageMinutes)
+                // While charging, battery watts are charge power, not consumption. Only use them
+                // as a fallback when the Mac is actually discharging; otherwise report "—".
+                let currentConsumption = model.battery.systemWatts ?? (model.battery.charging ? 0 : abs(model.battery.watts))
+                let remaining = history.remainingHours(capacity: model.battery.capacity, voltage: model.battery.voltage, currentWatts: currentConsumption, averagingMinutes: model.state.preferences.remainingAverageMinutes)
                 Picker("Estimate", selection: model.preference(\.remainingAverageMinutes)) { Text("Current").tag(0); Text("Average · 15 m").tag(15); Text("Average · 1 h").tag(60) }.pickerStyle(.menu).font(.caption)
                 Text("Battery-only estimate: " + (remaining.map { String(format: "%dh %02dm", Int($0), Int($0.truncatingRemainder(dividingBy: 1) * 60)) } ?? "—")).font(.caption).foregroundStyle(.secondary)
             }
@@ -174,9 +193,18 @@ struct TelemetryChart: View, Equatable {
     let samples: [ChartSample]
     let title: String
     let color: Color
+    /// AlDente shades the sailing band on the level graph; one rectangle covers the whole window.
+    var band: ClosedRange<Double>? = nil
     var body: some View {
-        Chart(samples) { sample in
-            LineMark(x: .value("Time", sample.time), y: .value(title, sample.value)).foregroundStyle(color).interpolationMethod(.linear)
+        Chart {
+            if let band, let first = samples.first, let last = samples.last {
+                RectangleMark(xStart: .value("From", first.time), xEnd: .value("To", last.time),
+                              yStart: .value("Lower", band.lowerBound), yEnd: .value("Upper", band.upperBound))
+                    .foregroundStyle(color.opacity(0.10))
+            }
+            ForEach(samples) { sample in
+                LineMark(x: .value("Time", sample.time), y: .value(title, sample.value)).foregroundStyle(color).interpolationMethod(.linear)
+            }
         }.frame(height: 95).chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) }.chartYAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
     }
 }
@@ -216,6 +244,7 @@ struct EnergyWidget: View {
     @State private var hovered: Int32?
     var body: some View {
         let rows = EnergyUsage.rows(model.energyApps, threshold: model.state.preferences.energyUsageThreshold, includeBackground: model.state.preferences.includeBackground)
+        let peak = max(1, rows.first?.impact ?? 1)
         return CareCard(title: "Apps Using Significant Energy", symbol: "waveform.path.ecg") {
             if !model.energyError.isEmpty { Text(model.energyError).font(.caption).foregroundStyle(.secondary).lineLimit(3) }
             else if rows.isEmpty { Text("No apps above the selected energy level.").font(.caption).foregroundStyle(.secondary) }
@@ -224,6 +253,9 @@ struct EnergyWidget: View {
                     if let icon = row.icon { Image(nsImage: icon).resizable().frame(width: 16, height: 16) } else { Image(systemName: "gearshape").frame(width: 16) }
                     Text(row.name).lineLimit(1)
                     Spacer()
+                    LevelBar(fraction: min(1, row.impact / peak), color: model.accentColor, height: 4,
+                             label: "\(row.name), \(EnergyUsage.label(row.impact)) energy impact")
+                        .frame(width: 56)
                     if hovered == row.pid && row.canQuit {
                         Button("Quit") { NSRunningApplication(processIdentifier: row.pid)?.terminate() }.controlSize(.small)
                     } else { Text(EnergyUsage.label(row.impact)).foregroundStyle(.secondary) }
@@ -244,11 +276,19 @@ enum EnergyUsage {
     static func threshold(_ level: String) -> Double { level == "low" ? 5 : level == "high" ? 100 : 20 }
     static func label(_ impact: Double) -> String { impact >= 100 ? "High" : impact >= 20 ? "Medium" : "Low" }
     struct Row: Identifiable { var pid: Int32; var name: String; var impact: Double; var canQuit: Bool; var icon: NSImage?; var id: Int32 { pid } }
+    private static var iconCache: [Int32: (name: String, icon: NSImage?)] = [:]
+    private static func cachedIcon(pid: Int32, name: String) -> NSImage? {
+        if let entry = iconCache[pid], entry.name == name { return entry.icon }
+        let icon = NSRunningApplication(processIdentifier: pid)?.icon
+        if iconCache.count > 48 { iconCache.removeAll(keepingCapacity: true) }
+        iconCache[pid] = (name, icon)
+        return icon
+    }
     static func rows(_ apps: [EnergyApp], threshold level: String, includeBackground: Bool) -> [Row] {
         let minimum = threshold(level)
+        let selfPID = ProcessInfo.processInfo.processIdentifier
         return apps.filter { $0.impact >= minimum && ($0.regular || includeBackground) }.sorted { $0.impact > $1.impact }.prefix(8).map { app in
-            let running = NSRunningApplication(processIdentifier: app.pid)
-            return Row(pid: app.pid, name: app.name, impact: app.impact, canQuit: app.regular && app.pid != ProcessInfo.processInfo.processIdentifier, icon: running?.icon)
+            Row(pid: app.pid, name: app.name, impact: app.impact, canQuit: app.regular && app.pid != selfPID, icon: cachedIcon(pid: app.pid, name: app.name))
         }
     }
     /// Groups per-process samples under the app responsible for them and smooths each app's value

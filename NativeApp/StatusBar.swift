@@ -45,6 +45,14 @@ enum StatusIcon {
         cache[key] = image
         return image
     }
+    private static var menuSymbolCache: [String: NSImage] = [:]
+    static func menuSymbol(named name: String, description: String) -> NSImage? {
+        if let cached = menuSymbolCache[name] { return cached }
+        guard let image = NSImage(systemSymbolName: name, accessibilityDescription: description) else { return nil }
+        image.isTemplate = true
+        menuSymbolCache[name] = image
+        return image
+    }
     /// macOS-style battery glyph for the "Battery" style.
     static func batterySymbol(percent: Int, charging: Bool) -> String {
         charging ? "battery.100percent.bolt" : percent < 15 ? "battery.0percent" : percent < 40 ? "battery.25percent" : percent < 65 ? "battery.50percent" : percent < 90 ? "battery.75percent" : "battery.100percent"
@@ -58,7 +66,7 @@ enum StatusIcon {
     private let model: BatteryModel
     private var updateQueued = false
     private var lastAppearance: String?
-    private var lastTitle: NSAttributedString?
+    private var lastTextKey: String?
     private var lastToolTip: String?
     /// Live values (temperature, watts, …) are read here at the user's update interval, straight from
     /// IOKit, so the menu bar stays current without re-reading the helper or redrawing any window.
@@ -147,25 +155,27 @@ enum StatusIcon {
             }
             button.contentTintColor = preferences.iconStyle == "colored" ? (battery.percent <= 20 ? .systemRed : .systemGreen) : tint
         }
-        let text = NSMutableAttributedString()
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
-        var color: NSColor = tint ?? .labelColor
-        if preferences.iconStyle == "colored" { color = .labelColor }
-        for key in preferences.menuItems {
-            let value = model.metric(key, battery: battery); if value.isEmpty { continue }
-            if text.length > 0 {
-                // Exact gap between items: a space whose advance is the chosen spacing (0–20 pt).
-                text.append(NSAttributedString(string: "\u{200A}", attributes: [.font: font, .kern: max(0, preferences.menuSpacing) - 1]))
+        let values = preferences.menuItems.map { ($0, model.metric($0, battery: battery)) }.filter { !$0.1.isEmpty }
+        let tintedText = preferences.iconStyle != "colored" && tint != nil
+        let textKey = "\(tintedText)|\(preferences.menuSpacing)|\(preferences.hiddenItemIcons.sorted().joined(separator: ","))|" + values.map { "\($0.0)=\($0.1)" }.joined(separator: ";")
+        if textKey != lastTextKey {
+            lastTextKey = textKey
+            let text = NSMutableAttributedString()
+            let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+            var color: NSColor = tint ?? .labelColor
+            if preferences.iconStyle == "colored" { color = .labelColor }
+            for (key, value) in values {
+                if text.length > 0 {
+                    // Exact gap between items: a space whose advance is the chosen spacing (0–20 pt).
+                    text.append(NSAttributedString(string: "\u{200A}", attributes: [.font: font, .kern: max(0, preferences.menuSpacing) - 1]))
+                }
+                if key != "percentage", !preferences.hiddenItemIcons.contains(key), let metric = MenuMetric.catalog.first(where: { $0.id == key }), let image = StatusIcon.menuSymbol(named: metric.symbol, description: metric.title) {
+                    let attachment = NSTextAttachment(); attachment.image = image; attachment.bounds = CGRect(x: 0, y: -2, width: 12, height: 12)
+                    text.append(NSAttributedString(attachment: attachment)); text.append(NSAttributedString(string: "\u{2009}", attributes: [.font: font]))
+                }
+                text.append(NSAttributedString(string: value, attributes: [.font: font, .foregroundColor: color]))
             }
-            if key != "percentage", !preferences.hiddenItemIcons.contains(key), let metric = MenuMetric.catalog.first(where: { $0.id == key }), let image = NSImage(systemSymbolName: metric.symbol, accessibilityDescription: metric.title) {
-                image.isTemplate = true
-                let attachment = NSTextAttachment(); attachment.image = image; attachment.bounds = CGRect(x: 0, y: -2, width: 12, height: 12)
-                text.append(NSAttributedString(attachment: attachment)); text.append(NSAttributedString(string: "\u{2009}", attributes: [.font: font]))
-            }
-            text.append(NSAttributedString(string: value, attributes: [.font: font, .foregroundColor: color]))
-        }
-        if lastTitle.map({ !$0.isEqual(to: text) }) ?? true {
-            lastTitle = text; button.attributedTitle = text
+            button.attributedTitle = text
             button.imagePosition = text.length == 0 ? .imageOnly : .imageLeading
         }
         let toolTip = "ChargeGarden · " + model.statusTitle
@@ -184,11 +194,12 @@ enum StatusIcon {
         }
         togglePopover()
     }
-    /// Builds and lays out the popover once, shortly after launch, so the first click is as fast as the rest.
+    /// Builds and lays out the popover once at its 440pt width shortly after launch, so the first click is fast.
     func prewarmPopover() {
         guard !popover.isShown else { return }
-        _ = popoverContent.view
-        popoverContent.view.layoutSubtreeIfNeeded()
+        let view = popoverContent.view
+        if view.frame.width < 100 { view.setFrameSize(NSSize(width: 440, height: 720)) }
+        view.layoutSubtreeIfNeeded()
     }
     var popoverIsShown: Bool { popover.isShown }
     func togglePopover() {
@@ -218,8 +229,7 @@ enum StatusIcon {
     @objc private func topUp() { Task { await model.run(.init(action: .topUp)) } }
     @objc func showMain() {
         popover.performClose(nil); model.selectedTab = "dashboard"
-        NSApplication.shared.activate(ignoringOtherApps: true)
-        NSApplication.shared.windows.first(where: { $0.title == "ChargeGarden" })?.makeKeyAndOrderFront(nil)
+        DashboardWindowController.shared.show(model: model)
     }
     @objc private func quit() { NSApplication.shared.terminate(nil) }
 }

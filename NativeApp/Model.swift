@@ -26,7 +26,12 @@ import ServiceManagement
     let telemetry = TelemetryHistory()
     let milestones = BatteryMilestones()
     private let sleepExtras = SleepExtras()
-    @Published var details = ""
+    private var lastDetailsError: String?
+    var details: String {
+        if let lastDetailsError { return lastDetailsError }
+        guard let lastConfigData else { return "" }
+        return String(decoding: lastConfigData, as: UTF8.self) + (lastCareData.map { "\n\nCare policy:\n" + String(decoding: $0, as: UTF8.self) } ?? "")
+    }
     @Published var lowPowerBattery = false
     @Published var lowPowerAdapter = false
     @Published var loginEnabled = false
@@ -65,7 +70,7 @@ import ServiceManagement
     private var launchCheckDone = false
     private var reconnectNotified = false
     private var lastPolicyRead = Date.distantPast
-    @Published var popoverShown = false { didSet { if popoverShown != oldValue { visibilityChanged() } } }
+    var popoverShown = false { didSet { if popoverShown != oldValue { visibilityChanged() } } }
     /// Popover edit mode (Settings → Popover → Open in Edit Mode, or press and hold the bottom edge).
     @Published var popoverEditing = false
     /// How many instances of a sampled widget ("flow", "activity") are on screen; the chip-power and
@@ -77,7 +82,7 @@ import ServiceManagement
     }
     func widgetDisappeared(_ id: String) { onScreen[id] = max(0, onScreen[id, default: 0] - 1) }
     var uiVisible: Bool {
-        popoverShown || NSApplication.shared.windows.contains { $0.title == "ChargeGarden" && $0.isVisible && !$0.isMiniaturized && $0.occlusionState.contains(.visible) }
+        popoverShown || DashboardWindowController.shared.isVisible
     }
     /// Helper state is re-read at the menu bar update interval while ChargeGarden is on screen and
     /// once a minute otherwise; percentage, plug and charging changes arrive instantly through IOPS
@@ -258,7 +263,7 @@ import ServiceManagement
         visibleUI = visible
         telemetry.publishesChanges = visible
         restartTimer()
-        if visible { lastActivityRead = .distantPast; scheduleRefresh(after: 0) }
+        if visible { lastActivityRead = .distantPast; scheduleRefresh(after: 0.25) }
     }
     /// Coalesces bursts of notifications into one refresh.
     func scheduleRefresh(after delay: Double = 0.4) {
@@ -299,9 +304,8 @@ import ServiceManagement
                 lastCompatibilityRead = Date()
             }
             update(\.ready, true)
-            var careData: Data?
             do {
-                let fetched = try await backend.request("/garden", payload: nil); careData = fetched
+                let fetched = try await backend.request("/garden", payload: nil)
                 if fetched != lastCareData {
                     careValues = (try JSONSerialization.jsonObject(with: fetched)) as? [String: Any] ?? [:]
                     care = try JSONDecoder().decode(GardenStatus.self, from: fetched)
@@ -310,6 +314,7 @@ import ServiceManagement
                 update(\.gardenReady, (care?.version ?? 0) >= 3)
                 update(\.helperCurrent, (care?.version ?? 0) >= BatteryModel.helperVersion)
             } catch { if care != nil { care = nil }; update(\.gardenReady, false); update(\.helperCurrent, false); lastCareData = nil }
+            lastDetailsError = nil
             if let data = try? await backend.request("/telemetry?power=0", payload: nil), data != lastCalibrationData, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
                 calibration = object["calibration"] as? [String: Any] ?? [:]; lastCalibrationData = data
             }
@@ -317,14 +322,13 @@ import ServiceManagement
             else if message == "Connecting to charging helper…" || message.hasPrefix("Install") { message = helperCurrent ? "Charging helper connected" : gardenReady ? "Charging helper connected · an update is available (MagSafe LED colours, clamshell discharge, quieter logging)." : "Update the helper to enable the new battery-care features." }
             updateDisplayAssertion()
             sleepExtras.synchronize(model: self)
-            update(\.details, String(decoding: data, as: UTF8.self) + (careData.map { "\n\nCare policy:\n" + String(decoding: $0, as: UTF8.self) } ?? ""))
             if polling { evaluateNotices(); await resumeAfterAppClosedIfNeeded(); await reportExternalDisplayIfNeeded() }
             await runDueSchedules(now: Date())
         } catch {
             update(\.ready, false); update(\.gardenReady, false); update(\.capabilities, Capabilities())
             lastConfigData = nil; lastCareData = nil; lastCalibrationData = nil; lastCompatibilityRead = .distantPast
             if message == "Connecting to charging helper…" || message == "Charging helper connected" { message = "Install or reconnect the charging helper to enable controls." }
-            update(\.details, error.localizedDescription)
+            lastDetailsError = error.localizedDescription
         }
         // Energy modes and Low Power state change rarely (and NSProcessInfoPowerStateDidChange forces
         // an early read); the root powermetrics sampler only runs while someone can see its results.
@@ -350,10 +354,15 @@ import ServiceManagement
                     } catch { update(\.energyApps, []); update(\.energyError, "Energy sampler unavailable: " + error.localizedDescription) }
                 }
             }
-            let power = await execute("/usr/bin/pmset", ["-g", "custom"])
-            let sections = power.output.components(separatedBy: "AC Power:")
-            update(\.lowPowerBattery, sections.first?.range(of: #"lowpowermode\s+1"#, options: .regularExpression) != nil)
-            update(\.lowPowerAdapter, sections.count > 1 && sections[1].range(of: #"lowpowermode\s+1"#, options: .regularExpression) != nil)
+            if gardenReady, let batteryMode = powerModes["battery"] as? String, let adapterMode = powerModes["adapter"] as? String {
+                update(\.lowPowerBattery, batteryMode == "low")
+                update(\.lowPowerAdapter, adapterMode == "low")
+            } else {
+                let power = await execute("/usr/bin/pmset", ["-g", "custom"])
+                let sections = power.output.components(separatedBy: "AC Power:")
+                update(\.lowPowerBattery, sections.first?.range(of: #"lowpowermode\s+1"#, options: .regularExpression) != nil)
+                update(\.lowPowerAdapter, sections.count > 1 && sections[1].range(of: #"lowpowermode\s+1"#, options: .regularExpression) != nil)
+            }
         }
     }
     func perform(_ request: AutomationRequest) async throws {
@@ -628,11 +637,26 @@ extension BatteryModel {
     }
     func applyEnergyPolicy(_ policy: String, high: Bool) async throws {
         let enabledMode = high ? "high" : "low"
-        switch policy {
-        case "always": try await applyEnergyMode(enabledMode, source: "both")
-        case "battery": try await applyEnergyMode(enabledMode, source: "battery"); try await applyEnergyMode("automatic", source: "adapter")
-        case "adapter": try await applyEnergyMode("automatic", source: "battery"); try await applyEnergyMode(enabledMode, source: "adapter")
-        default: try await applyEnergyMode("automatic", source: "both")
+        // "Only on Battery" and "Only on Adapter" need two helper calls. Snapshot first so a
+        // failure in the second call restores both sources instead of leaving a mixed policy.
+        var previous: [String: String] = [:]
+        if policy == "battery" || policy == "adapter",
+           let data = try? await backend.request("/garden/power", payload: nil),
+           let modes = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            for source in ["battery", "adapter"] { previous[source] = modes[source] as? String ?? "automatic" }
+        }
+        do {
+            switch policy {
+            case "always": try await applyEnergyMode(enabledMode, source: "both")
+            case "battery": try await applyEnergyMode(enabledMode, source: "battery"); try await applyEnergyMode("automatic", source: "adapter")
+            case "adapter": try await applyEnergyMode("automatic", source: "battery"); try await applyEnergyMode(enabledMode, source: "adapter")
+            default: try await applyEnergyMode("automatic", source: "both")
+            }
+        } catch {
+            for source in ["battery", "adapter"] {
+                if let mode = previous[source] { try? await applyEnergyMode(mode, source: source) }
+            }
+            throw error
         }
     }
     /// Applies both MagSafe controls; Off During Sleep needs the garden helper, the mode only batt.

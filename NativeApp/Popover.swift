@@ -5,7 +5,7 @@ import AppKit
 enum PopoverCatalog {
     static let widgets: [(id: String, title: String)] = [
         ("status", "Status"), ("flow", "Power Flow"), ("specs", "Specifications"), ("activity", "High Usage Apps"),
-        ("powerMode", "Power Mode"), ("sleep", "Sleep Control"), ("health", "Battery Health"), ("adapter", "Power Adapter")
+        ("powerMode", "Power Mode"), ("sleep", "Sleep Control"), ("health", "Battery Health"), ("healthGauge", "Health Gauge"), ("adapter", "Power Adapter")
     ]
     static let graphs: [(id: String, title: String)] = [
         ("levelGraph", "Battery Level"), ("temperatureGraph", "Battery Temperature"), ("powerGraph", "Power Consumption"),
@@ -47,6 +47,7 @@ struct PopoverView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     NoticeBanners(model: model)
+                    ActiveModesStrip(model: model)
                     ChargeWidget(model: model)
                     ForEach(list, id: \.self) { id in
                         VStack(alignment: .leading, spacing: 4) {
@@ -85,7 +86,7 @@ struct PopoverView: View {
         .preferredColorScheme(model.state.preferences.theme == "system" ? nil : model.state.preferences.theme == "light" ? .light : .dark)
         .tint(model.accentColor)
     }
-    func showMain() { NSApplication.shared.activate(ignoringOtherApps: true); NSApplication.shared.windows.first(where: { $0.title == "ChargeGarden" })?.makeKeyAndOrderFront(nil) }
+    func showMain() { DashboardWindowController.shared.show(model: model) }
 }
 
 struct PopoverAddSection: View {

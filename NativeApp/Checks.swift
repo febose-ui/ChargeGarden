@@ -15,6 +15,8 @@ import Foundation
     var keepAwakeDischarge = false
     var powerModes = ["battery": "automatic", "adapter": "automatic"]
     var failPowerOnce = false
+    var failPowerAfter: Int?
+    private var powerWrites = 0
     func request(_ endpoint: String, payload: [String: Any]?) async throws -> Data {
         calls.append(endpoint + (payload.map { String(data: try! JSONSerialization.data(withJSONObject: $0, options: .sortedKeys), encoding: .utf8)! } ?? ""))
         if requestFailure { throw AutomationError.command("Injected backend failure") }
@@ -39,6 +41,11 @@ import Foundation
         case "/garden/power":
             if let mode = payload?["mode"] as? String, let source = payload?["source"] as? String {
                 if failPowerOnce { failPowerOnce = false; throw AutomationError.command("Injected power policy failure") }
+                if let limit = failPowerAfter, powerWrites >= limit {
+                    failPowerAfter = nil
+                    throw AutomationError.command("Injected later power policy failure")
+                }
+                powerWrites += 1
                 for key in source == "both" ? ["battery", "adapter"] : [source] { powerModes[key] = mode }
             }
             return try JSONSerialization.data(withJSONObject: powerModes)
@@ -143,12 +150,23 @@ import Foundation
         check(migrated.preferences.hiddenWidgets.contains("flow"), "Migration preserves hidden widgets")
         check(migrated.preferences.sleepBatteryThreshold == 20 && !migrated.preferences.sleepOnUnplug, "New sleep controls get the spec defaults (re-enable at 20%, unplug option off)")
         check(migrated.preferences.widgetOrder.contains("powerGraph"), "New graph widgets are available after migration")
+        check(migrated.preferences.widgetOrder.contains("healthGauge"), "The Health Gauge appears once after migration")
+        let customOrder = temp.appendingPathComponent("custom-order.json")
+        try Data(#"{"preferences":{"widgetOrder":["specs","adapter","flow"],"hiddenWidgets":[]},"schedules":[],"history":[]}"#.utf8).write(to: customOrder)
+        let customMigrated = try StateStore(url: customOrder).load().preferences
+        check(customMigrated.widgetOrder == ["specs", "adapter", "flow", "healthGauge"], "A saved widget order gets the gauge without losing its arrangement")
         let high = AutomationRequest(action: .highPowerOn)
         let highRoundTrip = try AutomationRequest(url: high.url)
         check(highRoundTrip == high, "High Power Mode URL action round-trip")
         model.ready = true; model.gardenReady = true; model.calibration = [:]
         try await model.perform(.init(action: .highPowerOn))
         check(fake.calls.contains(where: { $0.contains("/garden/power") && $0.contains("high") }), "High Power action sends a validated energy-mode request")
+        // A two-source policy must not be left half-applied if the second helper call fails.
+        let rollbackFake = FakeBackend()
+        rollbackFake.powerModes = ["battery": "automatic", "adapter": "low"]
+        rollbackFake.failPowerAfter = 1
+        do { try await BatteryModel(backend: rollbackFake, store: store, startPolling: false).applyEnergyPolicy("battery", high: false); preconditionFailure("second power failure swallowed") } catch { count += 1 }
+        check(rollbackFake.powerModes["battery"] == "automatic" && rollbackFake.powerModes["adapter"] == "low", "A failed per-source power policy restores both sources")
         model.careValues = ["systemOverride": true]
         do { try await model.perform(.init(action: .setLimit, target: 80)); preconditionFailure("system override bypassed") } catch { count += 1 }
         model.careValues = [:]; model.state.preferences.allowBelow80 = false
@@ -168,6 +186,39 @@ import Foundation
         check(abs((estimate ?? 0) - 2.4) < 0.001, "Battery-only estimate uses system consumption, not net charging power")
         let currentEstimate = estimateHistory.remainingHours(capacity: 5000, voltage: 12, currentWatts: 40, averagingMinutes: 0)
         check(abs((currentEstimate ?? 0) - 1.2) < 0.001, "Current-consumption estimate bypasses historical averaging")
+        // Charge power flowing into the cell is not consumption: without SystemLoad or a
+        // discharge reading the honest answer is no estimate, not a too-short one.
+        let chargeOnly = TelemetryHistory()
+        var chargingPoint = TelemetryPoint(percent: 80, temperature: 30, batteryWatts: 20, systemWatts: nil, health: 90, cycles: 100)
+        chargingPoint.time = Date().addingTimeInterval(-60)
+        chargeOnly.points = [chargingPoint]
+        check(chargeOnly.remainingHours(capacity: 5000, voltage: 12, currentWatts: 0, averagingMinutes: 15) == nil, "Charging power is never counted as consumption")
+        check(chargeOnly.remainingHours(capacity: 5000, voltage: 12, currentWatts: 0, averagingMinutes: 0) == nil, "No trustworthy current rate yields no estimate")
+        check(TelemetryHistory().remainingHours(capacity: 5000, voltage: 12, currentWatts: 40, averagingMinutes: 15) == nil, "An empty history has no averaged rate to report")
+        let dischargeOnly = TelemetryHistory()
+        var dischargePoint = TelemetryPoint(percent: 80, temperature: 30, batteryWatts: -20, systemWatts: nil, health: 90, cycles: 100)
+        dischargePoint.time = Date().addingTimeInterval(-60)
+        dischargeOnly.points = [dischargePoint]
+        check(abs((dischargeOnly.remainingHours(capacity: 5000, voltage: 12, currentWatts: 0, averagingMinutes: 15) ?? 0) - 2.4) < 0.001, "Discharge power works as consumption when macOS reports no SystemLoad")
+        // The power graph and the estimate must agree on what consumption is.
+        let chargeSample = TelemetryPoint(percent: 80, temperature: 30, batteryWatts: 18, systemWatts: nil, health: 90, cycles: 100)
+        let dischargeSample = TelemetryPoint(percent: 80, temperature: 30, batteryWatts: -7, systemWatts: nil, health: 90, cycles: 100)
+        let systemSample = TelemetryPoint(percent: 80, temperature: 30, batteryWatts: 18, systemWatts: 12, health: 90, cycles: 100)
+        check(chargeSample.consumptionWatts == nil && dischargeSample.consumptionWatts == 7 && systemSample.consumptionWatts == 12, "Consumption ignores charge power, uses system load, and falls back to discharge")
+        var stale = TelemetryPoint(percent: 95, temperature: 30, batteryWatts: -10, systemWatts: 10, health: 90, cycles: 100)
+        stale.time = Date().addingTimeInterval(-7200)
+        let staleHistory = TelemetryHistory(); staleHistory.points = [stale]
+        check(staleHistory.remainingHours(capacity: 5000, voltage: 12, currentWatts: 10, averagingMinutes: 15) == nil, "An empty averaging window has no average to report, even with an old sample")
+        // A failed history write must stay dirty so a later save retries instead of losing data.
+        let saveBlocker = temp.appendingPathComponent("telemetry-not-a-directory")
+        try Data().write(to: saveBlocker)
+        let failingHistory = TelemetryHistory(file: saveBlocker.appendingPathComponent("telemetry.json"))
+        var savedSnap = BatterySnapshot(); savedSnap.available = true; savedSnap.percent = 70
+        failingHistory.append(savedSnap); failingHistory.flush()
+        check(failingHistory.dirty, "A failed telemetry write keeps its data dirty for a retry")
+        let workingHistory = TelemetryHistory(file: temp.appendingPathComponent("telemetry.json"))
+        workingHistory.append(savedSnap); workingHistory.flush()
+        check(!workingHistory.dirty, "A successful telemetry write clears the dirty flag")
         let milestonesURL = temp.appendingPathComponent("milestones.json")
         let milestones = BatteryMilestones(url: milestonesURL)
         var fullBattery = BatterySnapshot(); fullBattery.available = true; fullBattery.percent = 100; fullBattery.charging = true; fullBattery.full = false
@@ -185,6 +236,14 @@ import Foundation
         fullBattery.percent = 90; reloadedMilestones.observe(fullBattery, now: fullTime.addingTimeInterval(180))
         fullBattery.percent = 100; reloadedMilestones.observe(fullBattery, now: fullTime.addingTimeInterval(240))
         check(reloadedMilestones.lastFullCharge == fullTime.addingTimeInterval(240), "A later full-charge event updates the milestone")
+        // A Mac holding 100 % often draws a small trickle; that is still real saturation.
+        fullBattery.percent = 90; fullBattery.watts = 0; reloadedMilestones.observe(fullBattery, now: fullTime.addingTimeInterval(300))
+        fullBattery.percent = 100; fullBattery.watts = 1.2; reloadedMilestones.observe(fullBattery, now: fullTime.addingTimeInterval(360))
+        check(reloadedMilestones.lastFullCharge == fullTime.addingTimeInterval(360), "A small trickle at 100 % still records saturation")
+        // A real discharge at a rounded 100 % is not saturation.
+        fullBattery.percent = 90; fullBattery.watts = 0; reloadedMilestones.observe(fullBattery, now: fullTime.addingTimeInterval(420))
+        fullBattery.percent = 100; fullBattery.watts = -2; reloadedMilestones.observe(fullBattery, now: fullTime.addingTimeInterval(480))
+        check(reloadedMilestones.lastFullCharge == fullTime.addingTimeInterval(360), "A discharging cell at a rounded 100 % is not saturation")
         let profileFake = FakeBackend()
         let profileModel = BatteryModel(backend: profileFake, store: StateStore(url: temp.appendingPathComponent("profile.json")), startPolling: false)
         await profileModel.refresh(); try await profileModel.applyLongevityProfile()
@@ -218,6 +277,13 @@ import Foundation
         check(livePolicy.map { (20...99).contains($0.limit) } ?? true, "Live macOS charging policy reads as a plausible cap or none")
         check(migrated.preferences.onboardingCompleted && !SavedState().preferences.onboardingCompleted, "Existing users skip onboarding; new users see it")
         check(PopoverPreset.all.allSatisfy { $0.widgets.allSatisfy { id in WidgetDefinition.all.contains { $0.id == id } } }, "Popover presets only use real widgets")
+        check(WidgetDefinition.all.contains { $0.id == "healthGauge" } && PopoverCatalog.widgets.contains { $0.id == "healthGauge" }, "Health gauge is available on the dashboard and in the popover")
+        check(BatteryHealth.grade(maximumCapacity: 96, cycles: 120) == .excellent && BatteryHealth.grade(maximumCapacity: 85, cycles: 700) == .good && BatteryHealth.grade(maximumCapacity: 74, cycles: 900) == .fair && BatteryHealth.grade(maximumCapacity: 60, cycles: 1200) == .poor, "Health gauge grades capacity with cycle count")
+        check(!BatteryHealth.hasReading(maximumCapacity: 0, available: true) && !BatteryHealth.hasReading(maximumCapacity: 82, available: false) && BatteryHealth.hasReading(maximumCapacity: 82, available: true), "Health gauge hides a missing 0% reading instead of grading it Poor")
+        check(ChargePreset.allCases.map(\.target) == [50, 80, 100], "Charge presets offer storage, everyday and full limits")
+        let baseModes = ActiveModes.keys(calibrating: false, heatHeld: false, topUp: false, discharging: false, sailing: false, paused: false, lowPower: false)
+        let allModes = ActiveModes.keys(calibrating: true, heatHeld: true, topUp: true, discharging: true, sailing: true, paused: true, lowPower: true)
+        check(baseModes.isEmpty && allModes == ["calibration", "heat", "topUp", "discharge", "sailing", "paused", "lowPower"], "Active-mode chips prioritise calibration and only appear when a mode is on")
         check(BatteryModel.chargedOverLimit(percent: 85, limit: 80, topUp: false, calibrating: false, systemOverride: false) && !BatteryModel.chargedOverLimit(percent: 81, limit: 80, topUp: false, calibrating: false, systemOverride: false) && !BatteryModel.chargedOverLimit(percent: 100, limit: 80, topUp: true, calibrating: false, systemOverride: false) && !BatteryModel.chargedOverLimit(percent: 100, limit: 100, topUp: false, calibrating: false, systemOverride: false), "Over-limit notice ignores holding wobble, Top Up and a 100% limit")
         let guideFake = FakeBackend()
         let guideURL = temp.appendingPathComponent("guide.json")

@@ -257,6 +257,9 @@ func processRunning(executableContaining fragment: String) -> Bool {
     let filled = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
     guard filled > 0 else { return false }
     var buffer = [CChar](repeating: 0, count: 4096)
+    // proc_listallpids returns the number of PIDs written (not a byte count), even though its
+    // buffersize argument is in bytes. Dividing by pid_t size here would scan only a quarter of
+    // the processes and miss the AlDente helper.
     for pid in pids.prefix(Int(filled)) where pid > 0 {
         if proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0, String(cString: buffer).contains(fragment) { return true }
     }

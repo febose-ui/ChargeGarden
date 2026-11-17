@@ -64,12 +64,13 @@ extension BatteryModel {
 /// what it uses; while hidden, a badge on the Mac counts the hidden streams.
 struct PowerFlowView: View {
     @ObservedObject var model: BatteryModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var compact = false
     @State private var details = false
     var body: some View {
         let flow = model.powerFlow
         CareCard(title: "Power Flow", symbol: "point.3.connected.trianglepath.dotted") {
-            PowerFlowDiagram(flow: flow, details: details, accent: model.accentColor, adapterName: model.battery.plugged ? "Adapter" : "Unplugged") { details.toggle() }
+            PowerFlowDiagram(flow: flow, details: details, accent: model.accentColor, adapterName: model.battery.plugged ? "Adapter" : "Unplugged", animate: model.uiVisible && !reduceMotion) { details.toggle() }
                 .frame(height: details ? 190 : 130)
             Text(flow.caption).font(.caption).foregroundStyle(.secondary)
             if details {
@@ -91,29 +92,42 @@ struct PowerFlowDiagram: View {
     var details: Bool
     var accent: Color
     var adapterName: String
+    var animate: Bool = false
     var toggle: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
             let adapter = CGPoint(x: 34, y: h * 0.28), battery = CGPoint(x: w * 0.42, y: h * 0.78), mac = CGPoint(x: details ? w * 0.62 : w - 40, y: h * 0.32)
             let total = max(1, flow.adapterToMac + flow.adapterToBattery + flow.batteryToMac)
             ZStack {
-                Canvas { context, _ in
-                    func stream(_ a: CGPoint, _ b: CGPoint, _ watts: Double, _ color: Color) {
-                        guard watts >= PowerFlowModel.threshold else { return }
-                        let width = max(3, 26 * watts / total)
-                        var path = Path(); path.move(to: a)
-                        path.addCurve(to: b, control1: CGPoint(x: (a.x + b.x) / 2, y: a.y), control2: CGPoint(x: (a.x + b.x) / 2, y: b.y))
-                        context.stroke(path, with: .color(color.opacity(0.55)), style: StrokeStyle(lineWidth: width, lineCap: .round))
-                    }
-                    stream(adapter, mac, flow.adapterToMac, accent)
-                    stream(adapter, battery, flow.adapterToBattery, accent)
-                    stream(battery, mac, flow.batteryToMac, .orange)
-                    if details {
-                        let parts = flow.visibleBreakdown
-                        for (i, part) in parts.enumerated() {
-                            let y = h * (CGFloat(i) + 0.5) / CGFloat(max(1, parts.count))
-                            stream(mac, CGPoint(x: w - 70, y: y), part.watts, .cyan)
+                // A slow dash phase makes the energy look like it is flowing. The timeline is
+                // paused whenever no ChargeGarden UI is visible (and under Reduce Motion), so it
+                // never adds background work.
+                TimelineView(.animation(minimumInterval: 1 / 12, paused: !animate || reduceMotion)) { timeline in
+                    let phase = animate && !reduceMotion
+                        ? CGFloat(timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2) / 2) * -44
+                        : 0
+                    Canvas { context, _ in
+                        func stream(_ a: CGPoint, _ b: CGPoint, _ watts: Double, _ color: Color) {
+                            guard watts >= PowerFlowModel.threshold else { return }
+                            let width = max(3, 26 * watts / total)
+                            var path = Path(); path.move(to: a)
+                            path.addCurve(to: b, control1: CGPoint(x: (a.x + b.x) / 2, y: a.y), control2: CGPoint(x: (a.x + b.x) / 2, y: b.y))
+                            context.stroke(path, with: .color(color.opacity(0.55)), style: StrokeStyle(lineWidth: width, lineCap: .round))
+                            if animate && !reduceMotion {
+                                context.stroke(path, with: .color(color.opacity(0.85)), style: StrokeStyle(lineWidth: max(2, width * 0.3), lineCap: .round, dash: [10, 34], dashPhase: phase))
+                            }
+                        }
+                        stream(adapter, mac, flow.adapterToMac, accent)
+                        stream(adapter, battery, flow.adapterToBattery, accent)
+                        stream(battery, mac, flow.batteryToMac, .orange)
+                        if details {
+                            let parts = flow.visibleBreakdown
+                            for (i, part) in parts.enumerated() {
+                                let y = h * (CGFloat(i) + 0.5) / CGFloat(max(1, parts.count))
+                                stream(mac, CGPoint(x: w - 70, y: y), part.watts, .cyan)
+                            }
                         }
                     }
                 }
@@ -147,6 +161,7 @@ struct PowerFlowDiagram: View {
 /// The dashboard's one-line summary; the arrow opens the full diagram.
 struct PowerFlowBar: View {
     @ObservedObject var model: BatteryModel
+    @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var expanded = false
     var body: some View {
         let flow = model.powerFlow
@@ -159,7 +174,7 @@ struct PowerFlowBar: View {
                 Label(String(format: "%.1f W", flow.macWatts), systemImage: "laptopcomputer")
                 if let soc = model.socPower { Text(String(format: "SoC %.1f W", soc.total)).foregroundStyle(.secondary) }
                 Spacer()
-                Button { withAnimation(.snappy(duration: 0.2)) { expanded.toggle() } } label: { Image(systemName: expanded ? "chevron.up" : "chevron.down") }.buttonStyle(.borderless).help(expanded ? "Hide Power Flow" : "Show Power Flow")
+                Button { Motion.run(reduce) { expanded.toggle() } } label: { Image(systemName: expanded ? "chevron.up" : "chevron.down") }.buttonStyle(.borderless).help(expanded ? "Hide Power Flow" : "Show Power Flow")
             }.font(.callout.monospacedDigit())
             if expanded { PowerFlowView(model: model) }
         }.padding(12).background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 14))

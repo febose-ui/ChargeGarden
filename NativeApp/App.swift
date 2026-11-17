@@ -2,6 +2,49 @@ import SwiftUI
 import AppKit
 import UserNotifications
 
+@MainActor final class DashboardWindowController: NSObject, NSWindowDelegate {
+    static let shared = DashboardWindowController()
+    private(set) var window: NSWindow?
+    func show(model: BatteryModel) {
+        if let window {
+            applyFrameAutosave(window, restore: model.state.preferences.restoreWindowLayout)
+            NSApplication.shared.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            return
+        }
+        let host = NSHostingController(rootView: ReferenceAppView(model: model))
+        let created = NSWindow(contentViewController: host)
+        created.title = "ChargeGarden"
+        created.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+        created.setContentSize(NSSize(width: 1000, height: 810))
+        created.minSize = NSSize(width: 920, height: 730)
+        created.isReleasedWhenClosed = false
+        created.delegate = self
+        if !applyFrameAutosave(created, restore: model.state.preferences.restoreWindowLayout) { created.center() }
+        window = created
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        created.makeKeyAndOrderFront(nil)
+        model.visibilityChanged()
+    }
+    @discardableResult
+    func applyFrameAutosave(_ window: NSWindow, restore: Bool) -> Bool {
+        let name = restore ? "ChargeGarden.Main" : ""
+        if window.frameAutosaveName != name { return window.setFrameAutosaveName(name) }
+        return false
+    }
+    var isVisible: Bool {
+        guard let window else { return false }
+        return window.isVisible && !window.isMiniaturized && window.occlusionState.contains(.visible)
+    }
+    func windowWillClose(_ notification: Notification) {
+        guard let closed = notification.object as? NSWindow, closed == window else { return }
+        // Tear down SwiftUI + Charts + Metal backing stores whenever the Dashboard is closed.
+        closed.contentViewController = nil
+        window = nil
+        DispatchQueue.main.async { BatteryModel.shared.visibilityChanged() }
+    }
+}
+
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     /// Show ChargeGarden's notifications even while the app is frontmost.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .list] }
@@ -26,7 +69,6 @@ import UserNotifications
         UNUserNotificationCenter.current().delegate = self
         if let directory = Snapshots.directory {
             NSApplication.shared.setActivationPolicy(.accessory)
-            DispatchQueue.main.async { NSApplication.shared.windows.forEach { $0.orderOut(nil) } }
             Task { await Snapshots.run(model: model, to: directory) }
             return
         }
@@ -47,16 +89,18 @@ import UserNotifications
         }
         NSApplication.shared.setActivationPolicy(model.state.preferences.showDockIcon ? .regular : .accessory)
         // Show on Startup opens the popover; without a menu bar item the dashboard window opens instead.
-        // The dashboard window is otherwise hidden at launch (it opens from the popover or the Dock).
+        // The dashboard window is otherwise created lazily when opened from the popover or the Dock.
         let showPopover = model.state.preferences.showOnStartup && statusController?.statusItemVisible == true && model.state.preferences.onboardingCompleted
-        let keepWindow = model.state.preferences.showOnStartup && !showPopover
-        DispatchQueue.main.async {
-            if !keepWindow { NSApplication.shared.windows.filter { $0.title == "ChargeGarden" }.forEach { $0.orderOut(nil) } }
-            if showPopover { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.statusController?.togglePopover() } }
+        let openDashboard = model.state.preferences.showOnStartup && !showPopover
+        if openDashboard {
+            DispatchQueue.main.async { DashboardWindowController.shared.show(model: model) }
+        }
+        if showPopover {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.statusController?.togglePopover() }
         }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        sender.windows.first(where: { $0.title == "ChargeGarden" })?.makeKeyAndOrderFront(nil)
+        DashboardWindowController.shared.show(model: BatteryModel.shared)
         return true
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -87,14 +131,19 @@ import UserNotifications
 #if !SELF_TEST
 @main struct ChargeGardenApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
-    @StateObject private var model = BatteryModel.shared
     var body: some Scene {
-        WindowGroup("ChargeGarden") {
-            ReferenceAppView(model: model)
-        }
-        // URL actions go to the app delegate, so running one never opens a dashboard window.
-        .handlesExternalEvents(matching: [])
-        .defaultSize(width: 1000, height: 810).windowResizability(.contentMinSize)
+        // An empty Settings scene is the only scene (the Dashboard is an on-demand NSWindow), but its
+        // own "Settings…" item would open a blank window when the Dock icon is shown. Route ⌘, to
+        // the Dashboard's General page instead.
+        Settings { EmptyView() }
+            .commands {
+                CommandGroup(replacing: .appSettings) {
+                    Button("Settings…") {
+                        BatteryModel.shared.selectedTab = "general"
+                        DashboardWindowController.shared.show(model: BatteryModel.shared)
+                    }.keyboardShortcut(",", modifiers: .command)
+                }
+            }
     }
 }
 #endif

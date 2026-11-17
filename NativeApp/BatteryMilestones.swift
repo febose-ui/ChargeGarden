@@ -18,7 +18,10 @@ import Combine
     }
     func observe(_ battery: BatterySnapshot, now: Date = Date()) {
         guard battery.available else { return }
-        let full = battery.percent == 100 && battery.full && !battery.charging && battery.watts <= 0.5 && battery.watts >= -0.5
+        // Match the helper's saturation signal (FullyCharged && !IsCharging). A Mac holding 100 %
+        // often draws a small trickle, so a tight ±0.5 W window missed real full-charge events;
+        // allow that trickle while still rejecting an actual discharge (negative power).
+        let full = battery.percent == 100 && battery.full && !battery.charging && battery.watts <= 2.0 && battery.watts >= -0.5
         guard full != saturated else { return }
         saturated = full
         if full { lastFullCharge = now }

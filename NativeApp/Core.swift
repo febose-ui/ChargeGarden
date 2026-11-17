@@ -125,7 +125,7 @@ struct Preferences: Codable {
     var keepDisplayAwake = false
     var activityThreshold = 5.0
     var includeBackground = false
-    var widgetOrder = ["specs", "health", "adapter", "levelGraph", "cyclesGraph", "temperatureGraph", "powerGraph", "healthGraph", "flow", "powerMode", "activity", "calibration", "sleep"]
+    var widgetOrder = ["specs", "health", "healthGauge", "adapter", "levelGraph", "cyclesGraph", "temperatureGraph", "powerGraph", "healthGraph", "flow", "powerMode", "activity", "calibration", "sleep"]
     var hiddenWidgets: [String] = []
     var menuItems = ["percentage"]
     var menuItemIcons: [String] = []
@@ -213,6 +213,13 @@ struct StateStore {
                 preferences["popoverWidgets"] = ["status"] + order.filter { !hidden.contains($0) && $0 != "charge" && $0 != "calibration" && $0 != "status" }
                 preferences["popoverPreset"] = "custom"
             }
+        }
+        // The Health Gauge is new: place it beside the existing health card once, then leave the
+        // user's widget order alone so a later removal is respected.
+        if var order = preferences["widgetOrder"] as? [String], !order.contains("healthGauge") {
+            let anchor = order.firstIndex(of: "health") ?? -1
+            order.insert("healthGauge", at: anchor >= 0 ? anchor + 1 : order.count)
+            preferences["widgetOrder"] = order
         }
         // Settings saved before onboarding existed belong to people who already set the app up.
         if oldPreferences["onboardingCompleted"] == nil { preferences["onboardingCompleted"] = true }

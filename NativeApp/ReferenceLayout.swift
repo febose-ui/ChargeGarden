@@ -3,6 +3,7 @@ import AppKit
 
 struct ReferenceAppView: View {
     @ObservedObject var model: BatteryModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var menu = false
     var body: some View {
         Group {
@@ -13,7 +14,11 @@ struct ReferenceAppView: View {
                     sidebar.frame(width: 200)
                     Divider()
                     VStack(spacing: 0) {
-                        ScrollView { page.padding(24).frame(maxWidth: .infinity, alignment: .topLeading) }
+                        ScrollView {
+                            page.id(model.selectedTab)
+                                .transition(Motion.Transition.page)
+                                .padding(24).frame(maxWidth: .infinity, alignment: .topLeading)
+                        }
                         statusFooter
                     }
                 }.frame(minWidth: 920, idealWidth: 1000, minHeight: 730, idealHeight: 810)
@@ -52,7 +57,13 @@ struct ReferenceAppView: View {
     }
     func heading(_ title: String) -> some View { Text(title).font(.caption).foregroundStyle(.secondary).padding(.top, 16).padding(.leading, 12) }
     func nav(_ title: String, _ symbol: String, _ id: String) -> some View {
-        Button { model.selectedTab = id } label: { Label(title, systemImage: symbol).font(.system(size: 14, weight: model.selectedTab == id ? .semibold : .regular)).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10).padding(.horizontal, 12).background(model.selectedTab == id ? Color.primary.opacity(0.09) : .clear, in: RoundedRectangle(cornerRadius: 10)) }.buttonStyle(.plain).foregroundStyle(model.selectedTab == id ? model.accentColor : .primary)
+        Button { Motion.run(reduceMotion) { model.selectedTab = id } } label: {
+            Label(title, systemImage: symbol)
+                .font(.system(size: 14, weight: model.selectedTab == id ? .semibold : .regular))
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10).padding(.horizontal, 12)
+                .background(model.selectedTab == id ? Color.primary.opacity(0.09) : .clear, in: RoundedRectangle(cornerRadius: 10))
+                .animation(Motion.gentle, value: model.selectedTab)
+        }.buttonStyle(.plain).foregroundStyle(model.selectedTab == id ? model.accentColor : .primary)
     }
     @ViewBuilder var page: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -88,7 +99,7 @@ struct ReferenceAppView: View {
             }.padding(.horizontal, 16).padding(.bottom, 12)
         }
     }
-    func showMain() { NSApplication.shared.activate(ignoringOtherApps: true); NSApplication.shared.windows.first(where: { $0.title == "ChargeGarden" })?.makeKeyAndOrderFront(nil) }
+    func showMain() { DashboardWindowController.shared.show(model: model) }
 }
 struct WindowLayoutProbe: NSViewRepresentable {
     var restore: Bool

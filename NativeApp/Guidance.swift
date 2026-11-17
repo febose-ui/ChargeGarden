@@ -207,9 +207,11 @@ extension BatteryModel {
 
 struct NoticeBanners: View {
     @ObservedObject var model: BatteryModel
+    @Environment(\.accessibilityReduceMotion) private var reduce
     var body: some View {
         ForEach(model.notices) { notice in
             VStack(alignment: .leading, spacing: 8) {
+                // banners slide in when a conflict appears and fade when it clears
                 HStack(alignment: .top) {
                     Label(notice.title, systemImage: notice.kind == .reconnectCable ? "cable.connector" : notice.kind == .macOSLimit ? "apple.logo" : "exclamationmark.triangle.fill").font(.headline).foregroundStyle(.orange)
                     Spacer()
@@ -225,6 +227,8 @@ struct NoticeBanners: View {
             }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
+            .transition(reduce ? AnyTransition.opacity : Motion.Transition.banner)
+            .animation(reduce ? nil : Motion.banner, value: model.notices.map(\.id))
         }
     }
 }
@@ -245,6 +249,7 @@ struct MacOSPolicyStatus: View {
 struct OnboardingView: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var step = 0
     @State private var usage = "mixed"
     @State private var preset = "minimalist"
@@ -255,6 +260,7 @@ struct OnboardingView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack { ForEach(0...last, id: \.self) { i in Capsule().fill(i <= step ? model.accentColor : Color.primary.opacity(0.12)).frame(height: 4) } }
+                .animation(Motion.gentle, value: step)
             Group {
                 switch step {
                 case 0:
@@ -284,12 +290,14 @@ struct OnboardingView: View {
                     if results.isEmpty { Text("You can change any of these later in Charge Control and Popover.").font(.caption).foregroundStyle(.secondary) }
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
+                .id(step)
+                .transition(Motion.Transition.page)
             Spacer(minLength: 0)
             HStack {
                 if results.isEmpty { Button("Skip Setup") { finish() } }
                 Spacer()
-                if step > 0 && results.isEmpty { Button("Back") { step -= 1 } }
-                if step < last { Button(step == 0 ? "Get Started" : step == 2 ? "Start Survey" : "Continue") { step += 1 }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction) }
+                if step > 0 && results.isEmpty { Button("Back") { Motion.run(reduceMotion) { step -= 1 } } }
+                if step < last { Button(step == 0 ? "Get Started" : step == 2 ? "Start Survey" : "Continue") { Motion.run(reduceMotion) { step += 1 } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction) }
                 else if results.isEmpty { Button("Apply Settings") { applying = true; Task { results = await model.applySetup(plan); applying = false } }.buttonStyle(.borderedProminent).disabled(applying || model.busy) }
                 else { Button("Done") { finish() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction) }
                 if applying { ProgressView().controlSize(.small) }
@@ -306,7 +314,8 @@ struct OnboardingView: View {
                         Image(systemName: selection.wrappedValue == item.0 ? "checkmark.circle.fill" : "circle").foregroundStyle(model.accentColor)
                     }.padding(12).contentShape(Rectangle())
                     .background(selection.wrappedValue == item.0 ? model.accentColor.opacity(0.12) : Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
-                }.buttonStyle(.plain)
+                    .animation(Motion.gentle, value: selection.wrappedValue)
+                }.buttonStyle(SpringButtonStyle())
             }
         }
     }
