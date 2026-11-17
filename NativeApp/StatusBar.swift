@@ -59,6 +59,40 @@ enum StatusIcon {
     }
 }
 
+/// How menu bar values are split between the main item and items of their own.
+enum MenuBarLayout {
+    /// With separate items on, only the percentage stays beside the main icon; every other value gets
+    /// its own status item, in list order.
+    static func split(_ items: [String], separate: Bool) -> (main: [String], own: [String]) {
+        guard separate else { return (items, []) }
+        return (items.filter { $0 == "percentage" }, items.filter { $0 != "percentage" })
+    }
+    /// macOS remembers where each item was ⌘-dragged (via its autosave name), across relaunches.
+    /// When the list itself changes in Settings (`previous` is nil for the first layout after launch),
+    /// those positions are forgotten so the items line up in the new list order.
+    static func forgetsPositions(previous: [String]?, next: [String]) -> Bool {
+        guard let previous else { return false }
+        return previous != next
+    }
+    static func autosaveName(_ key: String) -> String { "ChargeGarden.value." + key }
+    /// AppKit's own defaults keys for an autosaved status item.
+    static func positionDefaultsKeys(_ key: String) -> [String] {
+        let name = autosaveName(key)
+        return ["NSStatusItem Preferred Position " + name, "NSStatusItem Visible " + name]
+    }
+    static let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+    /// One value as drawn in the menu bar: its icon (unless hidden) and its text.
+    static func text(key: String, value: String, showIcon: Bool, color: NSColor) -> NSAttributedString {
+        let text = NSMutableAttributedString()
+        if key != "percentage", showIcon, let metric = MenuMetric.catalog.first(where: { $0.id == key }), let image = StatusIcon.menuSymbol(named: metric.symbol, description: metric.title) {
+            let attachment = NSTextAttachment(); attachment.image = image; attachment.bounds = CGRect(x: 0, y: -2, width: 12, height: 12)
+            text.append(NSAttributedString(attachment: attachment)); text.append(NSAttributedString(string: "\u{2009}", attributes: [.font: font]))
+        }
+        text.append(NSAttributedString(string: value, attributes: [.font: font, .foregroundColor: color]))
+        return text
+    }
+}
+
 @MainActor final class StatusBarController: NSObject, NSPopoverDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popover = NSPopover()
@@ -72,12 +106,17 @@ enum StatusIcon {
     /// IOKit, so the menu bar stays current without re-reading the helper or redrawing any window.
     private var menuSnapshot: BatterySnapshot?
     private var metricTimer: Timer?
+    /// "Separate Menu Bar Items": one status item per value, keyed by metric id.
+    private var valueItems: [String: NSStatusItem] = [:]
+    /// Value item order as last laid out; nil until the first layout after launch.
+    private var valueOrder: [String]?
+    private var valueTextKeys: [String: String] = [:]
     static let liveMetrics: Set<String> = ["temperature", "power", "voltage", "current", "system", "adapterPower", "adapterVoltage", "adapterCurrent", "remaining", "hardware"]
     init(model: BatteryModel) {
         self.model = model; super.init()
         popover.behavior = .transient
         popover.delegate = self
-        if let button = item.button { button.target = self; button.action = #selector(clicked); button.sendAction(on: [.leftMouseUp, .rightMouseUp]) }
+        if let button = item.button { button.target = self; button.action = #selector(clicked(_:)); button.sendAction(on: [.leftMouseUp, .rightMouseUp]) }
         // objectWillChange fires once per changed property; coalesce them into one redraw.
         subscription = model.objectWillChange.sink { [weak self] _ in
             guard let self, !self.updateQueued else { return }
@@ -90,7 +129,7 @@ enum StatusIcon {
             Task { @MainActor in guard let self else { return }; if !self.popover.isShown { self.togglePopover() } }
         }
     }
-    var statusItemVisible: Bool { item.isVisible }
+    var statusItemVisible: Bool { item.isVisible || valueItems.values.contains { $0.isVisible } }
     private func scheduleMetricTimer() {
         let preferences = model.state.preferences
         let needed = preferences.menuItems.contains(where: Self.liveMetrics.contains)
@@ -129,7 +168,8 @@ enum StatusIcon {
         guard let button = item.button else { return }
         let preferences = model.state.preferences
         let battery = menuSnapshot ?? model.battery
-        let hasText = !preferences.menuItems.isEmpty
+        let layout = MenuBarLayout.split(preferences.menuItems, separate: preferences.separateMenuItems)
+        let hasText = !layout.main.isEmpty
         let shouldShow = preferences.iconStyle != "none" || hasText
         if item.isVisible != shouldShow { item.isVisible = shouldShow }
         let lowPowerOn = (battery.plugged && model.lowPowerAdapter) || (!battery.plugged && model.lowPowerBattery)
@@ -155,44 +195,77 @@ enum StatusIcon {
             }
             button.contentTintColor = preferences.iconStyle == "colored" ? (battery.percent <= 20 ? .systemRed : .systemGreen) : tint
         }
-        let values = preferences.menuItems.map { ($0, model.metric($0, battery: battery)) }.filter { !$0.1.isEmpty }
+        let values = layout.main.map { ($0, model.metric($0, battery: battery)) }.filter { !$0.1.isEmpty }
         let tintedText = preferences.iconStyle != "colored" && tint != nil
+        let color: NSColor = preferences.iconStyle == "colored" ? .labelColor : (tint ?? .labelColor)
+        let hiddenIcons = Set(preferences.hiddenItemIcons)
         let textKey = "\(tintedText)|\(preferences.menuSpacing)|\(preferences.hiddenItemIcons.sorted().joined(separator: ","))|" + values.map { "\($0.0)=\($0.1)" }.joined(separator: ";")
         if textKey != lastTextKey {
             lastTextKey = textKey
             let text = NSMutableAttributedString()
-            let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
-            var color: NSColor = tint ?? .labelColor
-            if preferences.iconStyle == "colored" { color = .labelColor }
             for (key, value) in values {
                 if text.length > 0 {
                     // Exact gap between items: a space whose advance is the chosen spacing (0–20 pt).
-                    text.append(NSAttributedString(string: "\u{200A}", attributes: [.font: font, .kern: max(0, preferences.menuSpacing) - 1]))
+                    text.append(NSAttributedString(string: "\u{200A}", attributes: [.font: MenuBarLayout.font, .kern: max(0, preferences.menuSpacing) - 1]))
                 }
-                if key != "percentage", !preferences.hiddenItemIcons.contains(key), let metric = MenuMetric.catalog.first(where: { $0.id == key }), let image = StatusIcon.menuSymbol(named: metric.symbol, description: metric.title) {
-                    let attachment = NSTextAttachment(); attachment.image = image; attachment.bounds = CGRect(x: 0, y: -2, width: 12, height: 12)
-                    text.append(NSAttributedString(attachment: attachment)); text.append(NSAttributedString(string: "\u{2009}", attributes: [.font: font]))
-                }
-                text.append(NSAttributedString(string: value, attributes: [.font: font, .foregroundColor: color]))
+                text.append(MenuBarLayout.text(key: key, value: value, showIcon: !hiddenIcons.contains(key), color: color))
             }
             button.attributedTitle = text
             button.imagePosition = text.length == 0 ? .imageOnly : .imageLeading
         }
         let toolTip = "ChargeGarden · " + model.statusTitle
         if toolTip != lastToolTip { lastToolTip = toolTip; button.toolTip = toolTip }
+        updateValueItems(layout.own, battery: battery, color: color, tinted: tintedText, hiddenIcons: hiddenIcons)
     }
-    @objc private func clicked() {
+    /// Lays out and redraws the separate value items. Like the main item, a value item is only
+    /// touched when its own text changed. Status-only values (Top Up, Heat, …) hide while inactive
+    /// instead of being removed, so they keep the place they were dragged to.
+    private func updateValueItems(_ keys: [String], battery: BatterySnapshot, color: NSColor, tinted: Bool, hiddenIcons: Set<String>) {
+        if keys != valueOrder {
+            let forget = MenuBarLayout.forgetsPositions(previous: valueOrder, next: keys)
+            for item in valueItems.values { NSStatusBar.system.removeStatusItem(item) }
+            if forget {
+                for key in Set(keys + (valueOrder ?? [])) { MenuBarLayout.positionDefaultsKeys(key).forEach(UserDefaults.standard.removeObject(forKey:)) }
+            }
+            valueItems = [:]; valueTextKeys = [:]
+            // macOS places each new item left of the ones created before it (and the main item is
+            // created first), so creating them in reverse reads left to right in list order.
+            for key in keys.reversed() {
+                let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+                item.autosaveName = MenuBarLayout.autosaveName(key)
+                if let button = item.button {
+                    button.target = self; button.action = #selector(clicked(_:)); button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+                    button.imagePosition = .noImage
+                    button.toolTip = "ChargeGarden · " + (MenuMetric.catalog.first { $0.id == key }?.title ?? key)
+                }
+                valueItems[key] = item
+            }
+            valueOrder = keys
+        }
+        for key in keys {
+            guard let item = valueItems[key], let button = item.button else { continue }
+            let value = model.metric(key, battery: battery)
+            if item.isVisible != !value.isEmpty { item.isVisible = !value.isEmpty }
+            let showIcon = !hiddenIcons.contains(key)
+            let textKey = "\(tinted)|\(showIcon)|\(value)"
+            guard !value.isEmpty, textKey != valueTextKeys[key] else { continue }
+            valueTextKeys[key] = textKey
+            button.attributedTitle = MenuBarLayout.text(key: key, value: value, showIcon: showIcon, color: color)
+        }
+    }
+    @objc private func clicked(_ sender: NSStatusBarButton) {
+        let source = valueItems.values.first { $0.button === sender } ?? item
         if NSApplication.shared.currentEvent?.type == .rightMouseUp {
             switch model.state.preferences.rightClickAction {
             case "none": return
-            case "context": showContext(); return
+            case "context": showContext(on: source); return
             case "toggleCharging": toggleCharging(); return
             case "toggleLowPower": toggleLowPower(); return
             case "dashboard": showMain(); return
             default: break // "popover": like left click
             }
         }
-        togglePopover()
+        togglePopover(from: sender)
     }
     /// Builds and lays out the popover once at its 440pt width shortly after launch, so the first click is fast.
     func prewarmPopover() {
@@ -202,9 +275,12 @@ enum StatusIcon {
         view.layoutSubtreeIfNeeded()
     }
     var popoverIsShown: Bool { popover.isShown }
-    func togglePopover() {
-        guard let button = item.button else { return }
+    /// Opens the popover under the item that was clicked; otherwise under the main icon, or under the
+    /// first visible value item when the main icon is hidden.
+    func togglePopover(from anchor: NSStatusBarButton? = nil) {
         if popover.isShown { popover.performClose(nil); return }
+        let fallback = item.isVisible ? item.button : valueOrder?.lazy.compactMap { self.valueItems[$0] }.first { $0.isVisible }?.button
+        guard let button = anchor ?? fallback ?? item.button else { return }
         popover.animates = model.state.preferences.popupAnimation && !Motion.reduced
         popoverRequested = CFAbsoluteTimeGetCurrent()
         if popover.contentViewController == nil { popover.contentViewController = popoverContent }
@@ -213,7 +289,7 @@ enum StatusIcon {
         Self.perfLog.debug("popover show() returned in \(ms, format: .fixed(precision: 1)) ms")
         popover.contentViewController?.view.window?.makeKey()
     }
-    private func showContext() {
+    private func showContext(on item: NSStatusItem) {
         let menu = NSMenu()
         let charging = model.care?.paused == true ? "Start Charging" : "Stop Charging"
         for (title, selector) in [("Top Up", #selector(topUp)), (charging, #selector(toggleChargingAction)), ("Turn Low Power Mode \(lowPowerActive ? "Off" : "On")", #selector(toggleLowPowerAction)), ("Dashboard", #selector(showMain)), ("Quit", #selector(quit))] {

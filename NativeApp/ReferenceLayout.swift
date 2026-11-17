@@ -256,13 +256,18 @@ struct MenuBarSettings: View {
                 }
             }
             HStack {
-                Button("Reset") { model.customize { $0.iconStyle = "status"; $0.menuItems = ["percentage"]; $0.hiddenItemIcons = []; $0.lowPowerTint = true } }
+                Button("Reset") { model.customize { $0.iconStyle = "status"; $0.menuItems = ["percentage"]; $0.hiddenItemIcons = []; $0.lowPowerTint = true; $0.separateMenuItems = false } }
                 Button("Clear All", role: .destructive) { model.customize { $0.menuItems = [] } }
             }
         }
         CareCard(title: "Fine-tune", symbol: "slider.horizontal.3") {
+            Toggle("Separate Menu Bar Items", isOn: model.preference(\.separateMenuItems))
+            Text(model.state.preferences.separateMenuItems
+                 ? "Each value is its own menu bar item, left of the icon: ⌘-drag it anywhere and it stays there after a relaunch. Changing the list here lines them up in list order again. The percentage stays with the icon."
+                 : "All values share the icon's menu bar item, which redraws the least.").font(.caption).foregroundStyle(.secondary)
             Slider(value: model.preference(\.menuSpacing), in: 0...20, step: 1) { Text("Menu Bar Item Spacing").padding(.trailing, 10) }
-            Text("Gap between items: \(Int(model.state.preferences.menuSpacing)) pt (needs at least two items)").font(.caption)
+                .disabled(model.state.preferences.separateMenuItems)
+            Text(model.state.preferences.separateMenuItems ? "macOS spaces separate items itself." : "Gap between items: \(Int(model.state.preferences.menuSpacing)) pt (needs at least two items)").font(.caption)
             Slider(value: model.preference(\.updateInterval), in: 2...20, step: 1) { Text("Menu Bar Update Interval").padding(.trailing, 10) }
             Text("Values refresh every \(Int(model.state.preferences.updateInterval)) s (5–10 s recommended). State changes update the menu bar immediately.").font(.caption)
             Picker("Menu Bar Right-Click", selection: model.preference(\.rightClickAction)) {

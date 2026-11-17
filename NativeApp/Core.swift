@@ -132,6 +132,9 @@ struct Preferences: Codable {
     /// Menu bar items whose icon the user hid (spec: click an item to hide the icon next to its value).
     var hiddenItemIcons: [String] = []
     var menuSpacing = 5.0
+    /// Each menu bar value as its own status item (spec: Menu Bar Customization), so it can be
+    /// ⌘-dragged on its own. Off by default: one shared item is cheaper to redraw.
+    var separateMenuItems = false
     var updateInterval = 10.0
     var rightClickAction = "popover"
     var lowPowerTint = true

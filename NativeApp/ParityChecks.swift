@@ -106,6 +106,17 @@ import Foundation
         check(migratedMenu.iconStyle == "battery" && migratedMenu.rightClickAction == "toggleCharging", "Removed menu options migrate to their nearest real equivalent")
         check(migratedMenu.popoverWidgets == ["status", "specs"], "Popover that mirrored the dashboard keeps the same widgets")
         check(Preferences().iconStyle == "status" && Preferences().perUserLimits && !Preferences().sleepOnUnplug, "Spec defaults: Live Status icon, user switching on, unplug option off")
+        // Menu Bar Customization: each value as its own menu bar item (opt-in).
+        check(!Preferences().separateMenuItems && !migratedMenu.separateMenuItems, "Separate menu bar items are off by default and for older settings")
+        let menuList = ["temperature", "percentage", "power", "heat"]
+        let shared = MenuBarLayout.split(menuList, separate: false)
+        check(shared.main == menuList && shared.own.isEmpty, "Shared item keeps every value in list order")
+        let split = MenuBarLayout.split(menuList, separate: true)
+        check(split.main == ["percentage"] && split.own == ["temperature", "power", "heat"], "Separate items: percentage stays with the icon, the rest get their own items in list order")
+        check(!MenuBarLayout.forgetsPositions(previous: nil, next: ["power", "temperature"]), "Relaunch keeps ⌘-dragged positions")
+        check(!MenuBarLayout.forgetsPositions(previous: ["power", "temperature"], next: ["power", "temperature"]), "A redraw keeps ⌘-dragged positions")
+        check(MenuBarLayout.forgetsPositions(previous: ["power", "temperature"], next: ["temperature", "power"]) && MenuBarLayout.forgetsPositions(previous: [], next: ["power"]), "Changing the list in Settings lines items up in list order again")
+        check(Set(menuList.map(MenuBarLayout.autosaveName)).count == menuList.count && MenuBarLayout.positionDefaultsKeys("power").allSatisfy { $0.hasSuffix("ChargeGarden.value.power") }, "Each value item has its own saved position")
 
         // Model-level behaviour with the fake helper.
         let store = StateStore(url: temp.appendingPathComponent("parity.json"))
