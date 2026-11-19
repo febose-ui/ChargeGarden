@@ -11,7 +11,7 @@ import AppKit
         guard let index = CommandLine.arguments.firstIndex(of: "--snapshots"), CommandLine.arguments.count > index + 1 else { return nil }
         return URL(fileURLWithPath: CommandLine.arguments[index + 1], isDirectory: true)
     }
-    static let pages = ["dashboard", "charge", "features", "sleep", "energy", "schedule", "shortcuts", "popover", "menubar", "other", "general", "help"]
+    static let pages = ["dashboard", "insights", "charge", "features", "sleep", "energy", "schedule", "shortcuts", "popover", "menubar", "other", "general", "help"]
 
     static func run(model: BatteryModel, to directory: URL) async {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

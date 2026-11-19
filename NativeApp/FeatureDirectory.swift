@@ -15,6 +15,7 @@ struct FeatureDirectory: View {
         ("High Power Mode", "Available only on Macs whose hardware supports this power mode.", "energy", "high"),
         ("Apps Using Significant Energy", "Measured energy impact and controls for background apps and thresholds.", "energy", "helper"),
         ("Schedules", "Recurring charge, discharge, calibration and power-mode actions with history.", "schedule", "helper"),
+        ("Battery Insights", "Charging sessions, plug exposure, health and cycle trends, a charge-before-time planner and CSV export.", "insights", "none"),
         ("Shortcuts", "Individual battery actions and URL automation.", "shortcuts", "helper"),
         ("MagSafe LED", "Charge-limit indication, always off, discharge blink and sleep options.", "other", "magsafe"),
         ("Widgets and Graphs", "Enable hidden battery, health, adapter, flow, history and calibration widgets.", "popover", "none"),

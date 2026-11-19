@@ -12,8 +12,11 @@ struct TelemetryPoint: Codable, Identifiable {
     var systemWatts: Double?
     var health: Double
     var cycles: Int?
+    /// nil in history saved before this field existed; the insights fall back to inferring
+    /// plug state from charge power instead of guessing.
+    var plugged: Bool?
     // The identifier is display-only; leaving it out of the file shrinks history by about 60%.
-    private enum CodingKeys: String, CodingKey { case time, percent, temperature, batteryWatts, systemWatts, health, cycles }
+    private enum CodingKeys: String, CodingKey { case time, percent, temperature, batteryWatts, systemWatts, health, cycles, plugged }
     /// Consumption for battery-only estimates and the power graph: macOS system load when it is
     /// reported, otherwise the cell's discharge power. Positive batteryWatts is charge power and
     /// must never be shown as consumption. Missing readings stay unavailable.
@@ -69,7 +72,7 @@ struct TelemetryPoint: Codable, Identifiable {
     func append(_ snapshot: BatterySnapshot, minimumSpacing: TimeInterval = 5) {
         let now = Date()
         guard snapshot.available, points.last.map({ now.timeIntervalSince($0.time) >= minimumSpacing }) ?? true else { return }
-        points.append(.init(percent: Double(snapshot.percent), temperature: snapshot.temperature, batteryWatts: snapshot.watts, systemWatts: snapshot.systemWatts, health: Double(snapshot.maximumHealth), cycles: snapshot.cycles))
+        points.append(.init(percent: Double(snapshot.percent), temperature: snapshot.temperature, batteryWatts: snapshot.watts, systemWatts: snapshot.systemWatts, health: Double(snapshot.maximumHealth), cycles: snapshot.cycles, plugged: snapshot.plugged))
         dirty = true; revision += 1
         // Points are time-ordered: drop expired ones from the front once a minute instead of
         // filtering the whole day on every sample.

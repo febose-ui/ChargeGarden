@@ -36,6 +36,7 @@ struct ReferenceAppView: View {
             nav("Dashboard", "square.grid.2x2", "dashboard").padding(.bottom, 12)
             heading("Battery Care")
             nav("Charge Control", "battery.100percent.bolt", "charge")
+            nav("Insights", "chart.line.uptrend.xyaxis", "insights")
             nav("All Features", "list.bullet.rectangle", "features")
             nav("Sleep Behavior", "moon", "sleep")
             nav("Energy Use", "leaf", "energy")
@@ -70,6 +71,7 @@ struct ReferenceAppView: View {
         VStack(alignment: .leading, spacing: 20) {
             switch model.selectedTab {
             case "dashboard": WidgetDashboard(model: model)
+            case "insights": InsightsPage(model: model)
             case "features": FeatureDirectory(model: model)
             case "charge", "care": ChargeReferenceSettings(model: model)
             case "sleep": AdvancedSleepSettings(model: model)

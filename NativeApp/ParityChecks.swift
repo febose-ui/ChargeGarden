@@ -178,6 +178,62 @@ import Foundation
         check(model.longevityProfileActive, "Longevity profile is detected from the settings it applies")
         model.config["preventIdleSleep"] = true
         check(!model.longevityProfileActive, "Longevity profile drops when a sleep flag drifts via the CLI")
+
+        // Battery Insights: exposure, sessions, trends, planner, CSV, and the daily record.
+        let insightsNow = Date()
+        func point(_ minutesAgo: Double, percent: Double, watts: Double, plugged: Bool?) -> TelemetryPoint {
+            TelemetryPoint(time: insightsNow.addingTimeInterval(-minutesAgo * 60), percent: percent, temperature: 30, batteryWatts: watts, systemWatts: nil, health: 90, cycles: 669, plugged: plugged)
+        }
+        let exposure = InsightsMath.exposure([point(40, percent: 85, watts: 20, plugged: true), point(30, percent: 85, watts: 0, plugged: true), point(20, percent: 60, watts: -8, plugged: false), point(10, percent: 60, watts: -8, plugged: false), point(0, percent: 60, watts: -8, plugged: false)], limit: 80, now: insightsNow)
+        check(exposure != nil && abs(exposure!.hoursPlugged - 1.0 / 3) < 0.01 && abs(exposure!.hoursOnBattery - 1.0 / 3) < 0.01 && abs(exposure!.hoursAtOrAboveLimit - 1.0 / 3) < 0.01, "Exposure splits plugged/battery time and high-charge time (step-sampled)")
+        check(InsightsMath.exposure([point(120, percent: 80, watts: 20, plugged: true), point(16, percent: 80, watts: 20, plugged: true), point(1, percent: 80, watts: 20, plugged: true), point(0, percent: 80, watts: 20, plugged: true)], limit: 80, now: insightsNow).map { abs($0.hoursPlugged - 16.0 / 60) < 0.01 } == true, "A recording gap is not counted as plugged time")
+        check(InsightsMath.exposure([point(10, percent: 80, watts: 20, plugged: true)], limit: 80, now: insightsNow) == nil, "Exposure needs more than one sample")
+        let found = InsightsMath.sessions([point(100, percent: 40, watts: -5, plugged: false), point(90, percent: 40, watts: 30, plugged: true), point(80, percent: 55, watts: 28, plugged: true), point(70, percent: 60, watts: 0, plugged: true), point(60, percent: 55, watts: -6, plugged: false), point(10, percent: 50, watts: 25, plugged: true), point(0.5, percent: 62, watts: 26, plugged: true)])
+        check(found.count == 2 && found[0].end == nil && found[0].startPercent == 50 && (found[0].gainedPercent ?? 0) == 12 && abs((found[0].averageChargeWatts ?? 0) - 25.5) < 0.01, "Sessions: newest first, in-progress stays open, gain and average watts are real")
+        check(found[1].end != nil && (found[1].gainedPercent ?? 0) == 20 && abs((found[1].averageChargeWatts ?? 0) - 29) < 0.01, "Sessions: a closed session keeps its end time, gain and charging average")
+        let gapSplit = InsightsMath.sessions([point(120, percent: 40, watts: 30, plugged: true), point(50, percent: 80, watts: 30, plugged: true), point(40, percent: 80, watts: 0, plugged: false)])
+        check(gapSplit.count == 2 && gapSplit[1].end != nil && gapSplit[1].startPercent == 40 && gapSplit[0].startPercent == 80, "A long gap splits one plug event into two honest sessions")
+        check(InsightsMath.plugState(point(5, percent: 50, watts: 0, plugged: nil)) == nil && InsightsMath.plugState(point(5, percent: 50, watts: -8, plugged: nil)) == false && InsightsMath.plugState(point(5, percent: 50, watts: 12, plugged: nil)) == true, "Legacy samples infer plug state from power, never from silence")
+
+        var rows: [DailyStat] = []
+        for day in 1...21 { rows.append(DailyStat(day: String(format: "2026-10-%02d", day), health: 90, capacity: 3700 - (day - 1) * 4, cycles: 600, designCapacity: 4000)) }
+        let trend = InsightsMath.capacityTrend(rows, now: insightsNow)
+        check(trend.reason == nil && abs(trend.mAhPerDay - 4) < 0.01 && trend.dateAt80Percent != nil, "Capacity trend projects from three weeks of decline")
+        check(InsightsMath.capacityTrend(Array(rows.dropLast(5)), now: insightsNow).reason?.hasPrefix("Collecting") == true, "Capacity trend refuses to project on a short record")
+        var flat = rows
+        for index in flat.indices { flat[index].capacity = 3700 }
+        check(InsightsMath.capacityTrend(flat, now: insightsNow).mAhPerDay == 0 && InsightsMath.capacityTrend(flat, now: insightsNow).reason != nil, "A flat record is not extrapolated to an invented date")
+        var cycleRows: [DailyStat] = []
+        for day in 1...14 { cycleRows.append(DailyStat(day: String(format: "2026-10-%02d", day), health: 90, capacity: 3700, cycles: 600 + day, designCapacity: 4000)) }
+        let cycles = InsightsMath.cycleTrend(cycleRows, now: insightsNow)
+        check(cycles.reason == nil && abs(cycles.cyclesPerDay - 1) < 0.001 && cycles.dateNextHundred != nil, "Cycle trend projects the next milestone from two weeks of use")
+        check(InsightsMath.cycleTrend(Array(cycleRows.dropLast(4)), now: insightsNow).reason != nil, "Cycle trend needs at least 14 days")
+
+        var ratePoints: [TelemetryPoint] = []
+        for index in 0..<8 { ratePoints.append(TelemetryPoint(time: insightsNow.addingTimeInterval(-Double(50 - index * 5) * 60), percent: 50, temperature: 30, batteryWatts: 44.4, systemWatts: nil, health: 90, cycles: 669, plugged: true)) }
+        let rate = InsightsMath.measuredChargeRate(ratePoints, capacity: 3700, voltage: 12, window: 3600, now: insightsNow)
+        check(rate != nil && abs(rate! - 100) < 0.5, "Measured charge rate converts watts into %/hour")
+        let plan = InsightsMath.chargePlan(currentPercent: 40, target: 100, by: insightsNow.addingTimeInterval(3 * 3600), ratePercentPerHour: 100, safety: 1200, now: insightsNow)
+        check(plan != nil && plan!.meetsDeadline && abs(plan!.start.timeIntervalSince(insightsNow) - (3 * 3600 - 1200 - 2160)) < 1, "A feasible plan starts at deadline minus charge time minus safety")
+        let late = InsightsMath.chargePlan(currentPercent: 40, target: 100, by: insightsNow.addingTimeInterval(1800), ratePercentPerHour: 100, safety: 1200, now: insightsNow)
+        check(late != nil && !late!.meetsDeadline && abs(late!.start.timeIntervalSince(insightsNow)) < 1, "A deadline too soon starts immediately and says so")
+        check(InsightsMath.chargePlan(currentPercent: 40, target: 100, by: insightsNow.addingTimeInterval(7200), ratePercentPerHour: nil, safety: 1200, now: insightsNow) == nil, "No measured rate means no plan")
+        check(InsightsMath.chargePlan(currentPercent: 100, target: 100, by: insightsNow.addingTimeInterval(7200), ratePercentPerHour: 100, safety: 1200, now: insightsNow) == nil, "An already-full battery needs no plan")
+
+        let csv = InsightsMath.telemetryCSV([TelemetryPoint(time: insightsNow, percent: 50, temperature: 30.5, batteryWatts: 44.4, systemWatts: 10, health: 90, cycles: 669, plugged: true)])
+        check(csv.hasPrefix("time,percent,") && csv.contains(",1,90,669\n") && csv.contains("50.0,30.5"), "Telemetry CSV rows are plain and complete")
+        let daily = InsightsMath.dailyCSV([DailyStat(day: "2026-11-19", health: 90, capacity: 3700, cycles: 669, designCapacity: 4629)])
+        check(daily.hasPrefix("day,health_percent,") && daily.contains("2026-11-19,90,3700,669,4629"), "Daily CSV rows are plain and complete")
+
+        let dailyFile = temp.appendingPathComponent("daily-stats-check.json")
+        let dailyStore = DailyStatsStore(url: dailyFile)
+        var recorded = BatterySnapshot(); recorded.available = true; recorded.design = 4629; recorded.rawMaximumCapacity = 3700; recorded.capacity = 3700; recorded.cycles = 669
+        dailyStore.record(recorded)
+        dailyStore.record(recorded)
+        check(dailyStore.entries.count == 1 && dailyStore.entries.first?.capacity == 3700 && dailyStore.entries.first?.health == 80, "The daily record keeps one row per day with the latest reading")
+        dailyStore.record(recorded, now: insightsNow.addingTimeInterval(86400))
+        check(dailyStore.entries.count == 2 && dailyStore.entries.last!.day != dailyStore.entries.first!.day, "A new day appends a new row")
+        check(DailyStatsStore(url: dailyFile).entries.count == 2, "Daily rows persist across restarts")
         model.state.preferences.iconStyle = "none"; model.state.preferences.menuItems = []; model.state.preferences.showDockIcon = false; model.state.preferences.showOnStartup = false
         model.customize { _ in }
         check(model.state.preferences.showDockIcon && model.state.preferences.showOnStartup, "Don't Show without percentage turns on the Dock icon and Show on Startup")

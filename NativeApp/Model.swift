@@ -25,6 +25,8 @@ import ServiceManagement
     @Published var powerModes: [String: Any] = [:]
     let telemetry = TelemetryHistory()
     let milestones = BatteryMilestones()
+    /// One row per day of health/capacity/cycles — the long-term record behind Insights.
+    let dailyStats = DailyStatsStore()
     private let sleepExtras = SleepExtras()
     private var lastDetailsError: String?
     var details: String {
@@ -299,6 +301,7 @@ import ServiceManagement
         let snapshot = BatterySnapshot.read()
         if snapshot != battery && (!background || visible || snapshot.menuFingerprint != battery.menuFingerprint) { battery = snapshot }
         milestones.observe(snapshot)
+        dailyStats.record(snapshot)
         if polling { checkCompetingController() }
         if visible && onScreen["flow", default: 0] > 0 { sampleSoCPower() }
         // Graphs sample at the update interval while on screen and every 30 s in the background.
