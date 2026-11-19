@@ -119,3 +119,48 @@ accessibility label. This is the largest remaining visual gap that can be closed
 update: MagSafe LED rules, clamshell discharge and info-level rotation still need the owner to install
 helper 4.1, USB/display power and MagSafe cable firmware have no data source on this Mac, and hover/drag
 checks need Accessibility permission. All 31 reference snapshots were regenerated in light and dark.
+
+## Bug-fix pass (19 Nov 2026, app 3.2.4 / helper 0.8.0-chargegarden.4.2)
+
+An independent read-only code review found ten issues; the nine real ones are fixed and each carries a
+regression test that was confirmed to fail against the old code (or is exercised by a check that pins the
+new behavior):
+
+- **Corrupt/hand-edited `/etc/batt.json` could crash-loop the daemon.** The file is loaded tolerantly but
+  the values were read raw: a limit outside 0–100 or a sailing delta below zero reached the strict setters
+  through the maintain loop (`restoreDisabledLimit`, Top-Up unplug restore, calibration's `SetUpperLimit`),
+  and the panic restarted under launchd on every tick. Limits are now clamped once where every reader
+  goes (`limitsLocked`), the Top-Up restore gained the same negative-delta guard its sibling action already
+  had, and `TestRestoreDisabledLimitSurvivesCorruptConfig` + `TestFileClampsCorruptLimitsOnRead` reproduce
+  the old panic verbatim.
+- **`uninstall --also-remove-config` left the calibration session behind** (`/etc/batt.state.json`), so a
+  reinstall could resume a paused calibration nobody started — a paused phase re-applies adapter/charging
+  control on its own every tick. The state file is now deleted with the rest of the helper's config.
+- **Calibration could hang at 100%**: the hold→post-hold transition disables the adapter once and only
+  logged a failure; the phase now re-checks and re-disables every tick like the discharge phase does
+  (`TestCalibrationPostHoldReDisablesAdapter`).
+- **Scheduler postpone defects**: postponing before the lead notification ran the task ~20 s late with no
+  lead notice, and a postpone message consumed after its occurrence had already run produced a phantom
+  notification (and, with the first fix done naively, an early run). Postpones now carry the occurrence
+  they target and re-arm the whole lead window; stale ones are dropped (`TestSchedulerPostponeDuringLeadWindow`,
+  `TestSchedulerDropsStalePostpone`). The control channel is also re-created per scheduler run, so an
+  exiting goroutine can no longer swallow a wake/skip meant for its successor.
+- **Menu bar items could not be ⌘-dragged out** — every tick forced them visible again, un-doing macOS's
+  standard removal gesture. Items now hide when their value empties and re-show only when content that
+  went away returns or Settings re-adds it; a removal persisted by autosave survives relaunch
+  (`StatusItemVisibility`, 5 new parity checks).
+- **A one-off helper error stayed in the status footer forever** even after the helper cleared it; the
+  recovery branch now also matches the `Helper: …` text it prints.
+- **Helper disconnects left stale published state** (calibration phase, config toggles, power modes, cached
+  diagnostics) until the next successful poll; one `clearHelperReadings()` path now covers the disconnect
+  catch and the in-app removal flow.
+- **Hardening**: `execute()` escalates to SIGKILL after a grace period so a SIGTERM-immune child can never
+  wedge the `busy`-holding install/remove flows; the bundled-helper path no longer force-unwraps a missing
+  resource into a launch crash.
+
+Checks: `scripts/build-app.sh` + `scripts/check-native.sh` (**208 native checks**, signature verified),
+`scripts/build-backend.sh` (**123 backend results**), `go test -race` and `go vet` clean, 0 build warnings.
+Installed as 3.2.4 to `~/Applications/ChargeGarden.app` (binary SHA matches the build) and smoke-tested
+against the live daemon. Helper **4.2 is bundled but not installed** (the owner declined the administrator
+password this session), so the installed daemon still runs 0.8.0-chargegarden.3.2 with debug logging: use
+*Update helper…* in the dashboard whenever you want the v4 feature set active.

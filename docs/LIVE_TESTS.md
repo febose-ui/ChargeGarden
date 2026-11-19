@@ -108,3 +108,20 @@ No screenshots or interaction results could be captured. These interactions rema
 - **Test 9 UI automation: still BLOCKED.** `probe` at 21:16: Accessibility for process listing PASS, Screen Recording BLOCKED ("could not create image from display"). Access to ChargeGarden's AX tree was still refused (`-25211`, and `-1719` for menu bar items). `popover` gave PRECOND (-25211) and `hold` gave PRECOND (bottom edge not found). The popover opened by the probe was closed again with `chargegarden://popover?state=closed`.
 - **Temperature units:** the earlier log divided by 100 instead of converting from tenths of a kelvin. Corrected above. No code change was needed.
 - **Power Flow Display/USB (parity row 15):** looked for a source, read-only. IOReport `Energy Model` has `DISP`/`DISPEXT` (the display *engine* inside the SoC, already counted in SoC). IOReport `backlight report` gives the panel backlight current (`MicroAmps value`), and the `AppleARMBacklight` node has calibration tables, but no LED voltage is exposed anywhere, so panel watts would be a guess. No USB port exposes a power-out reading: the port controllers report negotiation state only, and `PowerTelemetryData` holds system-level totals. Row 15 stays PARTIAL.
+
+## Bug-fix session (19 Nov 2026, 09:00–10:45, app 3.2.4 / bundled helper 4.2)
+
+Read-only baseline plus a code-fix pass; no hardware-changing action was run, and the helper
+update stayed off (the administrator password was declined), so the daemon below is unchanged.
+
+| Item | Reading |
+|---|---|
+| Starting state | working tree clean at `639776f` (app 3.2.3 installed); limit 80/75, adapter enabled, at the limit (80%, 0 mA, not charging), 35 °C heat protection on |
+| Baseline gate (before any edit) | build-backend **114** pass / 0 fail; build-app 0 warnings; check-native **203** + signature — everything green |
+| Review | independent read-only bug-hunt of the newest and least-exercised code paths (separate menu bar items, helper removal, URL gate, scheduler/calibration/config); 10 findings, 9 accepted as real, 1 judged unreachable |
+| Fixes | config limits clamped on read (maintain-loop crash-loop on corrupt `/etc/batt.json`); `--also-remove-config` now also deletes `batt.state.json`; calibration post-hold re-disables the adapter; scheduler postpone validated + lead-window correct + per-run control channel; ⌘-drag removal of menu bar items respected; stale `Helper: …` footer clears; helper-disconnect clears published state; SIGKILL escalation; no force-unwrapped helper path |
+| Regression proof | `TestRestoreDisabledLimitSurvivesCorruptConfig` and `TestFileClampsCorruptLimitsOnRead` were run against the un-clamped code and **panicked exactly as reported** ("charge limits must satisfy 0 <= lower <= upper <= 100"), then passed with the fix; the scheduler/calibration/removal tests target the new paths and are pinned by `TestSchedulerPostponeDuringLeadWindow`, `TestSchedulerDropsStalePostpone`, `TestCalibrationPostHoldReDisablesAdapter` and the extended `TestRemoveHelperConfig` |
+| Final gate | build-backend **123** pass / 0 fail (119 tests + 4 packages), `go test -race` daemon/config/client ok (it first caught a real race in the new control-channel snapshot, fixed by taking it under the mutex), `go vet` clean, build-app 0 warnings, check-native **208** + signature |
+| Install | `scripts/install-local.sh` → **3.2.4** at `~/Applications/ChargeGarden.app`, old copy trashed, binary SHA `af2b4082…` matches `build/`, app running (PID 97468) |
+| Smoke (read-only) | 15 s after relaunch: process alive, limit still 80/75, adapter enabled, zero errors in `log show --last 2m --predicate 'process == "ChargeGarden"'`; battery 80% / 31.45 °C at the check |
+| Not done | helper 4.2 NOT installed (password declined → daemon remains 0.8.0-chargegarden.3.2, debug logging, no v4 LED rules); no discharge/calibration/sleep/lid actions; no interactive UI inspection (no Accessibility/Screen Recording permission) |

@@ -124,10 +124,10 @@ Baseline counts (sub-option rows): WORKS 46 · PARTIAL 39 · MISSING 14 · NOT P
 
 ---
 
-## Part B — Current status (14 Nov 2026 22:10, app 3.2.2; row 13/15 updated 17 Nov 2026, app 3.2.3)
+## Part B — Current status (14 Nov 2026 22:10, app 3.2.2; row 13/15 updated 17 Nov 2026, app 3.2.3; version re-checked 19 Nov 2026, app 3.2.4)
 
 **Read this first.** The app (3.2.2) is installed and running. The root helper that is *running* is still
-the old one (`0.8.0-chargegarden.3.2`, garden v3): installing the new helper (`…chargegarden.4.1`, garden v4,
+the old one (`0.8.0-chargegarden.3.2`, garden v3): installing the new helper (`…chargegarden.4.2`, garden v4,
 bundled inside the app) needs an administrator password, which was not available during this run. Every row
 that depends on helper v4 is marked **NEEDS HELPER UPDATE**: the code is built and unit-tested, but it is not
 doing anything on this Mac yet. One click fixes all of them: Dashboard → *Update helper…* → password.
@@ -164,7 +164,7 @@ Layout was reviewed from offscreen renders (Part C2); interactions (hover, drag,
 | 12 | — popover widget Full / Compact | WORKS | Code. |
 | 12 | — High Power Mode | NOT POSSIBLE ON THIS MAC | MacBook Air M4; actions refuse with a clear message (Unit). |
 | 13 | Menu bar — icon styles incl. none, Show Percentage, LPM tint, Health/Specs/Adapter/Status items, reorder, hide icon per item, spacing 0–20 pt, interval 2–20 s, right-click choices, Reset, Clear All, Don't Show rule | WORKS | Unit (6 checks) + Code. The fake "Compact Battery" style is gone. |
-| 13 | — each value as its own menu bar item | WORKS (opt-in) | Settings → Menu Bar → Fine-tune → *Separate Menu Bar Items* (3.2.3, off by default). Each value except the percentage gets its own status item with an autosave name, so it can be ⌘-dragged and stays put after a relaunch. Changing the list in Settings lines the items up in list order again. Status-only items hide while inactive. Unit (7 parity checks for the split, position rules and default). **Not seen on screen**: no Screen Recording/AX access, and this Mac's menu bar shows only the percentage, so owner check 11b. The shared item stays the default because it redraws the least. |
+| 13 | — each value as its own menu bar item | WORKS (opt-in) | Settings → Menu Bar → Fine-tune → *Separate Menu Bar Items* (3.2.3, off by default). Each value except the percentage gets its own status item with an autosave name, so it can be ⌘-dragged and stays put after a relaunch. Changing the list in Settings lines the items up in list order again. Status-only items hide while inactive. Unit (12 parity checks for the split, position rules, default and the ⌘-drag-removal policy). **Not seen on screen**: no Screen Recording/AX access, and this Mac's menu bar shows only the percentage, so owner check 11b. The shared item stays the default because it redraws the least. |
 | 14 | Popover — edit mode (button + press-and-hold bottom edge), add/remove/drag, Specifications row picker, five graphs, Status widget, three presets, Show Percentage, Show on Startup | WORKS | Unit (6 checks: presets match the spec, every catalog entry renders a real widget). Gestures and drag unseen → owner checklist. |
 | 15 | Power Flow — four-case diagram, click Mac for breakdown, stream badge, < 1 W hidden, dashboard bar | WORKS | Unit (7 checks). |
 | 15 | — SoC / Display / USB / Other | PARTIAL | SoC (IOReport) and Other are real. **Display and USB rows only appear if macOS reports them; this Mac reports neither**, so here the breakdown is SoC + Other. No data source found. Re-checked 17 Nov 21:20 (read-only): IOReport `backlight report` gives the backlight current in µA, but no LED voltage is exposed, so watts would be a guess. `Energy Model` `DISP`/`DISPEXT` is the display engine inside the SoC. No USB port reports power out. See `docs/LIVE_TESTS.md` re-check session. |
@@ -235,7 +235,7 @@ on this Mac. I did not change it (it is yours to change).
 ## Part D — Needs owner
 
 1. **Update the helper (blocks five rows).** Open the Dashboard → *Update helper…* → enter your password. Then run
-   `"/Library/Application Support/ChargeGarden/batt" version` → expect Daemon `0.8.0-chargegarden.4.1`, and
+   `"/Library/Application Support/ChargeGarden/batt" version` → expect Daemon `0.8.0-chargegarden.4.2`, and
    `batt status` → Upper limit 80 %. `ps aux | grep "batt daemon"` should no longer show `--log-level=debug`.
 2. **Shortcuts app.** Open Shortcuts → new shortcut → search "ChargeGarden". Expect 17 actions. Run *Get Charge Limit* → 80.
 2b. **macOS Charge Limit.** System Settings → Battery → Charging is set to 80 %. Raise it to 100 % if you want Top Up and Calibration to go past 80 %.
