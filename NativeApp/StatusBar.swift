@@ -60,6 +60,20 @@ enum StatusIcon {
 }
 
 /// How menu bar values are split between the main item and items of their own.
+/// Status-item visibility policy. ⌘-dragging an item out of the menu bar is the standard way to
+/// remove it, and macOS records that in the item's autosave instead of telling the app. So the
+/// controller hides an item when its content goes away, and re-shows it only when content that
+/// was absent comes back (or when a settings change re-adds it) — never on a steady tick, which
+/// would resurrect an item seconds after the user removed it.
+enum StatusItemVisibility {
+    enum Change: Equatable { case none, hide, show }
+    /// `previouslyPresent` is nil until the first observation after launch or a rebuild: unknown
+    /// state never forces an item anywhere, so a persisted removal survives the relaunch.
+    static func change(isVisible: Bool, previouslyPresent: Bool?, present: Bool) -> Change {
+        if !present { return isVisible ? .hide : .none }
+        return previouslyPresent == false && !isVisible ? .show : .none
+    }
+}
 enum MenuBarLayout {
     /// With separate items on, only the percentage stays beside the main icon; every other value gets
     /// its own status item, in list order.
@@ -111,6 +125,11 @@ enum MenuBarLayout {
     /// Value item order as last laid out; nil until the first layout after launch.
     private var valueOrder: [String]?
     private var valueTextKeys: [String: String] = [:]
+    /// Whether each item's content was present on the previous update; nil/absent until first seen,
+    /// so a relaunch never force-shows an item the user removed (see StatusItemVisibility).
+    private var itemWasPresent: [String: Bool] = [:]
+    /// Whether the main item's content (icon or text) was present on the previous update.
+    private var mainWasPresent: Bool?
     static let liveMetrics: Set<String> = ["temperature", "power", "voltage", "current", "system", "adapterPower", "adapterVoltage", "adapterCurrent", "remaining", "hardware"]
     init(model: BatteryModel) {
         self.model = model; super.init()
@@ -170,8 +189,13 @@ enum MenuBarLayout {
         let battery = menuSnapshot ?? model.battery
         let layout = MenuBarLayout.split(preferences.menuItems, separate: preferences.separateMenuItems)
         let hasText = !layout.main.isEmpty
-        let shouldShow = preferences.iconStyle != "none" || hasText
-        if item.isVisible != shouldShow { item.isVisible = shouldShow }
+        let present = preferences.iconStyle != "none" || hasText
+        switch StatusItemVisibility.change(isVisible: item.isVisible, previouslyPresent: mainWasPresent, present: present) {
+        case .hide: item.isVisible = false
+        case .show: item.isVisible = true
+        case .none: break
+        }
+        mainWasPresent = present
         let lowPowerOn = (battery.plugged && model.lowPowerAdapter) || (!battery.plugged && model.lowPowerBattery)
         let tint: NSColor? = preferences.lowPowerTint && lowPowerOn ? .systemYellow : nil
         let state = model.liveState
@@ -227,7 +251,7 @@ enum MenuBarLayout {
             if forget {
                 for key in Set(keys + (valueOrder ?? [])) { MenuBarLayout.positionDefaultsKeys(key).forEach(UserDefaults.standard.removeObject(forKey:)) }
             }
-            valueItems = [:]; valueTextKeys = [:]
+            valueItems = [:]; valueTextKeys = [:]; itemWasPresent = [:]
             // macOS places each new item left of the ones created before it (and the main item is
             // created first), so creating them in reverse reads left to right in list order.
             for key in keys.reversed() {
@@ -245,7 +269,12 @@ enum MenuBarLayout {
         for key in keys {
             guard let item = valueItems[key], let button = item.button else { continue }
             let value = model.metric(key, battery: battery)
-            if item.isVisible != !value.isEmpty { item.isVisible = !value.isEmpty }
+            switch StatusItemVisibility.change(isVisible: item.isVisible, previouslyPresent: itemWasPresent[key], present: !value.isEmpty) {
+            case .hide: item.isVisible = false
+            case .show: item.isVisible = true
+            case .none: break
+            }
+            itemWasPresent[key] = !value.isEmpty
             let showIcon = !hiddenIcons.contains(key)
             let textKey = "\(tinted)|\(showIcon)|\(value)"
             guard !value.isEmpty, textKey != valueTextKeys[key] else { continue }

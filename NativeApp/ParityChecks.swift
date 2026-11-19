@@ -116,6 +116,14 @@ import Foundation
         check(!MenuBarLayout.forgetsPositions(previous: nil, next: ["power", "temperature"]), "Relaunch keeps ⌘-dragged positions")
         check(!MenuBarLayout.forgetsPositions(previous: ["power", "temperature"], next: ["power", "temperature"]), "A redraw keeps ⌘-dragged positions")
         check(MenuBarLayout.forgetsPositions(previous: ["power", "temperature"], next: ["temperature", "power"]) && MenuBarLayout.forgetsPositions(previous: [], next: ["power"]), "Changing the list in Settings lines items up in list order again")
+        // ⌘-dragging an item out of the menu bar is the standard removal gesture and macOS never
+        // tells the app, so steady ticks must not resurrect a removed item; only content that went
+        // away and comes back (or a settings change) re-shows it.
+        check(StatusItemVisibility.change(isVisible: true, previouslyPresent: true, present: false) == .hide, "An item hides when its value empties")
+        check(StatusItemVisibility.change(isVisible: false, previouslyPresent: false, present: true) == .show, "An item returns when its value comes back")
+        check(StatusItemVisibility.change(isVisible: false, previouslyPresent: true, present: true) == .none, "A ⌘-dragged-out item is not resurrected by steady ticks")
+        check(StatusItemVisibility.change(isVisible: false, previouslyPresent: nil, present: true) == .none, "A removal persisted across relaunch is respected")
+        check(StatusItemVisibility.change(isVisible: true, previouslyPresent: nil, present: true) == .none, "A first observation never forces visibility")
         check(Set(menuList.map(MenuBarLayout.autosaveName)).count == menuList.count && MenuBarLayout.positionDefaultsKeys("power").allSatisfy { $0.hasSuffix("ChargeGarden.value.power") }, "Each value item has its own saved position")
 
         // Model-level behaviour with the fake helper.

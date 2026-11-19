@@ -14,7 +14,17 @@ func execute(_ executable: String, _ arguments: [String], timeout: Double = 15) 
             process.standardOutput = pipe; process.standardError = pipe
             do {
                 try process.run()
-                DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { if process.isRunning { process.terminate() } }
+                DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+                    if process.isRunning {
+                        process.terminate()
+                        // A child that ignores SIGTERM would leave readDataToEndOfFile blocked and
+                        // both callers (helper install/remove) hold `busy` across this await.
+                        // Escalate after a grace period so the caller always resumes.
+                        DispatchQueue.global().asyncAfter(deadline: .now() + 2) {
+                            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+                        }
+                    }
+                }
                 let data = pipe.fileHandleForReading.readDataToEndOfFile()
                 process.waitUntilExit()
                 continuation.resume(returning: CommandResult(code: process.terminationStatus, output: String(decoding: data, as: UTF8.self)))
@@ -121,7 +131,12 @@ protocol ChargingBackend {
 }
 struct LiveBackend: ChargingBackend {
     static let installed = "/Library/Application Support/ChargeGarden/batt"
-    var executable: String { FileManager.default.isExecutableFile(atPath: Self.installed) ? Self.installed : Bundle.main.path(forResource: "batt", ofType: nil)! }
+    var executable: String {
+        if FileManager.default.isExecutableFile(atPath: Self.installed) { return Self.installed }
+        // The bundled resource is missing only in a broken build. Returning the installed path
+        // (whose launch then fails with a readable error) beats force-unwrapping into a crash.
+        return Bundle.main.path(forResource: "batt", ofType: nil) ?? Self.installed
+    }
     func request(_ endpoint: String, payload: [String: Any]? = nil) async throws -> Data {
         // In-process HTTP over the helper's Unix socket. This used to spawn /usr/bin/curl for every
         // request (5–8 processes per refresh), which was the app's largest battery cost.

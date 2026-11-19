@@ -47,10 +47,7 @@ extension BatteryModel {
             ready = false
             gardenReady = false
             helperCurrent = false
-            care = nil
-            config = [:]
-            calibration = [:]
-            careValues = [:]
+            clearHelperReadings()
             message = "Charging helper removed. Charging is back under macOS control; reinstall the helper to manage your limit again."
             Notifier.post("Charging Helper Removed", "ChargeGarden no longer controls charging. Reinstall the helper to manage your charge limit again.", id: "helper-removed")
         } else {

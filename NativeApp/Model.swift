@@ -107,6 +107,18 @@ import ServiceManagement
         default: return "Idle"
         }
     }
+    /// Drops every reading that came from the helper. Used when the socket dies or the helper is
+    /// removed: without this the published dictionaries kept their last values, so the app went on
+    /// showing a calibration phase, config toggles and power modes from a helper that no longer
+    /// exists.
+    func clearHelperReadings() {
+        care = nil
+        config = [:]
+        calibration = [:]
+        careValues = [:]
+        powerModes = [:]
+        lastConfigData = nil; lastCareData = nil; lastCalibrationData = nil; lastPowerData = nil
+    }
     /// macOS Low Power Mode is available (every Apple silicon MacBook on macOS 12+).
     var lowPowerSupported: Bool { powerModes["lowSupported"] as? Bool ?? true }
     /// ChargeGarden (through its helper) is currently keeping the Mac awake.
@@ -319,14 +331,15 @@ import ServiceManagement
                 calibration = object["calibration"] as? [String: Any] ?? [:]; lastCalibrationData = data
             }
             if let error = care?.lastError, !error.isEmpty { update(\.message, "Helper: " + error) }
-            else if message == "Connecting to charging helper…" || message.hasPrefix("Install") { message = helperCurrent ? "Charging helper connected" : gardenReady ? "Charging helper connected · an update is available (MagSafe LED colours, clamshell discharge, quieter logging)." : "Update the helper to enable the new battery-care features." }
+            else if message == "Connecting to charging helper…" || message.hasPrefix("Install") || message.hasPrefix("Helper: ") { message = helperCurrent ? "Charging helper connected" : gardenReady ? "Charging helper connected · an update is available (MagSafe LED colours, clamshell discharge, quieter logging)." : "Update the helper to enable the new battery-care features." }
             updateDisplayAssertion()
             sleepExtras.synchronize(model: self)
             if polling { evaluateNotices(); await resumeAfterAppClosedIfNeeded(); await reportExternalDisplayIfNeeded() }
             await runDueSchedules(now: Date())
         } catch {
             update(\.ready, false); update(\.gardenReady, false); update(\.capabilities, Capabilities())
-            lastConfigData = nil; lastCareData = nil; lastCalibrationData = nil; lastCompatibilityRead = .distantPast
+            clearHelperReadings()
+            lastCompatibilityRead = .distantPast
             if message == "Connecting to charging helper…" || message == "Charging helper connected" { message = "Install or reconnect the charging helper to enable controls." }
             lastDetailsError = error.localizedDescription
         }
