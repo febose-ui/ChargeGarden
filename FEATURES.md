@@ -1,4 +1,4 @@
-# ChargeGarden 3.2.4 feature coverage
+# ChargeGarden 3.2.5 feature coverage
 
 Objective: independently implement equivalent battery-care capabilities, following the user’s clarification; preserve ChargeGarden’s own identity rather than pursue literal visual or commercial-service replication.
 
@@ -39,10 +39,10 @@ Reference: installed AlDente **1.40.1**, checked against its public [feature des
 
 Version 3.0.1 uses physical adapter presence for discharge/top-up and manual-sleep policies, restores sleep/adapter state after unplug, keeps paused calibration in control, restores charging on resume and restores the saved target/adapter on calibration errors. Charge-target changes now use one helper transaction with validation and configuration rollback. Ending Top Up with a different target preserves the original sailing width. The individual Start Discharge shortcut uses the current target and validates its preconditions; Get State returns reference-style mode names. Helper setup waits for readiness and preserves useful error messages. Mock SMC controllers use fixture battery levels rather than live host telemetry.
 
-## Verified (current build — 3.2.4, 19 Nov 2026)
+## Verified (current build — 3.2.5, 19 Nov 2026)
 
-- **208 native checks**, including separate menu bar item layout (⌘-drag removal now respected), migration, telemetry units, runtime estimates, schedules, URL actions and their confirmation gate, profile verification/rollback, saturation milestones, backend failure handling, widget order and the Health Gauge.
-- **123 backend results** (119 tests + 4 package results) across daemon, client, config and SMC packages, plus the `cmd/batt` uninstall tests, including charge saturation, sailing, top-up holding until unplugged, heat timing, manual sleep escape conditions, energy plist parsing, validated power commands, clamped corrupt config limits, scheduler postpone/wake correctness and calibration post-hold adapter recovery.
+- **214 native checks**, including separate menu bar item layout (⌘-drag removal now respected), migration, telemetry units, runtime estimates, schedules, URL actions and their confirmation gate, profile verification/rollback (sleep-flag drift included), saturation milestones, backend failure handling, widget order, the Health Gauge and honest adapter/sailing-band values.
+- **131 backend results** (127 tests + 4 package results) across daemon, client, config and SMC packages, plus the `cmd/batt` uninstall tests, including charge saturation, sailing, top-up holding until unplugged, heat timing, manual sleep escape conditions, energy plist parsing, validated power commands, clamped corrupt config limits, clamped disable-window sailing deltas, a read-only `schedule show` endpoint, firmware-mode sailing-disabled limits, scheduler postpone/wake correctness and calibration post-hold adapter recovery.
 - `go test -race` on daemon/config/client passes. `go vet ./...` is clean.
 - App Intents export contains **13 discoverable actions**: the reference's 12 individual actions plus Control Battery. They call the model directly and are never subject to the URL-confirmation gate.
 - The full UI was rendered offscreen in light and dark into `docs/snapshots/` (31 images: every page, popover, onboarding and status icons) and reviewed. Hover, drag and press-and-hold interactions cannot be captured offscreen and remain manual checks.

@@ -124,10 +124,10 @@ Baseline counts (sub-option rows): WORKS 46 · PARTIAL 39 · MISSING 14 · NOT P
 
 ---
 
-## Part B — Current status (14 Nov 2026 22:10, app 3.2.2; row 13/15 updated 17 Nov 2026, app 3.2.3; version re-checked 19 Nov 2026, app 3.2.4)
+## Part B — Current status (14 Nov 2026 22:10, app 3.2.2; row 13/15 updated 17 Nov 2026, app 3.2.3; version re-checked 19 Nov 2026, app 3.2.5)
 
 **Read this first.** The app (3.2.2) is installed and running. The root helper that is *running* is still
-the old one (`0.8.0-chargegarden.3.2`, garden v3): installing the new helper (`…chargegarden.4.2`, garden v4,
+the old one (`0.8.0-chargegarden.3.2`, garden v3): installing the new helper (`…chargegarden.4.3`, garden v4,
 bundled inside the app) needs an administrator password, which was not available during this run. Every row
 that depends on helper v4 is marked **NEEDS HELPER UPDATE**: the code is built and unit-tested, but it is not
 doing anything on this Mac yet. One click fixes all of them: Dashboard → *Update helper…* → password.
@@ -235,7 +235,7 @@ on this Mac. I did not change it (it is yours to change).
 ## Part D — Needs owner
 
 1. **Update the helper (blocks five rows).** Open the Dashboard → *Update helper…* → enter your password. Then run
-   `"/Library/Application Support/ChargeGarden/batt" version` → expect Daemon `0.8.0-chargegarden.4.2`, and
+   `"/Library/Application Support/ChargeGarden/batt" version` → expect Daemon `0.8.0-chargegarden.4.3`, and
    `batt status` → Upper limit 80 %. `ps aux | grep "batt daemon"` should no longer show `--log-level=debug`.
 2. **Shortcuts app.** Open Shortcuts → new shortcut → search "ChargeGarden". Expect 17 actions. Run *Get Charge Limit* → 80.
 2b. **macOS Charge Limit.** System Settings → Battery → Charging is set to 80 %. Raise it to 100 % if you want Top Up and Calibration to go past 80 %.

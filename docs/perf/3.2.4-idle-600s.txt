@@ -1,0 +1,4 @@
+ChargeGarden 3.2.4 idle measurement (19 Nov 2026, PID 97468, popover/dashboard closed, helper 3.2 connected)
+footprint --sample 30s x 600s: 21 samples, min 64.3 MB / max 66.1 MB / spread 1792 KB -> flat
+ps cputime before 0:03.04, after 600s 0:03.27 -> 0.23 s CPU / 600 s = 0.04% (baseline 3.2.1: 0.06%)
+battery at the 80% limit, 0 mA, ~30.6 C during the window

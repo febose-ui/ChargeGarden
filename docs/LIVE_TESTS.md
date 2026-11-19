@@ -125,3 +125,21 @@ update stayed off (the administrator password was declined), so the daemon below
 | Install | `scripts/install-local.sh` → **3.2.4** at `~/Applications/ChargeGarden.app`, old copy trashed, binary SHA `af2b4082…` matches `build/`, app running (PID 97468) |
 | Smoke (read-only) | 15 s after relaunch: process alive, limit still 80/75, adapter enabled, zero errors in `log show --last 2m --predicate 'process == "ChargeGarden"'`; battery 80% / 31.45 °C at the check |
 | Not done | helper 4.2 NOT installed (password declined → daemon remains 0.8.0-chargegarden.3.2, debug logging, no v4 LED rules); no discharge/calibration/sleep/lid actions; no interactive UI inspection (no Accessibility/Screen Recording permission) |
+
+## Round-2 bug-fix session (19 Nov 2026, 11:00–12:00, app 3.2.5 / bundled helper 4.3)
+
+Second review pass over the files round 1 did not cover (Widgets, Policy, Guidance, Longevity,
+Milestones, Intents, Core, SoCPower, ReferenceLayout/SettingsViews, Popover/PowerFlow, and the Go
+packages outside the daemon fixes). Read-only; no hardware action; helper update still declined.
+
+| Item | Reading |
+|---|---|
+| Findings | 3 real bugs + 5 honesty nits; one suspicion judged a dead-value mismatch only (defaultFileConfig calibration fields are never read on a daemon path) |
+| `batt schedule show` | used the mutating PUT whose empty cron means "disable" — it silently deleted the saved schedule. New read-only `GET /schedule` (`showSchedule`), client `ScheduleShow()`, CLI prints the cron + next runs. Regression: `TestShowScheduleEndpointIsReadOnly` (route absent pre-fix). Live against the still-installed v3 daemon: readable `failed to read schedule: 404 not found`, config untouched |
+| Disable-window delta | `batt disable --for 1h` (upper→100) then `batt lower-limit-delta 90` (valid: 100−90=10) left a delta the timer restore couldn't apply — `SetUpperLimit(80)` → `SetLimits(80, −10)` panic → launchd crash-loop. Regression: `TestRestoreDisabledLimitClampsOversizedDelta` reproduced the panic verbatim pre-fix |
+| Firmware sailing-off | `lower == upper` (sailing disabled, a state the app itself sends via `lower-limit-delta 0`) was rejected by `EnsureFirmwareChargeLimit`, so firmware-mode Macs enforced no limit and logged an error every 10 s; paused calibration firmware path passed `(target, target)` with the same defect. `firmwareLimitRange` degrades to `upper−1…upper`. Regressions: `TestFirmwareLimitRange` + `TestMaintainFirmwareChargeLimitWithSailingDisabled` (failed pre-fix with `invalid firmware charge limits 80/80`) |
+| Honesty nits | onboarding sailing copy reports the actual range; longevity predicate includes `preventIdleSleep`; adapter V/A menu items hide while unplugged; degenerate sailing band draws nothing (graph, slider, Charge Ring); sailing stepper clamps a CLI-set display value |
+| Final gate | build-backend **131 pass / 0 fail** (127 tests + 4 pkgs), `go test -race` daemon/config/client ok, `go vet` clean, build-app 0 warnings, check-native **214** + signature |
+| Perf | idle re-measurement of the fixes build: **0.23 s CPU / 600 s = 0.04%**, footprint 21 samples 64.3–66.1 MB flat (`docs/perf/3.2.4-idle-600s.txt`); baseline was 0.06% |
+| Install | `scripts/install-local.sh` → **3.2.5** (old copy trashed, binary SHA `8922cc8f…` matches build/, PID 69342); smoke: alive, limit 80/75 unchanged, zero `log show` errors; website `npm run check` 3+83 pass |
+| Not done | helper 4.3 NOT installed (password card declined a third time — not asked again); no discharge/calibration/sleep/lid actions; no interactive UI inspection |

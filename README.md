@@ -167,3 +167,40 @@ Installed as 3.2.4 to `~/Applications/ChargeGarden.app` (binary SHA matches the 
 against the live daemon. Helper **4.2 is bundled but not installed** (the owner declined the administrator
 password this session), so the installed daemon still runs 0.8.0-chargegarden.3.2 with debug logging: use
 *Update helper…* in the dashboard whenever you want the v4 feature set active.
+
+### Round 2 (same day, app 3.2.5 / helper 0.8.0-chargegarden.4.3)
+
+A second review pass covered every file the first one did not (widgets, policy, guidance, longevity,
+intents, persistence, SoC power, popover/Power Flow, and the Go packages outside the daemon fixes).
+Three more real bugs, each with a regression test proven to fail against the old code:
+
+- **`batt schedule show` deleted the calibration schedule.** The read command reused the mutating
+  `PUT /schedule`, whose empty cron means "disable" — checking your next runs silently wiped the saved
+  cron and stopped the scheduler. A read-only `GET /schedule` endpoint now backs `schedule show` (and
+  bare `batt schedule`), reporting the cron expression and its next runs; against an old daemon it
+  returns a readable 404-style error instead of deleting anything.
+- **A second maintain-loop crash path.** The sailing delta is validated against the upper limit in
+  force when it is set; a temporary disable raises that to 100, so a delta accepted during the window
+  (e.g. 90) could exceed the saved limit the timer restores — `batt disable --for 1h` then
+  `batt lower-limit-delta 90` panicked the helper into a launchd crash-loop when the timer elapsed.
+  The restore now clamps the delta to keep the lower limit at or above 10 (the same floor the delta
+  setter enforces).
+- **Firmware-mode Macs enforced no charge limit at all with sailing disabled.** `lower == upper` is
+  the codebase's own representation of "sailing off", but the firmware reconciler rejected it, so
+  firmware-limited Macs charged to 100% while the app claimed a limit, logging an error every tick.
+  The narrowest representable window (`upper-1…upper`) is programmed instead; the paused-calibration
+  firmware path had the same defect and is fixed by the same helper.
+
+Honesty nits also fixed: the onboarding summary reported the sailing *width* as if it were the range
+(now "Sailing range set to 55–60%"); the Longevity profile claim now drops if any applied sleep flag
+drifts via the CLI; adapter voltage/current menu bar items hide while unplugged instead of showing
+live-looking zeros; a degenerate sailing band (CLI limit below 20) draws nothing instead of inverted
+geometry in the graph, slider and Charge Ring; and the sailing stepper displays a CLI-set value
+outside its own bounds clamped.
+
+Checks after both rounds: **214 native checks** + signature, **131 backend results**,
+`go test -race` and `go vet` clean, 0 build warnings. Idle CPU of the shipped build re-measured at
+**0.23 s / 600 s (0.04%)** with a flat 64.3–66.1 MB footprint (`docs/perf/3.2.4-idle-600s.txt`).
+Installed as 3.2.5 and smoke-tested against the live daemon. Helper **4.3 is bundled but not
+installed** (administrator password declined again this session): use *Update helper…* in the
+dashboard whenever you want the v4 feature set active.
