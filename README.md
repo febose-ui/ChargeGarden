@@ -204,3 +204,28 @@ Checks after both rounds: **214 native checks** + signature, **131 backend resul
 Installed as 3.2.5 and smoke-tested against the live daemon. Helper **4.3 is bundled but not
 installed** (administrator password declined again this session): use *Update helper…* in the
 dashboard whenever you want the v4 feature set active.
+
+## Battery Insights (19 Nov 2026, app 3.2.6)
+
+A new **Insights** page (sidebar → Battery Care) — the first features ChargeGarden has that the reference app
+doesn't, all derived from recorded data:
+
+- **Charging Today**: hours plugged in / on battery / at or above the limit with an honest "of X h recorded"
+  (gaps while the app was closed or the Mac asleep are excluded, never assumed), the average level, and the
+  day's charging sessions with duration, gained % and average charge watts.
+- **Battery Health Trend**: a new per-day record (one row per day of max capacity, health, cycles) with a
+  capacity chart, a decline-rate estimate of when the battery reaches 80% of design, and a cycle-rate
+  projection to the next 100-cycle milestone. Short (<3 weeks) or flat records are reported as
+  "Collecting — N of 21 days" instead of being extrapolated to invented dates.
+- **Charge Before…**: "be fully charged by 08:00" — measures your real charging rate from the last 3 hours,
+  computes the one-shot Top Up start time (plus a 20-minute margin), and schedules it through the existing
+  one-shot schedule system. Impossible deadlines start immediately and say so; no measured rate asks you to
+  plug in first.
+- **Export**: the last day of telemetry and the daily history as plain CSV.
+
+All app-side, no helper update needed, hardware-untouched. 22 new native checks cover the math
+(exposure step-sampling and gap exclusion, session splitting, trend gating, rate conversion, plan start
+times, CSV shape, one-row-per-day persistence) — **236 native checks** total, 131 backend results
+(unchanged), race/vet clean, 0 build warnings. Offscreen snapshots of the new page are in `docs/snapshots/`
+(light and dark). The daily record starts collecting the moment the app runs; trend projections appear as
+the record grows.

@@ -124,7 +124,7 @@ Baseline counts (sub-option rows): WORKS 46 · PARTIAL 39 · MISSING 14 · NOT P
 
 ---
 
-## Part B — Current status (14 Nov 2026 22:10, app 3.2.2; row 13/15 updated 17 Nov 2026, app 3.2.3; version re-checked 19 Nov 2026, app 3.2.5)
+## Part B — Current status (14 Nov 2026 22:10, app 3.2.2; row 13/15 updated 17 Nov 2026, app 3.2.3; version re-checked 19 Nov 2026, app 3.2.6)
 
 **Read this first.** The app (3.2.2) is installed and running. The root helper that is *running* is still
 the old one (`0.8.0-chargegarden.3.2`, garden v3): installing the new helper (`…chargegarden.4.3`, garden v4,

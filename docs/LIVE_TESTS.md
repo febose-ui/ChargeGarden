@@ -143,3 +143,16 @@ packages outside the daemon fixes). Read-only; no hardware action; helper update
 | Perf | idle re-measurement of the fixes build: **0.23 s CPU / 600 s = 0.04%**, footprint 21 samples 64.3–66.1 MB flat (`docs/perf/3.2.4-idle-600s.txt`); baseline was 0.06% |
 | Install | `scripts/install-local.sh` → **3.2.5** (old copy trashed, binary SHA `8922cc8f…` matches build/, PID 69342); smoke: alive, limit 80/75 unchanged, zero `log show` errors; website `npm run check` 3+83 pass |
 | Not done | helper 4.3 NOT installed (password card declined a third time — not asked again); no discharge/calibration/sleep/lid actions; no interactive UI inspection |
+
+## Battery Insights feature session (19 Nov 2026, 12:20–13:10, app 3.2.6)
+
+New functionality, app-side only; no helper change, no hardware action; helper update still declined.
+
+| Item | Reading |
+|---|---|
+| Feature | Insights page (sidebar → Battery Care): Charging Today (plug/battery/at-limit exposure, sessions), Battery Health Trend (new per-day record), Charge Before… planner (one-shot Top Up timed by the measured rate), CSV export |
+| Gate | build-app 0 warnings; check-native **236** + signature (22 new checks: exposure step-sampling + gap exclusion, session splitting incl. gap-split, plug-state inference, trend gating, rate conversion, plan start math, CSV shape, one-row-per-day persistence). Backend unchanged: **131 results**, race/vet clean from round 2 |
+| Fix-ups during development | exposure originally clamped every interval to 15 min instead of skipping unknown gaps (caught by its own new check); two check fixtures used spacing/gaps outside the functions' honest thresholds — the checks caught those too, which is what they are for |
+| Snapshots | `docs/snapshots/` regenerated (33 files incl. `light/dark-page-insights.png`, 156–162 KB renders reviewed for size/success; no visual inspection available in this session) |
+| Install + live smoke | installed **3.2.6** (old copy trashed, binary SHA `772328b0…` matches build/, PID 3009); zero `log show` errors; limit 80/75 unchanged; **`daily-stats.json` created immediately with a real row** — health 81%, max capacity 3743 mAh, 669 cycles, design 4629 (2026-11-19) |
+| Honest limits | trend projections stay in "Collecting — N of 21 days" state until the record grows (by design); planner rate needs real charging samples from the last 3 h; legacy telemetry samples (pre-plugged-flag) infer plug state from watts, 0 W unknown |

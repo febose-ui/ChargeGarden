@@ -1,4 +1,4 @@
-# ChargeGarden 3.2.5 feature coverage
+# ChargeGarden 3.2.6 feature coverage
 
 Objective: independently implement equivalent battery-care capabilities, following the user’s clarification; preserve ChargeGarden’s own identity rather than pursue literal visual or commercial-service replication.
 
@@ -39,9 +39,9 @@ Reference: installed AlDente **1.40.1**, checked against its public [feature des
 
 Version 3.0.1 uses physical adapter presence for discharge/top-up and manual-sleep policies, restores sleep/adapter state after unplug, keeps paused calibration in control, restores charging on resume and restores the saved target/adapter on calibration errors. Charge-target changes now use one helper transaction with validation and configuration rollback. Ending Top Up with a different target preserves the original sailing width. The individual Start Discharge shortcut uses the current target and validates its preconditions; Get State returns reference-style mode names. Helper setup waits for readiness and preserves useful error messages. Mock SMC controllers use fixture battery levels rather than live host telemetry.
 
-## Verified (current build — 3.2.5, 19 Nov 2026)
+## Verified (current build — 3.2.6, 19 Nov 2026)
 
-- **214 native checks**, including separate menu bar item layout (⌘-drag removal now respected), migration, telemetry units, runtime estimates, schedules, URL actions and their confirmation gate, profile verification/rollback (sleep-flag drift included), saturation milestones, backend failure handling, widget order, the Health Gauge and honest adapter/sailing-band values.
+- **236 native checks**, including separate menu bar item layout (⌘-drag removal now respected), migration, telemetry units, runtime estimates, schedules, URL actions and their confirmation gate, profile verification/rollback (sleep-flag drift included), saturation milestones, backend failure handling, widget order, the Health Gauge, honest adapter/sailing-band values and the full Battery Insights math (exposure, sessions, trends, planner, CSV, daily record).
 - **131 backend results** (127 tests + 4 package results) across daemon, client, config and SMC packages, plus the `cmd/batt` uninstall tests, including charge saturation, sailing, top-up holding until unplugged, heat timing, manual sleep escape conditions, energy plist parsing, validated power commands, clamped corrupt config limits, clamped disable-window sailing deltas, a read-only `schedule show` endpoint, firmware-mode sailing-disabled limits, scheduler postpone/wake correctness and calibration post-hold adapter recovery.
 - `go test -race` on daemon/config/client passes. `go vet ./...` is clean.
 - App Intents export contains **13 discoverable actions**: the reference's 12 individual actions plus Control Battery. They call the model directly and are never subject to the URL-confirmation gate.
@@ -110,3 +110,14 @@ Checked against all 817 AlDente 1.40.1 interface strings in `audit/reference-inv
 Closed since: **in-app helper removal** now exists under General → Setup (confirmation, keeps config by default, optional "also delete helper settings"), and the helper's `uninstall` command gained an opt-in `--also-remove-config` flag. **Stop charging while powered off is not implementable on this Apple-silicon target**: no software runs when the Mac is off and the firmware resets the limit, so the battery can charge to 100% until macOS boots and ChargeGarden reapplies the saved limit. (Apple silicon cannot keep the limit in hardware while off; Intel Macs can.) This is stated plainly in the UI rather than faked.
 
 Still unmatched: Power Flow USB reading and MagSafe 3 cable firmware (no data source on this Mac), "Autocooker" (meaning unknown). Helper v4 is built and unit-tested but still requires the owner's administrator password to install.
+
+## Battery Insights (3.2.6, 19 Nov 2026)
+
+A new **Insights** page (sidebar → Battery Care) built from data the app already records, plus one small new per-day row it starts collecting now. Nothing is invented — "not enough data yet" is a displayed state, not a guess.
+
+- **Charging Today** — time plugged in, on battery, and at or above the limit (the exposure that actually ages cells), the average level, and how much wall-clock the numbers cover: recording gaps are excluded, not assumed. Below it, the day's charging sessions with duration, gained % and average charge watts; a session still open shows "–now". Legacy samples without the new plugged flag infer plug state from charge power, and 0 W stays unknown.
+- **Battery Health Trend** — a per-day record of max capacity, health and cycles (`daily-stats.json`, one row per day, two years kept) with a capacity chart, a decline-based estimate of when the battery reaches 80% of design, and a cycle-rate projection of the next 100-cycle milestone. Both refuse to extrapolate on a short (<14/21 days) or flat record and say so.
+- **Charge Before…** — pick a deadline within 48 h; using the charge rate measured from the last 3 hours of real charging (watts → %/hour via live capacity and voltage), it computes when a one-shot Top Up must start to reach 100% by then (20-minute safety margin) and schedules it through the existing one-shot schedule system. A deadline that even starting now would miss is scheduled immediately and says so; without a measured rate it asks you to plug in first. The Top Up holds 100% until you unplug, then your limit returns.
+- **Export** — the last day of telemetry and the daily history as plain CSV, via a standard save panel.
+
+All of it is app-side and works against the installed helper. Unit coverage: 22 new checks (exposure step-sampling and gap exclusion, session splitting including honest gap-splitting, plug-state inference, trend gating for short/flat records, rate conversion, plan start math for feasible/late/no-rate/full cases, CSV shape, and the one-row-per-day record with persistence).
