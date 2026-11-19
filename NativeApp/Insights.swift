@@ -37,14 +37,17 @@ struct DailyStat: Codable, Equatable, Identifiable {
         var updated = entries
         let capacity = battery.rawMaximumCapacity > 0 ? battery.rawMaximumCapacity : battery.capacity
         let row = DailyStat(day: key, health: Double(battery.maximumHealth), capacity: capacity, cycles: battery.cycles, designCapacity: battery.design)
-        if let last = updated.indices.last, updated[last].day == key {
-            guard updated[last] != row else { return }
-            updated[last] = row
+        if let index = updated.lastIndex(where: { $0.day == key }) {
+            guard updated[index] != row else { return }
+            updated[index] = row
         } else {
             updated.append(row)
         }
         // Keep two years; the projections need a few weeks, not a decade.
         if updated.count > 730 { updated.removeFirst(updated.count - 730) }
+        // Day order follows the calendar even if the clock ever moves backwards
+        // (manual change, timezone travel): the trends read first/last as oldest/newest.
+        updated.sort { $0.day < $1.day }
         guard updated != entries else { return }
         entries = updated
         if let data = try? JSONEncoder().encode(entries) {
@@ -231,10 +234,14 @@ enum InsightsMath {
     static func measuredChargeRate(_ points: [TelemetryPoint], capacity: Int, voltage: Double, window: TimeInterval, now: Date) -> Double? {
         guard capacity > 0, voltage > 0 else { return nil }
         let cutoff = now.addingTimeInterval(-window)
-        let charging = points.suffix(300).filter { $0.time >= cutoff && $0.batteryWatts > 1 }
+        // The whole window, not a point cap: at the visible sampling rate a 300-point suffix
+        // covers only ~50 minutes of a promised three-hour window. History is compacted, so
+        // this scan stays a few hundred points.
+        let charging = points.filter { $0.time >= cutoff && $0.batteryWatts > 1 }
         guard charging.count >= 6 else { return nil }
         let averageWatts = charging.reduce(0.0) { $0 + $1.batteryWatts } / Double(charging.count)
-        // Wh for one percent of charge, from the live capacity and voltage the app already reads.
+        // Full-cell energy is capacity(Ah) × voltage(V) watt-hours; percent per hour is
+        // watts divided by that, times 100.
         return averageWatts / (Double(capacity) / 1000 * voltage) * 100
     }
 
@@ -259,14 +266,18 @@ enum InsightsMath {
 
     // MARK: CSV export
 
+    /// CSV numbers must stay machine-stable: String(format:) follows the user's locale for %f,
+    /// which turns decimals into commas on many locales and corrupts the fields. Pin POSIX.
+    private static let csvLocale = Locale(identifier: "en_US_POSIX")
+
     static func telemetryCSV(_ points: [TelemetryPoint]) -> String {
         let formatter = ISO8601DateFormatter()
         var rows = ["time,percent,temperature_c,charge_watts,system_watts,plugged,health_percent,cycles"]
         for point in points {
             let plugged = point.plugged.map { $0 ? "1" : "0" } ?? ""
-            rows.append([formatter.string(from: point.time), String(format: "%.1f", point.percent), point.temperature.map { String(format: "%.1f", $0) } ?? "",
-                         String(format: "%.2f", point.batteryWatts), point.systemWatts.map { String(format: "%.2f", $0) } ?? "", plugged,
-                         String(format: "%.0f", point.health), point.cycles.map(String.init) ?? ""].joined(separator: ","))
+            rows.append([formatter.string(from: point.time), String(format: "%.1f", locale: csvLocale, point.percent), point.temperature.map { String(format: "%.1f", locale: csvLocale, $0) } ?? "",
+                         String(format: "%.2f", locale: csvLocale, point.batteryWatts), point.systemWatts.map { String(format: "%.2f", locale: csvLocale, $0) } ?? "", plugged,
+                         String(format: "%.0f", locale: csvLocale, point.health), point.cycles.map(String.init) ?? ""].joined(separator: ","))
         }
         return rows.joined(separator: "\n") + "\n"
     }
@@ -274,7 +285,7 @@ enum InsightsMath {
     static func dailyCSV(_ entries: [DailyStat]) -> String {
         var rows = ["day,health_percent,max_capacity_mah,cycles,design_capacity_mah"]
         for entry in entries {
-            rows.append("\(entry.day),\(String(format: "%.0f", entry.health)),\(entry.capacity),\(entry.cycles),\(entry.designCapacity)")
+            rows.append("\(entry.day),\(String(format: "%.0f", locale: csvLocale, entry.health)),\(entry.capacity),\(entry.cycles),\(entry.designCapacity)")
         }
         return rows.joined(separator: "\n") + "\n"
     }
@@ -284,8 +295,19 @@ enum InsightsMath {
 
 struct InsightsPage: View {
     @ObservedObject var model: BatteryModel
+    // The cards read recorded history, not live battery fields: observe the stores directly
+    // (the pattern TelemetryGraph uses) so a new sample or daily row re-renders this page even
+    // when nothing on the model itself changed.
+    @ObservedObject private var history: TelemetryHistory
+    @ObservedObject private var daily: DailyStatsStore
     @State private var deadline = Date().addingTimeInterval(8 * 3600)
     @State private var exportResult = ""
+
+    init(model: BatteryModel) {
+        self.model = model
+        self.history = model.telemetry
+        self.daily = model.dailyStats
+    }
 
     var body: some View {
         VStack(spacing: 20) {
@@ -300,7 +322,7 @@ struct InsightsPage: View {
 
     private var exposureCard: some View {
         CareCard(title: "Charging Today", symbol: "bolt.horizontal") {
-            let exposure = InsightsMath.exposure(model.telemetry.points, limit: chargeLimit, now: Date())
+            let exposure = InsightsMath.exposure(history.points, limit: chargeLimit, now: Date())
             if let exposure {
                 let recorded = exposure.recordedHours
                 Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 6) {
@@ -316,7 +338,7 @@ struct InsightsPage: View {
             }
             Divider()
             Text("Sessions (last day, newest first)").font(.subheadline.weight(.semibold))
-            let list = Array(InsightsMath.sessions(model.telemetry.points).prefix(6))
+            let list = Array(InsightsMath.sessions(history.points).prefix(6))
             if list.isEmpty {
                 Text("No charging session recorded yet.").font(.caption).foregroundStyle(.secondary)
             } else {
@@ -343,7 +365,7 @@ struct InsightsPage: View {
 
     private var trendCard: some View {
         CareCard(title: "Battery Health Trend", symbol: "chart.line.uptrend.xyaxis") {
-            let entries = model.dailyStats.entries
+            let entries = daily.entries
             if entries.count >= 2 {
                 let samples = entries.compactMap { entry -> ChartSample? in
                     guard let day = DailyStatsStore.date(fromDayKey: entry.day) else { return nil }
@@ -373,7 +395,7 @@ struct InsightsPage: View {
     private var plannerCard: some View {
         CareCard(title: "Charge Before…", symbol: "alarm") {
             DatePicker("Be fully charged by", selection: $deadline, in: Date()...Date().addingTimeInterval(48 * 3600))
-            let rate = InsightsMath.measuredChargeRate(model.telemetry.points, capacity: model.battery.capacity, voltage: model.battery.voltage, window: 3 * 3600, now: Date())
+            let rate = InsightsMath.measuredChargeRate(history.points, capacity: model.battery.capacity, voltage: model.battery.voltage, window: 3 * 3600, now: Date())
             let plan = InsightsMath.chargePlan(currentPercent: Double(model.battery.percent), target: 100, by: deadline, ratePercentPerHour: rate)
             if model.battery.percent >= 99 {
                 Text("The battery is already fully charged.").font(.caption).foregroundStyle(.secondary)
@@ -394,6 +416,11 @@ struct InsightsPage: View {
                     model.selectedTab = "schedule"
                 }.disabled(!model.ready || model.busy || model.calibrationActive)
                 Text("The Top Up holds 100% until you unplug, then your \(Int(chargeLimit.rounded()))% limit returns. The estimate needs the Mac to stay plugged in from the start time.").font(.caption2).foregroundStyle(.secondary)
+            } else {
+                // A measured rate exists but no plan could be made — a deadline in the past
+                // (the picker's range clamps new choices, but a page left open across midnight
+                // keeps its old value). Never a silent dead end.
+                Text("That time has already passed — pick a time within the next 48 hours to plan a full charge.").font(.caption).foregroundStyle(.secondary)
             }
         }
     }
@@ -402,8 +429,8 @@ struct InsightsPage: View {
         CareCard(title: "Export", symbol: "square.and.arrow.up") {
             Text("Your recorded data, as plain CSV.").font(.caption).foregroundStyle(.secondary)
             HStack {
-                Button("Telemetry (last day)…") { export(csv: InsightsMath.telemetryCSV(model.telemetry.points), suggested: "chargegarden-telemetry.csv") }
-                Button("Daily history…") { export(csv: InsightsMath.dailyCSV(model.dailyStats.entries), suggested: "chargegarden-daily.csv") }
+                Button("Telemetry (last day)…") { export(csv: InsightsMath.telemetryCSV(history.points), suggested: "chargegarden-telemetry.csv") }
+                Button("Daily history…") { export(csv: InsightsMath.dailyCSV(daily.entries), suggested: "chargegarden-daily.csv") }
             }
             if !exportResult.isEmpty { Text(exportResult).font(.caption).foregroundStyle(.secondary) }
         }

@@ -234,6 +234,17 @@ import Foundation
         dailyStore.record(recorded, now: insightsNow.addingTimeInterval(86400))
         check(dailyStore.entries.count == 2 && dailyStore.entries.last!.day != dailyStore.entries.first!.day, "A new day appends a new row")
         check(DailyStatsStore(url: dailyFile).entries.count == 2, "Daily rows persist across restarts")
+        // A day that already has a row is updated in place even when it is not the newest
+        // (clock moved backwards), and a genuinely new older day inserts in calendar order.
+        let clockFile = temp.appendingPathComponent("daily-stats-clock.json")
+        let clockStore = DailyStatsStore(url: clockFile)
+        clockStore.record(recorded, now: insightsNow)
+        clockStore.record(recorded, now: insightsNow.addingTimeInterval(86400))
+        var dayAgain = recorded; dayAgain.cycles = 700
+        clockStore.record(dayAgain, now: insightsNow) // today again, after a newer row exists
+        check(clockStore.entries.count == 2 && clockStore.entries.first!.cycles == 700 && clockStore.entries.last!.day == DailyStatsStore.dayKey(insightsNow.addingTimeInterval(86400)), "The daily record updates an older day in place without duplicating it")
+        clockStore.record(dayAgain, now: insightsNow.addingTimeInterval(-86400)) // a new, older day
+        check(clockStore.entries.count == 3 && clockStore.entries.first!.day == DailyStatsStore.dayKey(insightsNow.addingTimeInterval(-86400)) && clockStore.entries.last!.day == DailyStatsStore.dayKey(insightsNow.addingTimeInterval(86400)), "The daily record stays calendar-ordered when the clock moves backwards")
         model.state.preferences.iconStyle = "none"; model.state.preferences.menuItems = []; model.state.preferences.showDockIcon = false; model.state.preferences.showOnStartup = false
         model.customize { _ in }
         check(model.state.preferences.showDockIcon && model.state.preferences.showOnStartup, "Don't Show without percentage turns on the Dock icon and Show on Startup")
