@@ -1,4 +1,4 @@
-# ChargeGarden 3.2.6 feature coverage
+# ChargeGarden 3.2.7 feature coverage
 
 Objective: independently implement equivalent battery-care capabilities, following the user’s clarification; preserve ChargeGarden’s own identity rather than pursue literal visual or commercial-service replication.
 
@@ -39,7 +39,7 @@ Reference: installed AlDente **1.40.1**, checked against its public [feature des
 
 Version 3.0.1 uses physical adapter presence for discharge/top-up and manual-sleep policies, restores sleep/adapter state after unplug, keeps paused calibration in control, restores charging on resume and restores the saved target/adapter on calibration errors. Charge-target changes now use one helper transaction with validation and configuration rollback. Ending Top Up with a different target preserves the original sailing width. The individual Start Discharge shortcut uses the current target and validates its preconditions; Get State returns reference-style mode names. Helper setup waits for readiness and preserves useful error messages. Mock SMC controllers use fixture battery levels rather than live host telemetry.
 
-## Verified (current build — 3.2.6, 19 Nov 2026)
+## Verified (current build — 3.2.7, 19 Nov 2026)
 
 - **236 native checks**, including separate menu bar item layout (⌘-drag removal now respected), migration, telemetry units, runtime estimates, schedules, URL actions and their confirmation gate, profile verification/rollback (sleep-flag drift included), saturation milestones, backend failure handling, widget order, the Health Gauge, honest adapter/sailing-band values and the full Battery Insights math (exposure, sessions, trends, planner, CSV, daily record).
 - **131 backend results** (127 tests + 4 package results) across daemon, client, config and SMC packages, plus the `cmd/batt` uninstall tests, including charge saturation, sailing, top-up holding until unplugged, heat timing, manual sleep escape conditions, energy plist parsing, validated power commands, clamped corrupt config limits, clamped disable-window sailing deltas, a read-only `schedule show` endpoint, firmware-mode sailing-disabled limits, scheduler postpone/wake correctness and calibration post-hold adapter recovery.
@@ -121,3 +121,7 @@ A new **Insights** page (sidebar → Battery Care) built from data the app alrea
 - **Export** — the last day of telemetry and the daily history as plain CSV, via a standard save panel.
 
 All of it is app-side and works against the installed helper. Unit coverage: 22 new checks (exposure step-sampling and gap exclusion, session splitting including honest gap-splitting, plug-state inference, trend gating for short/flat records, rate conversion, plan start math for feasible/late/no-rate/full cases, CSV shape, and the one-row-per-day record with persistence).
+
+### Insights polish (3.2.7, same day)
+
+A full read-through of the new module found and fixed three things before shipping: the CSV export now pins a POSIX locale for its numbers (`String(format:)` follows the user's locale for `%f`, which would have corrupted fields with comma decimals on many non-English systems); the measured charge rate now scans the whole promised 3-hour window instead of the last 300 samples (only ~50 minutes at the visible sampling rate); and the page observes `TelemetryHistory` and `DailyStatsStore` directly (`@ObservedObject`, the `TelemetryGraph` pattern) so new samples and daily rows re-render it even when nothing else on the model changed. A planner deadline left open past its time now says to pick a new one instead of showing nothing, and the daily record survives a clock moving backwards (in-place day update + calendar re-sort, pinned by two new checks — 238 native checks total).

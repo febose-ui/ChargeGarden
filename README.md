@@ -229,3 +229,12 @@ times, CSV shape, one-row-per-day persistence) — **236 native checks** total, 
 (unchanged), race/vet clean, 0 build warnings. Offscreen snapshots of the new page are in `docs/snapshots/`
 (light and dark). The daily record starts collecting the moment the app runs; trend projections appear as
 the record grows.
+
+### Insights polish (same day, app 3.2.7)
+
+A final self-review of the new module caught three issues before they could ever bite: the CSV export now
+pins a POSIX locale (Swift's `String(format:)` follows the user's locale, which would corrupt the export
+with comma decimals on non-English systems), the charge rate uses the full promised 3-hour window instead
+of the last 300 samples, and the page observes the telemetry and daily stores directly so it re-renders on
+new data. A planner whose deadline passed says so instead of going blank, and the daily record handles a
+backwards clock. **238 native checks** + signature, 0 warnings; installed and smoke-tested.
