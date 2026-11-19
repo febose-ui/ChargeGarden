@@ -75,6 +75,7 @@ func setupRoutes() *gin.Engine {
 	router.POST("/calibration/resume", postResumeCalibration)
 	router.POST("/calibration/cancel", postCancelCalibration)
 	router.PUT("/schedule", setSchedule)
+	router.GET("/schedule", showSchedule)
 	router.PUT("/schedule/postpone", postponeSchedule)
 	router.PUT("/schedule/skip", skipSchedule)
 

@@ -1,6 +1,11 @@
 package daemon
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -507,5 +512,67 @@ func TestCalibrationPostHoldReDisablesAdapter(t *testing.T) {
 	applyCalibrationWithinLoop(fake.charge)
 	if calibrationState.Phase != calibration.PhaseRestore {
 		t.Fatalf("draining to the snapshot limit must start the restore phase, got %s", calibrationState.Phase)
+	}
+}
+
+// `batt schedule show` used to reuse the mutating PUT endpoint, whose empty cron means
+// "disable" — merely checking the schedule silently deleted it and stopped the scheduler.
+// The read endpoint must report the saved cron and its next runs without touching anything.
+func TestShowScheduleEndpointIsReadOnly(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "batt.json")
+	real, err := config.NewFile(path)
+	if err != nil {
+		t.Fatalf("NewFile: %v", err)
+	}
+	previousConf, previousCapabilities := conf, capabilities
+	t.Cleanup(func() { conf, capabilities = previousConf, previousCapabilities })
+	conf = real
+	capabilities = compatibility.Capabilities{Calibration: true}
+	real.SetCron("0 10 * * 0")
+	if err := real.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	router := setupRoutes()
+
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/schedule", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("GET /schedule = %d: %s", response.Code, response.Body.String())
+	}
+	var parsed struct {
+		Cron     string      `json:"cron"`
+		NextRuns []time.Time `json:"next_runs"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("response is not JSON: %v", err)
+	}
+	if parsed.Cron != "0 10 * * 0" {
+		t.Fatalf("cron = %q, want the saved expression", parsed.Cron)
+	}
+	if len(parsed.NextRuns) != 3 {
+		t.Fatalf("next runs = %d, want 3", len(parsed.NextRuns))
+	}
+	for i, run := range parsed.NextRuns {
+		if run.Hour() != 10 || run.Minute() != 0 || run.Weekday() != time.Sunday {
+			t.Fatalf("next run %d = %s, want a Sunday 10:00 occurrence", i, run)
+		}
+	}
+	if conf.Cron() != "0 10 * * 0" {
+		t.Fatal("GET /schedule modified the saved schedule")
+	}
+
+	// A disabled schedule reports itself without error.
+	real.SetCron("")
+	if err := real.Save(); err != nil {
+		t.Fatal(err)
+	}
+	response = httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/schedule", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("GET /schedule with no schedule = %d: %s", response.Code, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), `"cron": ""`) {
+		t.Fatalf("disabled schedule response: %s", response.Body.String())
 	}
 }

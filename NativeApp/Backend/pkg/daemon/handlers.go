@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/robfig/cron/v3"
 	"github.com/sirupsen/logrus"
 
 	"github.com/peterneutron/powerkit-go/pkg/powerkit"
@@ -766,6 +767,28 @@ func setSchedule(c *gin.Context) {
 	}
 
 	c.IndentedJSON(http.StatusCreated, resp)
+}
+
+// showSchedule is the read-only counterpart of setSchedule: it reports the saved cron
+// expression and its upcoming runs without touching the config or the scheduler. The CLI's
+// `schedule show` used to reuse the mutating PUT path, whose empty cron means "disable" — so
+// merely checking your schedule silently deleted it.
+func showSchedule(c *gin.Context) {
+	if !requireCapability(c, compatibility.FeatureCalibration) {
+		return
+	}
+	cronExpr := conf.Cron()
+	if cronExpr == "" {
+		c.IndentedJSON(http.StatusOK, gin.H{"ok": true, "cron": "", "next_runs": nil})
+		return
+	}
+	sched, err := cron.NewParser(cron.SecondOptional | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor).Parse(cronExpr)
+	if err != nil {
+		// Only reachable if /etc/batt.json was hand-edited to an invalid expression.
+		c.IndentedJSON(http.StatusInternalServerError, gin.H{"ok": false, "error": "stored cron expression is invalid: " + err.Error()})
+		return
+	}
+	c.IndentedJSON(http.StatusOK, gin.H{"ok": true, "cron": cronExpr, "next_runs": upcomingRuns(sched, time.Now(), 3)})
 }
 
 func skipSchedule(c *gin.Context) {

@@ -337,6 +337,25 @@ func (c *Client) Schedule(cronExpr string) ([]time.Time, error) {
 	return resp.NextRuns, nil
 }
 
+// ScheduleShow reads the current calibration schedule (cron expression and upcoming runs)
+// without modifying anything. The show path must never go through the mutating PUT: an
+// empty cron there means "disable".
+func (c *Client) ScheduleShow() (string, []time.Time, error) {
+	body, err := c.Get("/schedule")
+	if err != nil {
+		return "", nil, pkgerrors.Wrapf(err, "failed to read schedule")
+	}
+	var resp struct {
+		OK       bool        `json:"ok"`
+		Cron     string      `json:"cron"`
+		NextRuns []time.Time `json:"next_runs"`
+	}
+	if err := json.Unmarshal([]byte(body), &resp); err != nil {
+		return "", nil, pkgerrors.Wrapf(err, "failed to read schedule response")
+	}
+	return resp.Cron, resp.NextRuns, nil
+}
+
 func (c *Client) PostponeSchedule(d time.Duration) (string, error) {
 	return c.Put("/schedule/postpone", strconv.Quote(d.String()))
 }

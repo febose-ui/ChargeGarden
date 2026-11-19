@@ -163,12 +163,18 @@ func runScheduleSkip(cmd *cobra.Command) error {
 }
 
 func runScheduleShow(cmd *cobra.Command) error {
-	nextRuns, err := apiClient.Schedule("")
+	// Read-only: this must never go through the mutating PUT endpoint, whose empty cron
+	// means "disable" — `batt schedule show` used to silently delete the schedule.
+	cronExpr, nextRuns, err := apiClient.ScheduleShow()
 	if err != nil {
 		return err
 	}
-	if len(nextRuns) == 0 {
+	if cronExpr == "" {
 		cmd.Println("Calibration schedule is not set.")
+		return nil
+	}
+	cmd.Printf("Current schedule: %s\n", cronExpr)
+	if len(nextRuns) == 0 {
 		return nil
 	}
 	cmd.Printf("Next %d run(s):\n", len(nextRuns))

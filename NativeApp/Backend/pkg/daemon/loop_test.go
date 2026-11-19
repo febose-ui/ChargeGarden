@@ -470,3 +470,100 @@ func TestRestoreDisabledLimitSurvivesCorruptConfig(t *testing.T) {
 		t.Fatal("disable timer was not cleared")
 	}
 }
+
+// The sailing delta is validated against the upper limit in force when it is set. A temporary
+// disable raises that to 100, so a delta accepted during the window (90, leaving lower 10)
+// can exceed the saved limit the timer restores. The restore must clamp — SetUpperLimit with
+// that delta panics inside the maintain loop and crash-loops the helper under launchd.
+func TestRestoreDisabledLimitClampsOversizedDelta(t *testing.T) {
+	previousState := calibrationState
+	t.Cleanup(func() { calibrationState = previousState })
+	calibrationState = &calibration.State{Phase: calibration.PhaseIdle}
+
+	path := filepath.Join(t.TempDir(), "batt.json")
+	real, err := config.NewFile(path)
+	if err != nil {
+		t.Fatalf("NewFile: %v", err)
+	}
+	// The exact sequence the CLI allows: disable for an hour (upper 100, saved limit 80),
+	// then a 90-point sailing delta (the handler floor check passes: 100-90 = 10).
+	real.SetLimits(100, 10)
+	real.SetDisableTimer(time.Now().Add(-time.Minute), 80)
+
+	if !restoreDisabledLimit(real, time.Now()) {
+		t.Fatal("elapsed disable timer was not restored")
+	}
+	if real.UpperLimit() != 80 {
+		t.Fatalf("upper limit = %d, want 80", real.UpperLimit())
+	}
+	if real.LowerLimit() != 10 {
+		t.Fatalf("lower limit = %d, want 10 (delta clamped to limit-10)", real.LowerLimit())
+	}
+	if !real.DisableUntil().IsZero() {
+		t.Fatal("disable timer was not cleared")
+	}
+}
+
+func TestFirmwareLimitRange(t *testing.T) {
+	for _, tc := range []struct {
+		name                         string
+		lower, upper, wantLo, wantHi int
+	}{
+		{"sailing disabled degrades to a one-percent window", 80, 80, 79, 80},
+		{"inverted input is repaired", 90, 80, 79, 80},
+		{"a normal range is untouched", 75, 80, 75, 80},
+		{"zero stays zero", 0, 0, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lo, hi := firmwareLimitRange(tc.lower, tc.upper)
+			if lo != tc.wantLo || hi != tc.wantHi {
+				t.Fatalf("firmwareLimitRange(%d, %d) = %d/%d, want %d/%d", tc.lower, tc.upper, lo, hi, tc.wantLo, tc.wantHi)
+			}
+		})
+	}
+}
+
+// Sailing disabled (lower == upper) is a valid configuration the whole codebase produces;
+// the firmware reconciler must program the narrowest window below the limit, not fail every
+// tick and leave the battery charging to 100% while the app claims a limit.
+func TestMaintainFirmwareChargeLimitWithSailingDisabled(t *testing.T) {
+	value := func(key string, dataType gosmc.DataType, data ...byte) gosmc.Value {
+		v, err := gosmc.NewValue(key, dataType, data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+
+	mock := smc.NewMockValues(
+		value(smc.FirmwareChargeLimitActivationKey, gosmc.TypeUInt8, 0),
+		value(smc.FirmwareChargeLimitUpperKey, gosmc.TypeUInt32, 0, 0, 0, 0),
+		value(smc.FirmwareChargeLimitLowerKey, gosmc.TypeUInt32, 0, 0, 0, 0),
+	)
+	if err := mock.Open(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = mock.Close() })
+
+	previousSMC, previousConf, previousCapabilities := smcConn, conf, capabilities
+	t.Cleanup(func() {
+		smcConn, conf, capabilities = previousSMC, previousConf, previousCapabilities
+	})
+	smcConn = mock
+	conf = &mockConf{upper: 80, lower: 80} // sailing disabled
+	capabilities = compatibility.Capabilities{
+		ChargingControl:   true,
+		ChargeControlMode: compatibility.ChargeControlFirmware,
+	}
+
+	if !maintainLoopForced() {
+		t.Fatal("firmware maintain loop failed with sailing disabled")
+	}
+	state, err := mock.GetFirmwareChargeLimit()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !state.Active || state.Lower != 79 || state.Upper != 80 {
+		t.Fatalf("unexpected firmware state: %+v, want active 79/80", state)
+	}
+}

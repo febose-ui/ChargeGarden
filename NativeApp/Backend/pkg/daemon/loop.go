@@ -118,7 +118,19 @@ func restoreDisabledLimit(conf config.Config, now time.Time) bool {
 		return false
 	}
 
-	conf.SetUpperLimit(limit)
+	// The sailing delta is validated against the upper limit in force when it is set. A
+	// temporary disable raises that to 100, so a delta accepted during the window (e.g.
+	// 90, leaving lower 10) can exceed the saved limit this timer restores. Clamp it to
+	// keep the lower limit at or above 10 — the same floor setLowerLimitDelta enforces —
+	// instead of panicking inside the maintain loop, which crash-loops the helper.
+	delta := conf.UpperLimit() - conf.LowerLimit()
+	if delta < 0 {
+		delta = 0
+	}
+	if delta > limit-10 {
+		delta = limit - 10
+	}
+	conf.SetLimits(limit, limit-delta)
 	if err := conf.Save(); err != nil {
 		logrus.Errorf("saveConfig failed: %v", err)
 	}
@@ -432,6 +444,23 @@ func maintainLoopInner(ignoreMissedLoops bool) bool {
 // maintainFirmwareChargeLimit delegates hysteresis enforcement to the
 // firmware. It deliberately does not read battery/charging state or interact
 // with sleep, MagSafe, adapter, or calibration features.
+// firmwareLimitRange maps the configured limits onto the firmware precondition of a
+// non-empty window (lower < upper). Sailing disabled is represented as lower == upper
+// throughout the codebase, which on firmware-mode Macs must become a one-percent window
+// just below the upper limit — the narrowest representable "stop at upper" range — instead
+// of failing to program any limit at all (the reconciler rejected equal limits, leaving the
+// battery charging to 100% while the app claimed a limit, and logging an error every tick).
+func firmwareLimitRange(lower, upper int) (int, int) {
+	if lower >= upper {
+		if upper > 0 {
+			lower = upper - 1
+		} else {
+			lower = 0
+		}
+	}
+	return lower, upper
+}
+
 func maintainFirmwareChargeLimit() bool {
 	if calibrationNeedsMaintainLoop() {
 		batteryCharge, err := smcConn.GetBatteryCharge()
@@ -459,6 +488,7 @@ func maintainFirmwareChargeLimit() bool {
 	}
 
 	lower := conf.LowerLimit()
+	lower, upper = firmwareLimitRange(lower, upper)
 	changed, err := smcConn.EnsureFirmwareChargeLimit(lower, upper)
 	if err != nil {
 		logrus.Errorf("failed to reconcile firmware charge limit: %v", err)

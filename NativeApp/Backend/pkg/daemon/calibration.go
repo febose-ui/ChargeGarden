@@ -320,7 +320,10 @@ func applyCalibrationWithinLoop(charge int) bool {
 			if target > 99 {
 				target = 99
 			}
-			if _, err := smcConn.EnsureFirmwareChargeLimit(target, target); err != nil {
+			// A paused session pins the battery at its current level: the firmware needs a
+			// non-empty window, so pin it as target-1..target.
+			firmwareLower, firmwareUpper := firmwareLimitRange(target, target)
+			if _, err := smcConn.EnsureFirmwareChargeLimit(firmwareLower, firmwareUpper); err != nil {
 				st.LastError = err.Error()
 			}
 		} else if err := smcDisableCharging(); err != nil {
@@ -738,6 +741,17 @@ func getCalibrationStatus() *calibration.Status {
 	}
 }
 
+// upcomingRuns lists the next n occurrences of sched strictly after now, in order.
+func upcomingRuns(sched cron.Schedule, now time.Time, n int) []time.Time {
+	runs := make([]time.Time, 0, n)
+	for range n {
+		next := sched.Next(now)
+		runs = append(runs, next)
+		now = next
+	}
+	return runs
+}
+
 // schedule sets the cron expression for scheduled calibrations and returns the next run times.
 func schedule(cronExpr string) ([]time.Time, error) {
 	if cronExpr == "" {
@@ -783,13 +797,7 @@ func schedule(cronExpr string) ([]time.Time, error) {
 	scheduler.Start()
 
 	// generate three next run times for response
-	nextRuns := []time.Time{}
-	now := time.Now()
-	for range 3 {
-		next := sched.Next(now)
-		nextRuns = append(nextRuns, next)
-		now = next
-	}
+	nextRuns := upcomingRuns(sched, time.Now(), 3)
 
 	if sseHub != nil {
 		sseHub.Publish(events.CalibrationAction, events.CalibrationActionEvent{
