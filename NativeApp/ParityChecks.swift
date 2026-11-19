@@ -162,6 +162,22 @@ import Foundation
         check(model.metric("sailing", battery: sailingSnap) == "Sailing", "Sailing status item shows while sailing")
         sailingSnap.percent = 80
         check(model.metric("sailing", battery: sailingSnap).isEmpty, "Sailing status item hides at the limit")
+        // Adapter rows: live-looking zeros while unplugged must become hidden ("—"-class honesty).
+        var adapterOff = BatterySnapshot(); adapterOff.adapterVoltage = 0; adapterOff.adapterCurrent = 0
+        var adapterOn = BatterySnapshot(); adapterOn.physicalAdapter = true; adapterOn.adapterVoltage = 19.98; adapterOn.adapterCurrent = 1.75
+        check(model.metric("adapterVoltage", battery: adapterOff).isEmpty && model.metric("adapterCurrent", battery: adapterOff).isEmpty, "Adapter voltage/current hide while unplugged")
+        check(model.metric("adapterVoltage", battery: adapterOn) == "19.98 V" && model.metric("adapterCurrent", battery: adapterOn) == "1.75 A", "Adapter voltage/current format while attached")
+        // Sailing band geometry: never empty, never inverted.
+        check(SailingBand.range(upper: 80, delta: 5) == 75...80 && SailingBand.range(upper: 100, delta: 5) == nil && SailingBand.range(upper: 80, delta: 0) == nil, "Sailing band exists only for a real range below 100")
+        check(SailingBand.range(upper: 15, delta: 5) == nil, "A limit below the 20% floor has no inverted sailing band")
+        // Longevity profile detection covers every setting the profile applies, so CLI drift on
+        // any of them (here: prevent-idle-sleep) drops the "profile active" claim.
+        model.config = ["limit": 50, "lowerLimitDelta": 5, "preventSystemSleep": false, "disableChargingPreSleep": true, "preventIdleSleep": false]
+        model.care = try JSONDecoder().decode(GardenStatus.self, from: Data(#"{"version":3,"heatEnabled":true,"maxTemperature":35,"automaticDischarge":false}"#.utf8))
+        model.powerModes = ["battery": "low", "adapter": "low"]
+        check(model.longevityProfileActive, "Longevity profile is detected from the settings it applies")
+        model.config["preventIdleSleep"] = true
+        check(!model.longevityProfileActive, "Longevity profile drops when a sleep flag drifts via the CLI")
         model.state.preferences.iconStyle = "none"; model.state.preferences.menuItems = []; model.state.preferences.showDockIcon = false; model.state.preferences.showOnStartup = false
         model.customize { _ in }
         check(model.state.preferences.showDockIcon && model.state.preferences.showOnStartup, "Don't Show without percentage turns on the Dock icon and Show on Startup")

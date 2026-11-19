@@ -195,7 +195,11 @@ extension BatteryModel {
         var results: [String] = []
         do { try await perform(.init(action: .setLimit, target: plan.target)); results.append("Charge limit set to \(plan.target)%") }
         catch { results.append("Charge limit not changed: " + error.localizedDescription) }
-        do { _ = try await backend.cli(["lower-limit-delta", String(min(plan.sailing, max(0, plan.target - 20)))]); results.append("Sailing range set to \(plan.sailing)%") }
+        // The delta the helper accepts is capped by the target's own room (target-20); report
+        // the range it actually created, not the width — "Sailing range set to 5%" read like
+        // a limit of 5%.
+        let appliedSailing = min(plan.sailing, max(0, plan.target - 20))
+        do { _ = try await backend.cli(["lower-limit-delta", String(appliedSailing)]); results.append(appliedSailing > 0 ? "Sailing range set to \(plan.target - appliedSailing)–\(plan.target)%" : "Sailing off") }
         catch { results.append("Sailing range not changed: " + error.localizedDescription) }
         if plan.heatProtection {
             if directControl {

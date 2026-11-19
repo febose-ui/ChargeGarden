@@ -172,9 +172,9 @@ struct ChargeRing: View {
         let color = model.accentColor
         ZStack {
             Circle().stroke(Color.primary.opacity(0.10), lineWidth: 7)
-            if delta > 0 && limit < 100 {
+            if let band = SailingBand.range(upper: Double(limit), delta: delta) {
                 Circle()
-                    .trim(from: CGFloat(lower) / 100, to: CGFloat(limit) / 100)
+                    .trim(from: CGFloat(band.lowerBound) / 100, to: CGFloat(band.upperBound) / 100)
                     .stroke(color.opacity(0.45), style: StrokeStyle(lineWidth: 7, lineCap: .butt, dash: [3, 3]))
                     .rotationEffect(.degrees(-90))
                     .animation(reduce ? nil : Motion.gentle, value: key)
@@ -198,7 +198,7 @@ struct ChargeRing: View {
         }
         .frame(width: size, height: size)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Battery \(percent) percent, charge limit \(limit) percent" + (delta > 0 && limit < 100 ? ", sailing from \(lower) percent" : ""))
+        .accessibilityLabel("Battery \(percent) percent, charge limit \(limit) percent" + (SailingBand.range(upper: Double(limit), delta: delta) != nil ? ", sailing from \(lower) percent" : ""))
     }
 }
 

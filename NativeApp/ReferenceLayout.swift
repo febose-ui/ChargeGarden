@@ -145,10 +145,13 @@ struct ChargeReferenceSettings: View {
             }.disabled(!model.gardenReady || model.busy)
             Text("macOS automatic calibration owns charging until its override ends. Charge changes are locked while that system override is active.").font(.caption).foregroundStyle(.secondary)
         }
-        .task { maxTemperature = model.care?.maxTemperature ?? 35; sailing = max(1, model.config["lowerLimitDelta"] as? Int ?? 5) }
+        .task { maxTemperature = model.care?.maxTemperature ?? 35; sailing = clampSailing(model.config["lowerLimitDelta"] as? Int ?? 5) }
         .onChange(of: model.care?.maxTemperature) { _, value in if let value { maxTemperature = value } }
-        .onChange(of: model.config["lowerLimitDelta"] as? Int) { _, value in if let value { sailing = max(1, value) } }
+        .onChange(of: model.config["lowerLimitDelta"] as? Int) { _, value in if let value { sailing = clampSailing(value) } }
     }
+    /// The stepper displays one bounded range; a helper-set delta outside it (e.g. set via the
+    /// CLI) is clamped for display — Apply then sends the clamped value, so the helper self-heals.
+    private func clampSailing(_ value: Int) -> Int { min(max(1, value), min(30, max(1, model.state.preferences.target - 20))) }
 }
 struct AdvancedSleepSettings: View {
     @ObservedObject var model: BatteryModel

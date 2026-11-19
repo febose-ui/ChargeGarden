@@ -187,7 +187,7 @@ struct TelemetryGraph: View {
             if let point = points.last, let value = value(point) { Text(String(format: kind == "temperatureGraph" || kind == "powerGraph" ? "%.1f " : "%.0f ", value) + unit).font(.system(size: 30, weight: .semibold, design: .rounded)).foregroundStyle(model.accentColor) }
             let delta = model.config["lowerLimitDelta"] as? Int ?? 0
             let upper = Double(model.config["limit"] as? Int ?? Int(model.limit))
-            let band: ClosedRange<Double>? = kind == "levelGraph" && delta > 0 && upper < 100 ? max(20, upper - Double(delta))...upper : nil
+            let band: ClosedRange<Double>? = kind == "levelGraph" ? SailingBand.range(upper: upper, delta: delta) : nil
             TelemetryChart(samples: points.compactMap { point in value(point).map { ChartSample(time: point.time, value: $0) } }, title: definition.title, color: model.accentColor, band: band).equatable()
             if kind == "levelGraph" { Text((model.battery.charging ? "Time to Full: " : "Time Remaining: ") + model.metric("remaining")).font(.caption).foregroundStyle(.secondary) }
             if kind == "powerGraph" {
@@ -414,6 +414,17 @@ struct MenuMetric: Identifiable {
 
 
 /// The dashed sailing range under the charge-limit slider (spec: Sailing Mode).
+/// The dashed sailing band for the level graph: charging pauses inside this range. nil when
+/// sailing is off, the limit is 100, or the band would be empty or inverted — limits below
+/// 20% can leave no room below the 20% band floor, and an inverted range must never reach
+/// the chart or the slider's dashed line.
+enum SailingBand {
+    static func range(upper: Double, delta: Int) -> ClosedRange<Double>? {
+        guard delta > 0, upper < 100 else { return nil }
+        let lower = max(20, upper - Double(delta))
+        return lower < upper ? lower...upper : nil
+    }
+}
 struct SailingRangeLine: View {
     var lower: Double, upper: Double, range: ClosedRange<Double>, color: Color
     var body: some View {
@@ -422,7 +433,12 @@ struct SailingRangeLine: View {
             let inset = 10.0, width = max(1, geo.size.width - inset * 2), span = range.upperBound - range.lowerBound
             let x0 = inset + width * (max(range.lowerBound, lower) - range.lowerBound) / span
             let x1 = inset + width * (min(range.upperBound, upper) - range.lowerBound) / span
-            Path { p in p.move(to: CGPoint(x: x0, y: 2)); p.addLine(to: CGPoint(x: x1, y: 2)) }
+            Path { p in
+                // A degenerate or inverted input (limits below 20% can invert the band) draws
+                // nothing rather than a right-to-left line.
+                guard x1 > x0 else { return }
+                p.move(to: CGPoint(x: x0, y: 2)); p.addLine(to: CGPoint(x: x1, y: 2))
+            }
                 .stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [4, 3]))
         }.frame(height: 4).padding(.top, -6).help("Sailing: charging restarts only below the lower end of the dashed range.")
     }

@@ -606,8 +606,10 @@ extension BatteryModel {
         case "condition": return battery.condition
         case "system": return battery.systemWatts.map { String(format: "%.1f W", $0) } ?? "—"
         case "adapterPower": return battery.adapterWatts.map { String(format: "%.1f W", $0) } ?? "—"
-        case "adapterVoltage": return String(format: "%.2f V", battery.adapterVoltage)
-        case "adapterCurrent": return String(format: "%.2f A", battery.adapterCurrent)
+        // Adapter readings are only real while a charger is physically attached; without one
+        // the menu bar shows nothing (the item hides) instead of live-looking zeros.
+        case "adapterVoltage": return battery.physicalAdapter ? String(format: "%.2f V", battery.adapterVoltage) : ""
+        case "adapterCurrent": return battery.physicalAdapter ? String(format: "%.2f A", battery.adapterCurrent) : ""
         case "remaining": return battery.minutesRemaining.map { "\($0 / 60)h \($0 % 60)m" } ?? "—"
         // Status items appear only while the feature is actually doing something.
         case "calibration": return calibrationActive ? "Calibrating" : ""

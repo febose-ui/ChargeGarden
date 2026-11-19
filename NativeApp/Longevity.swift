@@ -5,7 +5,8 @@ import Foundation
         ready && gardenReady && config["limit"] as? Int == 50 && config["lowerLimitDelta"] as? Int == 5 &&
         care?.heatEnabled == true && care?.maxTemperature == 35 && care?.automaticDischarge == false &&
         powerModes["battery"] as? String == "low" && powerModes["adapter"] as? String == "low" &&
-        config["preventSystemSleep"] as? Bool == false && config["disableChargingPreSleep"] as? Bool == true
+        config["preventSystemSleep"] as? Bool == false && config["disableChargingPreSleep"] as? Bool == true &&
+        config["preventIdleSleep"] as? Bool == false
     }
 
     func applyLongevityProfile() async throws {
