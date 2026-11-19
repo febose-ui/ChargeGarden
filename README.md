@@ -122,9 +122,12 @@ checks need Accessibility permission. All 31 reference snapshots were regenerate
 
 ## Bug-fix pass (19 Nov 2026, app 3.2.4 / helper 0.8.0-chargegarden.4.2)
 
-An independent read-only code review found ten issues; the nine real ones are fixed and each carries a
+An independent read-only code review found ten issues; nine are fixed outright and each carries a
 regression test that was confirmed to fail against the old code (or is exercised by a check that pins the
-new behavior):
+new behavior). The tenth — control messages dropped only when five or more schedule changes queue within
+the microseconds the scheduler takes to drain them, one HTTP round-trip apart — is judged practically
+unreachable; its real half, an exiting goroutine stealing a message meant for its successor, is among the
+fixes below:
 
 - **Corrupt/hand-edited `/etc/batt.json` could crash-loop the daemon.** The file is loaded tolerantly but
   the values were read raw: a limit outside 0–100 or a sailing delta below zero reached the strict setters
