@@ -192,6 +192,13 @@ func NewRawFileConfigFromConfig(c Config) (*RawFileConfig, error) {
 // limitsLocked reads the upper limit and its sailing delta. The caller must hold f.mu.
 // Reading both together avoids the recursive RLock that UpperLimit() inside LowerLimit() used
 // to take: Go blocks a nested RLock whenever a writer is waiting, which can freeze the daemon.
+//
+// The config file is loaded tolerantly (see Load) and can contain values the strict setters
+// reject: an out-of-range limit, or a delta that would put the lower limit above the upper
+// one. Both reach SetUpperLimit/SetLimits from inside the maintain loop, whose panic would
+// kill the helper and crash-loop it under launchd. Every reader — including that loop — goes
+// through this method, so the values are clamped once here: 0 <= upper <= 100 and
+// 0 <= delta <= upper. A hand-repaired file re-normalizes on the next Save.
 func (f *File) limitsLocked() (upper, delta int) {
 	if f.c.Limit != nil {
 		upper = *f.c.Limit
@@ -202,6 +209,18 @@ func (f *File) limitsLocked() (upper, delta int) {
 		delta = *f.c.LowerLimitDelta
 	} else {
 		delta = *defaultFileConfig.LowerLimitDelta
+	}
+	if upper < 0 {
+		upper = 0
+	}
+	if upper > 100 {
+		upper = 100
+	}
+	if delta < 0 {
+		delta = 0
+	}
+	if delta > upper {
+		delta = upper
 	}
 	return upper, delta
 }

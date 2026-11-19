@@ -372,6 +372,9 @@ func restoreTopUpLimit() {
 		limit = 80
 	}
 	delta := conf.UpperLimit() - conf.LowerLimit()
+	if delta < 0 {
+		delta = 0
+	}
 	if delta > limit-20 {
 		delta = limit - 20
 	}

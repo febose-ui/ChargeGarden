@@ -54,6 +54,15 @@ type controlMsg struct {
 	data any
 }
 
+// controlPostpone is sent by Postpone and carries the occurrence it was issued for. The run
+// loop drops the message if that occurrence has already run (or was skipped, or the schedule
+// changed): a stale postpone must not move the timer to a dead time — at best a phantom
+// notification, at worst an early run of the next occurrence.
+type controlPostpone struct {
+	occurrence time.Time
+	until      time.Time
+}
+
 func NewScheduler(task, preCheck TaskFunc, onUpcoming, onError NotifyFunc) *Scheduler {
 	if task == nil {
 		panic("task function cannot be nil")
@@ -105,6 +114,11 @@ func (s *Scheduler) Start() {
 	select {
 	case <-s.stopCh:
 		s.stopCh = make(chan struct{})
+		// A fresh control channel for the new run: the exiting goroutine keeps consuming from
+		// the old one (captured in runScheduled), so it can never swallow a control message
+		// meant for the new run. Sharing the channel (as Stop→Start used to) let the exiting
+		// goroutine eat a ctrlWake/ctrlSkip aimed at its successor.
+		s.controlCh = make(chan controlMsg, 4)
 	default:
 	}
 	s.running = true
@@ -162,7 +176,7 @@ func (s *Scheduler) Postpone(d time.Duration) error {
 		return fmt.Errorf("postpone duration too long")
 	}
 
-	s.trySendControl(ctrlPostpone, pp)
+	s.trySendControl(ctrlPostpone, controlPostpone{occurrence: orig, until: pp})
 	return nil
 }
 
@@ -195,6 +209,13 @@ func (s *Scheduler) Status() (nextRun time.Time, running bool) {
 }
 
 func (s *Scheduler) runScheduled(stopCh <-chan struct{}) {
+	// This goroutine's own control channel: Start replaces s.controlCh for the next run, and a
+	// select re-evaluates its channel operands on every pass, so an exiting goroutine reading
+	// s.controlCh directly could steal a message meant for the new run's channel. Snapshot it
+	// once, under the same mutex Start writes it with.
+	s.mu.Lock()
+	controlCh := s.controlCh
+	s.mu.Unlock()
 	defer func() {
 		s.finishRun(stopCh)
 		logrus.Debug("scheduler stopped")
@@ -273,7 +294,7 @@ func (s *Scheduler) runScheduled(stopCh <-chan struct{}) {
 			case <-stopCh:
 				timer.Stop()
 				return
-			case msg := <-s.controlCh: // internal control messages
+			case msg := <-controlCh: // internal control messages
 				logrus.WithFields(logrus.Fields{
 					"kind": msg.kind,
 					"data": msg.data,
@@ -288,8 +309,27 @@ func (s *Scheduler) runScheduled(stopCh <-chan struct{}) {
 					s.nextRun = sh.Next(time.Now())
 					s.mu.Unlock()
 				case ctrlPostpone: // only postpone current run
-					pp := msg.data.(time.Time)
-					timer.Reset(time.Until(pp))
+					p := msg.data.(controlPostpone)
+					if !nextRun.Equal(p.occurrence) {
+						logrus.WithFields(logrus.Fields{
+							"current":  nextRun.Format(time.DateTime),
+							"staleFor": p.occurrence.Format(time.DateTime),
+						}).Debug("dropping stale postpone")
+						continue
+					}
+					nextRun = p.until
+					wait := time.Until(p.until)
+					if leading {
+						// Postponing before the lead notification moves the whole lead
+						// window: upcoming at until-leadDuration, run at until. Resetting
+						// only to until used to fire the lead branch at the postponed time,
+						// find the run overdue and execute it 20 s late with no lead notice.
+						wait -= leadDuration
+					}
+					if wait < 0 {
+						wait = 0
+					}
+					timer.Reset(wait)
 					continue
 				case ctrlSkip:
 					timer.Stop()

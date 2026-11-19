@@ -449,6 +449,27 @@ func applyCalibrationWithinLoop(charge int) bool {
 		if charge <= target {
 			logrus.Info("post-hold phase complete. starting restore phase")
 			st.Phase = calibration.PhaseRestore
+			break
+		}
+		// The hold→post-hold transition only logs a failed adapter disable. Without this
+		// re-check a single transient SMC failure would leave the Mac charging at 100%
+		// while this phase waits forever for a drain that cannot happen — the same
+		// self-heal the discharge phase uses.
+		adapterEnabled, err := smcIsAdapterEnabled()
+		if err != nil {
+			logrus.WithError(err).Error("failed to check adapter state during post-hold phase")
+			st.LastError = err.Error()
+			st.Phase = calibration.PhaseError
+			break
+		}
+		if adapterEnabled {
+			log.Info("disabling adapter to allow post-hold discharge")
+			if err := smcDisableAdapter(); err != nil {
+				logrus.WithError(err).Error("failed to disable adapter during post-hold phase")
+				st.LastError = err.Error()
+				st.Phase = calibration.PhaseError
+				break
+			}
 		}
 	case calibration.PhaseRestore:
 		logrus.WithFields(logrus.Fields{

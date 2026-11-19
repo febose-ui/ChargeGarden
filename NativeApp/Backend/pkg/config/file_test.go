@@ -99,3 +99,40 @@ func TestMagSafeModeLoadIsTolerantRequestIsStrict(t *testing.T) {
 		}
 	}
 }
+
+// A hand-edited or corrupt batt.json can carry limits the strict setters reject (upper out of
+// range, or a sailing delta that would put the lower limit above the upper). Every reader —
+// including the daemon's maintain loop — goes through limitsLocked, so those values must come
+// back clamped instead of panicking SetLimits inside the loop.
+func TestFileClampsCorruptLimitsOnRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "batt.json")
+	for _, tc := range []struct {
+		name      string
+		body      string
+		wantUpper int
+		wantDelta int
+	}{
+		{"negative delta", `{"limit": 60, "lowerLimitDelta": -20}`, 60, 0},
+		{"upper above range", `{"limit": 150, "lowerLimitDelta": 10}`, 100, 10},
+		{"upper below range", `{"limit": -5, "lowerLimitDelta": 10}`, 0, 0},
+		{"delta past upper", `{"limit": 80, "lowerLimitDelta": 500}`, 80, 80},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile(path, []byte(tc.body), 0644); err != nil {
+				t.Fatal(err)
+			}
+			f, err := NewFile(path)
+			if err != nil {
+				t.Fatalf("corrupt limits failed to load: %v", err)
+			}
+			if f.UpperLimit() != tc.wantUpper {
+				t.Errorf("UpperLimit() = %d, want %d", f.UpperLimit(), tc.wantUpper)
+			}
+			if f.LowerLimit() != tc.wantUpper-tc.wantDelta {
+				t.Errorf("LowerLimit() = %d, want %d", f.LowerLimit(), tc.wantUpper-tc.wantDelta)
+			}
+			// The clamped view must be acceptable to the strict setters the maintain loop calls.
+			f.SetUpperLimit(f.UpperLimit())
+		})
+	}
+}

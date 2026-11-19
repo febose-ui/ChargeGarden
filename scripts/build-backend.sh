@@ -5,4 +5,4 @@ mkdir -p ../../build
 TASK_GO="${CHARGEGARDEN_GO:-go}"
 "$TASK_GO" version
 "$TASK_GO" test -json ./pkg/daemon ./pkg/client ./pkg/config ./pkg/smc > ../../build/backend-checks.jsonl
-CGO_CFLAGS='-mmacosx-version-min=15.0' CGO_LDFLAGS='-mmacosx-version-min=15.0' MACOSX_DEPLOYMENT_TARGET=15.0 "$TASK_GO" build -ldflags '-X github.com/charlie0129/batt/pkg/version.Version=0.8.0-chargegarden.4.1' -o ../Resources/batt ./cmd/batt
+CGO_CFLAGS='-mmacosx-version-min=15.0' CGO_LDFLAGS='-mmacosx-version-min=15.0' MACOSX_DEPLOYMENT_TARGET=15.0 "$TASK_GO" build -ldflags '-X github.com/charlie0129/batt/pkg/version.Version=0.8.0-chargegarden.4.2' -o ../Resources/batt ./cmd/batt

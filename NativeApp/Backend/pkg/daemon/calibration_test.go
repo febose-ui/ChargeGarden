@@ -479,3 +479,33 @@ func TestCalibrationFlowWithFirmwareChargeControl(t *testing.T) {
 		t.Fatalf("sleep assertion calls = prevent:%d allow:%d, want 1/1", sleepCalls.prevent, sleepCalls.allow)
 	}
 }
+
+// The hold→post-hold transition disables the adapter once and only logs a failure. A single
+// transient SMC write failure must not leave the session charging at 100% forever: the next
+// maintain tick re-checks the adapter and re-disables it (the discharge phase's self-heal).
+func TestCalibrationPostHoldReDisablesAdapter(t *testing.T) {
+	stubCalibrationSleep(t)
+	previousConf, previousState, previousStatePath := conf, calibrationState, calibrationStatePath
+	t.Cleanup(func() { conf, calibrationState, calibrationStatePath = previousConf, previousState, previousStatePath })
+
+	fake := newFakeSMC(100, 0, true) // adapter left enabled, as a failed transition leaves it
+	fake.inject()
+	conf = &mockConf{upper: 80, lower: 78}
+	calibrationStatePath = "" // disable persistence
+	calibrationState = &calibration.State{Phase: calibration.PhasePostHold, SnapshotUpperLimit: 80}
+
+	applyCalibrationWithinLoop(fake.charge)
+	if calibrationState.Phase != calibration.PhasePostHold {
+		t.Fatalf("post-hold must continue until the battery drains to the snapshot limit, got %s", calibrationState.Phase)
+	}
+	if fake.adapter {
+		t.Fatal("post-hold must re-disable an adapter the failed transition left enabled")
+	}
+
+	// Draining to the snapshot limit must still start the restore phase.
+	fake.charge = 80
+	applyCalibrationWithinLoop(fake.charge)
+	if calibrationState.Phase != calibration.PhaseRestore {
+		t.Fatalf("draining to the snapshot limit must start the restore phase, got %s", calibrationState.Phase)
+	}
+}

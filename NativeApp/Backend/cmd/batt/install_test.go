@@ -10,9 +10,10 @@ func TestRemoveHelperConfig(t *testing.T) {
 	dir := t.TempDir()
 	config := filepath.Join(dir, "batt.json")
 	state := config + ".garden.json"
+	calibrationState := filepath.Join(dir, "batt.state.json")
 	backup := filepath.Join(dir, "state.json.before-reset") // an app backup; must survive
 
-	for _, p := range []string{config, state, backup} {
+	for _, p := range []string{config, state, calibrationState, backup} {
 		if err := os.WriteFile(p, []byte("data"), 0644); err != nil {
 			t.Fatal(err)
 		}
@@ -21,7 +22,7 @@ func TestRemoveHelperConfig(t *testing.T) {
 	if err := removeHelperConfig(config); err != nil {
 		t.Fatalf("removeHelperConfig: %v", err)
 	}
-	for _, p := range []string{config, state} {
+	for _, p := range []string{config, state, calibrationState} {
 		if _, err := os.Stat(p); !os.IsNotExist(err) {
 			t.Errorf("%s should have been removed, stat error = %v", p, err)
 		}

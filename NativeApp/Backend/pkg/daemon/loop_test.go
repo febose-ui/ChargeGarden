@@ -1,6 +1,9 @@
 package daemon
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -9,6 +12,7 @@ import (
 
 	"github.com/charlie0129/batt/pkg/calibration"
 	"github.com/charlie0129/batt/pkg/compatibility"
+	"github.com/charlie0129/batt/pkg/config"
 	"github.com/charlie0129/batt/pkg/smc"
 )
 
@@ -433,5 +437,36 @@ func TestMaintainFirmwareChargeLimitWithoutLegacyPolling(t *testing.T) {
 	}
 	if state.Active {
 		t.Fatal("firmware charge limit should be inactive at 100%")
+	}
+}
+
+// A hand-edited or corrupt batt.json can carry limits the strict setters reject (a negative
+// sailing delta puts the lower limit above the upper one). restoreDisabledLimit runs at the top
+// of every maintain-loop tick while a temporary disable is pending, so without clamped reads it
+// would panic the daemon into a launchd crash-loop after every restart.
+func TestRestoreDisabledLimitSurvivesCorruptConfig(t *testing.T) {
+	previousState := calibrationState
+	t.Cleanup(func() { calibrationState = previousState })
+	calibrationState = &calibration.State{Phase: calibration.PhaseIdle}
+
+	path := filepath.Join(t.TempDir(), "batt.json")
+	body := fmt.Sprintf(`{"limit": 60, "lowerLimitDelta": -20, "disableUntil": %q, "preDisableLimit": 80}`,
+		time.Now().Add(-time.Minute).UTC().Format(time.RFC3339))
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	real, err := config.NewFile(path)
+	if err != nil {
+		t.Fatalf("corrupt config failed to load: %v", err)
+	}
+
+	if !restoreDisabledLimit(real, time.Now()) {
+		t.Fatal("elapsed disable timer was not restored")
+	}
+	if real.UpperLimit() != 80 || real.LowerLimit() != 80 {
+		t.Fatalf("restored limits = %d/%d, want 80/80 (corrupt delta clamped)", real.UpperLimit(), real.LowerLimit())
+	}
+	if !real.DisableUntil().IsZero() {
+		t.Fatal("disable timer was not cleared")
 	}
 }

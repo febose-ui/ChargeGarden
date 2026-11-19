@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
 	pkgerrors "github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
@@ -152,11 +153,15 @@ You must run this command as root.`,
 	return cmd
 }
 
-// removeHelperConfig deletes only the helper's own configuration files: the main config and its
-// persisted care state. It never touches app data or backups, and a missing file is not an error.
-// Callers opt in explicitly; the default uninstall keeps these files.
+// removeHelperConfig deletes only the helper's own configuration files: the main config, its
+// persisted care state and the calibration session saved next to it. It never touches app data
+// or backups, and a missing file is not an error. Callers opt in explicitly; the default
+// uninstall keeps these files.
 func removeHelperConfig(configPath string) error {
-	for _, path := range []string{configPath, configPath + ".garden.json"} {
+	// The calibration session is part of the helper's saved state: a reinstall must not resume
+	// it uninvited (its paused phase re-applies adapter/charging control on its own).
+	statePath := filepath.Join(filepath.Dir(configPath), "batt.state.json")
+	for _, path := range []string{configPath, configPath + ".garden.json", statePath} {
 		err := os.Remove(path)
 		if err != nil && !os.IsNotExist(err) {
 			return fmt.Errorf("failed to remove %s: %w", path, err)
