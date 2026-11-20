@@ -5,6 +5,7 @@ import Foundation
     var calls: [String] = []
     var failCLI = false
     var failTarget = false
+    var onTarget: ((Int) -> Void)?
     var upper = 80
     var requestFailure = false
     var lowerDelta = 5
@@ -21,7 +22,7 @@ import Foundation
         calls.append(endpoint + (payload.map { String(data: try! JSONSerialization.data(withJSONObject: $0, options: .sortedKeys), encoding: .utf8)! } ?? ""))
         if requestFailure { throw AutomationError.command("Injected backend failure") }
         if payload?["action"] as? String == "target" {
-            if failTarget { throw AutomationError.command("Injected target failure") }; upper = payload?["target"] as? Int ?? upper; lowerDelta = min(lowerDelta, upper - 20)
+            if failTarget { throw AutomationError.command("Injected target failure") }; upper = payload?["target"] as? Int ?? upper; lowerDelta = min(lowerDelta, upper - 20); onTarget?(upper)
         }
         if endpoint == "/garden", let payload {
             if let value = payload["heatEnabled"] as? Bool { heatEnabled = value }
@@ -161,6 +162,17 @@ import Foundation
         due.id = UUID(); due.catchUp = true; model.state.schedules = [due]; await model.runDueSchedules(now: Date())
         check(fake.calls.filter { $0.contains("\"target\":75") }.count == 1, "Catch-up executes one missed occurrence")
         check(!model.state.history.isEmpty, "Task outcomes are recorded")
+        var firstDue = due; firstDue.id = UUID(); firstDue.target = 81
+        var secondDue = due; secondDue.id = UUID(); secondDue.target = 82
+        let secondID = secondDue.id
+        fake.onTarget = { target in
+            guard target == 81, let index = model.state.schedules.firstIndex(where: { $0.id == secondID }) else { return }
+            model.state.schedules[index].enabled = false
+        }
+        model.state.schedules = [firstDue, secondDue]
+        await model.runDueSchedules(now: Date())
+        fake.onTarget = nil
+        check(fake.upper == 81, "A task disabled while an earlier action is in flight must not execute")
         // Version 2 settings must survive added preferences without a reset.
         let legacyURL = temp.appendingPathComponent("legacy.json")
         let legacy = #"{"preferences":{"target":65,"menuPercentage":false,"menuHardware":true,"showFlow":false},"schedules":[],"history":[]}"#

@@ -495,9 +495,13 @@ import ServiceManagement
     func runDueSchedules(now: Date) async {
         // Another user's session is on screen: their ChargeGarden owns charging (Fast User Switching).
         guard ready && !busy && SessionPolicy.automationsAllowed(sessionActive: sessionActive) else { return }
-        let due = state.schedules.filter { $0.enabled && $0.nextRun <= now }
-        for task in due {
-            guard let index = state.schedules.firstIndex(where: { $0.id == task.id }) else { continue }
+        let dueIDs = state.schedules.filter { $0.enabled && $0.nextRun <= now }.map(\.id)
+        for id in dueIDs {
+            // An earlier helper call may have suspended while this task was edited or disabled.
+            guard ready && !busy && SessionPolicy.automationsAllowed(sessionActive: sessionActive) else { return }
+            guard let index = state.schedules.firstIndex(where: { $0.id == id }) else { continue }
+            let task = state.schedules[index]
+            guard task.enabled, task.nextRun <= now else { continue }
             let missed = now.timeIntervalSince(task.nextRun) > 120
             if let next = task.next(after: now) { state.schedules[index].nextRun = next }
             else { state.schedules[index].enabled = false }
