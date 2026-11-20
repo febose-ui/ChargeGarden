@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -24,21 +25,30 @@ struct DailyStat: Codable, Equatable, Identifiable {
 @MainActor final class DailyStatsStore: ObservableObject {
     @Published private(set) var entries: [DailyStat] = []
     private let url: URL
+    private var pendingSave = false
+    private var lastSaveAttempt = Date.distantPast
+    private static let log = Logger(subsystem: "local.chargegarden.app", category: "daily-history")
     init(url: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ChargeGarden/daily-stats.json")) {
         self.url = url
         if let data = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode([DailyStat].self, from: data) {
             entries = saved.sorted { $0.day < $1.day }
         }
     }
-    /// Records today's row. Called from every refresh; only a changed row writes to disk.
+    /// Records today's row and retries a pending write after a transient failure.
     func record(_ battery: BatterySnapshot, now: Date = Date()) {
         guard battery.available else { return }
         let key = Self.dayKey(now)
-        var updated = entries
         let capacity = battery.rawMaximumCapacity > 0 ? battery.rawMaximumCapacity : battery.capacity
         let row = DailyStat(day: key, health: Double(battery.maximumHealth), capacity: capacity, cycles: battery.cycles, designCapacity: battery.design)
-        if let index = updated.lastIndex(where: { $0.day == key }) {
-            guard updated[index] != row else { return }
+        let existingIndex = entries.lastIndex { $0.day == key }
+        if let existingIndex, entries[existingIndex] == row {
+            if pendingSave && (now < lastSaveAttempt || now.timeIntervalSince(lastSaveAttempt) >= 60) {
+                flush(now: now)
+            }
+            return
+        }
+        var updated = entries
+        if let index = existingIndex {
             updated[index] = row
         } else {
             updated.append(row)
@@ -50,9 +60,19 @@ struct DailyStat: Codable, Equatable, Identifiable {
         updated.sort { $0.day < $1.day }
         guard updated != entries else { return }
         entries = updated
-        if let data = try? JSONEncoder().encode(entries) {
-            do { try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true); try data.write(to: url, options: .atomic) }
-            catch { /* Monitoring continues; the next changed row retries. */ }
+        pendingSave = true
+        flush(now: now)
+    }
+    func flush(now: Date = Date()) {
+        guard pendingSave else { return }
+        lastSaveAttempt = now
+        do {
+            let data = try JSONEncoder().encode(entries)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+            pendingSave = false
+        } catch {
+            Self.log.error("Could not save daily battery history: \(error.localizedDescription, privacy: .private)")
         }
     }
     static func dayKey(_ date: Date) -> String { dayFormatter.string(from: date) }

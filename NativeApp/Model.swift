@@ -641,6 +641,7 @@ extension BatteryModel {
     }
     func finishUI() {
         sleepExtras.restoreMute(); awake.update(system: false, display: false); telemetry.flush()
+        dailyStats.flush()
     }
     /// Text for a menu bar item or Specifications row. The menu bar passes its own, more frequently
     /// read snapshot so live values refresh without republishing the whole model.

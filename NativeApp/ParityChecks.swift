@@ -234,6 +234,16 @@ import Foundation
         dailyStore.record(recorded, now: insightsNow.addingTimeInterval(86400))
         check(dailyStore.entries.count == 2 && dailyStore.entries.last!.day != dailyStore.entries.first!.day, "A new day appends a new row")
         check(DailyStatsStore(url: dailyFile).entries.count == 2, "Daily rows persist across restarts")
+        let obstruction = temp.appendingPathComponent("daily-stats-obstruction")
+        try Data().write(to: obstruction)
+        let retryFile = obstruction.appendingPathComponent("daily-stats.json")
+        let retryStore = DailyStatsStore(url: retryFile)
+        let recordTime = Calendar.current.startOfDay(for: insightsNow).addingTimeInterval(3600)
+        retryStore.record(recorded, now: recordTime)
+        try FileManager.default.removeItem(at: obstruction)
+        retryStore.record(recorded, now: recordTime.addingTimeInterval(61))
+        check(DailyStatsStore(url: retryFile).entries == retryStore.entries && retryStore.entries.count == 1,
+              "An unchanged daily row is retried after the disk becomes writable")
         // A day that already has a row is updated in place even when it is not the newest
         // (clock moved backwards), and a genuinely new older day inserts in calendar order.
         let clockFile = temp.appendingPathComponent("daily-stats-clock.json")
