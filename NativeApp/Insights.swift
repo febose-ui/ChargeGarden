@@ -53,11 +53,9 @@ struct DailyStat: Codable, Equatable, Identifiable {
         } else {
             updated.append(row)
         }
-        // Keep two years; the projections need a few weeks, not a decade.
-        if updated.count > 730 { updated.removeFirst(updated.count - 730) }
-        // Day order follows the calendar even if the clock ever moves backwards
-        // (manual change, timezone travel): the trends read first/last as oldest/newest.
+        // Order by calendar day before trimming, even when the clock moves backwards.
         updated.sort { $0.day < $1.day }
+        if updated.count > 730 { updated.removeFirst(updated.count - 730) }
         guard updated != entries else { return }
         entries = updated
         pendingSave = true

@@ -255,6 +255,16 @@ import Foundation
         check(clockStore.entries.count == 2 && clockStore.entries.first!.cycles == 700 && clockStore.entries.last!.day == DailyStatsStore.dayKey(insightsNow.addingTimeInterval(86400)), "The daily record updates an older day in place without duplicating it")
         clockStore.record(dayAgain, now: insightsNow.addingTimeInterval(-86400)) // a new, older day
         check(clockStore.entries.count == 3 && clockStore.entries.first!.day == DailyStatsStore.dayKey(insightsNow.addingTimeInterval(-86400)) && clockStore.entries.last!.day == DailyStatsStore.dayKey(insightsNow.addingTimeInterval(86400)), "The daily record stays calendar-ordered when the clock moves backwards")
+        let retentionFile = temp.appendingPathComponent("daily-stats-retention.json")
+        let retentionDate = Calendar.current.startOfDay(for: insightsNow).addingTimeInterval(43200)
+        let newestRows = (0..<730).reversed().map { days in
+            DailyStat(day: DailyStatsStore.dayKey(retentionDate.addingTimeInterval(-Double(days) * 86400)),
+                      health: 80, capacity: 3700, cycles: 669, designCapacity: 4629)
+        }
+        try JSONEncoder().encode(newestRows).write(to: retentionFile)
+        let retentionStore = DailyStatsStore(url: retentionFile)
+        retentionStore.record(recorded, now: retentionDate.addingTimeInterval(-731 * 86400))
+        check(retentionStore.entries == newestRows, "A day outside the retention window cannot evict an in-window row")
         model.state.preferences.iconStyle = "none"; model.state.preferences.menuItems = []; model.state.preferences.showDockIcon = false; model.state.preferences.showOnStartup = false
         model.customize { _ in }
         check(model.state.preferences.showDockIcon && model.state.preferences.showOnStartup, "Don't Show without percentage turns on the Dock icon and Show on Startup")
