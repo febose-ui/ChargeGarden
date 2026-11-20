@@ -18,6 +18,7 @@ import Foundation
     var keepAwakeDischarge = false
     var powerModes = ["battery": "automatic", "adapter": "automatic"]
     var failPowerOnce = false
+    var failPowerReadOnce = false
     var failPowerAfter: Int?
     private var powerWrites = 0
     func request(_ endpoint: String, payload: [String: Any]?) async throws -> Data {
@@ -44,6 +45,10 @@ import Foundation
             object["heatEnabled"] = heatEnabled; object["maxTemperature"] = maxTemperature; object["automaticDischarge"] = automaticDischarge; object["keepAwakeDuringDischarge"] = keepAwakeDischarge
             return try JSONSerialization.data(withJSONObject: object)
         case "/garden/power":
+            if payload == nil && failPowerReadOnce {
+                failPowerReadOnce = false
+                throw AutomationError.command("Injected power policy read failure")
+            }
             if let mode = payload?["mode"] as? String, let source = payload?["source"] as? String {
                 if failPowerOnce { failPowerOnce = false; throw AutomationError.command("Injected power policy failure") }
                 if let limit = failPowerAfter, powerWrites >= limit {
@@ -249,9 +254,20 @@ import Foundation
         // A two-source policy must not be left half-applied if the second helper call fails.
         let rollbackFake = FakeBackend()
         rollbackFake.powerModes = ["battery": "automatic", "adapter": "low"]
+        let rollbackModel = BatteryModel(backend: rollbackFake, store: store, startPolling: false)
+        await rollbackModel.refresh()
         rollbackFake.failPowerAfter = 1
-        do { try await BatteryModel(backend: rollbackFake, store: store, startPolling: false).applyEnergyPolicy("battery", high: false); preconditionFailure("second power failure swallowed") } catch { count += 1 }
+        do { try await rollbackModel.applyEnergyPolicy("battery", high: false); preconditionFailure("second power failure swallowed") } catch { count += 1 }
+        check(rollbackFake.calls.filter { $0.hasPrefix("/garden/power{") }.count == 4, "Test exercised both writes and both rollbacks")
         check(rollbackFake.powerModes["battery"] == "automatic" && rollbackFake.powerModes["adapter"] == "low", "A failed per-source power policy restores both sources")
+        let callStart = rollbackFake.calls.count
+        rollbackFake.failPowerReadOnce = true
+        do {
+            try await rollbackModel.applyEnergyPolicy("battery", high: false)
+            preconditionFailure("A two-source power policy must abort when it cannot read the original modes")
+        } catch { count += 1 }
+        check(rollbackFake.calls.dropFirst(callStart).allSatisfy { !$0.hasPrefix("/garden/power{") },
+              "The helper receives no power writes on snapshot failure")
         model.careValues = ["systemOverride": true]
         do { try await model.perform(.init(action: .setLimit, target: 80)); preconditionFailure("system override bypassed") } catch { count += 1 }
         model.careValues = [:]; model.state.preferences.allowBelow80 = false

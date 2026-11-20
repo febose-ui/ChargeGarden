@@ -712,26 +712,40 @@ extension BatteryModel {
     }
     func applyEnergyPolicy(_ policy: String, high: Bool) async throws {
         let enabledMode = high ? "high" : "low"
-        // "Only on Battery" and "Only on Adapter" need two helper calls. Snapshot first so a
-        // failure in the second call restores both sources instead of leaving a mixed policy.
-        var previous: [String: String] = [:]
-        if policy == "battery" || policy == "adapter",
-           let data = try? await backend.request("/garden/power", payload: nil),
-           let modes = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            for source in ["battery", "adapter"] { previous[source] = modes[source] as? String ?? "automatic" }
+        guard policy == "battery" || policy == "adapter" else {
+            return try await applyEnergyMode(policy == "always" ? enabledMode : "automatic", source: "both")
         }
+
+        guard gardenReady else { throw AutomationError.helperUnavailable }
+        guard !busy else { throw AutomationError.command("Another operation is running.") }
+        busy = true
+        defer { busy = false }
+
+        let snapshot = try await backend.request("/garden/power", payload: nil)
+        guard let modes = try JSONSerialization.jsonObject(with: snapshot) as? [String: Any],
+              let batteryMode = modes["battery"] as? String,
+              let adapterMode = modes["adapter"] as? String else {
+            throw AutomationError.command("The helper did not report both power modes.")
+        }
+        let changes = [
+            (source: "battery", original: batteryMode, mode: policy == "battery" ? enabledMode : "automatic"),
+            (source: "adapter", original: adapterMode, mode: policy == "adapter" ? enabledMode : "automatic"),
+        ]
         do {
-            switch policy {
-            case "always": try await applyEnergyMode(enabledMode, source: "both")
-            case "battery": try await applyEnergyMode(enabledMode, source: "battery"); try await applyEnergyMode("automatic", source: "adapter")
-            case "adapter": try await applyEnergyMode("automatic", source: "battery"); try await applyEnergyMode(enabledMode, source: "adapter")
-            default: try await applyEnergyMode("automatic", source: "both")
+            for change in changes {
+                _ = try await backend.request("/garden/power", payload: ["source": change.source, "mode": change.mode])
             }
-        } catch {
-            for source in ["battery", "adapter"] {
-                if let mode = previous[source] { try? await applyEnergyMode(mode, source: source) }
+        } catch let writeError {
+            var failedSources: [String] = []
+            for change in changes {
+                do {
+                    _ = try await backend.request("/garden/power", payload: ["source": change.source, "mode": change.original])
+                } catch { failedSources.append(change.source) }
             }
-            throw error
+            if !failedSources.isEmpty {
+                throw AutomationError.command(writeError.localizedDescription + " Could not restore the original power mode for " + failedSources.joined(separator: " and ") + ".")
+            }
+            throw writeError
         }
     }
     /// Applies both MagSafe controls; Off During Sleep needs the garden helper, the mode only batt.
