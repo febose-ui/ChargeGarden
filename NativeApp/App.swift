@@ -53,6 +53,7 @@ import UserNotifications
     /// chargegarden://action?name=… runs an action; chargegarden://popover toggles the popover.
     /// Each state-changing link requires in-app confirmation. Popover links stay prompt-free.
     func application(_ application: NSApplication, open urls: [URL]) {
+        guard Snapshots.directory == nil else { return }
         let model = BatteryModel.shared
         for url in urls {
             switch URLActionGate.decide(url) {
@@ -84,13 +85,13 @@ import UserNotifications
         return alert.runModal() == .alertFirstButtonReturn
     }
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let model = BatteryModel.shared
-        UNUserNotificationCenter.current().delegate = self
         if let directory = Snapshots.directory {
             NSApplication.shared.setActivationPolicy(.accessory)
-            Task { await Snapshots.run(model: model, to: directory) }
+            Task { await Snapshots.run(model: BatteryModel(startPolling: false), to: directory) }
             return
         }
+        let model = BatteryModel.shared
+        UNUserNotificationCenter.current().delegate = self
         statusController = StatusBarController(model: model)
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.statusController?.prewarmPopover() }
         if CommandLine.arguments.contains("--install-helper") || CommandLine.arguments.contains("--apply-longevity") {
@@ -119,10 +120,12 @@ import UserNotifications
         }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard Snapshots.directory == nil else { return false }
         DashboardWindowController.shared.show(model: BatteryModel.shared)
         return true
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard Snapshots.directory == nil else { return .terminateNow }
         let model = BatteryModel.shared
         let pauseOnQuit = AppClosedPolicy.shouldPauseOnQuit(enabled: model.state.preferences.stopOnQuit, directControl: model.directControl, calibrating: model.calibrationActive, topUp: model.care?.topUp == true)
         guard !quitting, model.gardenReady, pauseOnQuit || model.careValues["manualSleep"] as? Bool == true else { model.finishUI(); return .terminateNow }

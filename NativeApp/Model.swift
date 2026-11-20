@@ -300,13 +300,15 @@ import ServiceManagement
         if visible != visibleUI { visibleUI = visible; telemetry.publishesChanges = visible; restartTimer() }
         let snapshot = BatterySnapshot.read()
         if snapshot != battery && (!background || visible || snapshot.menuFingerprint != battery.menuFingerprint) { battery = snapshot }
-        milestones.observe(snapshot)
-        dailyStats.record(snapshot)
-        if polling { checkCompetingController() }
         if visible && onScreen["flow", default: 0] > 0 { sampleSoCPower() }
-        // Graphs sample at the update interval while on screen and every 30 s in the background.
-        if state.preferences.backgroundDashboardUpdates || visible { telemetry.append(snapshot, minimumSpacing: visible ? max(4, pollInterval * 0.9) : 30) }
-        sleepExtras.synchronize(model: self)
+        if polling {
+            milestones.observe(snapshot)
+            dailyStats.record(snapshot)
+            checkCompetingController()
+            // Graphs sample at the update interval while on screen and every 30 s in the background.
+            if state.preferences.backgroundDashboardUpdates || visible { telemetry.append(snapshot, minimumSpacing: visible ? max(4, pollInterval * 0.9) : 30) }
+            sleepExtras.synchronize(model: self)
+        }
         guard !busy && !refreshing else { return }
         refreshing = true
         defer { refreshing = false }
@@ -335,10 +337,14 @@ import ServiceManagement
             }
             if let error = care?.lastError, !error.isEmpty { update(\.message, "Helper: " + error) }
             else if message == "Connecting to charging helper…" || message.hasPrefix("Install") || message.hasPrefix("Helper: ") { message = helperCurrent ? "Charging helper connected" : gardenReady ? "Charging helper connected · an update is available (MagSafe LED colours, clamshell discharge, quieter logging)." : "Update the helper to enable the new battery-care features." }
-            updateDisplayAssertion()
-            sleepExtras.synchronize(model: self)
-            if polling { evaluateNotices(); await resumeAfterAppClosedIfNeeded(); await reportExternalDisplayIfNeeded() }
-            await runDueSchedules(now: Date())
+            if polling {
+                updateDisplayAssertion()
+                sleepExtras.synchronize(model: self)
+                evaluateNotices()
+                await resumeAfterAppClosedIfNeeded()
+                await reportExternalDisplayIfNeeded()
+                await runDueSchedules(now: Date())
+            }
         } catch {
             update(\.ready, false); update(\.gardenReady, false); update(\.capabilities, Capabilities())
             clearHelperReadings()

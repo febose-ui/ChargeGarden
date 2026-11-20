@@ -173,6 +173,11 @@ import Foundation
         await model.runDueSchedules(now: Date())
         fake.onTarget = nil
         check(fake.upper == 81, "A task disabled while an earlier action is in flight must not execute")
+        var previewTask = firstDue
+        previewTask.target = 83
+        model.state.schedules = [previewTask]
+        await model.refresh()
+        check(fake.upper == 81 && model.state.schedules[0].enabled, "A non-polling refresh must leave scheduled charging actions untouched")
         // Version 2 settings must survive added preferences without a reset.
         let legacyURL = temp.appendingPathComponent("legacy.json")
         let legacy = #"{"preferences":{"target":65,"menuPercentage":false,"menuHardware":true,"showFlow":false},"schedules":[],"history":[]}"#

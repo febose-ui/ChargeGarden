@@ -22,6 +22,8 @@ import AppKit
         // Swap only the in-memory theme to produce both appearances from one live model. Nothing here
         // calls customize()/persist(), so the user's saved theme is never written; the original value
         // is restored below before the app terminates.
+        model.state.preferences.onboardingCompleted = true // render onboarding separately
+        model.state.preferences.restoreWindowLayout = false
         let savedTheme = model.state.preferences.theme
         for theme in ["light", "dark"] {
             model.state.preferences.theme = theme
