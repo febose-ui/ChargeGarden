@@ -225,9 +225,33 @@ import ServiceManagement
     }
     func customize(_ change: (inout Preferences) -> Void) {
         change(&state.preferences)
-        // No menu bar icon and no percentage: keep the app reachable through the Dock (spec: Menu Bar).
-        if state.preferences.iconStyle == "none" && !state.preferences.menuItems.contains("percentage") { state.preferences.showDockIcon = true; state.preferences.showOnStartup = true }
+        Self.keepAppReachable(&state.preferences)
         persist()
+        applyPreferences()
+    }
+    private static func keepAppReachable(_ preferences: inout Preferences) {
+        // When the menu bar entry is hidden, keep a way to reach the app through the Dock.
+        if preferences.iconStyle == "none" && !preferences.menuItems.contains("percentage") {
+            preferences.showDockIcon = true; preferences.showOnStartup = true
+        }
+    }
+    func replaceSettings(_ replacement: SavedState, backupExtension: String) throws {
+        let files = FileManager.default
+        if files.fileExists(atPath: store.url.path) {
+            let standardBackup = store.url.appendingPathExtension(backupExtension)
+            let backup = files.fileExists(atPath: standardBackup.path)
+                ? store.url.appendingPathExtension(backupExtension + "-" + UUID().uuidString)
+                : standardBackup
+            try files.copyItem(at: store.url, to: backup)
+        }
+        var updated = replacement
+        Self.keepAppReachable(&updated.preferences)
+        try store.save(updated, explicitlyReplacing: true)
+        state = updated
+        limit = Double(updated.preferences.target)
+        applyPreferences()
+    }
+    private func applyPreferences() {
         updateDisplayAssertion()
         restartTimer()
         sleepExtras.configure(model: self)
@@ -647,12 +671,15 @@ extension BatteryModel {
     func backupSettings() {
         let panel = NSSavePanel(); panel.nameFieldStringValue = "ChargeGarden-Settings.json"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try StateStore(url: url).save(state); message = "Settings backup saved." } catch { message = error.localizedDescription }
+        do { try StateStore(url: url).save(state, explicitlyReplacing: true); message = "Settings backup saved." } catch { message = error.localizedDescription }
     }
     func restoreSettings() {
         let panel = NSOpenPanel(); panel.canChooseDirectories = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { state = try StateStore(url: url).load(); limit = Double(state.preferences.target); customize { _ in }; message = "Settings restored. Hardware controls are unchanged until applied." } catch { message = error.localizedDescription }
+        do {
+            try replaceSettings(StateStore(url: url).load(), backupExtension: "before-restore")
+            message = "Settings restored. Hardware controls are unchanged until applied."
+        } catch { message = "Settings were not restored: " + error.localizedDescription }
     }
 }
 

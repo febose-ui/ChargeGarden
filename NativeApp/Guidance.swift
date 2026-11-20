@@ -127,17 +127,16 @@ extension BatteryModel {
     /// Resets app preferences to defaults. The charge limit is kept because it mirrors the helper's
     /// active target; schedules, history and helper-side battery-care settings are untouched.
     func resetSettings() {
-        let backup = store.url.appendingPathExtension("before-reset")
-        try? FileManager.default.removeItem(at: backup)
-        try? FileManager.default.copyItem(at: store.url, to: backup)
+        var updated = state
         var fresh = Preferences()
         fresh.target = state.preferences.target
         fresh.showOnboardingAfterReset = state.preferences.showOnboardingAfterReset
         fresh.onboardingCompleted = !state.preferences.showOnboardingAfterReset
-        state.preferences = fresh
-        limit = Double(fresh.target)
-        customize { _ in }
-        message = "Settings reset to defaults. Your \(fresh.target)% limit, schedules and the helper's battery-care settings were kept."
+        updated.preferences = fresh
+        do {
+            try replaceSettings(updated, backupExtension: "before-reset")
+            message = "Settings reset to defaults. Your \(fresh.target)% limit, schedules and the helper's battery-care settings were kept."
+        } catch { message = "Settings were not reset: " + error.localizedDescription }
     }
 }
 

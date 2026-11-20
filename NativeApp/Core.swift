@@ -231,7 +231,13 @@ struct StateStore {
         if saved["history"] == nil { saved["history"] = [Any]() }
         return try JSONDecoder().decode(SavedState.self, from: JSONSerialization.data(withJSONObject: saved))
     }
-    func save(_ state: SavedState) throws {
+    func save(_ state: SavedState, explicitlyReplacing: Bool = false) throws {
+        if !explicitlyReplacing {
+            do { _ = try load() }
+            catch {
+                throw AutomationError.command("The existing settings file could not be read and was preserved. Restore a backup or reset Settings to replace it.")
+            }
+        }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(state).write(to: url, options: .atomic)

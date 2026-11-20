@@ -122,6 +122,25 @@ import Foundation
         var state = SavedState(); state.preferences.target = 65; state.schedules = [task]
         try store.save(state); let restored = try store.load()
         check(restored.preferences.target == 65 && restored.schedules == [task], "Atomic settings and schedule persistence")
+        let damagedSettingsURL = temp.appendingPathComponent("damaged-state.json")
+        let damagedSettings = Data(#"{"preferences":"repairs pending""#.utf8)
+        try damagedSettings.write(to: damagedSettingsURL)
+        let compromisedModel = BatteryModel(backend: FakeBackend(), store: StateStore(url: damagedSettingsURL), startPolling: false)
+        compromisedModel.state.preferences.target = 90
+        compromisedModel.persist()
+        let untouchedSettings = try Data(contentsOf: damagedSettingsURL)
+        check(untouchedSettings == damagedSettings, "An ordinary save must preserve an unreadable settings file")
+        let earlierBackup = damagedSettingsURL.appendingPathExtension("before-reset")
+        let earlierContents = Data("prior backup".utf8)
+        try earlierContents.write(to: earlierBackup)
+        compromisedModel.resetSettings()
+        let recoveredSettings = try StateStore(url: damagedSettingsURL).load()
+        let currentBackup = try FileManager.default.contentsOfDirectory(at: temp, includingPropertiesForKeys: nil)
+            .first { $0.lastPathComponent.hasPrefix("damaged-state.json.before-reset-") }
+        let previousBackupContents = try Data(contentsOf: earlierBackup)
+        let currentBackupContents = try currentBackup.map { try Data(contentsOf: $0) }
+        check(recoveredSettings.preferences.target == 90 && currentBackupContents == damagedSettings && previousBackupContents == earlierContents,
+              "An explicit reset recovers unreadable settings and keeps both backups")
         let allowURL = temp.appendingPathComponent("url-allowlist.json")
         let allowStore = StateStore(url: allowURL)
         let legacyGrant = #"{"preferences":{"target":72,"urlActionAllowlist":{"alwaysAllowedActions":["discharge"]}}}"#
