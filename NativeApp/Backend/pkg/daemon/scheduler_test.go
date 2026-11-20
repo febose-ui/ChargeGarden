@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"errors"
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -163,6 +164,29 @@ func TestSchedulerConcurrentWakeAndRestart(t *testing.T) {
 	if _, running := s.Status(); !running {
 		t.Fatal("the latest scheduler generation must remain running")
 	}
+}
+
+func TestSchedulerRetainsLatestScheduleInBurst(t *testing.T) {
+	s := NewScheduler(func() error { return nil }, nil, nil, nil)
+	// Model a live worker that hasn't had a chance to read any controls yet.
+	s.running = true
+	for hour := 1; hour <= 6; hour++ {
+		if err := s.Schedule(fmt.Sprintf("@every %dh", hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.running = false
+	s.Start()
+	defer s.Stop()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if next, _ := s.Status(); time.Until(next) > 5*time.Hour {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	next, _ := s.Status()
+	t.Fatalf("the final 6h schedule was lost; next run in %v", time.Until(next))
 }
 
 func TestSchedulerRunCycle(t *testing.T) {
@@ -329,7 +353,9 @@ func TestSchedulerDropsStalePostpone(t *testing.T) {
 	s.nextRun = time.Now().Add(time.Hour)
 	s.mu.Unlock()
 	s.HandleWakeUp()
-	s.controlCh <- controlMsg{kind: ctrlPostpone, data: controlPostpone{occurrence: orig, until: orig.Add(time.Minute)}}
+	s.mu.Lock()
+	s.enqueueControlLocked(ctrlPostpone, controlPostpone{occurrence: orig, until: orig.Add(time.Minute)})
+	s.mu.Unlock()
 
 	select {
 	case <-taskCh:

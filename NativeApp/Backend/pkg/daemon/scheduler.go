@@ -35,8 +35,19 @@ type Scheduler struct {
 	mu      sync.Mutex
 	running bool
 
-	controlCh chan controlMsg
-	stopCh    chan struct{}
+	controls *schedulerControlQueue
+	stopCh   chan struct{}
+}
+
+// Each running generation has its own ordered queue. The signal is coalesced;
+// enqueueing several commands while a worker is busy retains all their data.
+type schedulerControlQueue struct {
+	ready   chan struct{}
+	pending []controlMsg
+}
+
+func newSchedulerControlQueue() *schedulerControlQueue {
+	return &schedulerControlQueue{ready: make(chan struct{}, 1)}
 }
 
 // internal control kinds (not user visible events)
@@ -74,7 +85,7 @@ func NewScheduler(task, preCheck TaskFunc, onUpcoming, onError NotifyFunc) *Sche
 		Task:       task,
 		PreCheck:   preCheck,
 		parser:     cron.NewParser(cron.SecondOptional | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor),
-		controlCh:  make(chan controlMsg, 4),
+		controls:   newSchedulerControlQueue(),
 		stopCh:     make(chan struct{}),
 	}
 	return s
@@ -115,11 +126,11 @@ func (s *Scheduler) Start() {
 	case <-s.stopCh:
 		s.stopCh = make(chan struct{})
 		// A fresh control channel keeps wake and skip commands with their generation.
-		s.controlCh = make(chan controlMsg, 4)
+		s.controls = newSchedulerControlQueue()
 	default:
 	}
 	s.running = true
-	go s.runScheduled(s.stopCh, s.controlCh)
+	go s.runScheduled(s.stopCh, s.controls)
 }
 
 func (s *Scheduler) Schedule(cronExpr string) error {
@@ -131,7 +142,7 @@ func (s *Scheduler) Schedule(cronExpr string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.running {
-		s.trySendControlLocked(ctrlRecalculate, sh)
+		s.enqueueControlLocked(ctrlRecalculate, sh)
 	} else {
 		s.schedule = sh
 		s.nextRun = sh.Next(time.Now())
@@ -145,7 +156,7 @@ func (s *Scheduler) HandleWakeUp() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.running {
-		s.trySendControlLocked(ctrlWake, nil)
+		s.enqueueControlLocked(ctrlWake, nil)
 	}
 }
 
@@ -168,7 +179,7 @@ func (s *Scheduler) Postpone(d time.Duration) error {
 		return fmt.Errorf("postpone duration too long")
 	}
 
-	s.trySendControlLocked(ctrlPostpone, controlPostpone{occurrence: orig, until: pp})
+	s.enqueueControlLocked(ctrlPostpone, controlPostpone{occurrence: orig, until: pp})
 	return nil
 }
 
@@ -181,7 +192,7 @@ func (s *Scheduler) Skip() error {
 	}
 	s.nextRun = s.schedule.Next(s.nextRun)
 	if s.running {
-		s.trySendControlLocked(ctrlSkip, nil)
+		s.enqueueControlLocked(ctrlSkip, nil)
 	}
 	return nil
 }
@@ -204,7 +215,7 @@ func schedulerStopped(stopCh <-chan struct{}) bool {
 	}
 }
 
-func (s *Scheduler) runScheduled(stopCh <-chan struct{}, controlCh <-chan controlMsg) {
+func (s *Scheduler) runScheduled(stopCh <-chan struct{}, controls *schedulerControlQueue) {
 	defer func() {
 		s.finishRun(stopCh)
 		logrus.Debug("scheduler stopped")
@@ -289,11 +300,12 @@ func (s *Scheduler) runScheduled(stopCh <-chan struct{}, controlCh <-chan contro
 			case <-stopCh:
 				timer.Stop()
 				return
-			case msg := <-controlCh:
+			case <-controls.ready:
 				if schedulerStopped(stopCh) {
 					timer.Stop()
 					return
 				}
+				msg := s.popControl(controls)
 				logrus.WithFields(logrus.Fields{
 					"kind": msg.kind,
 					"data": msg.data,
@@ -400,9 +412,24 @@ func (s *Scheduler) sendError(err error) {
 }
 
 // The caller holds mu so a command cannot be sent to a different generation.
-func (s *Scheduler) trySendControlLocked(kind controlKind, data any) {
-	select {
-	case s.controlCh <- controlMsg{kind: kind, data: data}:
-	default:
+func (s *Scheduler) enqueueControlLocked(kind controlKind, data any) {
+	queue := s.controls
+	if len(queue.pending) == 0 {
+		queue.ready <- struct{}{}
 	}
+	queue.pending = append(queue.pending, controlMsg{kind: kind, data: data})
+}
+
+func (s *Scheduler) popControl(queue *schedulerControlQueue) controlMsg {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	msg := queue.pending[0]
+	queue.pending[0] = controlMsg{}
+	queue.pending = queue.pending[1:]
+	if len(queue.pending) > 0 {
+		queue.ready <- struct{}{}
+	} else {
+		queue.pending = nil
+	}
+	return msg
 }
