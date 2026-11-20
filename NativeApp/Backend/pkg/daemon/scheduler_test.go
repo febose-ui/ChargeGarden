@@ -141,6 +141,30 @@ func TestSchedulerImmediateRestart(t *testing.T) {
 	}
 }
 
+func TestSchedulerConcurrentWakeAndRestart(t *testing.T) {
+	s := NewScheduler(func() error { return nil }, nil, nil, nil)
+	s.Start()
+	defer s.Stop()
+	start := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		<-start
+		for i := 0; i < 500; i++ {
+			s.HandleWakeUp()
+		}
+	}()
+	close(start)
+	for i := 0; i < 100; i++ {
+		s.Stop()
+		s.Start()
+	}
+	<-done
+	if _, running := s.Status(); !running {
+		t.Fatal("the latest scheduler generation must remain running")
+	}
+}
+
 func TestSchedulerRunCycle(t *testing.T) {
 	notifyCh := make(chan struct{}, 1)
 	taskCh := make(chan struct{}, 1)

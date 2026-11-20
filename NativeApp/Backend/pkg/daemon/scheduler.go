@@ -114,15 +114,12 @@ func (s *Scheduler) Start() {
 	select {
 	case <-s.stopCh:
 		s.stopCh = make(chan struct{})
-		// A fresh control channel for the new run: the exiting goroutine keeps consuming from
-		// the old one (captured in runScheduled), so it can never swallow a control message
-		// meant for the new run. Sharing the channel (as Stop→Start used to) let the exiting
-		// goroutine eat a ctrlWake/ctrlSkip aimed at its successor.
+		// A fresh control channel keeps wake and skip commands with their generation.
 		s.controlCh = make(chan controlMsg, 4)
 	default:
 	}
 	s.running = true
-	go s.runScheduled(s.stopCh)
+	go s.runScheduled(s.stopCh, s.controlCh)
 }
 
 func (s *Scheduler) Schedule(cronExpr string) error {
@@ -132,15 +129,12 @@ func (s *Scheduler) Schedule(cronExpr string) error {
 	}
 
 	s.mu.Lock()
-	running := s.running
-	if !running {
+	defer s.mu.Unlock()
+	if s.running {
+		s.trySendControlLocked(ctrlRecalculate, sh)
+	} else {
 		s.schedule = sh
 		s.nextRun = sh.Next(time.Now())
-	}
-	s.mu.Unlock()
-
-	if running {
-		s.trySendControl(ctrlRecalculate, sh)
 	}
 	return nil
 }
@@ -148,7 +142,11 @@ func (s *Scheduler) Schedule(cronExpr string) error {
 // HandleWakeUp notifies the scheduler that the system has woken up.
 // It triggers a recalculation of the timer to account for time spent in sleep.
 func (s *Scheduler) HandleWakeUp() {
-	s.trySendControl(ctrlWake, nil)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.running {
+		s.trySendControlLocked(ctrlWake, nil)
+	}
 }
 
 // Postpone postpones the next scheduled run by the given duration.
@@ -158,44 +156,33 @@ func (s *Scheduler) Postpone(d time.Duration) error {
 	}
 
 	s.mu.Lock()
-	if s.schedule == nil || s.nextRun.IsZero() {
-		s.mu.Unlock()
+	defer s.mu.Unlock()
+	if !s.running || s.schedule == nil || s.nextRun.IsZero() {
 		return fmt.Errorf("no active schedule to postpone")
 	}
 	orig := s.nextRun
 	next := s.schedule.Next(orig).Truncate(time.Second)
-	running := s.running
-	s.mu.Unlock()
-
-	if !running {
-		return fmt.Errorf("no active schedule to postpone")
-	}
 
 	pp := orig.Add(d).Truncate(time.Second)
 	if pp.Compare(next) >= 0 {
 		return fmt.Errorf("postpone duration too long")
 	}
 
-	s.trySendControl(ctrlPostpone, controlPostpone{occurrence: orig, until: pp})
+	s.trySendControlLocked(ctrlPostpone, controlPostpone{occurrence: orig, until: pp})
 	return nil
 }
 
 // Skip skips the next scheduled run.
 func (s *Scheduler) Skip() error {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.schedule == nil || s.nextRun.IsZero() {
-		s.mu.Unlock()
 		return fmt.Errorf("no active schedule to skip")
 	}
-	next := s.schedule.Next(s.nextRun)
-	if !s.running {
-		s.nextRun = next
-		s.mu.Unlock()
-		return nil
+	s.nextRun = s.schedule.Next(s.nextRun)
+	if s.running {
+		s.trySendControlLocked(ctrlSkip, nil)
 	}
-	s.nextRun = next
-	s.mu.Unlock()
-	s.trySendControl(ctrlSkip, nil)
 	return nil
 }
 
@@ -208,14 +195,16 @@ func (s *Scheduler) Status() (nextRun time.Time, running bool) {
 	return
 }
 
-func (s *Scheduler) runScheduled(stopCh <-chan struct{}) {
-	// This goroutine's own control channel: Start replaces s.controlCh for the next run, and a
-	// select re-evaluates its channel operands on every pass, so an exiting goroutine reading
-	// s.controlCh directly could steal a message meant for the new run's channel. Snapshot it
-	// once, under the same mutex Start writes it with.
-	s.mu.Lock()
-	controlCh := s.controlCh
-	s.mu.Unlock()
+func schedulerStopped(stopCh <-chan struct{}) bool {
+	select {
+	case <-stopCh:
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *Scheduler) runScheduled(stopCh <-chan struct{}, controlCh <-chan controlMsg) {
 	defer func() {
 		s.finishRun(stopCh)
 		logrus.Debug("scheduler stopped")
@@ -223,7 +212,7 @@ func (s *Scheduler) runScheduled(stopCh <-chan struct{}) {
 
 	logrus.Debug("scheduler started")
 
-	for {
+	for !schedulerStopped(stopCh) {
 		leading := true
 
 		attempts := 0
@@ -244,6 +233,9 @@ func (s *Scheduler) runScheduled(stopCh <-chan struct{}) {
 		for {
 			select {
 			case <-timer.C:
+				if schedulerStopped(stopCh) {
+					return
+				}
 				if schedule == nil || nextRun.IsZero() {
 					break
 				}
@@ -278,7 +270,7 @@ func (s *Scheduler) runScheduled(stopCh <-chan struct{}) {
 						}
 
 						timer.Stop()
-						s.advanceNextRun()
+						s.advanceNextRun(stopCh)
 						break
 					}
 				}
@@ -286,15 +278,22 @@ func (s *Scheduler) runScheduled(stopCh <-chan struct{}) {
 				timer.Stop()
 
 				go func() {
+					if schedulerStopped(stopCh) {
+						return
+					}
 					if err := s.Task(); err != nil {
 						s.sendError(fmt.Errorf("task failed: %v", err))
 					}
 				}()
-				s.advanceNextRun()
+				s.advanceNextRun(stopCh)
 			case <-stopCh:
 				timer.Stop()
 				return
-			case msg := <-controlCh: // internal control messages
+			case msg := <-controlCh:
+				if schedulerStopped(stopCh) {
+					timer.Stop()
+					return
+				}
 				logrus.WithFields(logrus.Fields{
 					"kind": msg.kind,
 					"data": msg.data,
@@ -305,8 +304,10 @@ func (s *Scheduler) runScheduled(stopCh <-chan struct{}) {
 					timer.Stop()
 					sh := msg.data.(cron.Schedule)
 					s.mu.Lock()
-					s.schedule = sh
-					s.nextRun = sh.Next(time.Now())
+					if s.stopCh == stopCh && s.running {
+						s.schedule = sh
+						s.nextRun = sh.Next(time.Now())
+					}
 					s.mu.Unlock()
 				case ctrlPostpone: // only postpone current run
 					p := msg.data.(controlPostpone)
@@ -373,10 +374,10 @@ func (s *Scheduler) snapshot() (cron.Schedule, time.Time) {
 	return s.schedule, s.nextRun
 }
 
-func (s *Scheduler) advanceNextRun() {
+func (s *Scheduler) advanceNextRun(stopCh <-chan struct{}) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.schedule == nil {
+	if s.stopCh != stopCh || !s.running || s.schedule == nil {
 		return
 	}
 	s.nextRun = s.schedule.Next(s.nextRun)
@@ -398,7 +399,8 @@ func (s *Scheduler) sendError(err error) {
 	go s.OnError(err)
 }
 
-func (s *Scheduler) trySendControl(kind controlKind, data any) {
+// The caller holds mu so a command cannot be sent to a different generation.
+func (s *Scheduler) trySendControlLocked(kind controlKind, data any) {
 	select {
 	case s.controlCh <- controlMsg{kind: kind, data: data}:
 	default:
