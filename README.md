@@ -18,7 +18,7 @@ This is an Apple Silicon/macOS 15+ build, tested locally on macOS 26.6.1. It is 
 
 The sidebar separates Dashboard, Charge Control, Sleep Behavior, Energy Use, Schedule, Shortcuts, Popover, Menu Bar and Other. The dashboard supports graph/specification widgets, a live power-flow diagram and widget reordering. The menu bar supports ordered metrics, per-item icons, spacing, live state styles, update intervals and right-click actions. General settings provide login, backups, restoration and debug export.
 
-All 12 individual actions in the reference app's Shortcuts definition are implemented, alongside generic Control Battery. App Intents metadata is extracted into the bundle. Validated URL actions are also supported, for example `chargegarden://action?name=setLimit&target=80`.
+All 12 individual actions in the reference app's Shortcuts definition are implemented, alongside generic Control Battery. App Intents metadata is extracted into the bundle. Validated URL actions are also supported, for example `chargegarden://action?name=setLimit&target=80`. Each incoming action link requires in-app confirmation.
 
 ## Source and build
 

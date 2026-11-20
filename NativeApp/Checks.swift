@@ -104,23 +104,17 @@ import Foundation
         check(parsedRequest == request, "URL action round-trip")
         do { _ = try AutomationRequest(url: URL(string: "chargegarden://action?name=setLimit&target=999")!); preconditionFailure("invalid target accepted") } catch { count += 1 }
         do { _ = try AutomationRequest(url: URL(string: "https://action?name=topUp")!); preconditionFailure("invalid scheme accepted") } catch { count += 1 }
-        // URL-scheme safety: a web page must never be able to change charging without approval.
-        let noAllow = URLActionAllowlist()
+        // External action links always require individual approval.
         check(CareAction.allCases.allSatisfy { action in
-            if case .confirm = URLActionGate.decide(AutomationRequest(action: action).url, allowlist: noAllow) { return true }
+            if case .confirm = URLActionGate.decide(AutomationRequest(action: action).url) { return true }
             return false
-        }, "Every state-changing URL action requires confirmation by default")
-        if case .popover(let wantedState) = URLActionGate.decide(URL(string: "chargegarden://popover?state=open")!, allowlist: noAllow), wantedState == "open" { count += 1 }
+        }, "Every state-changing URL action requires confirmation")
+        if case .popover(let wantedState) = URLActionGate.decide(URL(string: "chargegarden://popover?state=open")!), wantedState == "open" { count += 1 }
         else { preconditionFailure("popover URL must stay ungated and keep its state query") }
-        var oneAllowed = URLActionAllowlist(); oneAllowed.allow(.topUp)
-        if case .run(let allowedRequest) = URLActionGate.decide(URL(string: "chargegarden://action?name=topUp")!, allowlist: oneAllowed), allowedRequest.action == .topUp { count += 1 }
-        else { preconditionFailure("allowlisted action must run without a prompt") }
-        if case .confirm(let otherRequest) = URLActionGate.decide(URL(string: "chargegarden://action?name=setLimit&target=80")!, allowlist: oneAllowed), otherRequest.action == .setLimit { count += 1 }
-        else { preconditionFailure("allowlisting one action must not allowlist another") }
-        if case .invalid = URLActionGate.decide(URL(string: "chargegarden://action?name=setLimit&target=999")!, allowlist: noAllow) { count += 1 }
+        if case .confirm(let request) = URLActionGate.decide(URL(string: "chargegarden://action?name=setLimit&target=80")!), request.action == .setLimit, request.target == 80 { count += 1 }
+        else { preconditionFailure("confirmation must carry the requested target") }
+        if case .invalid = URLActionGate.decide(URL(string: "chargegarden://action?name=setLimit&target=999")!) { count += 1 }
         else { preconditionFailure("malformed target URL must still be rejected") }
-        let allowRoundTrip = try JSONDecoder().decode(URLActionAllowlist.self, from: JSONEncoder().encode(oneAllowed))
-        check(allowRoundTrip == oneAllowed, "The URL action allowlist survives a Codable round-trip")
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("ChargeGardenChecks-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: temp) }
         let store = StateStore(url: temp.appendingPathComponent("state.json"))
@@ -129,10 +123,14 @@ import Foundation
         check(restored.preferences.target == 65 && restored.schedules == [task], "Atomic settings and schedule persistence")
         let allowURL = temp.appendingPathComponent("url-allowlist.json")
         let allowStore = StateStore(url: allowURL)
-        var allowState = SavedState(); allowState.preferences.urlActionAllowlist.allow(.discharge)
-        try allowStore.save(allowState)
-        let reloadedAllowlist = try allowStore.load().preferences.urlActionAllowlist
-        check(reloadedAllowlist.allows(.discharge), "The URL action allowlist survives settings persistence and migration")
+        let legacyGrant = #"{"preferences":{"target":72,"urlActionAllowlist":{"alwaysAllowedActions":["discharge"]}}}"#
+        try Data(legacyGrant.utf8).write(to: allowURL)
+        let migratedGrant = try allowStore.load()
+        check(migratedGrant.preferences.target == 72, "Settings containing an old URL grant still load")
+        let persisted = try JSONEncoder().encode(migratedGrant)
+        check(!String(decoding: persisted, as: UTF8.self).contains("urlActionAllowlist"), "Saving migrated settings removes obsolete URL grants")
+        if case .confirm(let request) = URLActionGate.decide(URL(string: "chargegarden://action?name=discharge&target=72")!), request.action == .discharge { count += 1 }
+        else { preconditionFailure("a previously allowed charging link still needs confirmation") }
         let fake = FakeBackend(); let model = BatteryModel(backend: fake, store: store, startPolling: false)
         model.ready = true; model.gardenReady = true
         model.capabilities = try JSONDecoder().decode(Capabilities.self, from: await fake.request("/compatibility", payload: nil))
