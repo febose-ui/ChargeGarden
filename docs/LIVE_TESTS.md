@@ -158,3 +158,47 @@ New functionality, app-side only; no helper change, no hardware action; helper u
 | Honest limits | trend projections stay in "Collecting — N of 21 days" state until the record grows (by design); planner rate needs real charging samples from the last 3 h; legacy telemetry samples (pre-plugged-flag) infer plug state from watts, 0 W unknown |
 
 | Insights polish (3.2.7) | full self-review of the new module found three real issues, fixed before shipping: CSV numbers pinned to a POSIX locale (`String(format:)` follows the user locale — comma-decimal systems would have corrupted the fields), the measured rate uses the full 3-hour window (the 300-sample suffix covered only ~50 min at visible sampling), and the page now `@ObservedObject`s the telemetry/daily stores directly (the `TelemetryGraph` pattern) instead of waiting for model republication; planner past-deadline branch added; daily record made clock-robust (2 new checks → **238**). Installed 3.2.7 (PID 29726, 0 log errors, limit unchanged). Live-data cross-check: exposure recomputed independently from telemetry.json (plugged 1.01 h / battery 6.00 h / at-limit 4.25 h over 7.00 recorded) matches the app's math; sessions list reproduces the real morning charge (64→80% at 22.7 W) |
+
+## 20 November 2026 — headless re-check, installed 3.2.7
+
+- Running app at `~/Applications/ChargeGarden.app`, with the existing code signature
+  verified and the same executable as the 3.2.7 baseline build. Bundled helper
+  `0.8.0-chargegarden.4.3`. The live endpoint `GET /version` returned `0.8.0-chargegarden.3.2`.
+- Helper returned **80/75**, adapter enabled, no Top Up/discharge/manual pause, idle
+  calibration, and heat protection enabled. Battery was 79% / 26.75 °C at baseline
+  and 74% after the idle sample, physically unplugged.
+- A separate headless test sent limits 66%, 67%, then 66% to the live helper when
+  the battery was 66% at 30.85 °C and unplugged. Each accepted target retained a
+  five-point sailing gap. The final read verified 80/75, enabled adapter and idle
+  modes. The test exercised config transitions through the live socket.
+- Read-only power policy returned battery Low and adapter Automatic. High Power
+  Mode is unsupported here. The live energy sampler returned 234 measured process rows.
+- Sleep/wake skipped, with initial HID idle probes under one second and the
+  final probe at about 45 seconds. Top Up unplug recovery, full calibration, MagSafe, real clamshell,
+  fast user switching, mute/lock and helper update remain open. This session's 50%
+  floor also precludes the full calibration cycle.
+- No ChargeGarden or batt crash report was found. Console showed 12 macOS
+  status-item scene errors earlier that morning while the process remained alive.
+  Actual menu bar behavior, popover/Settings gestures, notification delivery,
+  login startup and Shortcuts discovery remain pending under the headless rule.
+- CPU over 600 s was **0.183%** for the app (RSS **37.22–80.20 MiB**) and **0.068%**
+  for the helper (RSS **8.81–17.89 MiB**). Both ended below initial RSS.
+  Raw results are in [the performance log](perf/2026-11-20-idle-600s.txt).
+- The staged app has 17 extracted App Intents and a matching bundled 4.5 helper.
+  Strict verification requires signing. The installed verified copy remains in service.
+  See [the bug hunt](BUG_HUNT_2026-11-20.md) for baseline warnings and coverage.
+- After AC returned, the live daemon and IOKit agreed that an equal target of
+  **52%** stopped real charging. Current went from **2,151 mA** to **−45 mA**.
+  Restoring **80/75** enabled real charging again, initially **+37 mA** at
+  **29.05 °C**. The adapter subsequently unplugged and the limit stayed 80/75.
+  The heat test then failed its physical adapter precondition before any
+  writes. Final heat settings were enabled at 35 °C with no heat hold.
+- The staged app's read-only render used the live daemon and produced 33 valid
+  images. Reviewed popover, Settings, and Insights offscreen. Settings showed
+  **Update helper…**. No startup setting, schedule, or charging mode was
+  changed by the render. Live CSV file selection and window gestures remain open.
+- Two final runs each passed **252 native**, **167 full Go** plus **167 race**,
+  and **92 website/HTTP** checks. Go vet passed. In each round the helper build
+  gate separately passed **130 Go tests across four packages**. Installation of
+  the staged app is pending owner signing. Helper upgrade to 4.5 after that
+  requires owner administrator approval.
