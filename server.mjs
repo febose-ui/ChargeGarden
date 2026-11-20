@@ -1,6 +1,37 @@
 import http from 'node:http';
-import {readFile} from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
-const root=process.cwd();
-const types={'.html':'text/html','.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2','.woff':'font/woff','.gif':'image/gif'};
-http.createServer(async(req,res)=>{try{const pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);const file=path.resolve(root,'.'+(pathname==='/'?'/index.html':pathname));if(!file.startsWith(root+path.sep))throw Error();const data=await readFile(file);res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream'});res.end(data);}catch{res.writeHead(404);res.end('Not found');}}).listen(Number(process.env.PORT)||5173,'0.0.0.0',()=>console.log('AlDente copy: http://localhost:'+(Number(process.env.PORT)||5173)));
+import { pathToFileURL } from 'node:url';
+
+const types = {
+  '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp',
+  '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.woff': 'font/woff', '.gif': 'image/gif',
+};
+
+export async function createSiteServer(directory = process.cwd()) {
+  const root = await realpath(directory);
+  return http.createServer(async (request, response) => {
+    try {
+      const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
+      const route = pathname === '/' ? '/index.html' : pathname;
+      if (route !== '/index.html' && !/^\/assets\/[a-f0-9]+\.[a-z0-9]+$/.test(route)) {
+        throw new Error('Non-public route');
+      }
+      const file = path.join(root, route);
+      if (await realpath(file) !== file) throw new Error('Redirected file path');
+      const data = await readFile(file);
+      response.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
+      response.end(data);
+    } catch {
+      response.writeHead(404);
+      response.end('Not found');
+    }
+  });
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  const port = Number(process.env.PORT) || 5173;
+  const server = await createSiteServer();
+  server.listen(port, '0.0.0.0', () => console.log('AlDente copy: http://localhost:' + port));
+}

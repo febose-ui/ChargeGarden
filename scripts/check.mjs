@@ -7,3 +7,5 @@ assert(html.includes('AlDente Free'));
 assert(html.includes('Lifetime License'));
 assert(html.includes('Search for your MacBook'));
 console.log(`Passed 3 content checks and ${assets.length} local asset checks.`);
+
+await import('./check-server.mjs');
