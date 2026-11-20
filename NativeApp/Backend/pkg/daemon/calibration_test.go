@@ -515,6 +515,33 @@ func TestCalibrationPostHoldReDisablesAdapter(t *testing.T) {
 	}
 }
 
+func TestCalibrationScheduleRejectsNoUpcomingOccurrence(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "batt.json")
+	real, err := config.NewFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const valid = "0 10 * * 0"
+	real.SetCron(valid)
+	if err := real.Save(); err != nil {
+		t.Fatal(err)
+	}
+	previousConf, previousScheduler, previousHub := conf, scheduler, sseHub
+	conf = real
+	scheduler = NewScheduler(func() error { return nil }, nil, nil, nil)
+	sseHub = nil
+	t.Cleanup(func() {
+		scheduler.Stop()
+		conf, scheduler, sseHub = previousConf, previousScheduler, previousHub
+	})
+	if _, err := schedule("0 10 31 2 *"); err == nil {
+		t.Fatal("an impossible calendar date was accepted")
+	}
+	if real.Cron() != valid {
+		t.Fatal("rejecting the invalid calendar replaced the existing schedule")
+	}
+}
+
 // `batt schedule show` used to reuse the mutating PUT endpoint, whose empty cron means
 // "disable" — merely checking the schedule silently deleted it and stopped the scheduler.
 // The read endpoint must report the saved cron and its next runs without touching anything.

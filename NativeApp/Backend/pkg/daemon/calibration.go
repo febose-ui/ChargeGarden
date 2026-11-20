@@ -746,6 +746,9 @@ func upcomingRuns(sched cron.Schedule, now time.Time, n int) []time.Time {
 	runs := make([]time.Time, 0, n)
 	for range n {
 		next := sched.Next(now)
+		if next.IsZero() {
+			break
+		}
 		runs = append(runs, next)
 		now = next
 	}
@@ -783,6 +786,10 @@ func schedule(cronExpr string) ([]time.Time, error) {
 	if err != nil {
 		return nil, fmt.Errorf("invalid cron expression: %w", err)
 	}
+	nextRuns := upcomingRuns(sched, time.Now(), 3)
+	if len(nextRuns) == 0 {
+		return nil, fmt.Errorf("cron expression has no upcoming occurrence")
+	}
 
 	conf.SetCron(cronExpr)
 	if err := conf.Save(); err != nil {
@@ -795,9 +802,6 @@ func schedule(cronExpr string) ([]time.Time, error) {
 		return nil, err
 	}
 	scheduler.Start()
-
-	// generate three next run times for response
-	nextRuns := upcomingRuns(sched, time.Now(), 3)
 
 	if sseHub != nil {
 		sseHub.Publish(events.CalibrationAction, events.CalibrationActionEvent{
