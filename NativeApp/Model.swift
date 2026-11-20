@@ -9,9 +9,10 @@ import ServiceManagement
     @Published var limit = 80.0
     @Published var ready = false
     @Published var gardenReady = false
-    /// The installed helper has every feature of the one bundled with this build (garden API version).
+    /// The connected helper supports the current protocol and is at least the bundled release.
     @Published var helperCurrent = false
-    static let helperVersion = 4
+    private static let currentHelperProtocol = 4
+    private let expectedHelperRelease: String?
     @Published var competingController = false
     @Published var busy = false
     @Published var message = "Connecting to charging helper…"
@@ -114,6 +115,7 @@ import ServiceManagement
     /// showing a calibration phase, config toggles and power modes from a helper that no longer
     /// exists.
     func clearHelperReadings() {
+        update(\.helperCurrent, false)
         care = nil
         config = [:]
         calibration = [:]
@@ -153,8 +155,11 @@ import ServiceManagement
         guard let c = celsius else { return "—" }
         return String(format: state.preferences.temperatureFahrenheit ? "%.1f °F" : "%.1f °C", state.preferences.temperatureFahrenheit ? c * 1.8 + 32 : c)
     }
-    init(backend: ChargingBackend = LiveBackend(), store: StateStore = .standard, startPolling: Bool = true) {
+    init(backend: ChargingBackend = LiveBackend(), store: StateStore = .standard, startPolling: Bool = true, expectedHelperRelease: String? = nil) {
         self.backend = backend; self.store = store
+        self.expectedHelperRelease = expectedHelperRelease ?? Bundle.main.url(forResource: "chargegarden-helper-version", withExtension: "txt")
+            .flatMap { try? String(contentsOf: $0, encoding: .utf8) }?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         do { state = try store.load(); limit = Double(state.preferences.target) }
         catch { message = "Saved settings could not be read: \(error.localizedDescription). The original file has been preserved." }
         guard startPolling else { return }
@@ -201,7 +206,7 @@ import ServiceManagement
     /// Clamshell discharge: the helper keeps the Mac awake during Discharge while an external
     /// display is connected, so it needs to know. Sent only when the answer changes.
     func reportExternalDisplayIfNeeded() async {
-        guard helperCurrent, sessionActive else { return }
+        guard (care?.version ?? 0) >= Self.currentHelperProtocol, sessionActive else { return }
         let external = SleepExtras.externalDisplayConnected()
         guard careValues["externalDisplay"] as? Bool != external else { return }
         _ = try? await backend.request("/garden", payload: ["externalDisplay": external])
@@ -353,14 +358,22 @@ import ServiceManagement
                     lastCareData = fetched
                 }
                 update(\.gardenReady, (care?.version ?? 0) >= 3)
-                update(\.helperCurrent, (care?.version ?? 0) >= BatteryModel.helperVersion)
+                var current = false
+                if (care?.version ?? 0) >= Self.currentHelperProtocol,
+                   let expectedHelperRelease, !expectedHelperRelease.isEmpty,
+                   let data = try? await backend.request("/version", payload: nil),
+                   let release = try? JSONDecoder().decode(String.self, from: data),
+                   release.range(of: #"^\d+\.\d+\.\d+-chargegarden\.\d+\.\d+$"#, options: .regularExpression) != nil {
+                    current = release.compare(expectedHelperRelease, options: .numeric) != .orderedAscending
+                }
+                update(\.helperCurrent, current)
             } catch { if care != nil { care = nil }; update(\.gardenReady, false); update(\.helperCurrent, false); lastCareData = nil }
             lastDetailsError = nil
             if let data = try? await backend.request("/telemetry?power=0", payload: nil), data != lastCalibrationData, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
                 calibration = object["calibration"] as? [String: Any] ?? [:]; lastCalibrationData = data
             }
             if let error = care?.lastError, !error.isEmpty { update(\.message, "Helper: " + error) }
-            else if message == "Connecting to charging helper…" || message.hasPrefix("Install") || message.hasPrefix("Helper: ") { message = helperCurrent ? "Charging helper connected" : gardenReady ? "Charging helper connected · an update is available (MagSafe LED colours, clamshell discharge, quieter logging)." : "Update the helper to enable the new battery-care features." }
+            else if message == "Connecting to charging helper…" || message.hasPrefix("Install") || message.hasPrefix("Helper: ") || message.hasPrefix("Charging helper connected") { update(\.message, helperCurrent ? "Charging helper connected" : gardenReady ? "Charging helper connected · an update is available." : "Update the helper to enable the new battery-care features.") }
             if polling {
                 updateDisplayAssertion()
                 sleepExtras.synchronize(model: self)
@@ -373,7 +386,7 @@ import ServiceManagement
             update(\.ready, false); update(\.gardenReady, false); update(\.capabilities, Capabilities())
             clearHelperReadings()
             lastCompatibilityRead = .distantPast
-            if message == "Connecting to charging helper…" || message == "Charging helper connected" { message = "Install or reconnect the charging helper to enable controls." }
+            if message == "Connecting to charging helper…" || message.hasPrefix("Charging helper connected") || message.hasPrefix("Helper: ") { message = "Install or reconnect the charging helper to enable controls." }
             lastDetailsError = error.localizedDescription
         }
         // Energy modes and Low Power state change rarely (and NSProcessInfoPowerStateDidChange forces
@@ -583,7 +596,7 @@ import ServiceManagement
                 if helperCurrent { break }
                 try? await Task.sleep(nanoseconds: 250_000_000)
             }
-            if !gardenReady { message = "Setup installed the helper, but it did not become ready. Check the diagnostic report." }
+            if !helperCurrent { message = "Setup ran, but the expected helper did not connect. Check the diagnostic report." }
             else if freshInstall { await run(.init(action: .setLimit, target: state.preferences.target)); Notifier.post("Helper Installed", "The charging helper was installed and ChargeGarden now manages your \(state.preferences.target)% limit.") }
             else { message = "Charging helper updated and connected." }
         } else { message = "Setup did not complete: " + String(result.output.suffix(900)) }

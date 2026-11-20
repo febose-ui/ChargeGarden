@@ -8,6 +8,8 @@ import Foundation
     var onTarget: ((Int) -> Void)?
     var upper = 80
     var requestFailure = false
+    var gardenVersion = 3
+    var release = "0.8.0-chargegarden.3.2"
     var lowerDelta = 5
     var sleepSettings: [String: Bool] = ["preventIdleSleep": true, "preventSystemSleep": false, "disableChargingPreSleep": true]
     var heatEnabled = false
@@ -34,9 +36,11 @@ import Foundation
         case "/config":
             var object: [String: Any] = sleepSettings.mapValues { $0 as Any }; object["limit"] = upper; object["lowerLimitDelta"] = lowerDelta
             return try JSONSerialization.data(withJSONObject: object)
+        case "/version": return try JSONEncoder().encode(release)
         case "/compatibility": return Data(#"{"chargingControl":true,"chargeControlMode":"legacy","sleepHooks":true,"magSafeLED":true,"adapterControl":true,"calibration":true}"#.utf8)
         case "/garden":
             var object = try JSONSerialization.jsonObject(with: Data(#"{"version":3,"heatEnabled":false,"maxTemperature":35,"automaticDischarge":false,"dischargeTarget":0,"topUp":false,"restoreLimit":80,"paused":false,"heatHeld":false,"ownsAdapter":false,"keepAwakeDuringDischarge":false,"blinkDuringDischarge":false,"magSafeOffDuringSleep":false,"status":"Maintaining charge limit","lastError":""}"#.utf8)) as! [String: Any]
+            object["version"] = gardenVersion
             object["heatEnabled"] = heatEnabled; object["maxTemperature"] = maxTemperature; object["automaticDischarge"] = automaticDischarge; object["keepAwakeDuringDischarge"] = keepAwakeDischarge
             return try JSONSerialization.data(withJSONObject: object)
         case "/garden/power":
@@ -151,6 +155,21 @@ import Foundation
         check(!String(decoding: persisted, as: UTF8.self).contains("urlActionAllowlist"), "Saving migrated settings removes obsolete URL grants")
         if case .confirm(let request) = URLActionGate.decide(URL(string: "chargegarden://action?name=discharge&target=72")!), request.action == .discharge { count += 1 }
         else { preconditionFailure("a previously allowed charging link still needs confirmation") }
+        let versionFake = FakeBackend()
+        versionFake.gardenVersion = 4
+        versionFake.release = "0.8.0-chargegarden.4.2"
+        let versionModel = BatteryModel(backend: versionFake, store: store, startPolling: false, expectedHelperRelease: "0.8.0-chargegarden.4.3")
+        await versionModel.refresh()
+        check(versionModel.gardenReady && !versionModel.helperCurrent, "An older release of protocol v4 must still offer an update")
+        versionFake.release = "0.8.0-chargegarden.4.3"
+        await versionModel.refresh()
+        check(versionModel.helperCurrent, "The bundled release is current")
+        versionFake.release = "0.8.0-chargegarden.4.10"
+        await versionModel.refresh()
+        check(versionModel.helperCurrent, "Newer compatible helper releases stay current")
+        versionFake.requestFailure = true
+        await versionModel.refresh()
+        check(!versionModel.ready && !versionModel.gardenReady && !versionModel.helperCurrent, "Socket loss clears all helper readiness")
         let fake = FakeBackend(); let model = BatteryModel(backend: fake, store: store, startPolling: false)
         model.ready = true; model.gardenReady = true
         model.capabilities = try JSONDecoder().decode(Capabilities.self, from: await fake.request("/compatibility", payload: nil))
