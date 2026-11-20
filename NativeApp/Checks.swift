@@ -170,6 +170,15 @@ import Foundation
         versionFake.requestFailure = true
         await versionModel.refresh()
         check(!versionModel.ready && !versionModel.gardenReady && !versionModel.helperCurrent, "Socket loss clears all helper readiness")
+        versionFake.requestFailure = false
+        await versionModel.refresh()
+        versionFake.requestFailure = true
+        await versionModel.reportExternalDisplayIfNeeded()
+        versionFake.requestFailure = false
+        await versionModel.reportExternalDisplayIfNeeded()
+        await versionModel.reportExternalDisplayIfNeeded()
+        check(versionFake.calls.filter { $0.hasPrefix("/garden{") && $0.contains("externalDisplay") }.count == 2,
+              "A failed external-display update must retry before being cached")
         let fake = FakeBackend(); let model = BatteryModel(backend: fake, store: store, startPolling: false)
         model.ready = true; model.gardenReady = true
         model.capabilities = try JSONDecoder().decode(Capabilities.self, from: await fake.request("/compatibility", payload: nil))

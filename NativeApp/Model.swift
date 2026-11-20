@@ -42,6 +42,7 @@ import ServiceManagement
     /// False while another user's session is on screen (Fast User Switching).
     @Published var sessionActive = true
     private var appClosedResumeChecked = false
+    private var reportingExternalDisplay = false
     private var timer: Timer?
     private var refreshing = false
     let backend: ChargingBackend
@@ -206,11 +207,17 @@ import ServiceManagement
     /// Clamshell discharge: the helper keeps the Mac awake during Discharge while an external
     /// display is connected, so it needs to know. Sent only when the answer changes.
     func reportExternalDisplayIfNeeded() async {
-        guard (care?.version ?? 0) >= Self.currentHelperProtocol, sessionActive else { return }
+        guard (care?.version ?? 0) >= Self.currentHelperProtocol, sessionActive, !reportingExternalDisplay else { return }
         let external = SleepExtras.externalDisplayConnected()
         guard careValues["externalDisplay"] as? Bool != external else { return }
-        _ = try? await backend.request("/garden", payload: ["externalDisplay": external])
-        careValues["externalDisplay"] = external
+        reportingExternalDisplay = true
+        defer { reportingExternalDisplay = false }
+        do {
+            _ = try await backend.request("/garden", payload: ["externalDisplay": external])
+            if gardenReady { careValues["externalDisplay"] = external }
+        } catch {
+            update(\.message, "Helper: Could not report the external display. " + error.localizedDescription)
+        }
     }
     /// Helper log level: info by default, debug only while troubleshooting.
     var helperDebugLogging: Bool { careValues["logLevel"] as? String == "debug" }
