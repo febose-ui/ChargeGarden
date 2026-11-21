@@ -229,7 +229,8 @@ func (s *Scheduler) runScheduled(stopCh <-chan struct{}, controls *schedulerCont
 		attempts := 0
 		var precheckErr error
 
-		schedule, nextRun := s.snapshot()
+		schedule, occurrence := s.snapshot()
+		nextRun := occurrence
 		var timer *time.Timer
 		if schedule == nil || nextRun.IsZero() {
 			timer = time.NewTimer(time.Hour * 10000)
@@ -281,22 +282,23 @@ func (s *Scheduler) runScheduled(stopCh <-chan struct{}, controls *schedulerCont
 						}
 
 						timer.Stop()
-						s.advanceNextRun(stopCh)
+						s.advanceNextRun(stopCh, occurrence)
 						break
 					}
 				}
 
 				timer.Stop()
 
-				go func() {
-					if schedulerStopped(stopCh) {
-						return
-					}
-					if err := s.Task(); err != nil {
-						s.sendError(fmt.Errorf("task failed: %v", err))
-					}
-				}()
-				s.advanceNextRun(stopCh)
+				if s.advanceNextRun(stopCh, occurrence) {
+					go func() {
+						if schedulerStopped(stopCh) {
+							return
+						}
+						if err := s.Task(); err != nil {
+							s.sendError(fmt.Errorf("task failed: %v", err))
+						}
+					}()
+				}
 			case <-stopCh:
 				timer.Stop()
 				return
@@ -386,13 +388,16 @@ func (s *Scheduler) snapshot() (cron.Schedule, time.Time) {
 	return s.schedule, s.nextRun
 }
 
-func (s *Scheduler) advanceNextRun(stopCh <-chan struct{}) {
+// advanceNextRun claims the original cron occurrence under the same lock Skip
+// uses. A postpone can move the timer without changing the cron occurrence.
+func (s *Scheduler) advanceNextRun(stopCh <-chan struct{}, occurrence time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.stopCh != stopCh || !s.running || s.schedule == nil {
-		return
+	if s.stopCh != stopCh || !s.running || s.schedule == nil || !s.nextRun.Equal(occurrence) {
+		return false
 	}
-	s.nextRun = s.schedule.Next(s.nextRun)
+	s.nextRun = s.schedule.Next(occurrence)
+	return true
 }
 
 func (s *Scheduler) sendNotify(runAt time.Time) {

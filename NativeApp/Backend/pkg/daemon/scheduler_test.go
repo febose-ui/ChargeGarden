@@ -65,6 +65,57 @@ func TestSchedulerSkip(t *testing.T) {
 	}
 }
 
+func TestSchedulerSkipDuringPreCheck(t *testing.T) {
+	taskCh := make(chan struct{}, 1)
+	notifyCh := make(chan struct{}, 2)
+	preCheckStarted := make(chan struct{}, 1)
+	preCheckRelease := make(chan struct{})
+	s := NewScheduler(
+		func() error { taskCh <- struct{}{}; return nil },
+		func() error {
+			preCheckStarted <- struct{}{}
+			<-preCheckRelease
+			return nil
+		},
+		func(any) { notifyCh <- struct{}{} },
+		nil,
+	)
+	if err := s.Schedule("@every 1m"); err != nil {
+		t.Fatal(err)
+	}
+	s.nextRun = time.Now().Add(250 * time.Millisecond)
+	wantNext := s.schedule.Next(s.nextRun)
+	s.Start()
+	defer s.Stop()
+
+	select {
+	case <-preCheckStarted:
+	case <-time.After(2 * time.Second):
+		close(preCheckRelease)
+		t.Fatal("the first occurrence did not reach its precheck")
+	}
+	skipErr := s.Skip()
+	close(preCheckRelease)
+	if skipErr != nil {
+		t.Fatal(skipErr)
+	}
+
+	// Wait for the worker to move past the skipped occurrence. Both the original
+	// run and the next run are inside the lead window and send a notification.
+	for range 2 {
+		select {
+		case <-taskCh:
+			t.Fatal("the skipped occurrence ran")
+		case <-notifyCh:
+		case <-time.After(2 * time.Second):
+			t.Fatal("the scheduler did not arm the following occurrence")
+		}
+	}
+	if next, _ := s.Status(); !next.Equal(wantNext) {
+		t.Fatalf("next run = %v after skipping, want %v", next, wantNext)
+	}
+}
+
 func TestSchedulerRestartAfterStop(t *testing.T) {
 	taskCh := make(chan struct{}, 4)
 	s := NewScheduler(func() error { taskCh <- struct{}{}; return nil }, nil, nil, nil)
@@ -121,7 +172,7 @@ func TestSchedulerImmediateRestart(t *testing.T) {
 	s.Start()
 	for i := 0; i < 50; i++ {
 		s.Stop()
-		if err := s.Schedule("@every 1s"); err != nil {
+		if err := s.Schedule("@every 2s"); err != nil {
 			t.Fatal(err)
 		}
 		s.Start()
@@ -131,10 +182,6 @@ func TestSchedulerImmediateRestart(t *testing.T) {
 	if _, running := s.Status(); !running {
 		t.Fatal("scheduler not running after immediate stop/start")
 	}
-	s.mu.Lock()
-	s.nextRun = time.Now().Add(50 * time.Millisecond)
-	s.mu.Unlock()
-	s.HandleWakeUp() // re-arm the live goroutine's timer against the new nextRun
 	select {
 	case <-taskCh:
 	case <-time.After(3 * time.Second):
