@@ -116,6 +116,11 @@ func settingsMigration() throws {
     try store.save(try store.load())
     let secondSave = try Data(contentsOf: url)
     expect(secondSave == firstSave, "loading and saving again changes nothing (migration is idempotent)")
+    let persisted = try JSONSerialization.jsonObject(with: secondSave) as? [String: Any]
+    let persistedPreferences = persisted?["preferences"] as? [String: Any] ?? [:]
+    let removedKeys = ["menuPercentage", "menuHardware", "menuTemperature", "menuWatts", "showFlow", "showSpecs", "showActivity", "activityThreshold"]
+    expect(removedKeys.allSatisfy { persistedPreferences[$0] == nil }, "migration-only settings keys are not written back")
+    expect(persistedPreferences["menuItems"] != nil && persistedPreferences["hiddenWidgets"] != nil, "current list-based settings round-trip after migration")
 }
 
 

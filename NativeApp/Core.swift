@@ -107,13 +107,6 @@ struct TaskHistory: Codable, Identifiable {
 struct Preferences: Codable {
     var target = 80
     var iconStyle = "status"
-    var menuPercentage = true
-    var menuHardware = false
-    var menuTemperature = false
-    var menuWatts = false
-    var showFlow = true
-    var showSpecs = true
-    var showActivity = true
     var compact = false
     var theme = "dark"
     var accent = "green"
@@ -123,7 +116,6 @@ struct Preferences: Codable {
     /// Set when ChargeGarden stopped charging because it quit with "Stop Charging when App Closed".
     var pausedForQuit = false
     var keepDisplayAwake = false
-    var activityThreshold = 5.0
     var includeBackground = false
     var widgetOrder = ["specs", "health", "healthGauge", "adapter", "levelGraph", "cyclesGraph", "temperatureGraph", "powerGraph", "healthGraph", "flow", "powerMode", "activity", "calibration", "sleep"]
     var hiddenWidgets: [String] = []
