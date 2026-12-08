@@ -164,7 +164,7 @@ struct WidgetDashboard: View {
         case "activity": EnergyWidget(model: model)
         case "sleep": ManualSleepWidget(model: model)
         case "calibration": CalibrationWidget(model: model)
-        default: TelemetryGraph(model: model, history: model.telemetry, kind: id)
+        default: TelemetryGraph(model: model, history: model.telemetry, kind: id, endTime: model.now())
         }
     }
 }
