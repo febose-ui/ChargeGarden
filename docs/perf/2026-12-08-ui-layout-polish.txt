@@ -1,0 +1,51 @@
+ChargeGarden UI layout polish performance review — 2026-12-08
+
+Scope and commits
+- Base for comparison: b3d015b ("Update docs, snapshots and agent handoffs for the integration"), checked out read-only in /private/tmp/cg-bench-base.
+- Reviewed branch source: ui/layout-polish-dec08 through 5986e04 ("Keep snapshot charts on the fixture clock"), including the three UI passes and the follow-up visibility fix fb525ab.
+- The new build was not launched. Launching it would create a status item and may expose windows on the owner's screen, so no after-install idle CPU or memory measurement was taken.
+
+Static idle-cost audit
+- No repeatForever animation was added in the three UI passes. No new Timer, Combine publisher or polling loop was added.
+- Continuous animation found in the audit: AnimatedBatteryCanvas, ChargeRing, PowerFlowDiagram and the popover pulse use TimelineView or repeating symbol effects. Their active inputs are gated on uiVisible and Reduce Motion; Power Flow and battery pacing also reduce or stop motion in Low Power Mode, and their TimelineView schedules are paused when inactive.
+- The page-header glow is decorative only: it is hidden from VoiceOver and its navigation cross-fade is disabled with Reduce Motion (69b7086). The hero glow is static and hidden from VoiceOver. The pass-3 strip's FlowConnector lines never animate; flow motion is confined to the expanded diagram described above.
+- MasonryLayout now caches the arrangement within a layout pass (69b7086), so placement reuses the measurement made while sizing instead of measuring every card twice. SwiftUI invalidates that cache when the subviews change.
+- Audit fix made in this review: visibility transitions did not publish to SwiftUI, so a continuous animation could keep its last visible active input after the window hid. visibilityRevision now invalidates once on both appearance and disappearance (fb525ab), and the headless harness pins that behavior. This is a one-time transition invalidation, not a recurring hidden-window redraw.
+- Existing background polling remains visibility-aware: the model timer uses the user's short interval only while UI is visible and a 30 s cadence with timer tolerance otherwise; chip power and energy sampling remain gated by visible widgets.
+
+Headless benchmark method
+- Command run once at each revision through the build lock: scripts/bench-headless.sh. Base used a temporary worktree, not a stash or reset.
+- Because individual microbenchmark iterations are milliseconds long and the machine was in use, each compiled benchmark binary was then run eight more times in interleaved base/head rounds. The table gives the scripted first run and the minimum/median over all nine runs. Minima are useful for uncontended comparisons, but even they remain sensitive to code layout and transient system state.
+
+| benchmark | base first ms | head first ms | base min/median ms (n=9) | head min/median ms (n=9) |
+|---|---:|---:|---:|---:|
+| gapStartIndices, 1440 realistic | 0.0238 | 0.0229 | 0.0238/0.0327 | 0.0229/0.0314 |
+| gapStartIndices, 8640 gap-heavy | 0.1434 | 0.1413 | 0.1434/0.1837 | 0.1413/0.1926 |
+| boundedBreakPoints, 1440 realistic | 0.0303 | 0.0301 | 0.0303/0.0454 | 0.0301/0.0439 |
+| boundedBreakPoints, 8640 alternating | 0.1407 | 0.1424 | 0.1407/0.2000 | 0.1424/0.1994 |
+| boundedBreakPoints, 8640 gap-heavy + offsets | 0.3448 | 0.3350 | 0.3448/0.5724 | 0.3350/0.5354 |
+| plotSegments, 240 sampled | 0.0173 | 0.0162 | 0.0173/0.0247 | 0.0162/0.0257 |
+| headlineState, 240 sampled | 0.0001 | 0.0001 | 0.0001/0.0001 | 0.0001/0.0001 |
+| chartNote, 8640 gap-heavy window | 0.1729 | 0.1659 | 0.1729/0.2740 | 0.1659/0.2336 |
+| JSON decode, 8640 points | 33.5431 | 33.9458 | 33.5431/71.0533 | 33.9458/65.3539 |
+| JSON encode, 8640 points | 31.1896 | 33.8840 | 31.1896/73.0846 | 33.8840/63.1579 |
+| InsightsMath.sessions, 8640 | 0.7879 | 0.7556 | 0.7879/1.1337 | 0.7556/1.1268 |
+| InsightsMath.exposure, 8640 | 0.9866 | 0.9811 | 0.9866/1.6012 | 0.9811/1.4243 |
+| InsightsMath.measuredChargeRate, 8640 | 0.1377 | 0.1331 | 0.1377/0.1893 | 0.1331/0.1762 |
+| points(in:), 8640 alternating (window) | 0.4199 | 0.5955 | 0.4199/0.5825 | 0.5238/0.5955 |
+| points(in:), 8640 gap-heavy (window) | 0.6773 | 0.6876 | 0.6773/0.9715 | 0.6876/1.0266 |
+| TelemetryHistory.compact, 8640 | 0.4911 | 0.5120 | 0.4911/0.7254 | 0.5120/0.9447 |
+| TelemetryHistory.firstIndex(atOrAfter) | 0.0002 | 0.0002 | 0.0002/0.0002 | 0.0002/0.0003 |
+
+Benchmark interpretation
+- No systematic hot-path regression is evident. Most minima are equal within noise or slightly faster at the branch head; medians move both ways by small margins.
+- The one conspicuous minimum is points(in:) on alternating history (+24.7% minimum, but only +2.2% median). For healthGraph, the algorithm executed by that benchmark is unchanged between the two revisions; the Level-graph changes are behind branches that healthGraph does not take. Given the large run-to-run spread on both binaries (base 0.4199–0.6940 ms before the last five rounds, head 0.5238–1.4842 ms overall), this is attributed to measurement noise/code layout rather than a user-visible hot-path regression.
+- JSON encode/decode dominates the benchmark but is unchanged code. Its spread was much larger than the small first-run difference, so no fix was made.
+
+Read-only measurement of the already installed old build
+- Process: ~/Applications/ChargeGarden.app PID 726, bundle 3.2.7 built 2026-12-01, already running for about two days. It was not quit, relaunched or replaced.
+- Command: scripts/measure-footprint.sh 726 30 300, run 2026-12-08 about 13:25–13:30.
+- Result: 11 footprint samples, min 92.1 MB / max 92.1 MB / spread 64 KB — flat over the five-minute window.
+- Process CPU sampled with ps around the same window: 469.67 s → 471.13 s, delta 1.46 s over 300.6 s = 0.486%.
+- This is not comparable with the 3.2.4 idle baseline (64–66 MB, about 0.04% with popover/dashboard closed): the process had been running for days, the owner was at the Mac, and whether a window or popover was visible was not established. Treat it only as a read-only observation that the old install's footprint was flat during these five minutes, not as an idle baseline or as evidence about the branch.
+- Not measured: the new branch build's installed footprint, idle CPU, popover latency, real hover/switch appearance, or any hardware behavior. Those require the owner-away steps listed in the pull request.
