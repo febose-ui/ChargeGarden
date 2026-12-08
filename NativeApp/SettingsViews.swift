@@ -3,6 +3,7 @@ import AppKit
 
 struct AutomationSettings: View {
     @ObservedObject var model: BatteryModel
+    @Environment(\.colorScheme) private var colorScheme
     var section = "all"
     @State private var editing: ScheduledTask?
     @State private var shortcutAction = CareAction.setLimit
@@ -20,17 +21,22 @@ struct AutomationSettings: View {
                 Button("Add task") { editing = ScheduledTask() }
             }
             if model.state.schedules.isEmpty { EmptyState(symbol: "calendar.badge.clock", message: "No tasks yet.", hint: "Try a weekday charge target or a monthly calibration.") }
-            ForEach(model.state.schedules) { task in
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Toggle(task.name, isOn: Binding(get: { model.state.schedules.first(where: { $0.id == task.id })?.enabled ?? false }, set: { value in if let i = model.state.schedules.firstIndex(where: { $0.id == task.id }) { model.state.schedules[i].enabled = value; model.persist() } }))
-                        Spacer()
-                        Button("Edit") { editing = task }
-                        Button(role: .destructive) { model.deleteSchedule(task.id) } label: { Image(systemName: "trash") }
+            VStack(spacing: 0) {
+                ForEach(Array(model.state.schedules.enumerated()), id: \.element.id) { index, task in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Toggle(task.name, isOn: Binding(get: { model.state.schedules.first(where: { $0.id == task.id })?.enabled ?? false }, set: { value in if let i = model.state.schedules.firstIndex(where: { $0.id == task.id }) { model.state.schedules[i].enabled = value; model.persist() } }))
+                            Spacer()
+                            Button("Edit") { editing = task }
+                            Button(role: .destructive) { model.deleteSchedule(task.id) } label: { Image(systemName: "trash") }
+                        }
+                        Text(task.action.title + (task.action.needsTarget ? " · \(task.target)%" : "") + " · " + task.repeatRule.title).font(.caption).foregroundStyle(.secondary)
+                        if task.enabled { Text("Next: " + task.nextRun.formatted(date: .abbreviated, time: .shortened)).font(.caption2).foregroundStyle(model.accentColor) }
+                    }.padding(.vertical, 6)
+                    if index < model.state.schedules.count - 1 {
+                        Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1)
                     }
-                    Text(task.action.title + (task.action.needsTarget ? " · \(task.target)%" : "") + " · " + task.repeatRule.title).font(.caption).foregroundStyle(.secondary)
-                    if task.enabled { Text("Next: " + task.nextRun.formatted(date: .abbreviated, time: .shortened)).font(.caption2).foregroundStyle(model.accentColor) }
-                }.padding(.vertical, 6)
+                }
             }
             Divider()
             Button("Add monthly calibration template") {
