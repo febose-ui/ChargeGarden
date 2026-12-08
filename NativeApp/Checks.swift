@@ -1914,8 +1914,8 @@ final class CheckWindow: NSWindow {
               "A measured sample on each side of a recording gap renders as two singleton dots")
         var flaggedLevelPoint = recordPoint(60, health: 90, cycles: 0)
         flaggedLevelPoint.breakBefore = true
-        let levelSegments = TelemetryGraph.plotSegments(kind: "levelGraph", points: [recordPoint(0, health: 90, cycles: 0), flaggedLevelPoint]) { $0.percent }
-        check(levelSegments.count == 1 && levelSegments[0].count == 2,
+        let nonBreakSegments = TelemetryGraph.plotSegments(kind: "powerGraph", points: [recordPoint(0, health: 90, cycles: 0), flaggedLevelPoint]) { $0.percent }
+        check(nonBreakSegments.count == 1 && nonBreakSegments[0].count == 2,
               "Non-break charts keep their existing single-series semantics despite the recording-gap flag")
         // Dense irregular 24 h history: every adjacent raw interval is ordinary sampling, but the
         // 240-point stride makes adjacent sampled points minutes apart. Only raw cadence may
@@ -2121,8 +2121,8 @@ final class CheckWindow: NSWindow {
         }
         let levelNoteGraph = TelemetryGraph(model: noteModel, history: gapOnlyNoteHistory, kind: "levelGraph", endTime: noteEnd)
         let powerNoteGraph = TelemetryGraph(model: noteModel, history: gapOnlyNoteHistory, kind: "powerGraph", endTime: noteEnd)
-        check(levelNoteGraph.chartNote == nil && powerNoteGraph.chartNote == nil,
-              "Level and power charts never show the Health/Cycles chart note")
+        check(levelNoteGraph.chartNote?.text == "Chart gaps: 1 gap with no recorded samples." && powerNoteGraph.chartNote == nil,
+              "Level shows the recording-gap note; power charts never show a chart note")
         noteModel.state.preferences.graphMinutes = 1440
         for kind in ["healthGraph", "cyclesGraph"] {
             let denseGraph = TelemetryGraph(model: noteModel, history: denseNoGapNoteHistory, kind: kind, endTime: noteEnd)
