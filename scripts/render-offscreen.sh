@@ -12,7 +12,7 @@ OUT="$1"; MODE="${2:-}"
 SRC=build/offscreen-render-src
 rm -rf "$SRC" && mkdir -p "$SRC"
 for f in NativeApp/*.swift; do
-  case "$f" in NativeApp/Checks*.swift|NativeApp/ParityChecks.swift) ;; *) cp "$f" "$SRC/" ;; esac
+  case "$f" in NativeApp/Checks*.swift|NativeApp/ParityChecks*.swift) ;; *) cp "$f" "$SRC/" ;; esac
 done
 # Keep the renderer's telemetry out of the user's real history file.
 python3 -I - "$SRC/Model.swift" <<'PY'
