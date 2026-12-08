@@ -74,7 +74,8 @@ struct ReferenceAppView: View {
                             LinearGradient(colors: [NavSection.section(for: model.selectedTab).color.opacity(0.13), .clear], startPoint: .top, endPoint: .bottom)
                                 .frame(height: 220)
                                 .allowsHitTesting(false)
-                                .animation(Motion.gentle, value: NavSection.section(for: model.selectedTab).id)
+                                .accessibilityHidden(true)
+                                .animation(reduceMotion ? nil : Motion.gentle, value: NavSection.section(for: model.selectedTab).id)
                         }
                         statusFooter
                     }

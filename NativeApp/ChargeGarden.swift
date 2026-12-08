@@ -499,13 +499,23 @@ struct MasonryLayout: Layout {
     /// Narrower than this per column and the layout uses fewer columns.
     var minColumnWidth: CGFloat = 300
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    /// The last arrangement and the width it was made for, so placing reuses the measurement
+    /// made while sizing instead of measuring every card twice per layout pass. SwiftUI resets
+    /// the cache whenever the subviews change.
+    struct Cache {
+        var width: CGFloat?
+        var arrangement: (frames: [CGRect], height: CGFloat) = ([], 0)
+    }
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+    func updateCache(_ cache: inout Cache, subviews: Subviews) { cache = Cache() }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
         let width = Self.width(proposal)
-        return CGSize(width: width, height: arrange(width: width, subviews: subviews).height)
+        return CGSize(width: width, height: arrangement(width: width, subviews: subviews, cache: &cache).height)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let arrangement = arrange(width: bounds.width, subviews: subviews)
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        let arrangement = arrangement(width: bounds.width, subviews: subviews, cache: &cache)
         for (index, frame) in arrangement.frames.enumerated() {
             subviews[index].place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), anchor: .topLeading,
                                   proposal: ProposedViewSize(width: frame.width, height: frame.height))
@@ -515,6 +525,13 @@ struct MasonryLayout: Layout {
     private static func width(_ proposal: ProposedViewSize) -> CGFloat {
         guard let width = proposal.width, width.isFinite else { return 720 }
         return max(0, width)
+    }
+
+    private func arrangement(width: CGFloat, subviews: Subviews, cache: inout Cache) -> (frames: [CGRect], height: CGFloat) {
+        if cache.width == width, cache.arrangement.frames.count == subviews.count { return cache.arrangement }
+        let result = arrange(width: width, subviews: subviews)
+        cache = Cache(width: width, arrangement: result)
+        return result
     }
 
     private func arrange(width: CGFloat, subviews: Subviews) -> (frames: [CGRect], height: CGFloat) {
