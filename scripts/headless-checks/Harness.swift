@@ -29,6 +29,7 @@ import AppKit
         accessibleText()
         popoverLayoutProperties()
         contentStateSelection()
+        chartAccessibilitySummaryChecks()
         contrastProperties()
         levelGapRegression()
         chartSeriesCacheRegression()

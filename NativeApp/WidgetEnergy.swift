@@ -20,7 +20,7 @@ struct EnergyWidget: View {
             }
             if state == .ready { ForEach(rows) { row in
                 HStack(spacing: 8) {
-                    if let icon = row.icon { Image(nsImage: icon).resizable().frame(width: 16, height: 16) } else { Image(systemName: "gearshape").frame(width: 16) }
+                    if let icon = row.icon { Image(nsImage: icon).resizable().frame(width: 16, height: 16).accessibilityHidden(true) } else { Image(systemName: "gearshape").frame(width: 16).accessibilityHidden(true) }
                     Text(row.name).lineLimit(1)
                     Spacer()
                     LevelBar(fraction: min(1, row.impact / peak), color: model.accentColor, height: 4,

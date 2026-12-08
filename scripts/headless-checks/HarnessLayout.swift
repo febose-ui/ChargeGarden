@@ -430,6 +430,19 @@ func contrastProperties() {
 }
 
 
+func chartAccessibilitySummaryChecks() {
+    let t0 = Date(timeIntervalSinceReferenceDate: 786_000_000)
+    let empty = TelemetryChart.accessibilitySummary(segments: [], title: "Battery Level")
+    expect(empty == "Battery Level: no measured samples.", "chart accessibility summary names an empty chart")
+    let one = TelemetryChart.accessibilitySummary(segments: [[ChartSample(time: t0, value: 75), ChartSample(time: t0.addingTimeInterval(60), value: 80)]], title: "Battery Level")
+    expect(one.contains("2 measured samples"), "chart accessibility summary counts samples")
+    expect(one.contains("75.0 to 80.0"), "chart accessibility summary gives the measured value range")
+    expect(one.contains("one continuous run"), "chart accessibility summary describes continuous data")
+    let split = TelemetryChart.accessibilitySummary(segments: [[ChartSample(time: t0, value: 75)], [ChartSample(time: t0.addingTimeInterval(600), value: 80)]], title: "Battery Level")
+    expect(split.contains("2 separated runs"), "chart accessibility summary exposes a visible gap")
+}
+
+
 func contentStateSelection() {
     expect(EnergyWidget.contentState(gardenReady: false, helperCurrent: false, energyError: "", rowsEmpty: true) == .unavailable("Install the helper to measure energy usage."),
            "energy: missing helper is an unavailable state")

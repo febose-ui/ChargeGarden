@@ -401,19 +401,19 @@ struct MenuBarSettings: View {
                 let metric = MenuMetric.catalog.first(where: { $0.id == id })
                 let iconHidden = id == "percentage" || model.state.preferences.hiddenItemIcons.contains(id)
                 HStack {
-                    Image(systemName: "line.3.horizontal").foregroundStyle(.secondary)
+                    Image(systemName: "line.3.horizontal").foregroundStyle(.secondary).accessibilityHidden(true)
                     Button {
                         guard id != "percentage" else { return }
                         model.customize { p in if p.hiddenItemIcons.contains(id) { p.hiddenItemIcons.removeAll { $0 == id } } else { p.hiddenItemIcons.append(id) } }
                     } label: {
                         HStack(spacing: 6) {
-                            if !iconHidden, let symbol = metric?.symbol { Image(systemName: symbol) }
+                            if !iconHidden, let symbol = metric?.symbol { Image(systemName: symbol).accessibilityHidden(true) }
                             Text(model.metric(id).isEmpty ? (metric?.title ?? id) : model.metric(id)).monospacedDigit()
                             Text(metric?.title ?? id).foregroundStyle(.secondary)
                         }
                     }.buttonStyle(.plain).help(id == "percentage" ? "The percentage sits next to the main icon" : iconHidden ? "Show icon" : "Hide icon")
                     Spacer()
-                    Button { model.customize { $0.menuItems.removeAll { $0 == id } } } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless)
+                    Button { model.customize { $0.menuItems.removeAll { $0 == id } } } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless).accessibilityLabel("Remove \(metric?.title ?? id)")
                 }.font(.caption).padding(.vertical, 3).draggable(id).dropDestination(for: String.self) { items, _ in
                     guard let source = items.first, source != id, let from = model.state.preferences.menuItems.firstIndex(of: source) else { return false }
                     model.customize { $0.menuItems.remove(at: from); $0.menuItems.insert(source, at: $0.menuItems.firstIndex(of: id) ?? 0) }; return true

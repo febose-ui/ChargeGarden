@@ -84,7 +84,7 @@ struct AutomationSettings: View {
             if model.state.history.isEmpty { EmptyState(symbol: "clock.arrow.circlepath", message: "Completed actions and errors will appear here.") }
             ForEach(Array(model.state.history.prefix(showAllHistory ? 100 : 8))) { item in
                 HStack(alignment: .top) {
-                    Image(systemName: item.success ? "checkmark.circle" : "exclamationmark.circle").foregroundStyle(item.success ? model.accentColor : .orange)
+                    Image(systemName: item.success ? "checkmark.circle" : "exclamationmark.circle").foregroundStyle(item.success ? model.accentColor : .orange).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) { Text(item.title).font(.caption.bold()); Text(item.result).font(.caption).foregroundStyle(.secondary); Text(item.date.formatted()).font(.caption2).foregroundStyle(.secondary) }
                 }
             }

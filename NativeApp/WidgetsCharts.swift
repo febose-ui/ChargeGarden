@@ -1017,8 +1017,22 @@ struct TelemetryChart: View, Equatable {
             content
         }
     }
+    /// A compact spoken summary of the plotted data. It reports measured ranges and gaps without
+    /// inventing values for missing samples; exact values remain available through sample inspection.
+    static func accessibilitySummary(segments: [[ChartSample]], title: String) -> String {
+        let samples = segments.flatMap { $0 }
+        guard !samples.isEmpty else { return title + ": no measured samples." }
+        let values = samples.map(\.value)
+        let first = samples.map(\.time).min()!, last = samples.map(\.time).max()!
+        let range = first.formatted(date: .omitted, time: .shortened) + " to " + last.formatted(date: .omitted, time: .shortened)
+        let minimum = values.min()!, maximum = values.max()!
+        let runs = segments.count == 1 ? "one continuous run" : "\(segments.count) separated runs"
+        return title + ": \(samples.count) measured samples from \(range). Values range from \(minimum) to \(maximum), in \(runs)."
+    }
     private func styled<Content: View>(_ content: Content) -> some View {
         content.frame(height: 95).chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) }.chartYAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Self.accessibilitySummary(segments: segments, title: title))
     }
     var body: some View {
         if let domain { styled(pointerOverlay(chart.chartXScale(domain: domain))) } else { styled(pointerOverlay(chart)) }
