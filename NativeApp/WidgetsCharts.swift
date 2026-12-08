@@ -629,6 +629,14 @@ struct TelemetryGraph: View {
         derivedCache = [:]; derivedOrder = []
         derivedLock.unlock()
     }
+    /// Empty means the window contains no telemetry at all; unavailable means samples exist but
+    /// this metric was never reported in them. The distinction keeps missing health/cycle fields
+    /// honest instead of looking like a gap in recording.
+    static func contentState(windowCount: Int, segmentCount: Int, field: String) -> (message: String, hint: String)? {
+        if windowCount == 0 { return ("No readings in this time range", "Telemetry appears after ChargeGarden records samples.") }
+        if segmentCount == 0 { return ("No \(field) measurements in this time range", "The recorded samples did not report this field; missing values are never charted as zero.") }
+        return nil
+    }
     var body: some View {
         let domain = selectedDomain
         let key = DerivedKey(historyID: ObjectIdentifier(history), revision: history.contentRevision,
@@ -678,9 +686,8 @@ struct TelemetryGraph: View {
             // instead of dropping it when the bar is replaced by the Inspect button.
             // Same 13 pt spacing as CareCard's own stack, so the card's layout is unchanged.
             VStack(alignment: .leading, spacing: 13) {
-                if segments.isEmpty && !Self.breaksOnMissing(kind) {
-                    Text("No readings in this time range")
-                        .font(.caption).foregroundStyle(.secondary)
+                if let emptyState = Self.contentState(windowCount: window.points.count, segmentCount: segments.count, field: definition.title) {
+                    EmptyState(symbol: definition.symbol, message: emptyState.message, hint: emptyState.hint)
                         .frame(maxWidth: .infinity, minHeight: 65)
                 } else {
                     let band = kind == "levelGraph" ? model.activeSailingBand : nil

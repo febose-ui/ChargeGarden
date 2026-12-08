@@ -159,9 +159,9 @@ struct InsightsPage: View {
             if samples.count >= 2 {
                 TelemetryChart(segments: segments, title: "Max capacity (mAh)", color: model.accentColor).equatable()
             } else if entries.isEmpty {
-                Text("Recording one row per day — the trend starts after a few days.").font(.caption).foregroundStyle(.secondary)
+                EmptyState(symbol: "chart.line.uptrend.xyaxis", message: "Recording one row per day.", hint: "The trend starts after a few days of measurements.")
             } else {
-                Text("Waiting for a second measured capacity day — partial readings are not charted as zero.").font(.caption).foregroundStyle(.secondary)
+                EmptyState(symbol: "chart.line.uptrend.xyaxis", message: "Waiting for a second measured capacity day.", hint: "Partial readings stay blank and are never charted as zero.")
             }
             let capacity = InsightsMath.capacityTrend(entries, now: Date())
             if let date = capacity.dateAt80Percent {
@@ -217,9 +217,9 @@ struct InsightsPage: View {
             let rate = InsightsMath.measuredChargeRate(history.points, capacity: model.battery.capacity, voltage: model.battery.voltage, window: 3 * 3600, now: Date())
             let plan = InsightsMath.chargePlan(currentPercent: Double(model.battery.percent), target: 100, by: deadline, ratePercentPerHour: rate)
             if model.battery.percent >= 99 {
-                Text("The battery is already fully charged.").font(.caption).foregroundStyle(.secondary)
+                EmptyState(symbol: "checkmark.circle", message: "The battery is already fully charged.")
             } else if rate == nil {
-                Text("No measured charging rate yet — plug in and charge for a while, then come back to plan a timed full charge.").font(.caption).foregroundStyle(.secondary)
+                EmptyState(symbol: "alarm", message: "No measured charging rate yet.", hint: "Plug in and charge for a while, then come back to plan a timed full charge.")
             } else if let rate, let plan {
                 Text(String(format: "Your recent charging rate is %.0f%%/hour. Charging %.0f%% takes about %.1f h — start a one-shot Top Up at %@.", rate, 100 - Double(model.battery.percent), plan.hoursNeeded, plan.start.formatted(date: .abbreviated, time: .shortened)))
                     .font(.caption).foregroundStyle(.secondary)

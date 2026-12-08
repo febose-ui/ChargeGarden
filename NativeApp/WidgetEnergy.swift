@@ -8,10 +8,17 @@ struct EnergyWidget: View {
     var body: some View {
         let rows = EnergyUsage.rows(model.energyApps, threshold: model.state.preferences.energyUsageThreshold, includeBackground: model.state.preferences.includeBackground)
         let peak = max(1, rows.first?.impact ?? 1)
+        let state = Self.contentState(gardenReady: model.gardenReady, helperCurrent: model.helperCurrent, energyError: model.energyError, rowsEmpty: rows.isEmpty)
         return CareCard(title: "Apps Using Significant Energy", symbol: "waveform.path.ecg") {
-            if !model.energyError.isEmpty { Text(model.energyUnavailableMessage).font(.caption).foregroundStyle(.secondary).lineLimit(3) }
-            else if rows.isEmpty { EmptyState(symbol: "waveform.path.ecg", message: "No apps above the selected energy level.") }
-            ForEach(rows) { row in
+            switch state {
+            case .unavailable(let message):
+                EmptyState(symbol: "waveform.path.ecg", message: message)
+            case .empty:
+                EmptyState(symbol: "waveform.path.ecg", message: "No apps above the selected energy level.", hint: "Lower the threshold in Energy Use, or check again while apps are busier.")
+            case .ready:
+                EmptyView()
+            }
+            if state == .ready { ForEach(rows) { row in
                 HStack(spacing: 8) {
                     if let icon = row.icon { Image(nsImage: icon).resizable().frame(width: 16, height: 16) } else { Image(systemName: "gearshape").frame(width: 16) }
                     Text(row.name).lineLimit(1)
@@ -24,7 +31,7 @@ struct EnergyWidget: View {
                     } else { Text(EnergyUsage.label(row.impact)).foregroundStyle(.secondary) }
                 }.font(.caption).frame(height: 20).contentShape(Rectangle())
                 .onHover { inside in hovered = inside ? row.pid : (hovered == row.pid ? nil : hovered) }
-            }
+            } }
             Text("Measured energy impact (macOS powermetrics), averaged over recent samples.").font(.caption2).foregroundStyle(.secondary)
         }.onAppear { model.widgetAppeared("activity") }.onDisappear { model.widgetDisappeared("activity") }
     }
@@ -35,15 +42,20 @@ struct EnergyApp: Equatable, Identifiable {
     var id: Int32 { pid }
 }
 
-extension BatteryModel {
-    /// The model's initial energy error tells the user to install the helper before it has ever
-    /// sampled. Once a helper is connected that line is misleading, so present an honest message
-    /// here. This is presentation only — it never changes persisted model state.
-    var energyUnavailableMessage: String {
-        guard gardenReady else { return "Install the helper to measure energy usage." }
-        if !helperCurrent { return "Update the helper to measure energy usage." }
-        if energyError.hasPrefix("Energy sampler unavailable") { return energyError }
-        return "Energy measurement isn't available right now."
+enum EnergyContentState: Equatable {
+    case ready, empty, unavailable(String)
+}
+
+extension EnergyWidget {
+    /// Selects the card's state before any rows are drawn. Helper problems are unavailable
+    /// states, an empty result is a real empty state, and neither is ever presented as zero use.
+    static func contentState(gardenReady: Bool, helperCurrent: Bool, energyError: String, rowsEmpty: Bool) -> EnergyContentState {
+        guard gardenReady else { return .unavailable("Install the helper to measure energy usage.") }
+        guard helperCurrent else { return .unavailable("Update the helper to measure energy usage.") }
+        if !energyError.isEmpty {
+            return .unavailable(energyError.hasPrefix("Energy sampler unavailable") ? energyError : "Energy measurement isn't available right now.")
+        }
+        return rowsEmpty ? .empty : .ready
     }
 }
 

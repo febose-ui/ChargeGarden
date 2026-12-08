@@ -428,3 +428,23 @@ func contrastProperties() {
     let fresh = derive(key())
     expect(shape(fresh) == shape(compacted), "re-derivation after clearing reproduces the series")
 }
+
+
+func contentStateSelection() {
+    expect(EnergyWidget.contentState(gardenReady: false, helperCurrent: false, energyError: "", rowsEmpty: true) == .unavailable("Install the helper to measure energy usage."),
+           "energy: missing helper is an unavailable state")
+    expect(EnergyWidget.contentState(gardenReady: true, helperCurrent: false, energyError: "", rowsEmpty: true) == .unavailable("Update the helper to measure energy usage."),
+           "energy: outdated helper is an unavailable state")
+    expect(EnergyWidget.contentState(gardenReady: true, helperCurrent: true, energyError: "Energy sampler unavailable", rowsEmpty: true) == .unavailable("Energy sampler unavailable"),
+           "energy: sampler errors keep their precise reason")
+    expect(EnergyWidget.contentState(gardenReady: true, helperCurrent: true, energyError: "", rowsEmpty: true) == .empty,
+           "energy: an empty measured result is an empty state")
+    expect(EnergyWidget.contentState(gardenReady: true, helperCurrent: true, energyError: "", rowsEmpty: false) == .ready,
+           "energy: measured rows select the ready state")
+    expect(TelemetryGraph.contentState(windowCount: 0, segmentCount: 0, field: "Battery Level")?.message == "No readings in this time range",
+           "charts: no telemetry in the window is an empty state")
+    expect(TelemetryGraph.contentState(windowCount: 4, segmentCount: 0, field: "Battery Health")?.message == "No Battery Health measurements in this time range",
+           "charts: samples without the metric are unavailable, not charted as zero")
+    expect(TelemetryGraph.contentState(windowCount: 4, segmentCount: 1, field: "Battery Health") == nil,
+           "charts: at least one plotted segment selects the ready state")
+}
