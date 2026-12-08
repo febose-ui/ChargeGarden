@@ -158,7 +158,7 @@ struct ReferenceAppView: View {
             if tab == "dashboard" {
                 WidgetDashboard(model: model)
             } else {
-                settingsPage(tab).toggleStyle(SettingsSwitchStyle())
+                settingsPage(tab).toggleStyle(SettingsSwitchStyle()).buttonStyle(PillButtonStyle())
             }
         }
     }

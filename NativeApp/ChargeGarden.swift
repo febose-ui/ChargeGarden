@@ -251,14 +251,17 @@ extension PageHeader where Accessory == EmptyView {
 /// Coloured capsule buttons for the charge actions: a tinted fill for ordinary actions and a
 /// solid gradient for the prominent one. Disabled actions fade instead of turning grey.
 struct PillButtonStyle: ButtonStyle {
-    var color: Color
+    /// nil takes the colour of the card the button sits in; destructive buttons are always red.
+    var color: Color? = nil
     var prominent = false
+    @Environment(\.cardHue) private var cardHue
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.controlSize) private var controlSize
     func makeBody(configuration: Configuration) -> some View {
         let dark = colorScheme == .dark
+        let color = configuration.role == .destructive ? Hue.automation : (self.color ?? cardHue ?? Hue.settings)
         // Small controls (the popover) drop the icon so three actions still fit on one row.
         let small = controlSize == .small || controlSize == .mini
         Group {
@@ -288,11 +291,24 @@ struct PillButtonStyle: ButtonStyle {
 /// The label stays attached to the switch for VoiceOver.
 struct SettingsSwitchStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
+        SettingsSwitchRow(configuration: configuration)
+    }
+}
+
+/// One switch row with a hairline under it, so a stack of switches reads as a ruled list.
+private struct SettingsSwitchRow: View {
+    let configuration: ToggleStyleConfiguration
+    @Environment(\.colorScheme) private var colorScheme
+    var body: some View {
         HStack(alignment: .center, spacing: DS.Space.m) {
             configuration.label
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityHidden(true)
             SettingsSwitch(configuration: configuration)
+        }
+        .padding(.vertical, 3)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1).offset(y: 4).accessibilityHidden(true)
         }
     }
 }
