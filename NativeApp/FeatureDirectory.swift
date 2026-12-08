@@ -60,7 +60,7 @@ struct FeatureDirectory: View {
                     }
                     Text(feature.detail).font(.caption).foregroundStyle(.secondary)
                     Text(status).font(.caption2).foregroundStyle(usable ? model.accentColor : .secondary)
-                }.padding(.vertical, 8)
+                }.padding(.vertical, DS.Space.s)
                 Divider()
             }
         }

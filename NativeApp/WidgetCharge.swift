@@ -13,6 +13,7 @@ struct ChargeWidget: View {
     @State private var dischargeTarget = 0
     @FocusState private var targetFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var levelReadout: ChargeLevelReadout { model.chargeLevelReadout }
     var body: some View {
@@ -46,17 +47,27 @@ struct ChargeWidget: View {
     }
 
     private var compactControls: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: PopoverLayout.rowSpacing) {
             batteryBar
-            HStack(spacing: 8) {
-                limitSlider
-                targetControls
+            Group {
+                if PopoverLayout.stacksControls(for: dynamicTypeSize) {
+                    VStack(alignment: .leading, spacing: PopoverLayout.rowSpacing) {
+                        limitSlider
+                        targetControls
+                    }
+                } else {
+                    HStack(spacing: DS.Space.s) {
+                        limitSlider
+                        targetControls
+                    }
+                }
             }
+            .frame(minHeight: PopoverLayout.controlRowHeight)
             actions
             modeNotes
         }
         .controlSize(.small)
-        .padding(12)
+        .padding(DS.Space.m)
         .cardSurface(hue: model.stateHue)
     }
 
@@ -168,7 +179,7 @@ struct ChargeWidget: View {
             mode: mode,
             color: model.accentColor,
             animate: model.uiVisible,
-            height: 24,
+            height: PopoverLayout.meterRowHeight,
             compact: true,
             available: levelReadout.available,
             powerSourceKnown: !model.powerSourceReadout.isNeutral
@@ -206,16 +217,18 @@ struct ChargeWidget: View {
                 .textFieldStyle(.plain)
                 .monospacedDigit()
                 .multilineTextAlignment(.trailing)
-                .frame(width: 26)
+                .dsFont(size: DS.Font.pageSubtitleSize)
+                .frame(width: max(26, 26 * DS.Font.typeScale(dynamicTypeSize)))
                 .accessibilityLabel("Charge limit percentage")
                 .focused($targetFocused)
                 .onSubmit(applyTypedLimit)
                 Text("%")
+                    .dsFont(size: DS.Font.pageSubtitleSize)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 4)
+            .padding(.horizontal, DS.Inset.miniChipHorizontal)
+            .padding(.vertical, DS.Inset.rowVerticalTight)
             .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: DS.Radius.chip))
             .overlay {
                 RoundedRectangle(cornerRadius: DS.Radius.chip)
@@ -224,7 +237,7 @@ struct ChargeWidget: View {
             }
             .disabled(!model.canSetChargeLimit)
             Button("Apply", action: applyTypedLimit)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(PillButtonStyle(color: Hue.settings))
                 .disabled(!canApply)
         }
         .fixedSize()

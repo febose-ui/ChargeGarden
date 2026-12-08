@@ -1,0 +1,198 @@
+import AppKit
+import SwiftUI
+import Combine
+import os
+
+/// ChargeGarden's own menu bar glyphs: a leaf with a small badge for the current state.
+extension Notification.Name { static let chargeGardenShowPopover = Notification.Name("ChargeGardenShowPopover") }
+
+enum StatusIcon {
+    static func symbol(for state: ChargePolicy.LiveState) -> (base: String, badge: String?) {
+        switch state {
+        case .charging: return ("leaf.fill", "bolt.fill")
+        case .holding: return ("leaf.fill", "pause.fill")
+        case .pluggedDischarging: return ("leaf.fill", "arrow.down")
+        case .onBattery: return ("leaf", nil)
+        }
+    }
+    /// An unread or unreported source is not a power state: keep the same menu-bar canvas with a
+    /// neutral question-mark badge instead of borrowing the on-battery leaf.
+    static func symbol(for state: ChargePolicy.LiveState, powerSource: PowerSourceReadout) -> (base: String, badge: String?) {
+        powerSource.isNeutral ? ("leaf", "questionmark") : symbol(for: state)
+    }
+    /// Feature badges override the plain state while that feature owns charging. Readout
+    /// freshness, a failed latest attempt and a sample that has not been read are orthogonal to
+    /// those power states and take precedence: a feature badge drawn from an unverified reading
+    /// would be worse than no feature badge at all. A failure is shown even when the retained
+    /// sample is still recent, so the icon never implies the last refresh succeeded.
+    static func badge(heat: Bool, topUp: Bool, calibrating: Bool, freshness: BatteryReadoutStatus = .current, attemptFailed: Bool = false, hasSample: Bool = true) -> String? {
+        if !hasSample { return "questionmark" }
+        if freshness == .unavailable { return BatteryReadoutStatus.unavailable.symbol }
+        if attemptFailed { return BatteryReadoutStatus.unavailable.symbol }
+        if freshness == .delayed { return BatteryReadoutStatus.delayed.symbol }
+        return calibrating ? "arrow.triangle.2.circlepath" : heat ? "thermometer.medium" : topUp ? "plus" : nil
+    }
+    private static var cache: [String: NSImage] = [:]
+    static func image(base: String, badge: String?, description: String) -> NSImage? {
+        let key = base + "|" + (badge ?? "")
+        if let cached = cache[key] { cached.accessibilityDescription = description; return cached }
+        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
+        guard let leaf = NSImage(systemSymbolName: base, accessibilityDescription: description)?.withSymbolConfiguration(config) else { return nil }
+        guard let badge, let mark = NSImage(systemSymbolName: badge, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 8, weight: .heavy)) else {
+            leaf.isTemplate = true
+            if cache.count >= 24 { cache.removeAll(keepingCapacity: true) }
+            cache[key] = leaf
+            return leaf
+        }
+        let size = NSSize(width: 20, height: 16)
+        let image = NSImage(size: size, flipped: false) { _ in
+            leaf.draw(in: NSRect(x: 0, y: 1, width: 15, height: 15))
+            // Knock a ring out of the leaf so the badge stays legible on any menu bar.
+            let ring = NSRect(x: 9, y: 0, width: 11, height: 11)
+            NSGraphicsContext.current?.compositingOperation = .clear
+            NSBezierPath(ovalIn: ring).fill()
+            NSGraphicsContext.current?.compositingOperation = .sourceOver
+            let m = mark.size, scale = min(8 / m.width, 8 / m.height)
+            mark.draw(in: NSRect(x: ring.midX - m.width * scale / 2, y: ring.midY - m.height * scale / 2, width: m.width * scale, height: m.height * scale))
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = description
+        if cache.count >= 24 { cache.removeAll(keepingCapacity: true) }
+        cache[key] = image
+        return image
+    }
+    private static var tintedCache: [String: NSImage] = [:]
+    static func tinted(_ image: NSImage, color: NSColor, key: String) -> NSImage {
+        if let cached = tintedCache[key] { return cached }
+        let size = image.size.width > 0 && image.size.height > 0 ? image.size : NSSize(width: 18, height: 16)
+        let rendered = NSImage(size: size, flipped: false) { rect in
+            image.draw(in: rect)
+            color.setFill()
+            rect.fill(using: .sourceIn)
+            return true
+        }
+        rendered.isTemplate = false
+        rendered.accessibilityDescription = image.accessibilityDescription
+        if tintedCache.count >= 24 { tintedCache.removeAll(keepingCapacity: true) }
+        tintedCache[key] = rendered
+        return rendered
+    }
+    private static var menuSymbolCache: [String: NSImage] = [:]
+    static func menuSymbol(named name: String, description: String) -> NSImage? {
+        if let cached = menuSymbolCache[name] { return cached }
+        guard let image = NSImage(systemSymbolName: name, accessibilityDescription: description) else { return nil }
+        image.isTemplate = true
+        if menuSymbolCache.count >= 24 { menuSymbolCache.removeAll(keepingCapacity: true) }
+        menuSymbolCache[name] = image
+        return image
+    }
+    static func trimCaches() {
+        if cache.count > 8 { cache.removeAll() }
+        if tintedCache.count > 8 { tintedCache.removeAll() }
+        if menuSymbolCache.count > 12 { menuSymbolCache.removeAll() }
+    }
+    /// macOS-style battery glyph for the "Battery" style.
+    static func batterySymbol(percent: Int, charging: Bool) -> String {
+        charging ? "battery.100percent.bolt" : percent < 15 ? "battery.0percent" : percent < 40 ? "battery.25percent" : percent < 65 ? "battery.50percent" : percent < 90 ? "battery.75percent" : "battery.100percent"
+    }
+    /// Battery glyph for the menu bar. An unavailable readout gets the same battery canvas with
+    /// a slash instead of an empty battery, so the icon never claims 0% and the item keeps the
+    /// same size when the first reading arrives.
+    static func batteryImage(percent: Int, charging: Bool, available: Bool, description: String, template: Bool) -> NSImage? {
+        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
+        guard let base = NSImage(systemSymbolName: batterySymbol(percent: percent, charging: charging), accessibilityDescription: description)?.withSymbolConfiguration(config) else { return nil }
+        guard !available else { base.isTemplate = template; return base }
+        let size = base.size
+        let image = NSImage(size: size, flipped: false) { _ in
+            base.draw(in: NSRect(origin: .zero, size: size))
+            let slash = NSBezierPath()
+            slash.lineWidth = 1.5
+            slash.move(to: NSPoint(x: 5, y: 2))
+            slash.line(to: NSPoint(x: size.width - 6, y: size.height - 2))
+            NSColor.black.setStroke()
+            slash.stroke()
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = description
+        return image
+    }
+}
+
+/// How menu bar values are split between the main item and items of their own.
+/// Status-item visibility policy. ⌘-dragging an item out of the menu bar is the standard way to
+/// remove it, and macOS records that in the item's autosave instead of telling the app. So the
+/// controller hides an item when its content goes away, and re-shows it only when content that
+/// was absent comes back (or when a settings change re-adds it) — never on a steady tick, which
+/// would resurrect an item seconds after the user removed it.
+enum StatusItemVisibility {
+    enum Change: Equatable { case none, hide, show }
+    /// `previouslyPresent` is nil until the first observation after launch or a rebuild: unknown
+    /// state never forces an item anywhere, so a persisted removal survives the relaunch.
+    static func change(isVisible: Bool, previouslyPresent: Bool?, present: Bool) -> Change {
+        if !present { return isVisible ? .hide : .none }
+        return previouslyPresent == false && !isVisible ? .show : .none
+    }
+}
+enum MenuBarLayout {
+    /// With separate items on, only the percentage stays beside the main icon; every other value gets
+    /// its own status item, in list order.
+    static func split(_ items: [String], separate: Bool) -> (main: [String], own: [String]) {
+        guard separate else { return (items, []) }
+        return (items.filter { $0 == "percentage" }, items.filter { $0 != "percentage" })
+    }
+    /// macOS remembers where each item was ⌘-dragged (via its autosave name), across relaunches.
+    /// When the list itself changes in Settings (`previous` is nil for the first layout after launch),
+    /// those positions are forgotten so the items line up in the new list order.
+    static func forgetsPositions(previous: [String]?, next: [String]) -> Bool {
+        guard let previous else { return false }
+        return previous != next
+    }
+    static func autosaveName(_ key: String) -> String { "ChargeGarden.value." + key }
+    /// AppKit's own defaults keys for an autosaved status item.
+    static func positionDefaultsKeys(_ key: String) -> [String] {
+        let name = autosaveName(key)
+        return ["NSStatusItem Preferred Position " + name, "NSStatusItem Visible " + name]
+    }
+    static let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+    /// One value as drawn in the menu bar: its icon (unless hidden) and its text.
+    static func text(key: String, value: String, showIcon: Bool, color: NSColor, tintKey: String = "default") -> NSAttributedString {
+        let text = NSMutableAttributedString()
+        if key != "percentage", showIcon, let metric = MenuMetric.catalog.first(where: { $0.id == key }), let image = StatusIcon.menuSymbol(named: metric.symbol, description: metric.title) {
+            let icon = color == .labelColor ? image : StatusIcon.tinted(image, color: color, key: "metric|\(metric.symbol)|\(tintKey)")
+            let attachment = NSTextAttachment(); attachment.image = icon; attachment.bounds = CGRect(x: 0, y: -2, width: 12, height: 12)
+            text.append(NSAttributedString(attachment: attachment)); text.append(NSAttributedString(string: "\u{2009}", attributes: [.font: font]))
+        }
+        text.append(NSAttributedString(string: value, attributes: [.font: font, .foregroundColor: color]))
+        return text
+    }
+}
+
+/// Pure click and toggle decisions for menu bar status items, separated from AppKit event monitors for testing.
+enum PopoverClickPolicy {
+    enum ToggleAction: Equatable { case open, close }
+
+    static func shouldIgnoreClick(eventType: NSEvent.EventType?, modifiers: NSEvent.ModifierFlags) -> Bool {
+        modifiers.contains(.command) && (eventType == .leftMouseDown || eventType == .leftMouseUp)
+    }
+
+    static func isSecondaryClick(eventType: NSEvent.EventType?, modifiers: NSEvent.ModifierFlags) -> Bool {
+        if eventType == .rightMouseDown || eventType == .rightMouseUp { return true }
+        return (eventType == .leftMouseDown || eventType == .leftMouseUp) && modifiers.contains(.control)
+    }
+
+    static func toggleDecision(isShown: Bool) -> ToggleAction {
+        isShown ? .close : .open
+    }
+}
+
+/// Decides whether live menu-bar metrics need their own battery-read timer. While any app UI is
+/// visible the model already reads at the user's update interval; while every status item is hidden
+/// there is nothing to draw. In those cases a separate timer would only duplicate IOKit reads.
+enum MenuMetricRefreshPolicy {
+    static let liveMetrics: Set<String> = ["temperature", "power", "voltage", "current", "system", "adapterPower", "adapterVoltage", "adapterCurrent", "remaining", "hardware"]
+    static func separateTimerNeeded(menuItems: [String], statusItemVisible: Bool, uiVisible: Bool) -> Bool {
+        statusItemVisible && !uiVisible && menuItems.contains(where: liveMetrics.contains)
+    }
+}

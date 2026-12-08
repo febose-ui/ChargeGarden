@@ -60,6 +60,20 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
     var weekdays: Set<Int> = []
     var enabled = true
     var catchUp = false
+    /// One compact action line for schedule rows, URL previews and tests.
+    var actionSummary: String {
+        action.title + (action.needsTarget ? " · \(target)%" : "")
+    }
+    /// The repeat rule as a person reads it, including the selected weekdays for a weekly task.
+    var repeatSummary: String {
+        guard repeatRule == .weekly else { return repeatRule.title }
+        let selected = weekdays.isEmpty ? [Calendar.current.component(.weekday, from: start)] : weekdays.sorted()
+        let names = selected.compactMap { day in
+            (1...7).contains(day) ? Calendar.current.shortWeekdaySymbols[day - 1] : nil
+        }
+        return names.isEmpty ? repeatRule.title : "Weekly · " + names.joined(separator: ", ")
+    }
+    var catchUpSummary: String { catchUp ? "Catches up once" : "Skips missed runs" }
     func next(after date: Date, calendar: Calendar = .current) -> Date? {
         let time = calendar.dateComponents([.hour, .minute], from: start)
         switch repeatRule {
@@ -107,13 +121,6 @@ struct TaskHistory: Codable, Identifiable {
 struct Preferences: Codable {
     var target = 80
     var iconStyle = "status"
-    var menuPercentage = true
-    var menuHardware = false
-    var menuTemperature = false
-    var menuWatts = false
-    var showFlow = true
-    var showSpecs = true
-    var showActivity = true
     var compact = false
     var theme = "dark"
     var accent = "green"
@@ -123,7 +130,6 @@ struct Preferences: Codable {
     /// Set when ChargeGarden stopped charging because it quit with "Stop Charging when App Closed".
     var pausedForQuit = false
     var keepDisplayAwake = false
-    var activityThreshold = 5.0
     var includeBackground = false
     var widgetOrder = ["specs", "health", "healthGauge", "adapter", "levelGraph", "cyclesGraph", "temperatureGraph", "powerGraph", "healthGraph", "flow", "powerMode", "activity", "calibration", "sleep"]
     var hiddenWidgets: [String] = []

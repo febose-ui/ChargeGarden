@@ -22,6 +22,33 @@ func automationURLRoundTrip() {
 }
 
 
+@MainActor func scheduleListModel() {
+    let temp = FileManager.default.temporaryDirectory.appendingPathComponent("cg-harness-schedules-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: temp) }
+    try? FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+    let url = temp.appendingPathComponent("state.json")
+    let helper = RefusingHelper()
+    let model = BatteryModel(backend: helper, store: StateStore(url: url), startPolling: false)
+    var task = ScheduledTask()
+    task.name = "Weekday top up"; task.action = .topUp; task.repeatRule = .weekly; task.weekdays = [2, 6]; task.catchUp = true
+    model.saveSchedule(task)
+    expect(model.schedule(id: task.id)?.name == "Weekday top up", "the schedule list lookup uses the saved task")
+    expect(task.actionSummary == "Top up to 100%", "the schedule action summary omits a target when none is needed")
+    var targeted = ScheduledTask(); targeted.action = .discharge; targeted.target = 55
+    expect(targeted.actionSummary == "Discharge to · 55%", "the schedule action summary includes a needed target")
+    expect(task.repeatSummary.contains("Weekly"), "weekly schedules name their repeat rule")
+    expect(task.repeatSummary.contains(Calendar.current.shortWeekdaySymbols[1]) && task.repeatSummary.contains(Calendar.current.shortWeekdaySymbols[5]), "weekly schedules list their selected weekdays")
+    expect(task.catchUpSummary == "Catches up once", "catch-up is visible in the row model")
+    expect(model.setScheduleEnabled(false, id: task.id), "the model can disable a schedule row")
+    expect(model.schedule(id: task.id)?.enabled == false, "the disabled state is visible to the row")
+    expect((try? StateStore(url: url).load().schedules.first?.enabled) == false, "the disabled state is persisted")
+    let missing = UUID()
+    expect(!model.setScheduleEnabled(true, id: missing), "a missing schedule row is reported rather than recreated")
+    expect(model.state.schedules.count == 1, "a missing schedule toggle does not alter the list")
+    expect(helper.calls.isEmpty, "schedule list edits never touch the helper")
+}
+
+
 func widgetOrderProperties() {
     var rng = SplitMix64(state: 0x0DDE5)
     let catalog = ["a", "b", "c", "d", "e", "f"]
@@ -116,6 +143,11 @@ func settingsMigration() throws {
     try store.save(try store.load())
     let secondSave = try Data(contentsOf: url)
     expect(secondSave == firstSave, "loading and saving again changes nothing (migration is idempotent)")
+    let persisted = try JSONSerialization.jsonObject(with: secondSave) as? [String: Any]
+    let persistedPreferences = persisted?["preferences"] as? [String: Any] ?? [:]
+    let removedKeys = ["menuPercentage", "menuHardware", "menuTemperature", "menuWatts", "showFlow", "showSpecs", "showActivity", "activityThreshold"]
+    expect(removedKeys.allSatisfy { persistedPreferences[$0] == nil }, "migration-only settings keys are not written back")
+    expect(persistedPreferences["menuItems"] != nil && persistedPreferences["hiddenWidgets"] != nil, "current list-based settings round-trip after migration")
 }
 
 

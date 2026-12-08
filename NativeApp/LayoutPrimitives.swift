@@ -1,0 +1,244 @@
+import SwiftUI
+import AppKit
+
+/// Label/value rows with hairline separators: the shared look of every spec table.
+struct SpecRows: View {
+    var rows: [(String, String)]
+    @Environment(\.colorScheme) private var colorScheme
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, item in
+                HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
+                    Text(item.0).foregroundStyle(.secondary)
+                    Spacer(minLength: DS.Space.s)
+                    Text(item.1).monospacedDigit().fontWeight(.medium).multilineTextAlignment(.trailing)
+                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                }
+                .dsFont(size: DS.Font.captionSize)
+                .padding(.vertical, DS.Inset.rowVertical)
+                if index < rows.count - 1 {
+                    Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1)
+                }
+            }
+        }
+    }
+}
+
+/// Title, one line of context and an optional trailing control at the top of every page.
+struct PageHeader<Accessory: View>: View {
+    var title: String
+    var subtitle: String?
+    var symbol: String? = nil
+    var color: Color? = nil
+    @ViewBuilder var accessory: () -> Accessory
+    var body: some View {
+        HStack(alignment: .center, spacing: DS.Space.m) {
+            if let symbol { SymbolTile(symbol: symbol, size: 40, color: color) }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(DS.Font.pageTitle).accessibilityAddTraits(.isHeader)
+                if let subtitle { Text(subtitle).font(DS.Font.pageSubtitle).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+            }
+            Spacer(minLength: DS.Space.m)
+            accessory()
+        }
+    }
+}
+extension PageHeader where Accessory == EmptyView {
+    init(title: String, subtitle: String? = nil, symbol: String? = nil, color: Color? = nil) {
+        self.init(title: title, subtitle: subtitle, symbol: symbol, color: color) { EmptyView() }
+    }
+}
+
+/// One headline number with a label, used in the dashboard hero.
+struct StatTile: View {
+    var label: String
+    var value: String
+    var detail: String?
+    var symbol: String
+    var color: Color = Hue.settings
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.cardHue) private var cardHue
+    var body: some View {
+        let dark = colorScheme == .dark
+        let background = Contrast.tinted(color, alpha: Contrast.tileAlpha, context: cardHue, dark: dark)
+        let disc = Contrast.solid(Contrast.RGB(color), minimum: Contrast.graphic)
+        VStack(alignment: .leading, spacing: DS.Space.xs) {
+            HStack(spacing: DS.Space.s) {
+                Image(systemName: symbol)
+                    .font(DS.Font.statBadgeSymbol)
+                    .foregroundStyle(disc.ink.color)
+                    .frame(width: 20, height: 20)
+                    .background(LinearGradient(colors: [disc.fill.color, Hue.deep(disc.fill.color)], startPoint: .top, endPoint: .bottom), in: Circle())
+                    .accessibilityHidden(true)
+                Text(label)
+                    .font(DS.Font.statLabel)
+                    .foregroundStyle(Contrast.ink(color, on: background, dark: dark).color)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            Text(value)
+                .font(DS.Font.statValue)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .contentTransition(.numericText())
+            if let detail {
+                Text(detail).font(.caption2).foregroundStyle(Contrast.muted(on: background, dark: dark).color).lineLimit(1).minimumScaleFactor(0.8)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, DS.Space.m)
+        .padding(.vertical, DS.Inset.tileVertical)
+        .background(LinearGradient(colors: [color.opacity(dark ? Contrast.tileAlpha.dark : Contrast.tileAlpha.light), color.opacity(dark ? 0.10 : 0.06)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    in: RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous).strokeBorder(DS.hairline(dark: dark), lineWidth: 1))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(Self.spokenValue(value: value, detail: detail))
+    }
+    /// "2.0 h" reads as "2.0 hours"; a dash reads as "not available"; the detail follows.
+    static func spokenValue(value: String, detail: String?) -> String {
+        let spoken = value == "—" || value.isEmpty ? "not available" : value.replacingOccurrences(of: " h", with: " hours")
+        return [spoken, detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+}
+
+/// Cards of different heights packed into columns: each card goes under the shortest column,
+/// so a short card never leaves a hole beside a tall one the way a row-aligned grid does.
+/// Placement is greedy in the given order, so card tops never move up as the order advances:
+/// the visual reading order stays the saved widget order, and VoiceOver (which follows the
+/// subview order) reads the same sequence. Below two comfortable columns it falls back to one.
+struct MasonryLayout: Layout {
+    var columns = 2
+    var spacing: CGFloat = DS.Space.l
+    /// Narrower than this per column and the layout uses fewer columns.
+    var minColumnWidth: CGFloat = 300
+
+    /// The last arrangement and the width it was made for, so placing reuses the measurement
+    /// made while sizing instead of measuring every card twice per layout pass. SwiftUI resets
+    /// the cache whenever the subviews change.
+    struct Cache {
+        var width: CGFloat?
+        var arrangement: (frames: [CGRect], height: CGFloat) = ([], 0)
+    }
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+    func updateCache(_ cache: inout Cache, subviews: Subviews) { cache = Cache() }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        let width = Self.width(proposal)
+        return CGSize(width: width, height: arrangement(width: width, subviews: subviews, cache: &cache).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        let arrangement = arrangement(width: bounds.width, subviews: subviews, cache: &cache)
+        for (index, frame) in arrangement.frames.enumerated() {
+            subviews[index].place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), anchor: .topLeading,
+                                  proposal: ProposedViewSize(width: frame.width, height: frame.height))
+        }
+    }
+
+    private static func width(_ proposal: ProposedViewSize) -> CGFloat {
+        guard let width = proposal.width, width.isFinite else { return 720 }
+        return max(0, width)
+    }
+
+    private func arrangement(width: CGFloat, subviews: Subviews, cache: inout Cache) -> (frames: [CGRect], height: CGFloat) {
+        if cache.width == width, cache.arrangement.frames.count == subviews.count { return cache.arrangement }
+        let result = arrange(width: width, subviews: subviews)
+        cache = Cache(width: width, arrangement: result)
+        return result
+    }
+
+    private func arrange(width: CGFloat, subviews: Subviews) -> (frames: [CGRect], height: CGFloat) {
+        let count = Self.columnCount(width: width, maximum: columns, minColumnWidth: minColumnWidth, spacing: spacing)
+        let columnWidth = Self.columnWidth(width: width, columns: count, spacing: spacing)
+        let heights = subviews.map { $0.sizeThatFits(ProposedViewSize(width: columnWidth, height: nil)).height }
+        return Self.frames(heights: heights, width: width, columns: count, spacing: spacing)
+    }
+
+    /// How many columns fit at `minColumnWidth` each, between 1 and `maximum`.
+    static func columnCount(width: CGFloat, maximum: Int, minColumnWidth: CGFloat, spacing: CGFloat) -> Int {
+        let maximum = max(1, maximum)
+        guard width.isFinite, width > 0, minColumnWidth > 0 else { return 1 }
+        let fitting = Int(((width + spacing) / (minColumnWidth + spacing)).rounded(.down))
+        return min(maximum, max(1, fitting))
+    }
+
+    static func columnWidth(width: CGFloat, columns: Int, spacing: CGFloat) -> CGFloat {
+        let count = max(1, columns)
+        guard width.isFinite else { return 0 }
+        return max(0, (width - spacing * CGFloat(count - 1)) / CGFloat(count))
+    }
+
+    /// Frames for cards of the given heights, in order, and the total height. Each card goes
+    /// where the next card can start highest up (an empty column starts at 0, a used one a gap
+    /// below its last card); ties go to the leftmost column. That start only ever moves down,
+    /// so tops follow the order even with zero-height cards. Negative or non-finite heights
+    /// are treated as zero.
+    static func frames(heights: [CGFloat], width: CGFloat, columns: Int, spacing: CGFloat) -> (frames: [CGRect], height: CGFloat) {
+        let count = max(1, columns)
+        let gap = spacing.isFinite ? max(0, spacing) : 0
+        let columnWidth = columnWidth(width: width, columns: count, spacing: gap)
+        var bottoms = Array(repeating: CGFloat(0), count: count)
+        // Where the next card in each column would start.
+        var starts = Array(repeating: CGFloat(0), count: count)
+        var frames: [CGRect] = []
+        frames.reserveCapacity(heights.count)
+        for raw in heights {
+            let height = raw.isFinite ? max(0, raw) : 0
+            var column = 0
+            for candidate in 1..<count where starts[candidate] < starts[column] { column = candidate }
+            let y = starts[column]
+            frames.append(CGRect(x: CGFloat(column) * (columnWidth + gap), y: y, width: columnWidth, height: height))
+            bottoms[column] = y + height
+            starts[column] = y + height + gap
+        }
+        return (frames, bottoms.max() ?? 0)
+    }
+}
+
+/// A labelled progress bar toward a fixed count, for things that are still being collected.
+/// The count is shown as text too, so the bar's colour and length are never the only signal.
+struct CollectingProgress: View {
+    var label: String
+    var done: Int
+    var total: Int
+    var color: Color
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.cardHue) private var cardHue
+
+    /// Clamped numbers for display: `shown` is within 0...total and `fraction` within 0...1.
+    static func counts(done: Int, total: Int) -> (shown: Int, total: Int, fraction: Double) {
+        let total = max(0, total)
+        let shown = min(max(0, done), total)
+        return (shown, total, total > 0 ? Double(shown) / Double(total) : 0)
+    }
+
+    var body: some View {
+        let dark = colorScheme == .dark
+        let counts = Self.counts(done: done, total: total)
+        let background = Contrast.cardBackground(hue: cardHue, dark: dark)
+        let fill = Contrast.readable(Contrast.RGB(color), on: background, minimum: Contrast.graphic, dark: dark)
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(label).font(.caption.weight(.medium))
+                Spacer(minLength: DS.Space.s)
+                Text("\(counts.shown) of \(counts.total) days").font(.caption.monospacedDigit())
+                    .foregroundStyle(Contrast.muted(on: background, dark: dark).color)
+            }
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(DS.insetFill(dark: dark))
+                    Capsule()
+                        .fill(fill.color)
+                        .frame(width: counts.fraction > 0 ? min(proxy.size.width, max(6, proxy.size.width * counts.fraction)) : 0)
+                }
+            }
+            .frame(height: 6)
+            .accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue("\(counts.shown) of \(counts.total) days collected")
+    }
+}

@@ -21,6 +21,16 @@ enum PopoverCatalog {
 
 enum PopoverLayout {
     static let preferredSize = CGSize(width: 344, height: 320)
+    static let horizontalPadding = DS.Space.m
+    static let sectionSpacing = DS.Space.s
+    static let rowSpacing = DS.Space.s
+    static let controlRowHeight: CGFloat = 28
+    static let meterRowHeight: CGFloat = 24
+    static let editRowHeight: CGFloat = 28
+
+    /// Accessibility text sizes move narrow control clusters onto separate rows instead of
+    /// squeezing or truncating them. At the default macOS size the compact row layout is unchanged.
+    static func stacksControls(for typeSize: DynamicTypeSize) -> Bool { typeSize.isAccessibilitySize }
 
     static func size(on visibleSize: CGSize) -> CGSize {
         CGSize(width: min(preferredSize.width, max(1, visibleSize.width - 24)),
@@ -60,7 +70,7 @@ struct PopoverHeader: View {
         let headerSymbol = StatusIcon.symbol(for: model.liveState, powerSource: powerSource).base
         let watts = model.battery.watts
         let showPercentage = model.state.preferences.popoverShowPercentage
-        HStack(alignment: .center, spacing: 10) {
+        HStack(alignment: .center, spacing: DS.Space.m) {
             Image(systemName: headerSymbol)
                 .font(DS.Font.cardHeadline)
                 .foregroundStyle(Contrast.tile(model.stateHue).ink)
@@ -70,42 +80,47 @@ struct PopoverHeader: View {
                             in: RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous))
                 .shadow(color: model.stateHue.opacity(0.35), radius: 4, y: 2)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     if showPercentage {
                         Text(percentageText)
-                            .font(DS.Font.popoverValue)
+                            .dsFont(size: DS.Font.popoverValueSize, weight: .bold, design: .rounded)
+                            .monospacedDigit()
                             .lineLimit(1)
                             .fixedSize()
                             .contentTransition(.numericText())
                             .accessibilityLabel(percentageAccessibility)
                     } else {
-                        statusText.font(.headline)
+                        statusText
                     }
                     if watts.isFinite && abs(watts) >= 0.5 && !powerSource.isNeutral {
                         Text(String(format: abs(watts) >= 100 ? "%+.0f W" : "%+.1f W", watts))
-                            .font(.caption2.weight(.semibold).monospacedDigit())
+                            .dsFont(size: DS.Font.caption2Size, weight: .semibold)
+                            .monospacedDigit()
                             .foregroundStyle(watts > 0 ? model.accentColor : .orange)
                             .lineLimit(1)
                             .fixedSize()
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
+                            .padding(.horizontal, DS.Inset.miniChipHorizontal)
+                            .padding(.vertical, DS.Inset.miniChipVertical)
                             .background((watts > 0 ? model.accentColor : Color.orange).opacity(0.14), in: Capsule())
                             .contentTransition(.numericText())
                     }
                 }
                 if showPercentage {
-                    statusText.font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    statusText.foregroundStyle(.secondary)
                 }
             }
             .layoutPriority(1)
-            Spacer(minLength: 4)
-            if editing { Button("Done") { Motion.run(reduce) { model.popoverEditing = false } }.buttonStyle(.borderedProminent).controlSize(.small) }
-            else {
+            Spacer(minLength: DS.Space.xs)
+            if editing {
+                Button("Done") { Motion.run(reduce) { model.popoverEditing = false } }
+                    .buttonStyle(PillButtonStyle(color: Hue.settings))
+                    .frame(minHeight: PopoverLayout.controlRowHeight)
+            } else {
                 Button { Motion.run(reduce) { model.popoverEditing = true } } label: {
                     Image(systemName: "slider.horizontal.3")
-                        .font(DS.Font.popoverRow)
-                        .frame(width: 24, height: 24)
+                        .dsFont(size: DS.Font.popoverRowSize, weight: .semibold)
+                        .frame(width: PopoverLayout.controlRowHeight, height: PopoverLayout.controlRowHeight)
                         .background(Color.primary.opacity(0.08), in: Circle())
                         .overlay(Circle().stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
                 }
@@ -114,8 +129,8 @@ struct PopoverHeader: View {
                 .help("Edit popover")
                 Button { showMain() } label: {
                     Image(systemName: "gearshape")
-                        .font(DS.Font.popoverRow)
-                        .frame(width: 24, height: 24)
+                        .dsFont(size: DS.Font.popoverRowSize, weight: .semibold)
+                        .frame(width: PopoverLayout.controlRowHeight, height: PopoverLayout.controlRowHeight)
                         .background(Color.primary.opacity(0.08), in: Circle())
                         .overlay(Circle().stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
                 }
@@ -123,19 +138,25 @@ struct PopoverHeader: View {
                 .accessibilityLabel("Open Dashboard and Settings")
                 .help("Open Dashboard and Settings")
             }
-        }.padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 8)
+        }
+        .padding(.horizontal, PopoverLayout.horizontalPadding)
+        .padding(.top, DS.Space.m)
+        .padding(.bottom, DS.Space.s)
     }
     private var statusText: some View {
-        Text(model.statusTitle)
+        let showPercentage = model.state.preferences.popoverShowPercentage
+        return Text(model.statusTitle)
+            .dsFont(size: showPercentage ? DS.Font.captionSize : DS.Font.cardHeadlineSize,
+                    weight: showPercentage ? .medium : .semibold)
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityLabel(model.statusAccessibilityTitle)
-            .lineLimit(1)
-            .truncationMode(.tail)
     }
 }
 
 struct PopoverView: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.colorScheme) private var colorScheme
     @State private var holdProgress = false
     var editing: Bool { model.popoverEditing }
     private var widgetOrder: [String] {
@@ -149,21 +170,28 @@ struct PopoverView: View {
     var body: some View {
         VStack(spacing: 0) {
             PopoverHeader(model: model, showMain: showMain)
+            Rectangle()
+                .fill(DS.hairline(dark: colorScheme == .dark))
+                .frame(height: 1)
+                .accessibilityHidden(true)
             // A current reading is implied by the header itself; the freshness line appears only
             // when there is something to say (delayed, unavailable, failed or offering Retry).
             if readoutNeedsAttention {
                 BatteryReadoutLine(model: model)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 8)
+                    .padding(.horizontal, DS.Space.s)
+                    .padding(.vertical, DS.Inset.rowVertical)
+                    .background(DS.insetFill(dark: colorScheme == .dark), in: RoundedRectangle(cornerRadius: DS.Radius.inset, style: .continuous))
+                    .padding(.horizontal, PopoverLayout.horizontalPadding)
+                    .padding(.vertical, DS.Space.xs)
             }
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 8) {
+                LazyVStack(alignment: .leading, spacing: PopoverLayout.sectionSpacing) {
                     HelperMissingBanner(model: model, compact: true)
                     NoticeBanners(model: model)
                     ActiveModesStrip(model: model)
                     ChargeWidget(model: model, compact: true)
                     ForEach(list, id: \.self) { id in
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: DS.Space.xs) {
                             if editing && widgetOrder.contains(id) {
                                 WidgetEditRow(id: id, title: PopoverCatalog.title(id), order: widgetOrder,
                                               move: { model.movePopoverWidget($0, relativeTo: $1) },
@@ -191,7 +219,7 @@ struct PopoverView: View {
                             .transition(reduce ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                     }
                 }
-                .padding(.horizontal, DS.Space.m).padding(.bottom, DS.Space.s)
+                .padding(.horizontal, PopoverLayout.horizontalPadding).padding(.bottom, DS.Space.s)
                 .environment(\.cardDensity, .compact)
                 .animation(reduce ? nil : Motion.tab, value: editing)
                 .animation(reduce ? nil : Motion.tab, value: list)
@@ -204,7 +232,7 @@ struct PopoverView: View {
                     .frame(width: holdProgress ? 60 : 36, height: 4)
                     .animation(reduce ? nil : Motion.handle, value: holdProgress)
             }
-            .frame(height: 12).contentShape(Rectangle())
+            .frame(height: DS.Space.m).contentShape(Rectangle())
             .onLongPressGesture(minimumDuration: 0.6, perform: { Motion.run(reduce) { model.popoverEditing = true } }, onPressingChanged: { holdProgress = $0 })
             .help("Press and hold to edit the popover")
             .accessibilityAddTraits(.isButton)
@@ -221,23 +249,59 @@ struct PopoverView: View {
 
 struct PopoverAddSection: View {
     @ObservedObject var model: BatteryModel
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     var body: some View {
         CareCard(title: "Add Widgets", symbol: "plus.square.on.square") {
-            chips(PopoverCatalog.widgets)
-            Text("Add Graphs").font(.subheadline.weight(.semibold))
-            chips(PopoverCatalog.graphs)
-            Picker("Start from a style", selection: Binding(get: { "" }, set: { id in if let preset = PopoverPreset.all.first(where: { $0.id == id }) { model.customize { $0.popoverWidgets = preset.widgets; $0.popoverPreset = preset.id } } })) {
-                Text("Choose…").tag(""); ForEach(PopoverPreset.all) { Text($0.title).tag($0.id) }
+            VStack(alignment: .leading, spacing: DS.Space.m) {
+                PopoverEditorSection(title: "Widgets") { chips(PopoverCatalog.widgets) }
+                PopoverEditorSection(title: "Graphs") { chips(PopoverCatalog.graphs) }
+                PopoverEditorSection(title: "Start from a style") {
+                    Picker("Start from a style", selection: Binding(get: { "" }, set: { id in
+                        if let preset = PopoverPreset.all.first(where: { $0.id == id }) {
+                            model.customize { $0.popoverWidgets = preset.widgets; $0.popoverPreset = preset.id }
+                        }
+                    })) {
+                        Text("Choose…").tag(""); ForEach(PopoverPreset.all) { Text($0.title).tag($0.id) }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .accessibilityLabel("Start from a style")
+                }
             }
         }
     }
     func chips(_ items: [(id: String, title: String)]) -> some View {
         let missing = items.filter { !model.state.preferences.popoverWidgets.contains($0.id) }
-        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), alignment: .leading)], alignment: .leading, spacing: 6) {
+        let columns = PopoverLayout.stacksControls(for: dynamicTypeSize)
+            ? [GridItem(.flexible(), alignment: .leading)]
+            : [GridItem(.adaptive(minimum: 136), alignment: .leading)]
+        return LazyVGrid(columns: columns, alignment: .leading, spacing: DS.Space.s) {
             ForEach(missing, id: \.id) { item in
-                Button { model.customize { $0.popoverWidgets.append(item.id) } } label: { Label(item.title, systemImage: "plus") }.controlSize(.small)
+                Button { model.customize { $0.popoverWidgets.append(item.id) } } label: {
+                    Label(item.title, systemImage: "plus")
+                        .dsFont(size: DS.Font.captionSize)
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .controlSize(.small)
             }
-            if missing.isEmpty { Text("All added").font(.caption).foregroundStyle(.secondary) }
+            if missing.isEmpty { Text("All added").dsFont(size: DS.Font.captionSize).foregroundStyle(.secondary) }
+        }
+    }
+}
+
+/// One titled cluster inside the popover's add-section editor.
+private struct PopoverEditorSection<Content: View>: View {
+    var title: String
+    @ViewBuilder var content: () -> Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Space.xs) {
+            Text(title)
+                .dsFont(size: DS.Font.captionSize, weight: .semibold)
+                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+            content()
         }
     }
 }
@@ -251,7 +315,7 @@ struct SpecificationRowsEditor: View {
                     Toggle(item.title, isOn: Binding(get: { model.state.preferences.specificationFields.contains(item.id) }, set: { value in model.customize { if value { $0.specificationFields.append(item.id) } else { $0.specificationFields.removeAll { $0 == item.id } } } })).toggleStyle(.checkbox)
                 }
             }
-        }.font(.caption)
+        }.dsFont(size: DS.Font.captionSize)
     }
 }
 
@@ -269,11 +333,11 @@ struct BatteryReadoutLine: View {
         let line = model.readoutLine(now: now)
         HStack(alignment: .firstTextBaseline, spacing: 7) {
             Image(systemName: failed ? BatteryReadoutStatus.unavailable.symbol : status.symbol)
-                .font(.caption2)
+                .dsFont(size: DS.Font.caption2Size)
                 .foregroundStyle(failed ? .red : color(status))
                 .accessibilityHidden(true)
             Text(line)
-                .font(.caption2)
+                .dsFont(size: DS.Font.caption2Size)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel(line)
@@ -318,8 +382,8 @@ struct StatusWidget: View {
         return HStack(alignment: .top, spacing: DS.Space.m) {
             SymbolTile(symbol: symbols.base, size: 24, color: model.stateHue)
             VStack(alignment: .leading, spacing: 2) {
-                Text(status.title).font(DS.Font.compactCardTitle)
-                Text(status.explanation).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(status.title).dsFont(size: DS.Font.compactCardTitleSize, weight: .semibold)
+                Text(status.explanation).dsFont(size: DS.Font.captionSize).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }
@@ -357,7 +421,7 @@ struct StatusWidget: View {
                             .symbolEffect(.pulse, options: .repeating, isActive: activePulse)
                     }
                     if let badge = StatusIcon.badge(heat: model.care?.heatHeld == true, topUp: model.care?.topUp == true, calibrating: model.calibrationActive, freshness: model.readoutStatus(), attemptFailed: model.readoutAttemptFailed, hasSample: model.battery.available) ?? symbols.badge {
-                        Image(systemName: badge).font(.caption.bold()).padding(2).background(Circle().fill(.background))
+                        Image(systemName: badge).font(.caption.bold()).padding(DS.Inset.badgeCompact).background(Circle().fill(.background))
                     }
                 }.frame(width: 36)
                 VStack(alignment: .leading, spacing: 4) {

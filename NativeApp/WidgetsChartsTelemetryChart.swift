@@ -1,0 +1,192 @@
+import SwiftUI
+import Charts
+import AppKit
+
+struct ChartSample: Identifiable, Equatable {
+    let time: Date
+    let value: Double
+    var id: Date { time }
+}
+/// How a contiguous run is drawn: a single sample has no line, so it is a point.
+
+enum ChartMarkStyle: Equatable { case point, line }
+/// Equatable so SwiftUI skips the (expensive) Charts layout unless the plotted samples change,
+/// rather than on every live battery reading that re-renders the surrounding card.
+
+struct TelemetryChart: View, Equatable {
+    /// Contiguous measured runs. More than one run means the chart must leave a visible gap
+    /// instead of connecting across absent samples.
+    let segments: [[ChartSample]]
+    let title: String
+    let color: Color
+    /// AlDente shades the sailing band on the level graph; one rectangle covers the whole window.
+    var band: ClosedRange<Double>? = nil
+    /// Optional fixed x interval. Health/Cycles pass the selected window so a long trailing
+    /// unknown interval still occupies the axis; nil keeps the existing auto-scaling.
+    var domain: ClosedRange<Date>? = nil
+    /// Health/Cycles opt in so a run holding one measured sample is still visible even when it
+    /// is the chart's only run. Other charts keep their previous mark behavior.
+    var plotsIsolatedPoints = false
+    /// The exact sample under inspection, or nil. nil is the default, so an uninspected chart has
+    /// exactly its previous inputs and live readings still skip the Charts layout.
+    var inspected: ChartInspectionMarker? = nil
+    /// The inspected interval with no recorded sample (a gap, or beyond the oldest/newest
+    /// sample), shaded so it reads as missing data rather than as a low or zero value.
+    var inspectedSpan: ChartInspectionSpan? = nil
+    /// Pointer inspection is attached only while the user has inspection active.
+    var interactive = false
+    /// Pointer-to-date mapping. It is deliberately excluded from equality: a new closure for the
+    /// same visible chart must not force a Charts re-layout on every parent render.
+    var onPointerTime: ((Date?) -> Void)? = nil
+    init(samples: [ChartSample], title: String, color: Color, band: ClosedRange<Double>? = nil,
+         domain: ClosedRange<Date>? = nil, plotsIsolatedPoints: Bool = false,
+         inspected: ChartInspectionMarker? = nil, inspectedSpan: ChartInspectionSpan? = nil,
+         interactive: Bool = false, onPointerTime: ((Date?) -> Void)? = nil) {
+        self.init(segments: [samples], title: title, color: color, band: band, domain: domain,
+                  plotsIsolatedPoints: plotsIsolatedPoints, inspected: inspected, inspectedSpan: inspectedSpan,
+                  interactive: interactive, onPointerTime: onPointerTime)
+    }
+    init(segments: [[ChartSample]], title: String, color: Color, band: ClosedRange<Double>? = nil,
+         domain: ClosedRange<Date>? = nil, plotsIsolatedPoints: Bool = false,
+         inspected: ChartInspectionMarker? = nil, inspectedSpan: ChartInspectionSpan? = nil,
+         interactive: Bool = false, onPointerTime: ((Date?) -> Void)? = nil) {
+        self.segments = segments; self.title = title; self.color = color; self.band = band
+        self.domain = domain; self.plotsIsolatedPoints = plotsIsolatedPoints
+        self.inspected = inspected; self.inspectedSpan = inspectedSpan
+        self.interactive = interactive; self.onPointerTime = onPointerTime
+    }
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.segments == rhs.segments && lhs.title == rhs.title && lhs.color == rhs.color &&
+        lhs.band == rhs.band && lhs.domain == rhs.domain &&
+        lhs.plotsIsolatedPoints == rhs.plotsIsolatedPoints &&
+        lhs.inspected == rhs.inspected && lhs.inspectedSpan == rhs.inspectedSpan &&
+        lhs.interactive == rhs.interactive
+    }
+    /// Bounds of a shaded span. An open side reaches the fixed domain edge when there is one,
+    /// otherwise the outermost plotted sample; with neither, only the known bound is drawn.
+    static func spanBounds(_ span: ChartInspectionSpan, domain: ClosedRange<Date>?, samples: [ChartSample]) -> (start: Date?, end: Date?) {
+        (span.start ?? domain?.lowerBound ?? samples.first.map { min($0.time, span.end ?? $0.time) },
+         span.end ?? domain?.upperBound ?? samples.last.map { max($0.time, span.start ?? $0.time) })
+    }
+    /// A one-sample run has no line to draw. Existing charts only plot it when another run
+    /// proves the gap is real; Health/Cycles also plot it as their only run.
+    static func markStyle(segmentCount: Int, totalSegments: Int, plotsIsolatedPoints: Bool) -> ChartMarkStyle {
+        segmentCount == 1 && (totalSegments > 1 || plotsIsolatedPoints) ? .point : .line
+    }
+    func markStyle(for segment: [ChartSample]) -> ChartMarkStyle {
+        Self.markStyle(segmentCount: segment.count, totalSegments: segments.count, plotsIsolatedPoints: plotsIsolatedPoints)
+    }
+    private var chart: some View {
+        let samples = segments.flatMap { $0 }
+        return Chart {
+            if let band, let first = samples.first, let last = samples.last {
+                RectangleMark(xStart: .value("From", first.time), xEnd: .value("To", last.time),
+                              yStart: .value("Lower", band.lowerBound), yEnd: .value("Upper", band.upperBound))
+                    .foregroundStyle(color.opacity(0.10))
+            }
+            ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
+                if segment.count == 1, let sample = segment.first, markStyle(for: segment) == .point {
+                    // A one-sample run has no line to draw; keep the real point.
+                    PointMark(x: .value("Time", sample.time), y: .value(title, sample.value)).foregroundStyle(color)
+                } else {
+                    // Indexed identity: two samples can share a timestamp, and Charts' ForEach must
+                    // not collapse them by a duplicate id.
+                    ForEach(Array(segment.enumerated()), id: \.offset) { _, sample in
+                        // Unstacked: Charts stacks area marks that share an x value, so two
+                        // samples stored at one timestamp (8% and 9%) drew a 17% spike that was
+                        // never measured. Each sample's area must reach only its own value.
+                        // Split at a gap, each segment is its own area series, so the fill
+                        // stops where the line stops.
+                        AreaMark(x: .value("Time", sample.time), y: .value(title, sample.value), series: .value("Segment", index), stacking: .unstacked)
+                            .foregroundStyle(LinearGradient(colors: [color.opacity(0.22), color.opacity(0.01)], startPoint: .top, endPoint: .bottom))
+                            .interpolationMethod(.linear)
+                        LineMark(x: .value("Time", sample.time), y: .value(title, sample.value), series: .value("Segment", index))
+                            .foregroundStyle(color)
+                            .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                            .interpolationMethod(.linear)
+                    }
+                }
+            }
+            // A no-sample interval is shaded and labelled, never drawn as a value: it must not be
+            // mistaken for a low or zero reading.
+            if let inspectedSpan {
+                let bounds = Self.spanBounds(inspectedSpan, domain: domain, samples: samples)
+                if let start = bounds.start, let end = bounds.end, start < end {
+                    RectangleMark(xStart: .value("No samples from", start), xEnd: .value("No samples to", end))
+                        .foregroundStyle(Color.primary.opacity(0.08))
+                        .annotation(position: .overlay, alignment: .top, spacing: 2) {
+                            Text("No samples").font(.caption2).foregroundStyle(.secondary)
+                        }
+                }
+                ForEach([inspectedSpan.start, inspectedSpan.end].compactMap { $0 }, id: \.self) { edge in
+                    RuleMark(x: .value("Last sample before no-sample interval", edge))
+                        .foregroundStyle(Color.primary.opacity(0.35))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                }
+            }
+            // The inspected sample is drawn last so it stays visible over the line. A measured
+            // value, including a real zero, is a solid rule and a haloed point. A sample that did
+            // not report the metric keeps a dashed rule at its real time, labelled, with no point.
+            if let inspected {
+                if let value = inspected.value {
+                    RuleMark(x: .value("Inspected sample", inspected.time))
+                        .foregroundStyle(color.opacity(0.45))
+                        .lineStyle(StrokeStyle(lineWidth: 1))
+                    PointMark(x: .value("Time", inspected.time), y: .value(title, value))
+                        .foregroundStyle(Color(nsColor: .controlBackgroundColor)).symbolSize(110)
+                    PointMark(x: .value("Time", inspected.time), y: .value(title, value))
+                        .foregroundStyle(color).symbolSize(45)
+                } else {
+                    RuleMark(x: .value("Inspected sample", inspected.time))
+                        .foregroundStyle(Color.primary.opacity(0.4))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                        .annotation(position: .overlay, alignment: .top, spacing: 2) {
+                            Text("No reading").font(.caption2).foregroundStyle(.secondary)
+                        }
+                }
+            }
+        }
+    }
+    /// Attaches pointer inspection only while active. The overlay reports the date under the
+    /// pointer; the caller decides which exact raw sample (or gap) that date resolves to.
+    @ViewBuilder private func pointerOverlay<Content: View>(_ content: Content) -> some View {
+        if interactive, let onPointerTime {
+            content.chartOverlay { proxy in
+                GeometryReader { _ in
+                    Rectangle().fill(Color.clear).contentShape(Rectangle())
+                        .accessibilityHidden(true)
+                        .onContinuousHover { phase in
+                            switch phase {
+                            case .active(let location):
+                                onPointerTime(proxy.value(atX: location.x, as: Date.self))
+                            case .ended:
+                                onPointerTime(nil)
+                            }
+                        }
+                }
+            }
+        } else {
+            content
+        }
+    }
+    /// A compact spoken summary of the plotted data. It reports measured ranges and gaps without
+    /// inventing values for missing samples; exact values remain available through sample inspection.
+    static func accessibilitySummary(segments: [[ChartSample]], title: String) -> String {
+        let samples = segments.flatMap { $0 }
+        guard !samples.isEmpty else { return title + ": no measured samples." }
+        let values = samples.map(\.value)
+        let first = samples.map(\.time).min()!, last = samples.map(\.time).max()!
+        let range = first.formatted(date: .omitted, time: .shortened) + " to " + last.formatted(date: .omitted, time: .shortened)
+        let minimum = values.min()!, maximum = values.max()!
+        let runs = segments.count == 1 ? "one continuous run" : "\(segments.count) separated runs"
+        return title + ": \(samples.count) measured samples from \(range). Values range from \(minimum) to \(maximum), in \(runs)."
+    }
+    private func styled<Content: View>(_ content: Content) -> some View {
+        content.frame(height: 95).chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) }.chartYAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Self.accessibilitySummary(segments: segments, title: title))
+    }
+    var body: some View {
+        if let domain { styled(pointerOverlay(chart.chartXScale(domain: domain))) } else { styled(pointerOverlay(chart)) }
+    }
+}

@@ -121,6 +121,16 @@ final class ReadOnlyHelper: ChargingBackend {
                                     size: CGSize(width: width + 16, height: 72), dark: dark, to: out.appendingPathComponent("\(theme)-flowbar-\(Int(width))\(suffix).png"))
                     }
                     await write(PopoverRoot(model: model).dynamicTypeSize(size), size: PopoverLayout.preferredSize, dark: dark, to: out.appendingPathComponent("\(theme)-popover\(suffix).png"))
+                    model.popoverEditing = true
+                    await write(PopoverRoot(model: model).dynamicTypeSize(size), size: PopoverLayout.preferredSize, dark: dark, to: out.appendingPathComponent("\(theme)-popover-editing\(suffix).png"))
+                    model.popoverEditing = false
+                    let editorHeight: CGFloat = size == .large ? 520 : 620
+                    await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                        PopoverAddSection(model: model)
+                            .padding(PopoverLayout.horizontalPadding)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    }.dynamicTypeSize(size), size: CGSize(width: PopoverLayout.preferredSize.width, height: editorHeight), dark: dark,
+                                to: out.appendingPathComponent("\(theme)-popover-add-editor\(suffix).png"))
                 }
             }
             print("helper writes attempted: \(helper.writes.count) \(helper.writes)")

@@ -65,6 +65,8 @@ struct InsightsPage: View {
     @ObservedObject private var history: TelemetryHistory
     @ObservedObject private var daily: DailyStatsStore
     @Environment(\.colorScheme) private var colorScheme
+    private static let sessionBadgeSize: CGFloat = 18
+    private static let sessionSeparatorLeading = sessionBadgeSize + DS.Space.s
     @State private var deadline = Date().addingTimeInterval(8 * 3600)
     @State private var exportRange: TelemetryExportRange = .day
     @State private var exportMessage = ""
@@ -122,7 +124,7 @@ struct InsightsPage: View {
                         HStack {
                             Image(systemName: session.end == nil ? "bolt.fill" : "bolt")
                                 .font(DS.Font.sessionBadge).foregroundStyle(.white)
-                                .frame(width: 18, height: 18)
+                                .frame(width: Self.sessionBadgeSize, height: Self.sessionBadgeSize)
                                 .background(LinearGradient(colors: [Hue.charge, Hue.deep(Hue.charge)], startPoint: .top, endPoint: .bottom), in: Circle())
                                 .opacity(session.end == nil ? 1 : 0.7)
                                 .accessibilityHidden(true)
@@ -132,9 +134,9 @@ struct InsightsPage: View {
                             if let watts = session.averageChargeWatts { Text(String(format: "%.0f W", watts)).monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 38, alignment: .trailing) }
                         }
                         .font(.callout)
-                        .padding(.vertical, 5)
+                        .padding(.vertical, DS.Inset.rowVertical)
                         if index < list.count - 1 {
-                            Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1).padding(.leading, 26)
+                            Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1).padding(.leading, Self.sessionSeparatorLeading)
                         }
                     }
                 }
@@ -159,9 +161,9 @@ struct InsightsPage: View {
             if samples.count >= 2 {
                 TelemetryChart(segments: segments, title: "Max capacity (mAh)", color: model.accentColor).equatable()
             } else if entries.isEmpty {
-                Text("Recording one row per day — the trend starts after a few days.").font(.caption).foregroundStyle(.secondary)
+                EmptyState(symbol: "chart.line.uptrend.xyaxis", message: "Recording one row per day.", hint: "The trend starts after a few days of measurements.")
             } else {
-                Text("Waiting for a second measured capacity day — partial readings are not charted as zero.").font(.caption).foregroundStyle(.secondary)
+                EmptyState(symbol: "chart.line.uptrend.xyaxis", message: "Waiting for a second measured capacity day.", hint: "Partial readings stay blank and are never charted as zero.")
             }
             let capacity = InsightsMath.capacityTrend(entries, now: Date())
             if let date = capacity.dateAt80Percent {
@@ -217,9 +219,9 @@ struct InsightsPage: View {
             let rate = InsightsMath.measuredChargeRate(history.points, capacity: model.battery.capacity, voltage: model.battery.voltage, window: 3 * 3600, now: Date())
             let plan = InsightsMath.chargePlan(currentPercent: Double(model.battery.percent), target: 100, by: deadline, ratePercentPerHour: rate)
             if model.battery.percent >= 99 {
-                Text("The battery is already fully charged.").font(.caption).foregroundStyle(.secondary)
+                EmptyState(symbol: "checkmark.circle", message: "The battery is already fully charged.")
             } else if rate == nil {
-                Text("No measured charging rate yet — plug in and charge for a while, then come back to plan a timed full charge.").font(.caption).foregroundStyle(.secondary)
+                EmptyState(symbol: "alarm", message: "No measured charging rate yet.", hint: "Plug in and charge for a while, then come back to plan a timed full charge.")
             } else if let rate, let plan {
                 Text(String(format: "Your recent charging rate is %.0f%%/hour. Charging %.0f%% takes about %.1f h — start a one-shot Top Up at %@.", rate, 100 - Double(model.battery.percent), plan.hoursNeeded, plan.start.formatted(date: .abbreviated, time: .shortened)))
                     .font(.caption).foregroundStyle(.secondary)

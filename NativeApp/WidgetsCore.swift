@@ -48,6 +48,8 @@ enum WidgetOrder {
 
 
 struct WidgetEditRow: View {
+    @Environment(\.cardDensity) private var density
+    @Environment(\.colorScheme) private var colorScheme
     let id: String
     let title: String
     let order: [String]
@@ -60,13 +62,14 @@ struct WidgetEditRow: View {
         let next = index.flatMap { $0 + 1 < order.count ? order[$0 + 1] : nil }
         HStack(spacing: 8) {
             Image(systemName: "line.3.horizontal")
-                .padding(4)
+                .padding(DS.Inset.badge)
                 .contentShape(Rectangle())
                 .draggable(id)
                 .help("Drag to reorder")
                 .accessibilityLabel("Drag to reorder")
             Text(title)
-                .font(.caption.weight(.medium))
+                .dsFont(size: DS.Font.captionSize, weight: .medium)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button { if let previous { move(id, previous) } } label: { Image(systemName: "chevron.up") }
                 .disabled(previous == nil)
@@ -81,7 +84,17 @@ struct WidgetEditRow: View {
                 .help("Remove widget")
         }
         .buttonStyle(.borderless)
+        .controlSize(density == .compact ? .small : .regular)
         .foregroundStyle(.secondary)
+        .padding(.horizontal, density == .compact ? DS.Space.s : DS.Space.none)
+        .padding(.vertical, density == .compact ? DS.Space.xs : DS.Inset.badgeCompact)
+        .frame(minHeight: density == .compact ? PopoverLayout.editRowHeight : 0)
+        .background {
+            if density == .compact {
+                RoundedRectangle(cornerRadius: DS.Radius.inset, style: .continuous)
+                    .fill(DS.insetFill(dark: colorScheme == .dark))
+            }
+        }
     }
 }
 

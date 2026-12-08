@@ -142,6 +142,93 @@ func collectingProgressProperties() {
     expect(CollectingProgress.counts(done: 30, total: 21) == (21, 21, 1), "progress: over the total is full, never more")
 }
 
+
+/// Popover calm-pass invariants: row metrics share the token grid, accessibility sizes choose
+/// stacked controls rather than squeezed rows, manual type scaling stays ordered, and redundant
+/// battery-bar labels disappear before they can clip.
+func popoverLayoutProperties() {
+    expect(PopoverLayout.horizontalPadding == DS.Space.m, "popover: horizontal padding uses the shared medium space token")
+    expect(PopoverLayout.sectionSpacing == DS.Space.s && PopoverLayout.rowSpacing == DS.Space.s, "popover: section and row gaps use the shared small space token")
+    let spaces: [CGFloat] = [DS.Space.none, DS.Space.xxs, DS.Space.xs, DS.Space.s, DS.Space.m, DS.Space.l, DS.Space.xl, DS.Space.xxl]
+    expect(zip(spaces, spaces.dropFirst()).allSatisfy { $0 < $1 }, "spacing tokens strictly increase (\(spaces))")
+    expect(DS.Inset.rowVertical == DS.Space.xs + DS.Space.xxs, "row inset is composed from the spacing scale")
+    expect(DS.Inset.controlHorizontal == DS.Space.m && DS.Inset.controlVertical == DS.Space.xs + DS.Space.xxs,
+           "regular control insets stay on the spacing scale")
+    expect(DS.Inset.chipHorizontal == DS.Space.s + DS.Space.xxs && DS.Inset.chipVertical == DS.Space.xs,
+           "chip insets stay on the spacing scale")
+    for value in [PopoverLayout.controlRowHeight, PopoverLayout.meterRowHeight, PopoverLayout.editRowHeight] {
+        expect(value > 0 && value.isFinite && value.truncatingRemainder(dividingBy: 4) == 0, "popover: row heights stay on the 4 pt grid (\(value))")
+    }
+    expect(!PopoverLayout.stacksControls(for: .large) && !PopoverLayout.stacksControls(for: .xxxLarge), "popover: ordinary text sizes keep compact controls on one row")
+    for size in [DynamicTypeSize.accessibility1, .accessibility2, .accessibility3, .accessibility4, .accessibility5] {
+        expect(PopoverLayout.stacksControls(for: size), "popover: accessibility text size \(size) stacks compact controls")
+    }
+    let ordered: [DynamicTypeSize] = [.xSmall, .small, .medium, .large, .xLarge, .xxLarge, .xxxLarge, .accessibility1, .accessibility2, .accessibility3, .accessibility4, .accessibility5]
+    let scales = ordered.map(DS.Font.typeScale)
+    expect(scales.allSatisfy { $0.isFinite && $0 > 0 }, "popover: every type scale is finite and positive")
+    expect(zip(scales, scales.dropFirst()).allSatisfy { $0 < $1 }, "popover: type scales strictly increase (\(scales))")
+    expect(scales[3] == 1, "popover: large is the unscaled baseline")
+    expect(BatteryBarLayout.inlineTextFits(typeScale: 1, compact: true), "battery bar: default compact text fits")
+    expect(BatteryBarLayout.inlineTextFits(typeScale: 1, compact: false), "battery bar: default regular text fits")
+    expect(BatteryBarLayout.inlineTextFits(typeScale: DS.Font.typeScale(.xxxLarge), compact: true), "battery bar: compact text remains through ordinary large text")
+    expect(!BatteryBarLayout.inlineTextFits(typeScale: DS.Font.typeScale(.accessibility1), compact: true), "battery bar: redundant compact text steps out at accessibility sizes")
+    expect(BatteryBarLayout.inlineTextFits(typeScale: DS.Font.typeScale(.accessibility2), compact: false), "battery bar: regular text still fits at accessibility2")
+    expect(!BatteryBarLayout.inlineTextFits(typeScale: DS.Font.typeScale(.accessibility3), compact: false), "battery bar: regular text steps out before accessibility3 clips it")
+}
+
+/// Extracts balanced `.padding(...)` argument lists from one source line. A plain regex cannot
+/// tell a numeric padding value apart from a later `frame(width:)` or `offset(x:)` on the same line.
+func paddingArguments(in source: String) -> [String] {
+    var arguments: [String] = []
+    var searchStart = source.startIndex
+    while let token = source.range(of: ".padding(", range: searchStart..<source.endIndex) {
+        var depth = 1
+        var close = token.upperBound
+        while close < source.endIndex && depth > 0 {
+            if source[close] == "(" { depth += 1 }
+            if source[close] == ")" { depth -= 1 }
+            if depth == 0 { break }
+            close = source.index(after: close)
+        }
+        guard depth == 0 else { break }
+        arguments.append(String(source[token.upperBound..<close]))
+        searchStart = source.index(after: close)
+    }
+    return arguments
+}
+
+/// Source-level guard for the design-token pass: view files should choose a semantic DS inset or
+/// layout measurement instead of reintroducing nearby magic numbers. Literal font sizes belong in
+/// the `DS.Font` token table in ChargeGarden.swift. Component geometry (frames, offsets, canvas
+/// coordinates) is intentionally outside this audit; padding is not, because padding is a design
+/// choice everywhere in these views.
+func designTokenSourceAudit() {
+    let appDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("NativeApp")
+    let names = ((try? FileManager.default.contentsOfDirectory(atPath: appDirectory.path)) ?? []).sorted()
+    expect(!names.isEmpty, "design token audit: NativeApp sources are readable")
+    var paddingOffenders: [String] = []
+    var fontOffenders: [String] = []
+    for name in names where name.hasSuffix(".swift") && !name.hasPrefix("Checks") && name != "ParityChecks.swift" {
+        let url = appDirectory.appendingPathComponent(name)
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else {
+            expect(false, "design token audit: cannot read \(name)")
+            continue
+        }
+        for (index, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            let source = String(line)
+            let padded = paddingArguments(in: source).contains { $0.range(of: #"\d"#, options: .regularExpression) != nil }
+            if padded {
+                paddingOffenders.append("\(name):\(index + 1)")
+            }
+            if name != "ChargeGarden.swift", source.range(of: #"system\(size:\s*\d"#, options: .regularExpression) != nil {
+                fontOffenders.append("\(name):\(index + 1)")
+            }
+        }
+    }
+    expect(paddingOffenders.isEmpty, "design token audit: numeric padding remains at \(paddingOffenders.prefix(20).joined(separator: ", "))")
+    expect(fontOffenders.isEmpty, "design token audit: literal font sizes remain at \(fontOffenders.prefix(20).joined(separator: ", "))")
+}
+
 @MainActor func accessibleText() {
     expect(StatTile.spokenValue(value: "2.0 h", detail: nil) == "2.0 hours", "tile: hours spoken in words")
     expect(StatTile.spokenValue(value: "—", detail: "676 cycles") == "not available, 676 cycles", "tile: a dash is spoken as not available")
@@ -400,4 +487,37 @@ func contrastProperties() {
     expect(TelemetryGraph.derivedCache.isEmpty, "the clear hook empties the memo")
     let fresh = derive(key())
     expect(shape(fresh) == shape(compacted), "re-derivation after clearing reproduces the series")
+}
+
+
+func chartAccessibilitySummaryChecks() {
+    let t0 = Date(timeIntervalSinceReferenceDate: 786_000_000)
+    let empty = TelemetryChart.accessibilitySummary(segments: [], title: "Battery Level")
+    expect(empty == "Battery Level: no measured samples.", "chart accessibility summary names an empty chart")
+    let one = TelemetryChart.accessibilitySummary(segments: [[ChartSample(time: t0, value: 75), ChartSample(time: t0.addingTimeInterval(60), value: 80)]], title: "Battery Level")
+    expect(one.contains("2 measured samples"), "chart accessibility summary counts samples")
+    expect(one.contains("75.0 to 80.0"), "chart accessibility summary gives the measured value range")
+    expect(one.contains("one continuous run"), "chart accessibility summary describes continuous data")
+    let split = TelemetryChart.accessibilitySummary(segments: [[ChartSample(time: t0, value: 75)], [ChartSample(time: t0.addingTimeInterval(600), value: 80)]], title: "Battery Level")
+    expect(split.contains("2 separated runs"), "chart accessibility summary exposes a visible gap")
+}
+
+
+func contentStateSelection() {
+    expect(EnergyWidget.contentState(gardenReady: false, helperCurrent: false, energyError: "", rowsEmpty: true) == .unavailable("Install the helper to measure energy usage."),
+           "energy: missing helper is an unavailable state")
+    expect(EnergyWidget.contentState(gardenReady: true, helperCurrent: false, energyError: "", rowsEmpty: true) == .unavailable("Update the helper to measure energy usage."),
+           "energy: outdated helper is an unavailable state")
+    expect(EnergyWidget.contentState(gardenReady: true, helperCurrent: true, energyError: "Energy sampler unavailable", rowsEmpty: true) == .unavailable("Energy sampler unavailable"),
+           "energy: sampler errors keep their precise reason")
+    expect(EnergyWidget.contentState(gardenReady: true, helperCurrent: true, energyError: "", rowsEmpty: true) == .empty,
+           "energy: an empty measured result is an empty state")
+    expect(EnergyWidget.contentState(gardenReady: true, helperCurrent: true, energyError: "", rowsEmpty: false) == .ready,
+           "energy: measured rows select the ready state")
+    expect(TelemetryGraph.contentState(windowCount: 0, segmentCount: 0, field: "Battery Level")?.message == "No readings in this time range",
+           "charts: no telemetry in the window is an empty state")
+    expect(TelemetryGraph.contentState(windowCount: 4, segmentCount: 0, field: "Battery Health")?.message == "No Battery Health measurements in this time range",
+           "charts: samples without the metric are unavailable, not charted as zero")
+    expect(TelemetryGraph.contentState(windowCount: 4, segmentCount: 1, field: "Battery Health") == nil,
+           "charts: at least one plotted segment selects the ready state")
 }

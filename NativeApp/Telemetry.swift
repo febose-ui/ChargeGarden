@@ -193,19 +193,8 @@ enum BatteryRuntimeEstimate: Equatable {
         // Decode and compact the saved day of history off the main thread so launch stays lean.
         let file = self.file
         Task.detached(priority: .utility) {
-            guard let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode([TelemetryPoint].self, from: data) else { return }
-            let now = Date()
-            let cutoff = now.addingTimeInterval(-86400)
-            let compactCutoff = now.addingTimeInterval(-3600)
-            let sorted = saved.filter { $0.time > cutoff }.sorted { $0.time < $1.time }
-            var recent: [TelemetryPoint] = []
-            recent.reserveCapacity(min(sorted.count, 2200))
-            for point in sorted {
-                if point.time >= compactCutoff || recent.last.map({ point.time.timeIntervalSince($0.time) >= 60 }) ?? true {
-                    recent.append(point)
-                }
-            }
-            let compacted = recent
+            guard let data = try? Data(contentsOf: file) else { return }
+            let compacted = Self.savedPoints(from: data, now: Date())
             await MainActor.run { [weak self, compacted] in
                 guard let self, !compacted.isEmpty else { return }
                 // Keep samples taken while loading; only prepend older saved ones.
@@ -213,6 +202,33 @@ enum BatteryRuntimeEstimate: Equatable {
                 self.points = compacted.filter { $0.time < firstLive } + self.points
             }
         }
+    }
+    /// Decodes and bounds persisted history. A crash can only leave the old atomic file or a
+    /// truncated new one; for the truncated case, keep every complete row before the damaged
+    /// tail instead of discarding a whole day. Corruption inside an earlier row still fails the
+    /// file honestly because guessing object boundaries there could resurrect malformed data.
+    nonisolated static func savedPoints(from data: Data, now: Date) -> [TelemetryPoint] {
+        let decoder = JSONDecoder()
+        let saved = (try? decoder.decode([TelemetryPoint].self, from: data)) ?? repairedTail(data).flatMap { try? decoder.decode([TelemetryPoint].self, from: $0) } ?? []
+        let cutoff = now.addingTimeInterval(-86400)
+        let compactCutoff = now.addingTimeInterval(-3600)
+        let sorted = saved.filter { $0.time > cutoff }.sorted { $0.time < $1.time }
+        var recent: [TelemetryPoint] = []
+        recent.reserveCapacity(min(sorted.count, 2200))
+        for point in sorted {
+            if point.time >= compactCutoff || recent.last.map({ point.time.timeIntervalSince($0.time) >= 60 }) ?? true { recent.append(point) }
+        }
+        return recent
+    }
+    /// Removes an incomplete final JSON object and closes the array. Only the tail is repaired:
+    /// the last complete object's closing brace is unambiguous, while damage in the middle is not.
+    nonisolated static func repairedTail(_ data: Data) -> Data? {
+        guard var text = String(data: data, encoding: .utf8), text.first == "[", text.last != "]" else { return nil }
+        guard let close = text.lastIndex(of: "}") else { return nil }
+        text = String(text[...close])
+        while text.last?.isWhitespace == true { text.removeLast() }
+        if text.last == "," { text.removeLast() }
+        return Data((text + "]").utf8)
     }
     /// Thins history older than `date` to one point per `spacing` seconds: the last hour keeps full
     /// detail, the rest of the day keeps ~1,400 points instead of up to 8,600.
