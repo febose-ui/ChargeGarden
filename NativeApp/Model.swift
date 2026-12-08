@@ -56,6 +56,9 @@ import ServiceManagement
     @Published var gardenReady = false
     /// The connected helper supports the current protocol and is at least the bundled release.
     @Published var helperCurrent = false
+    /// A request to the helper has failed since the last successful one: it is not installed,
+    /// not running or not answering. Stays false while the first connection is still pending.
+    @Published var helperUnreachable = false
     private static let currentHelperProtocol = 4
     private let expectedHelperRelease: String?
     @Published var competingController = false
@@ -368,6 +371,9 @@ import ServiceManagement
         return nil
     }
     var statusTitle: String { statusReadout.title }
+    /// Whether the charge limit is actually applied. Only the connected helper applies it; an
+    /// older helper that answers still does. Presentation only: never feeds a charge decision.
+    var limitEnforcement: LimitEnforcement { ready ? .enforced : helperUnreachable ? .notEnforced : .connecting }
     var statusAccessibilityTitle: String { statusReadout.accessibilityTitle }
     var statusIsPowerSource: Bool { statusReadout.isPowerSource }
     var temperatureText: String { temperatureText(battery.temperature) }
@@ -598,6 +604,7 @@ import ServiceManagement
                 lastCompatibilityRead = Date()
             }
             update(\.ready, true)
+            update(\.helperUnreachable, false)
             do {
                 let fetched = try await backend.request("/garden", payload: nil)
                 if fetched != lastCareData {
@@ -653,6 +660,7 @@ import ServiceManagement
             }
         } catch {
             update(\.ready, false); update(\.gardenReady, false); update(\.capabilities, Capabilities())
+            update(\.helperUnreachable, true)
             clearHelperReadings()
             lastCompatibilityRead = .distantPast
             if message == "Connecting to charging helper…" || message.hasPrefix("Charging helper connected") || message.hasPrefix("Helper: ") { message = "Install or reconnect the charging helper to enable controls." }

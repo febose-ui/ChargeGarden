@@ -158,6 +158,7 @@ struct PopoverView: View {
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {
+                    HelperMissingBanner(model: model, compact: true)
                     NoticeBanners(model: model)
                     ActiveModesStrip(model: model)
                     ChargeWidget(model: model, compact: true)

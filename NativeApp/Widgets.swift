@@ -114,6 +114,7 @@ struct WidgetDashboard: View {
                     Button { toggleEditing() } label: { Label("Edit Layout", systemImage: "slider.horizontal.3") }
                 }
             }
+            HelperMissingBanner(model: model)
             NoticeBanners(model: model)
             if model.calibrationActive { CalibrationWidget(model: model) }
             ChargeWidget(model: model, hero: true)
@@ -497,6 +498,8 @@ extension BatteryModel {
     /// sidebar: green charging, teal holding, amber plugged-in drain, blue on battery.
     var stateHue: Color {
         if !battery.available { return Hue.settings }
+        // Not the calm "holding" teal when nothing is applying the limit.
+        if limitEnforcement == .notEnforced { return Hue.settings }
         if calibrationActive { return Hue.cycles }
         if care?.heatHeld == true { return Hue.heat }
         if care?.topUp == true { return Hue.charge }
@@ -564,7 +567,9 @@ struct DashboardStats: View {
         let adapter = model.metric("adapterPower")
         let heat = model.care?.heatEnabled == true ? "Heat limit \(model.temperatureText(model.care?.maxTemperature))" : nil
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 110), spacing: DS.Space.s), count: 5), spacing: DS.Space.s) {
-            StatTile(label: "Limit", value: "\(model.currentLimit)%", detail: sailing.map { "Sails from \($0)%" } ?? "Charging stops here", symbol: "battery.75percent", color: Hue.charge)
+            StatTile(label: "Limit", value: "\(model.currentLimit)%",
+                     detail: model.limitEnforcement == .notEnforced ? "Not enforced" : sailing.map { "Sails from \($0)%" } ?? "Charging stops here",
+                     symbol: "battery.75percent", color: Hue.charge)
             StatTile(label: "Time", value: timeValue, detail: timeDetail, symbol: "clock.fill", color: Hue.time)
             StatTile(label: "Health", value: health, detail: cycles == "—" ? nil : "\(cycles) cycles", symbol: "heart.fill", color: Hue.health)
             StatTile(label: "Temperature", value: model.metric("temperature"), detail: heat, symbol: "thermometer.medium", color: Hue.heat)

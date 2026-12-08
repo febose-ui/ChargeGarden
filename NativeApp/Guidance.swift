@@ -215,6 +215,55 @@ extension BatteryModel {
 
 // MARK: - Views
 
+enum LimitEnforcement: Equatable { case enforced, connecting, notEnforced }
+
+/// What every surface says when the helper cannot apply the limit, so the dashboard, the
+/// popover and the menu bar use the same words and the same one next step.
+enum LimitEnforcementCopy {
+    static func title(limit: Int) -> String { "Your \(limit)% limit isn't being applied" }
+    static let detail = "The charging helper isn't installed or isn't responding, so macOS charges the battery as usual. Installing it needs your administrator password."
+    static let action = "Install Helper…"
+    static let menuDescription = "limit not enforced, charging helper not connected"
+    static func menuToolTip(limit: Int) -> String { "\(title(limit: limit)): the charging helper isn't connected. Open ChargeGarden and choose \(action)" }
+}
+
+/// The one banner shown while the limit is not enforced, with its one next step. The install
+/// itself is the existing confirmed flow; macOS asks for the password, never this view.
+struct HelperMissingBanner: View {
+    @ObservedObject var model: BatteryModel
+    var compact = false
+    @State private var confirming = false
+    var body: some View {
+        if model.limitEnforcement == .notEnforced {
+            VStack(alignment: .leading, spacing: compact ? 6 : DS.Space.s) {
+                HStack(alignment: .top, spacing: DS.Space.s) {
+                    SymbolTile(symbol: "exclamationmark.triangle.fill", size: compact ? 20 : 24, color: Hue.heat)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(LimitEnforcementCopy.title(limit: model.currentLimit))
+                            .font(compact ? DS.Font.compactCardTitle : DS.Font.cardTitle)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(LimitEnforcementCopy.detail)
+                            .font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Button { confirming = true } label: { Label(LimitEnforcementCopy.action, systemImage: "arrow.down.circle") }
+                    .buttonStyle(PillButtonStyle(color: Hue.heat, prominent: true))
+                    .controlSize(compact ? .small : .regular)
+                    .disabled(model.busy || !model.battery.available)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(compact ? DS.Space.m : DS.Space.l)
+            .cardSurface(hue: Hue.heat)
+            .accessibilityElement(children: .contain)
+            .alert("Install or Update Charging Helper?", isPresented: $confirming) {
+                Button("Cancel", role: .cancel) {}
+                Button("Install / Update") { Task { await model.install() } }
+            } message: { Text(BatteryModel.helperV4Explanation) }
+        }
+    }
+}
+
 struct NoticeBanners: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.accessibilityReduceMotion) private var reduce

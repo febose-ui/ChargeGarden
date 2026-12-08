@@ -634,14 +634,16 @@ struct MenuBarReadoutText: Equatable {
         // not only after a failed refresh.
         let retained: Bool = { if case .lastKnown = status.freshness { return true } else { return false } }()
         let retainedPrefix = retained && hasReading && !status.isPowerSource ? "Last known " : ""
-        description = "ChargeGarden · " + model.statusAccessibilityTitle + " · " + retainedPrefix + BatteryReadoutCopy.percentageAccessibility(percent: battery.percent, available: hasReading) + " · battery reading " + freshness.title + (failed ? " · latest refresh failed" : "") + (refreshing ? " · refreshing" : "")
+        let notEnforced = model.limitEnforcement == .notEnforced
+        description = "ChargeGarden · " + model.statusAccessibilityTitle + (notEnforced ? " · " + LimitEnforcementCopy.menuDescription : "") + " · " + retainedPrefix + BatteryReadoutCopy.percentageAccessibility(percent: battery.percent, available: hasReading) + " · battery reading " + freshness.title + (failed ? " · latest refresh failed" : "") + (refreshing ? " · refreshing" : "")
         var tipParts = ["ChargeGarden · " + status.title]
         if hasReading {
             tipParts.append(BatteryReadoutCopy.percentageText(percent: battery.percent, available: hasReading))
             if battery.watts.isFinite, abs(battery.watts) >= 0.5 { tipParts.append(String(format: "%+.0f W", battery.watts)) }
             if battery.temperature != nil { tipParts.append(model.temperatureText(battery.temperature)) }
         }
-        toolTip = tipParts.joined(separator: " · ") + "\n" + status.explanation + "\n" + model.readoutLine(now: now)
+        toolTip = tipParts.joined(separator: " · ") + "\n" + (notEnforced ? LimitEnforcementCopy.menuToolTip(limit: model.currentLimit) + "\n" : "")
+            + status.explanation + "\n" + model.readoutLine(now: now)
     }
 
     /// The context menu's Retry item, or nil when the readout needs no retry. Disabled while the

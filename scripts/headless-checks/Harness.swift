@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import AppKit
 
 // Headless verification harness: links the app sources but never creates an
 // NSApplication, window, status item or view host, and only writes to temp files.
@@ -1349,6 +1350,49 @@ func contrastProperties() {
     }
 }
 
+
+/// Helper missing: every surface must say the limit is not enforced and give one next step;
+/// while the first connection is pending, and with a connected (even older) helper, it must not.
+@MainActor func helperMissingRegression() {
+    let temp = FileManager.default.temporaryDirectory.appendingPathComponent("cg-harness-helper-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: temp) }
+    let helper = RefusingHelper()
+    var reading = BatterySnapshot(); reading.available = true; reading.percent = 77
+    reading.plugged = true; reading.sourceKnown = true; reading.charging = false; reading.chargingKnown = true
+    let fixed = reading
+    let model = BatteryModel(backend: helper, store: StateStore(url: temp.appendingPathComponent("state.json")), startPolling: false,
+                             batteryReader: { fixed }, now: { Date(timeIntervalSinceReferenceDate: 790_000_000) },
+                             dailyStats: DailyStatsStore(url: temp.appendingPathComponent("daily.json")))
+    _ = model.recordBatterySnapshot(fixed, at: Date(timeIntervalSinceReferenceDate: 790_000_000))
+    model.state.preferences.target = 80
+    let now = Date(timeIntervalSinceReferenceDate: 790_000_000)
+    func menu() -> MenuBarReadoutText { MenuBarReadoutText(model: model, battery: model.battery, now: now) }
+
+    // Launch: nothing has answered or failed yet.
+    expect(model.limitEnforcement == .connecting, "helper: before the first reply the state is connecting")
+    expect(!menu().description.contains(LimitEnforcementCopy.menuDescription) && !menu().toolTip.contains(LimitEnforcementCopy.action),
+           "helper: no 'not enforced' warning while still connecting")
+
+    // A failed request: not installed, not running or not answering.
+    model.helperUnreachable = true
+    expect(model.limitEnforcement == .notEnforced, "helper: a failed request means the limit is not enforced")
+    let missing = menu()
+    expect(missing.description.contains("· limit not enforced, charging helper not connected ·"), "helper: VoiceOver says the limit is not enforced (\(missing.description))")
+    expect(missing.toolTip.contains("Your 80% limit isn't being applied") && missing.toolTip.contains("Install Helper…"),
+           "helper: the tooltip says so and names the one next step (\(missing.toolTip))")
+    expect(LimitEnforcementCopy.title(limit: model.currentLimit) == "Your 80% limit isn't being applied", "helper: the banner title names the limit")
+    expect(NSColor(model.stateHue).usingColorSpace(.sRGB) == NSColor(Hue.settings).usingColorSpace(.sRGB),
+           "helper: the state colour is neutral, not the calm 'holding' teal")
+
+    // Connected again (an older helper still applies the limit; only newer features need an update).
+    model.ready = true; model.helperUnreachable = false; model.helperCurrent = false
+    expect(model.limitEnforcement == .enforced, "helper: a connected older helper still enforces the limit")
+    expect(!menu().description.contains(LimitEnforcementCopy.menuDescription) && !menu().toolTip.contains(LimitEnforcementCopy.action),
+           "helper: no 'not enforced' warning once connected")
+    expect(helper.calls.isEmpty, "helper: the checks never reach the helper (calls: \(helper.calls))")
+}
+
 @main struct Harness {
     @MainActor static func main() async {
         await readoutCrossSurfaceRegression()
@@ -1371,6 +1415,7 @@ func contrastProperties() {
         accessibleText()
         contrastProperties()
         levelGapRegression()
+        helperMissingRegression()
         if failures == 0 { print("All harness checks passed.") } else { print("\(failures) harness check(s) failed."); exit(1) }
     }
 }
