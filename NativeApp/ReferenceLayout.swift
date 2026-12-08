@@ -250,13 +250,29 @@ struct ChargeReferenceSettings: View {
     @ObservedObject var model: BatteryModel
     @State private var maxTemperature = 35.0
     @State private var sailing = 5
+    /// One longevity-profile fact: the tinted symbol tile anchors it, the caption carries the words.
+    static func longevityFact(symbol: String, color: Color, text: String) -> some View {
+        HStack(spacing: DS.Space.s) {
+            SymbolTile(symbol: symbol, size: 20, color: color)
+            Text(text).font(.caption)
+        }
+    }
     var body: some View {
         ChargeWidget(model: model)
         CareCard(title: "Battery Longevity", symbol: "heart.fill") {
-            Label(model.longevityProfileActive ? "Longevity profile active" : "Prioritize battery longevity", systemImage: model.longevityProfileActive ? "checkmark.circle.fill" : "leaf")
-            Text("50% charge limit · 45–50% sailing · 35 °C heat protection · Low Power Mode on battery and adapter. Normal sleep stays available. The battery reaches the lower range through normal use; forced discharge stays off.").font(.caption).foregroundStyle(.secondary)
+            let active = model.longevityProfileActive
+            Label(active ? "Longevity profile active" : "Prioritize battery longevity", systemImage: active ? "checkmark.circle.fill" : "leaf")
+            VStack(alignment: .leading, spacing: DS.Space.s) {
+                Self.longevityFact(symbol: "battery.75percent", color: Hue.charge, text: "50% charge limit")
+                Self.longevityFact(symbol: "paperplane", color: Hue.adapter, text: "45–50% sailing")
+                Self.longevityFact(symbol: "thermometer.medium", color: Hue.heat, text: "35 °C heat protection")
+                Self.longevityFact(symbol: "leaf.fill", color: Hue.power, text: "Low Power Mode on battery and adapter")
+            }
+            Text("Normal sleep stays available. The battery reaches the lower range through normal use; forced discharge stays off.").font(.caption).foregroundStyle(.secondary)
             Text("This trades portable runtime and peak performance for lower charge exposure and energy use. It cannot repair existing battery wear or guarantee a specific health percentage. Use Top Up before a trip; calibration is for gauge accuracy, not restoring capacity.").font(.caption).foregroundStyle(.secondary)
-            Button("Apply Longevity Profile") { Task { await model.enableLongevityProfile() } }.disabled(!model.gardenReady || !model.directControl || model.busy || model.calibrationActive)
+            if !active {
+                Button("Apply Longevity Profile") { Task { await model.enableLongevityProfile() } }.disabled(!model.gardenReady || !model.directControl || model.busy || model.calibrationActive)
+            }
         }
         CareCard(title: "Charge Control", symbol: "bolt.badge.a") {
             MacOSPolicyStatus(model: model)
