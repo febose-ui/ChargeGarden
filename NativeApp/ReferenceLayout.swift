@@ -9,6 +9,17 @@ struct NavSection: Identifiable {
     let symbol: String
     let subtitle: String
     let tabs: [(id: String, title: String)]
+    var color: Color {
+        switch id {
+        case "dashboard": return Hue.time
+        case "insights": return Hue.insights
+        case "charge": return Hue.charge
+        case "energy": return Hue.sleep
+        case "schedule": return Hue.automation
+        case "general": return Hue.settings
+        default: return Hue.help
+        }
+    }
 
     static let all: [NavSection] = [
         .init(id: "dashboard", title: "Dashboard", symbol: "square.grid.2x2", subtitle: "Your battery at a glance.", tabs: [("dashboard", "Dashboard")]),
@@ -58,6 +69,13 @@ struct ReferenceAppView: View {
                         }
                         .id(NavSection.canonical(model.selectedTab))
                         .transition(Motion.Transition.page)
+                        .background(alignment: .top) {
+                            // A soft glow of the section's colour behind the page header.
+                            LinearGradient(colors: [NavSection.section(for: model.selectedTab).color.opacity(0.13), .clear], startPoint: .top, endPoint: .bottom)
+                                .frame(height: 220)
+                                .allowsHitTesting(false)
+                                .animation(Motion.gentle, value: NavSection.section(for: model.selectedTab).id)
+                        }
                         statusFooter
                     }
                 }.frame(minWidth: 920, idealWidth: 1000, minHeight: 730, idealHeight: 810)
@@ -100,21 +118,18 @@ struct ReferenceAppView: View {
         let selected = NavSection.section(for: model.selectedTab).id == section.id
         return Button { Motion.run(reduceMotion) { model.selectedTab = section.tabs[0].id } } label: {
             HStack(spacing: 10) {
-                Image(systemName: section.symbol)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(selected ? model.accentColor : .secondary)
-                    .frame(width: 20)
+                SymbolTile(symbol: section.symbol, size: 24, color: section.color)
                 Text(section.title)
                     .font(.system(size: 13, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.85))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
             .background {
                 if selected {
                     RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
-                        .fill(model.accentColor.opacity(0.16))
+                        .fill(section.color.opacity(0.18))
                         .matchedGeometryEffect(id: "sidebarActive", in: sidebarSelection)
                 }
             }
@@ -129,7 +144,7 @@ struct ReferenceAppView: View {
         let section = NavSection.section(for: tab)
         VStack(alignment: .leading, spacing: 20) {
             if section.id != "dashboard" {
-                PageHeader(title: section.title, subtitle: section.subtitle) {
+                PageHeader(title: section.title, subtitle: section.subtitle, symbol: section.symbol, color: section.color) {
                     if section.tabs.count > 1 {
                         Picker("Page", selection: Binding(get: { tab }, set: { value in Motion.run(reduceMotion) { model.selectedTab = value } })) {
                             ForEach(section.tabs, id: \.id) { Text($0.title).tag($0.id) }
@@ -175,7 +190,7 @@ struct ReferenceAppView: View {
             }
             HStack(alignment: .center, spacing: 8) {
                 Circle()
-                    .fill(model.ready ? (model.helperCurrent ? model.accentColor : Color.orange) : Color.secondary)
+                    .fill(model.ready ? (model.helperCurrent ? Hue.charge : Hue.heat) : Color.secondary)
                     .frame(width: 7, height: 7)
                     .accessibilityHidden(true)
                 Text(model.message).font(.caption).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
@@ -207,7 +222,7 @@ struct SidebarBrand: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 32, height: 32)
-                .background(LinearGradient(colors: [model.accentColor, model.accentColor.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                .background(LinearGradient(colors: [model.stateHue, Hue.deep(model.stateHue)], startPoint: .topLeading, endPoint: .bottomTrailing),
                             in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {

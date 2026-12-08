@@ -237,7 +237,7 @@ struct PowerFlowView: View {
     var body: some View {
         let flow = model.powerFlow
         let symbol = flow.isNeutral ? flow.neutralSymbol : "point.3.connected.trianglepath.dotted"
-        CareCard(title: "Power Flow", symbol: symbol) {
+        CareCard(title: "Power Flow", symbol: symbol, hue: Hue.power) {
             PowerFlowDiagram(flow: flow, details: details, accent: model.accentColor, adapterName: model.battery.available ? (model.battery.sourceKnown ? (model.battery.plugged ? "Adapter" : "Unplugged") : "Unknown") : "Not read", animate: model.uiVisible && !reduceMotion && !flow.lastKnown) { details.toggle() }
                 .frame(height: details && !flow.isNeutral ? 190 : 130)
             Text(flow.displayCaption).font(.caption).foregroundStyle(.secondary)
@@ -437,8 +437,9 @@ struct PowerFlowBar: View {
         }
         .clipped()
         .padding(12)
-        .background(Color.primary.opacity(hovered && !reduce ? 0.07 : 0.045), in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(hovered && !reduce ? 0.14 : 0), lineWidth: 1))
+        .background(LinearGradient(colors: [Hue.power.opacity(hovered && !reduce ? 0.20 : 0.13), Hue.adapter.opacity(0.08)], startPoint: .leading, endPoint: .trailing),
+                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Hue.power.opacity(hovered && !reduce ? 0.45 : 0.22), lineWidth: 1))
         .onHover { hovered = $0 }
         .animation(reduce ? nil : Motion.gentle, value: hovered)
         .onAppear { if tracksVisibility { model.widgetAppeared("flow") } }.onDisappear { if tracksVisibility { model.widgetDisappeared("flow") } }

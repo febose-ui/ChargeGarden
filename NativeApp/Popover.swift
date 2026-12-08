@@ -63,10 +63,12 @@ struct PopoverHeader: View {
         HStack(alignment: .center, spacing: 10) {
             Image(systemName: headerSymbol)
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(model.accentColor)
+                .foregroundStyle(.white)
                 .symbolEffect(.pulse, options: .repeating, isActive: livePulse)
-                .frame(width: 32, height: 32)
-                .background(model.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .frame(width: 34, height: 34)
+                .background(LinearGradient(colors: [model.stateHue, Hue.deep(model.stateHue)], startPoint: .top, endPoint: .bottom),
+                            in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .shadow(color: model.stateHue.opacity(0.35), radius: 4, y: 2)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -313,11 +315,7 @@ struct StatusWidget: View {
         let status = model.statusReadout
         let symbols = StatusIcon.symbol(for: model.liveState, powerSource: model.powerSourceReadout)
         return HStack(alignment: .top, spacing: DS.Space.m) {
-            Image(systemName: symbols.base)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(model.accentColor)
-                .frame(width: 22)
-                .accessibilityHidden(true)
+            SymbolTile(symbol: symbols.base, size: 24, color: model.stateHue)
             VStack(alignment: .leading, spacing: 2) {
                 Text(status.title).font(DS.Font.compactCardTitle)
                 Text(status.explanation).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -326,7 +324,7 @@ struct StatusWidget: View {
         }
         .padding(DS.Space.m)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .cardSurface()
+        .cardSurface(hue: model.stateHue)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Status. \(status.title). \(status.explanation)")
     }

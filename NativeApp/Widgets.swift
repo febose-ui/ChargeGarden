@@ -230,7 +230,7 @@ struct ChargeWidget: View {
         }
         .controlSize(.small)
         .padding(12)
-        .cardSurface()
+        .cardSurface(hue: model.stateHue)
     }
 
     private var fullControls: some View {
@@ -254,7 +254,7 @@ struct ChargeWidget: View {
         let status = model.statusReadout
         return VStack(alignment: .leading, spacing: DS.Space.l) {
             HStack(alignment: .center, spacing: DS.Space.xl) {
-                ChargeRing(model: model, size: 116)
+                ChargeRing(model: model, size: 116, tint: model.stateHue)
                 VStack(alignment: .leading, spacing: 6) {
                     ActiveModesStrip(model: model)
                     Text(status.title)
@@ -294,7 +294,9 @@ struct ChargeWidget: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(DS.Space.xl - 2)
-        .cardSurface()
+        .background { HeroBackdrop(hue: model.stateHue) }
+        .cardSurface(hue: model.stateHue)
+        .animation(Motion.gentle, value: model.liveState)
     }
 
     private var chargeSummary: some View {
@@ -430,28 +432,36 @@ struct ChargeWidget: View {
     @ViewBuilder private var chargeActions: some View {
         let discharging = (model.care?.dischargeTarget ?? 0) > 0 || model.care?.ownsAdapter == true
         let toppingUp = model.care?.topUp == true
-        Button(toppingUp ? "Cancel Top Up" : "Top Up") { runChargeAction(toppingUp ? .resume : .topUp) }
+        Button { runChargeAction(toppingUp ? .resume : .topUp) } label: {
+            Label(toppingUp ? "Cancel Top Up" : "Top Up", systemImage: toppingUp ? "xmark" : "bolt.fill")
+        }
+            .buttonStyle(PillButtonStyle(color: toppingUp ? Hue.settings : Hue.charge, prominent: !toppingUp))
             .disabled(!model.canChangeChargeModes || (!toppingUp && !model.battery.physicalAdapter))
             .help(toppingUp ? "Restore your regular charge limit" : "Charge to 100% once")
         if discharging {
-            Button("Stop Discharge") {
+            Button {
                 commandError = nil
                 Task { commandError = await model.changeCare(["action": "cancel", "automaticDischarge": false]) }
-            }
+            } label: { Label("Stop Discharge", systemImage: "stop.fill") }
+            .buttonStyle(PillButtonStyle(color: Hue.power, prominent: true))
             .disabled(!model.canChangeChargeModes)
         } else {
             if model.care?.automaticDischarge != true {
-                Button("Discharge…") {
+                Button {
                     guard let parsedTarget else { return }
                     dischargeTarget = parsedTarget
                     confirmingDischarge = true
-                }
+                } label: { Label("Discharge…", systemImage: "arrow.down.circle.fill") }
+                .buttonStyle(PillButtonStyle(color: Hue.power))
                 .disabled(!model.canSetChargeLimit || !model.capabilities.adapterControl || !model.battery.physicalAdapter
                           || (parsedTarget ?? 100) >= model.battery.percent)
             }
             if !toppingUp {
                 let paused = model.care?.paused == true
-                Button(paused ? "Resume Charging" : "Stop Charging") { runChargeAction(paused ? .resume : .stopCharging) }
+                Button { runChargeAction(paused ? .resume : .stopCharging) } label: {
+                    Label(paused ? "Resume Charging" : "Stop Charging", systemImage: paused ? "play.fill" : "pause.fill")
+                }
+                    .buttonStyle(PillButtonStyle(color: paused ? Hue.charge : Hue.automation))
                     .disabled(!model.canChangeChargeModes || !model.directControl)
             }
         }
@@ -473,6 +483,46 @@ struct ChargeWidget: View {
         if model.careValues["systemOverride"] as? Bool == true { Label("macOS is running a battery calibration", systemImage: "apple.logo").font(.caption).foregroundStyle(.orange) }
     }
 }
+extension BatteryModel {
+    /// The colour of what the battery is doing right now, used by the hero, popover header and
+    /// sidebar: green charging, teal holding, amber plugged-in drain, blue on battery.
+    var stateHue: Color {
+        if !battery.available { return Hue.settings }
+        if calibrationActive { return Hue.cycles }
+        if care?.heatHeld == true { return Hue.heat }
+        if care?.topUp == true { return Hue.charge }
+        if powerSourceReadout.isNeutral { return Hue.settings }
+        switch liveState {
+        case .charging: return Hue.charge
+        case .holding: return Hue.adapter
+        case .pluggedDischarging: return Hue.power
+        case .onBattery: return Hue.time
+        }
+    }
+}
+
+/// The hero's colour field: a diagonal wash of the state colour with a soft glow behind the ring.
+struct HeroBackdrop: View {
+    var hue: Color
+    @Environment(\.colorScheme) private var colorScheme
+    var body: some View {
+        let dark = colorScheme == .dark
+        ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
+                .fill(LinearGradient(colors: [hue.opacity(dark ? 0.30 : 0.20), Hue.deep(hue).opacity(dark ? 0.10 : 0.05), .clear],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+            Circle()
+                .fill(RadialGradient(colors: [hue.opacity(dark ? 0.45 : 0.32), hue.opacity(0)], center: .center, startRadius: 4, endRadius: 150))
+                .frame(width: 300, height: 300)
+                .offset(x: -70, y: -90)
+                .blur(radius: 6)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 /// The hero's headline numbers. Every value comes from the same readouts the menu bar uses, so
 /// an unknown value is a dash, never a zero, and a retained time estimate is not shown as live.
 struct DashboardStats: View {
@@ -490,11 +540,11 @@ struct DashboardStats: View {
         let adapter = model.metric("adapterPower")
         let heat = model.care?.heatEnabled == true ? "Heat limit \(model.temperatureText(model.care?.maxTemperature))" : nil
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 110), spacing: DS.Space.s), count: 5), spacing: DS.Space.s) {
-            StatTile(label: "Limit", value: "\(model.currentLimit)%", detail: sailing.map { "Sails from \($0)%" } ?? "Charging stops here", symbol: "battery.75percent")
-            StatTile(label: "Time", value: timeValue, detail: timeDetail, symbol: "clock")
-            StatTile(label: "Health", value: health, detail: cycles == "—" ? nil : "\(cycles) cycles", symbol: "heart")
-            StatTile(label: "Temperature", value: model.metric("temperature"), detail: heat, symbol: "thermometer.medium")
-            StatTile(label: "Mac power", value: mac, detail: adapter == "—" ? nil : "Adapter \(adapter)", symbol: "bolt")
+            StatTile(label: "Limit", value: "\(model.currentLimit)%", detail: sailing.map { "Sails from \($0)%" } ?? "Charging stops here", symbol: "battery.75percent", color: Hue.charge)
+            StatTile(label: "Time", value: timeValue, detail: timeDetail, symbol: "clock.fill", color: Hue.time)
+            StatTile(label: "Health", value: health, detail: cycles == "—" ? nil : "\(cycles) cycles", symbol: "heart.fill", color: Hue.health)
+            StatTile(label: "Temperature", value: model.metric("temperature"), detail: heat, symbol: "thermometer.medium", color: Hue.heat)
+            StatTile(label: "Mac power", value: mac, detail: adapter == "—" ? nil : "Adapter \(adapter)", symbol: "bolt.fill", color: Hue.power)
         }
     }
 }
@@ -921,6 +971,16 @@ struct TelemetryGraph: View {
     func value(_ p: TelemetryPoint) -> Double? { switch kind { case "levelGraph": return p.percent; case "temperatureGraph": return p.temperature.map { model.state.preferences.temperatureFahrenheit ? $0 * 1.8 + 32 : $0 }; case "healthGraph": return p.health; case "cyclesGraph": return p.cycles.map(Double.init); default: return p.consumptionWatts } }
     /// Health and cycles are only known when the snapshot reported the field. Other metrics keep
     /// their existing single-series behavior.
+    /// Each graph keeps its metric's colour on every surface.
+    static func hue(_ kind: String) -> Color {
+        switch kind {
+        case "levelGraph": return Hue.charge
+        case "temperatureGraph": return Hue.heat
+        case "healthGraph": return Hue.health
+        case "cyclesGraph": return Hue.cycles
+        default: return Hue.power
+        }
+    }
     static func breaksOnMissing(_ kind: String) -> Bool { kind == "healthGraph" || kind == "cyclesGraph" }
     /// Split health/cycle history at absence so the chart shows a real gap. No point is invented
     /// for the missing sample and no line is drawn across it; measured points on either side stay.
@@ -1079,11 +1139,12 @@ struct TelemetryGraph: View {
         let inspectedIndex = selection.flatMap { ChartInspection.sampleIndex(in: window.points, at: $0.time, occurrence: $0.occurrence) }
         let canPrevious = inspectedIndex.map { $0 > window.points.startIndex } ?? false
         let canNext = inspectedIndex.map { $0 + 1 < window.points.endIndex } ?? false
-        return CareCard(title: definition.title, symbol: definition.symbol) {
+        return CareCard(title: definition.title, symbol: definition.symbol, hue: Self.hue(kind)) {
             if let value = headline.value {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(String(format: kind == "temperatureGraph" || kind == "powerGraph" ? "%.1f" : "%.0f", value))
-                        .font(.system(size: 32, weight: .semibold, design: .rounded))
+                        .font(.system(size: 32, weight: .bold, design: .rounded))
+                        .foregroundStyle(LinearGradient(colors: [Self.hue(kind), Hue.deep(Self.hue(kind))], startPoint: .top, endPoint: .bottom))
                         .monospacedDigit()
                         .contentTransition(.numericText())
                     Text(unit)
@@ -1106,7 +1167,7 @@ struct TelemetryGraph: View {
                         .frame(maxWidth: .infinity, minHeight: 65)
                 } else {
                     let band = kind == "levelGraph" ? model.activeSailingBand : nil
-                    TelemetryChart(segments: segments, title: definition.title, color: model.accentColor, band: band,
+                    TelemetryChart(segments: segments, title: definition.title, color: Self.hue(kind), band: band,
                                    domain: chartDomain, plotsIsolatedPoints: true,
                                    inspected: marker, inspectedSpan: span, interactive: selection != nil,
                                    onPointerTime: { time in
@@ -1120,7 +1181,7 @@ struct TelemetryGraph: View {
                                        canPrevious: canPrevious, canNext: canNext,
                                        onPrevious: { stepInspection(-1) }, onNext: { stepInspection(1) },
                                        onEnd: { endInspection(); chartFocused = true },
-                                       state: Self.inspectionBarState(readout), accent: model.accentColor)
+                                       state: Self.inspectionBarState(readout), accent: Self.hue(kind))
                 } else {
                     inspectionAffordance(empty: window.points.isEmpty)
                 }

@@ -43,7 +43,7 @@ enum DS {
         static let cardTitle = SwiftUI.Font.system(size: 13, weight: .semibold)
         static let compactCardTitle = SwiftUI.Font.system(size: 12, weight: .semibold)
         static let hero = SwiftUI.Font.system(size: 46, weight: .bold, design: .rounded).monospacedDigit()
-        static let statValue = SwiftUI.Font.system(size: 17, weight: .semibold, design: .rounded).monospacedDigit()
+        static let statValue = SwiftUI.Font.system(size: 19, weight: .bold, design: .rounded).monospacedDigit()
         static let statLabel = SwiftUI.Font.system(size: 11, weight: .medium)
         static let sectionLabel = SwiftUI.Font.system(size: 11, weight: .semibold)
     }
@@ -53,6 +53,62 @@ enum DS {
     static func cardFill(dark: Bool) -> Color { dark ? Color(white: 0.165) : .white }
     static func hairline(dark: Bool) -> Color { dark ? Color.white.opacity(0.08) : Color.black.opacity(0.075) }
     static func insetFill(dark: Bool) -> Color { dark ? Color.white.opacity(0.055) : Color.black.opacity(0.035) }
+}
+
+/// Every kind of information has its own colour, used the same way everywhere: card headers,
+/// sidebar icons, stat tiles and charts. Green is charge, blue is time, pink is health, orange
+/// is heat, amber is power, indigo is cycles and sleep, purple is insights.
+enum Hue {
+    static let charge = Color(red: 0.20, green: 0.80, blue: 0.47)
+    static let time = Color(red: 0.20, green: 0.56, blue: 1.00)
+    static let health = Color(red: 1.00, green: 0.29, blue: 0.48)
+    static let heat = Color(red: 1.00, green: 0.52, blue: 0.16)
+    static let power = Color(red: 1.00, green: 0.72, blue: 0.08)
+    static let cycles = Color(red: 0.40, green: 0.38, blue: 1.00)
+    static let insights = Color(red: 0.66, green: 0.36, blue: 1.00)
+    static let adapter = Color(red: 0.06, green: 0.74, blue: 0.76)
+    static let sleep = Color(red: 0.36, green: 0.40, blue: 0.98)
+    static let automation = Color(red: 1.00, green: 0.33, blue: 0.33)
+    static let settings = Color(red: 0.42, green: 0.50, blue: 0.66)
+    static let help = Color(red: 0.10, green: 0.70, blue: 0.96)
+    static let appearance = Color(red: 0.93, green: 0.32, blue: 0.80)
+
+    /// A slightly deeper partner for gradients, so tiles read as lit from the top.
+    static func deep(_ color: Color) -> Color {
+        let ns = NSColor(color).usingColorSpace(.sRGB) ?? .systemGray
+        return Color(red: ns.redComponent * 0.78, green: ns.greenComponent * 0.78, blue: ns.blueComponent * 0.86)
+    }
+
+    /// The colour of a card from what it shows. Titles disambiguate shared symbols.
+    static func of(title: String, symbol: String) -> Color {
+        switch title {
+        case "Battery Cycles", "Cycle Count": return cycles
+        case "Task history", "Schedules": return automation
+        case "Charging Helper": return settings
+        case "Charging Today": return charge
+        case "Energy Use", "Apps Using Significant Energy", "High Usage Apps": return power
+        default: break
+        }
+        let rules: [(String, Color)] = [
+            ("heart", health), ("cross.case", health), ("thermometer", heat), ("battery", charge), ("leaf", charge), ("percent", charge),
+            ("bolt.badge", charge), ("powerplug", adapter), ("externaldrive", adapter), ("bolt", power), ("lightbulb", power),
+            ("arrow.triangle.branch", power), ("waveform", power), ("moon", sleep), ("clock.arrow", cycles), ("gauge", cycles),
+            ("slider.vertical", cycles), ("calendar", automation), ("alarm", automation), ("command", automation),
+            ("chart", insights), ("sparkles", insights), ("clock", time), ("paperplane", time), ("laptopcomputer", time),
+            ("square.and.arrow", time), ("paintpalette", appearance), ("questionmark", help), ("list.bullet", help),
+            ("menubar", help), ("rectangle", help), ("square.grid", help), ("line.3", help), ("plus", charge)
+        ]
+        return rules.first { symbol.hasPrefix($0.0) || symbol.contains($0.0) }?.1 ?? settings
+    }
+}
+
+private struct CardHueKey: EnvironmentKey { static let defaultValue: Color? = nil }
+extension EnvironmentValues {
+    /// Set by a card for its own content, so nested controls can pick up the card's colour.
+    var cardHue: Color? {
+        get { self[CardHueKey.self] }
+        set { self[CardHueKey.self] = newValue }
+    }
 }
 
 /// Cards in the popover are tighter than on the dashboard: less padding, a smaller title.
@@ -70,6 +126,8 @@ extension EnvironmentValues {
 /// a flat fill one step above the window, a hairline border and a barely-there shadow.
 struct CardSurface: ViewModifier {
     var hovered = false
+    /// A faint wash of the card's colour from the top edge; nil keeps the card neutral.
+    var hue: Color? = nil
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.cardAccent) private var cardAccent
@@ -79,9 +137,13 @@ struct CardSurface: ViewModifier {
             .background {
                 RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
                     .fill(DS.cardFill(dark: dark))
+                if let hue {
+                    RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
+                        .fill(LinearGradient(colors: [hue.opacity(dark ? 0.16 : 0.10), hue.opacity(0)], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.55)))
+                }
                 RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
                     .strokeBorder(
-                        hovered && !reduceMotion ? cardAccent.opacity(0.38) : DS.hairline(dark: dark),
+                        hovered && !reduceMotion ? (hue ?? cardAccent).opacity(0.5) : (hue.map { $0.opacity(dark ? 0.22 : 0.18) } ?? DS.hairline(dark: dark)),
                         lineWidth: 1)
             }
             .shadow(color: Color.black.opacity(dark ? 0.18 : 0.045), radius: dark ? 3 : 2, x: 0, y: 1)
@@ -89,20 +151,25 @@ struct CardSurface: ViewModifier {
 }
 
 extension View {
-    func cardSurface(hovered: Bool = false) -> some View { modifier(CardSurface(hovered: hovered)) }
+    func cardSurface(hovered: Bool = false, hue: Color? = nil) -> some View { modifier(CardSurface(hovered: hovered, hue: hue)) }
 }
 
 /// The card's symbol in a small tinted tile, so every card header has the same anchor.
 struct SymbolTile: View {
     var symbol: String
     var size: CGFloat = 22
+    var color: Color? = nil
     @Environment(\.cardAccent) private var cardAccent
     var body: some View {
+        let hue = color ?? cardAccent
         Image(systemName: symbol)
             .font(.system(size: size * 0.5, weight: .semibold))
-            .foregroundStyle(cardAccent)
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.18), radius: 0.5, y: 0.5)
             .frame(width: size, height: size)
-            .background(cardAccent.opacity(0.15), in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
+            .background(LinearGradient(colors: [hue, Hue.deep(hue)], startPoint: .top, endPoint: .bottom),
+                        in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
             .accessibilityHidden(true)
     }
 }
@@ -110,21 +177,24 @@ struct SymbolTile: View {
 struct CareCard<Content: View>: View {
     var title: String
     var symbol: String
+    /// nil picks the card's colour from its title and symbol (`Hue.of`).
+    var hue: Color? = nil
     @ViewBuilder var content: () -> Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.cardDensity) private var density
     @State private var hovered = false
     var body: some View {
         let compact = density == .compact
+        let color = hue ?? Hue.of(title: title, symbol: symbol)
         VStack(alignment: .leading, spacing: compact ? DS.Space.s + 2 : DS.Space.m) {
             HStack(spacing: DS.Space.s) {
-                SymbolTile(symbol: symbol, size: compact ? 18 : 22)
+                SymbolTile(symbol: symbol, size: compact ? 20 : 24, color: color)
                 Text(title).font(compact ? DS.Font.compactCardTitle : DS.Font.cardTitle)
                     .accessibilityAddTraits(.isHeader)
             }
-            content()
+            content().environment(\.cardHue, color)
         }.frame(maxWidth: .infinity, alignment: .leading).padding(compact ? DS.Space.m : DS.Space.l)
-            .cardSurface(hovered: hovered && !reduceMotion)
+            .cardSurface(hovered: hovered && !reduceMotion, hue: color)
             .animation(reduceMotion ? nil : Motion.gentle, value: hovered)
             .onHover { hovered = $0 }
     }
@@ -157,9 +227,12 @@ struct SpecRows: View {
 struct PageHeader<Accessory: View>: View {
     var title: String
     var subtitle: String?
+    var symbol: String? = nil
+    var color: Color? = nil
     @ViewBuilder var accessory: () -> Accessory
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: DS.Space.m) {
+        HStack(alignment: .center, spacing: DS.Space.m) {
+            if let symbol { SymbolTile(symbol: symbol, size: 40, color: color) }
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(DS.Font.pageTitle).accessibilityAddTraits(.isHeader)
                 if let subtitle { Text(subtitle).font(DS.Font.pageSubtitle).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
@@ -170,7 +243,45 @@ struct PageHeader<Accessory: View>: View {
     }
 }
 extension PageHeader where Accessory == EmptyView {
-    init(title: String, subtitle: String? = nil) { self.init(title: title, subtitle: subtitle) { EmptyView() } }
+    init(title: String, subtitle: String? = nil, symbol: String? = nil, color: Color? = nil) {
+        self.init(title: title, subtitle: subtitle, symbol: symbol, color: color) { EmptyView() }
+    }
+}
+
+/// Coloured capsule buttons for the charge actions: a tinted fill for ordinary actions and a
+/// solid gradient for the prominent one. Disabled actions fade instead of turning grey.
+struct PillButtonStyle: ButtonStyle {
+    var color: Color
+    var prominent = false
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.controlSize) private var controlSize
+    func makeBody(configuration: Configuration) -> some View {
+        let dark = colorScheme == .dark
+        // Small controls (the popover) drop the icon so three actions still fit on one row.
+        let small = controlSize == .small || controlSize == .mini
+        Group {
+            if small { configuration.label.labelStyle(.titleOnly) } else { configuration.label.labelStyle(.titleAndIcon) }
+        }
+            .font(.system(size: small ? 11.5 : 12, weight: .semibold))
+            .lineLimit(1)
+            .padding(.horizontal, small ? 10 : 12)
+            .padding(.vertical, small ? 5 : 6)
+            .foregroundStyle(prominent ? Color.white : (dark ? color : Hue.deep(color)))
+            .background {
+                if prominent {
+                    Capsule().fill(LinearGradient(colors: [color, Hue.deep(color)], startPoint: .top, endPoint: .bottom))
+                } else {
+                    Capsule().fill(color.opacity(dark ? 0.20 : 0.14))
+                }
+            }
+            .overlay(Capsule().strokeBorder(color.opacity(prominent ? 0 : 0.35), lineWidth: 1))
+            .contentShape(Capsule())
+            .opacity(isEnabled ? (configuration.isPressed ? 0.78 : 1) : 0.4)
+            .scaleEffect(configuration.isPressed && !reduce ? 0.97 : 1)
+            .animation(reduce ? nil : .snappy(duration: 0.14), value: configuration.isPressed)
+    }
 }
 
 /// Settings rows read like System Settings: the label on the left, a small switch on the right.
@@ -181,11 +292,21 @@ struct SettingsSwitchStyle: ToggleStyle {
             configuration.label
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityHidden(true)
-            Toggle(isOn: configuration.$isOn) { configuration.label }
-                .toggleStyle(.switch)
-                .labelsHidden()
-                .controlSize(.small)
+            SettingsSwitch(configuration: configuration)
         }
+    }
+}
+
+/// The switch itself, tinted with the colour of the card it sits in.
+private struct SettingsSwitch: View {
+    let configuration: ToggleStyleConfiguration
+    @Environment(\.cardHue) private var cardHue
+    var body: some View {
+        Toggle(isOn: configuration.$isOn) { configuration.label }
+            .toggleStyle(.switch)
+            .labelsHidden()
+            .controlSize(.small)
+            .tint(cardHue)
     }
 }
 
@@ -195,18 +316,26 @@ struct StatTile: View {
     var value: String
     var detail: String?
     var symbol: String
-    var tint: Color? = nil
+    var color: Color = Hue.settings
     @Environment(\.colorScheme) private var colorScheme
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Label(label, systemImage: symbol)
-                .font(DS.Font.statLabel)
-                .foregroundStyle(.secondary)
-                .labelStyle(.titleAndIcon)
-                .lineLimit(1)
+        let dark = colorScheme == .dark
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 18, height: 18)
+                    .background(LinearGradient(colors: [color, Hue.deep(color)], startPoint: .top, endPoint: .bottom), in: Circle())
+                    .accessibilityHidden(true)
+                Text(label)
+                    .font(DS.Font.statLabel)
+                    .foregroundStyle(dark ? color : Hue.deep(color))
+                    .lineLimit(1)
+            }
             Text(value)
                 .font(DS.Font.statValue)
-                .foregroundStyle(tint ?? .primary)
+                .foregroundStyle(.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .contentTransition(.numericText())
@@ -217,7 +346,9 @@ struct StatTile: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, DS.Space.m)
         .padding(.vertical, 10)
-        .background(DS.insetFill(dark: colorScheme == .dark), in: RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous))
+        .background(LinearGradient(colors: [color.opacity(dark ? 0.24 : 0.16), color.opacity(dark ? 0.10 : 0.06)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    in: RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous).strokeBorder(color.opacity(dark ? 0.30 : 0.22), lineWidth: 1))
         .accessibilityElement(children: .combine)
     }
 }

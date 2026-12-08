@@ -509,6 +509,8 @@ struct ChargeRing: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.accessibilityReduceMotion) private var reduce
     var size: CGFloat = 82
+    /// The hero passes the state colour; elsewhere the ring keeps the app accent.
+    var tint: Color? = nil
     var readout: ChargeLevelReadout { model.chargeLevelReadout }
     private struct Key: Equatable { let percent: Int; let limit: Int; let lower: Int; let available: Bool; let mode: BatteryVisualMode }
     var body: some View {
@@ -518,7 +520,7 @@ struct ChargeRing: View {
         let lower = readout.sailingLower ?? limit
         let mode = BatteryVisualMode.resolve(state: model.liveState, topUp: model.care?.topUp == true, calibrating: model.calibrationActive)
         let key = Key(percent: percent, limit: limit, lower: lower, available: readout.available, mode: mode)
-        let color: Color = mode == .discharging ? .orange : model.accentColor
+        let color: Color = mode == .discharging ? Hue.power : (tint ?? model.accentColor)
         let liveAnimate = model.uiVisible && !reduce && !model.powerSourceReadout.isNeutral
         let frac = CGFloat(percent) / 100
         let radius = (size - 7) / 2
@@ -660,8 +662,10 @@ enum ActiveModes {
     }
     static func color(_ key: String, accent: Color) -> Color {
         switch key {
-        case "heat": return .orange; case "topUp": return .blue; case "discharge": return .orange
-        case "calibration": return .purple; case "paused": return .secondary; default: return accent
+        case "heat": return Hue.heat; case "topUp": return Hue.charge; case "discharge": return Hue.power
+        case "calibration": return Hue.cycles; case "paused": return Hue.settings
+        case "sailing": return Hue.time; case "lowPower": return Hue.power
+        default: return accent
         }
     }
 }
@@ -682,11 +686,13 @@ struct ActiveModesStrip: View {
         if !keys.isEmpty {
             HStack(spacing: 8) {
                 ForEach(keys, id: \.self) { key in
+                    let color = ActiveModes.color(key, accent: model.accentColor)
                     Label(ActiveModes.title(key), systemImage: ActiveModes.symbol(key))
-                        .font(.caption.weight(.semibold))
+                        .font(.caption.weight(.bold))
                         .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(ActiveModes.color(key, accent: model.accentColor).opacity(0.14), in: Capsule())
-                        .foregroundStyle(ActiveModes.color(key, accent: model.accentColor))
+                        .foregroundStyle(.white)
+                        .background(LinearGradient(colors: [color, Hue.deep(color)], startPoint: .top, endPoint: .bottom), in: Capsule())
+                        .shadow(color: color.opacity(0.3), radius: 3, y: 1)
                         .transition(reduce ? AnyTransition.opacity : .scale.combined(with: .opacity))
                 }
             }
@@ -705,6 +711,8 @@ enum ChargePreset: CaseIterable, Identifiable {
     var target: Int { switch self { case .longevity: return 50; case .daily: return 80; case .full: return 100 } }
     var title: String { "\(target)%" }
     var caption: String { switch self { case .longevity: return "Storage"; case .daily: return "Everyday"; case .full: return "Travel" } }
+    var symbol: String { switch self { case .longevity: return "leaf.fill"; case .daily: return "sun.max.fill"; case .full: return "airplane" } }
+    var color: Color { switch self { case .longevity: return Hue.adapter; case .daily: return Hue.charge; case .full: return Hue.time } }
 }
 
 /// One-tap charge limits for the three ways people actually use a Mac, with an animated selection.
@@ -720,17 +728,26 @@ struct ChargePresetBar: View {
                 let selected = current == preset.target
                 let gated = !model.chargeLimitRange.contains(preset.target)
                 Button { apply(preset.target) } label: {
-                    VStack(spacing: 1) {
-                        Text(preset.title).font(.caption.weight(.semibold))
-                        Text(preset.caption).font(.caption2).foregroundStyle(.secondary)
+                    HStack(spacing: 6) {
+                        Image(systemName: preset.symbol)
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(selected ? Color.white : preset.color)
+                            .frame(width: 20, height: 20)
+                            .background(selected ? AnyShapeStyle(LinearGradient(colors: [preset.color, Hue.deep(preset.color)], startPoint: .top, endPoint: .bottom))
+                                                 : AnyShapeStyle(preset.color.opacity(0.16)), in: Circle())
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(preset.title).font(.caption.weight(.bold))
+                            Text(preset.caption).font(.caption2).foregroundStyle(.secondary)
+                        }
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 6)
-                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 9))
+                    .background(preset.color.opacity(0.07), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     .background {
                         if selected {
-                            RoundedRectangle(cornerRadius: 9)
-                                .fill(model.accentColor.opacity(0.20))
-                                .overlay(RoundedRectangle(cornerRadius: 9).stroke(model.accentColor.opacity(0.65), lineWidth: 1))
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .fill(preset.color.opacity(0.20))
+                                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(preset.color.opacity(0.7), lineWidth: 1.2))
                                 .matchedGeometryEffect(id: "presetSelection", in: presetSelection)
                         }
                     }
