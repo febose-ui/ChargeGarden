@@ -1,0 +1,46 @@
+ChargeGarden relay2 baseline — 2026-12-08 21:01–21:15 WET
+Worktree: relay2/chargegarden-polish-dec08 at 76bc68b (based on relay1b)
+
+Gates run before source edits:
+- scripts/check-headless.sh: exit 0; all harness checks passed (1,103,687 checks). The harness entry point invokes 25 focused verification functions (readout cross-surface, chart inspection history, daily history lost-write, sampler fuzz, chart inspection fuzz, invariant fuzz, daily-record fuzz, schedule-date fuzz, automation URLs, widget order, readout state machine, parser robustness, metric formatting, settings migration, Insights, masonry, split bar, collecting progress, accessible text, contrast, Level gaps, chart-series cache, idle cost, visibility invalidation and helper-missing wording). Existing project documentation summarizes the suite as 21 groups; the harness itself reports one aggregate count.
+- scripts/build-backend.sh: exit 0; Go 1.27.4 darwin/arm64; 164 passing results in build/backend-checks.jsonl (95 top-level tests + 65 subtests + 4 package results), 0 failures. The linker still prints one duplicate -lobjc warning.
+- npm run check: exit 0; 3 content checks + 83 local asset checks + 6 HTTP route checks.
+- scripts/build-app.sh: exit 0; built build/ChargeGarden.app only, extracted App Intents metadata, ad-hoc signed, did not install or open the app.
+- scripts/render-offscreen.sh docs/snapshots/relay2/before docs: exit 0; 35 PNGs; helper writes attempted: 0.
+- scripts/render-offscreen.sh docs/snapshots/relay2/before-narrow narrow: exit 0; 32 PNGs including normal and accessibility5 text; helper writes attempted: 0.
+
+Benchmark baseline (scripts/bench-headless.sh, machine-load-sensitive):
+gapStartIndices, 1440 realistic     0.0228 ms
+gapStartIndices, 8640 gap-heavy     0.1394 ms
+boundedBreakPoints, 1440 realistic     0.0301 ms
+boundedBreakPoints, 8640 alternating     0.1428 ms
+boundedBreakPoints, 8640 gap-heavy + offsets     0.3363 ms
+plotSegments, 240 sampled     0.0173 ms
+headlineState, 240 sampled     0.0001 ms
+chartNote, 8640 gap-heavy window     0.1673 ms
+one raw day encodes to 1299 KiB
+JSON decode, 8640 points    33.4164 ms
+JSON encode, 8640 points    30.3473 ms
+InsightsMath.sessions, 8640     0.7858 ms
+InsightsMath.exposure, 8640     0.9676 ms
+InsightsMath.measuredChargeRate, 8640     0.1342 ms
+points(in:), 8640 alternating (window)     0.4215 ms
+points(in:), 8640 gap-heavy (window)     0.6895 ms
+TelemetryHistory.compact, 8640     0.5879 ms
+TelemetryHistory.firstIndex(atOrAfter)     0.0002 ms
+SoCPowerSampler sample entry     1.4786 ms
+AlDente process-table scan     0.8240 ms
+Battery readout burst, 40 automatic triggers     0.0088 ms
+battery provider entries during burst: 1
+levelGraph week plotted points: 241
+points(in:), week one-minute levelGraph     0.0035 ms
+powerGraph week plotted points: 241
+points(in:), week one-minute powerGraph     0.0035 ms
+temperatureGraph week plotted points: 241
+points(in:), week one-minute temperatureGraph     0.0035 ms
+healthGraph week plotted points: 240
+points(in:), week one-minute healthGraph     0.4893 ms
+cyclesGraph week plotted points: 240
+points(in:), week one-minute cyclesGraph     0.5450 ms
+TelemetryGraph derived series, 8640 uncached     0.1548 ms
+TelemetryGraph derived series, 8640 cache hit     0.0001 ms
