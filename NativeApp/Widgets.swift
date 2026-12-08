@@ -689,7 +689,7 @@ struct TelemetryGraph: View {
         let all = history.points
         let start = history.firstIndex(atOrAfter: domain.lowerBound)
         let window = all[start...].prefix { $0.time <= domain.upperBound }
-        let gapStarts = Self.breaksOnMissing(kind) ? Self.gapStartIndices(in: window) : []
+        let gapStarts = Self.breaksAtRecordingGaps(kind) ? Self.gapStartIndices(in: window) : []
         return TelemetryGraphWindow(points: window, gapStarts: gapStarts)
     }
     /// The committed selection revalidated against one raw window. Split out so a window or
@@ -819,7 +819,7 @@ struct TelemetryGraph: View {
         let gapStarts = selected.gapStarts
         let breaks = Self.breaksOnMissing(kind)
         guard window.count > Self.chartPointBudget else {
-            guard breaks, !gapStarts.isEmpty else { return Array(window) }
+            guard Self.breaksAtRecordingGaps(kind), !gapStarts.isEmpty else { return Array(window) }
             var flagged = Array(window)
             for index in gapStarts { flagged[index - window.startIndex].breakBefore = true }
             return flagged
@@ -829,9 +829,12 @@ struct TelemetryGraph: View {
         // every sampled point (which would force a full chart re-layout).
         let first = (window.startIndex + stride - 1) / stride * stride
         guard breaks else {
-            var sampled = Swift.stride(from: first, to: window.endIndex, by: stride).map { window[$0] }
-            if let last = window.last, sampled.last?.time != last.time { sampled.append(last) }
-            return sampled
+            guard !gapStarts.isEmpty else {
+                var sampled = Swift.stride(from: first, to: window.endIndex, by: stride).map { window[$0] }
+                if let last = window.last, sampled.last?.time != last.time { sampled.append(last) }
+                return sampled
+            }
+            return Self.strideWithGaps(window: window, first: first, stride: stride, gapStarts: gapStarts)
         }
         // Health/Cycles: mark every raw point the honest chart needs, count the union, and only
         // then emit it in window order. Building and sorting the whole extra set first (and
@@ -882,6 +885,39 @@ struct TelemetryGraph: View {
         for offset in 0..<window.count where wanted[offset] {
             var point = window[window.startIndex + offset]
             if gapOffsets.contains(offset) { point.breakBefore = true }
+            if let last = out.last, last.time == point.time {
+                if point.breakBefore { out[out.count - 1].breakBefore = true }
+                continue
+            }
+            out.append(point)
+        }
+        return out
+    }
+    /// Level history thinned to the budget without bridging a recording gap. When both raw sides
+    /// of every gap fit in the budget they are kept, so each line ends at the exact last sample
+    /// before the gap. Otherwise only the stride is kept and the first kept sample after any gap
+    /// is flagged, so the line still stops (at the last kept sample before it) instead of drawing
+    /// readings that were never taken. O(n) in the window; never sorts.
+    static func strideWithGaps(window: ArraySlice<TelemetryPoint>, first: Int, stride: Int, gapStarts: [Int]) -> [TelemetryPoint] {
+        let base = window.startIndex
+        var wanted = [Bool](repeating: false, count: window.count)
+        var wantedCount = 0
+        func want(_ offset: Int) { if offset >= 0, offset < wanted.count, !wanted[offset] { wanted[offset] = true; wantedCount += 1 } }
+        for index in Swift.stride(from: first, to: window.endIndex, by: stride) { want(index - base) }
+        want(window.count - 1)
+        let strideOnly = wanted
+        var isGapStart = [Bool](repeating: false, count: window.count)
+        for index in gapStarts { isGapStart[index - base] = true; want(index - 1 - base); want(index - base) }
+        let keep = wantedCount <= chartPointBudget + 1 ? wanted : strideOnly
+        var out: [TelemetryPoint] = []
+        out.reserveCapacity(min(window.count, chartPointBudget + 2))
+        var gapSinceLastKept = false
+        for offset in 0..<window.count {
+            if isGapStart[offset] { gapSinceLastKept = true }
+            guard keep[offset] else { continue }
+            var point = window[base + offset]
+            if gapSinceLastKept && !out.isEmpty { point.breakBefore = true }
+            gapSinceLastKept = false
             if let last = out.last, last.time == point.time {
                 if point.breakBefore { out[out.count - 1].breakBefore = true }
                 continue
@@ -1006,12 +1042,26 @@ struct TelemetryGraph: View {
         }
     }
     static func breaksOnMissing(_ kind: String) -> Bool { kind == "healthGraph" || kind == "cyclesGraph" }
+    /// Charts whose line stops at a recording gap (no samples at all) instead of drawing a
+    /// straight line through readings that were never taken. Level always has a value, so it
+    /// splits only at recording gaps; Health and Cycles also split where a value is missing.
+    static func breaksAtRecordingGaps(_ kind: String) -> Bool { breaksOnMissing(kind) || kind == "levelGraph" }
     /// Split health/cycle history at absence so the chart shows a real gap. No point is invented
     /// for the missing sample and no line is drawn across it; measured points on either side stay.
     static func plotSegments(kind: String, points: [TelemetryPoint], value: (TelemetryPoint) -> Double?) -> [[ChartSample]] {
         guard breaksOnMissing(kind) else {
-            let samples = points.compactMap { point in value(point).map { ChartSample(time: point.time, value: $0) } }
-            return samples.isEmpty ? [] : [samples]
+            guard breaksAtRecordingGaps(kind) else {
+                let samples = points.compactMap { point in value(point).map { ChartSample(time: point.time, value: $0) } }
+                return samples.isEmpty ? [] : [samples]
+            }
+            var segments: [[ChartSample]] = []
+            var current: [ChartSample] = []
+            for point in points {
+                if point.breakBefore, !current.isEmpty { segments.append(current); current = [] }
+                if let value = value(point) { current.append(ChartSample(time: point.time, value: value)) }
+            }
+            if !current.isEmpty { segments.append(current) }
+            return segments
         }
         var segments: [[ChartSample]] = []
         var current: [ChartSample] = []
@@ -1037,7 +1087,7 @@ struct TelemetryGraph: View {
     /// are aggregated and the note is nil when there is no break, no measured value, or the
     /// metric does not opt into absence handling; the headline keeps the only no-data wording.
     static func chartNote(kind: String, window: TelemetryGraphWindow, value: (TelemetryPoint) -> Double?) -> TelemetryChartNote? {
-        guard breaksOnMissing(kind), !window.points.isEmpty else { return nil }
+        guard breaksAtRecordingGaps(kind), !window.points.isEmpty else { return nil }
         let raw = window.points
         var measuredCount = 0
         var missingRuns = 0
@@ -1056,7 +1106,7 @@ struct TelemetryGraph: View {
         guard measuredCount > 0 else { return nil }
         let gaps = window.gapStarts.count
         guard gaps > 0 || missingRuns > 0 else { return nil }
-        let field = kind == "healthGraph" ? "Health" : "Cycles"
+        let field = kind == "healthGraph" ? "Health" : kind == "cyclesGraph" ? "Cycles" : "Level"
         var visible: [String] = []
         if gaps > 0 { visible.append("\(gaps) \(gaps == 1 ? "gap" : "gaps") with no recorded samples") }
         if missingRuns > 0 { visible.append("\(missingRuns) \(missingRuns == 1 ? "stretch" : "stretches") where snapshots didn't report \(field)") }
@@ -1435,14 +1485,14 @@ struct TelemetryChart: View, Equatable {
                     // Indexed identity: two samples can share a timestamp, and Charts' ForEach must
                     // not collapse them by a duplicate id.
                     ForEach(Array(segment.enumerated()), id: \.offset) { _, sample in
-                        if segments.count == 1 {
-                            // Unstacked: Charts stacks area marks that share an x value, so two
-                            // samples stored at one timestamp (8% and 9%) drew a 17% spike that was
-                            // never measured. Each sample's area must reach only its own value.
-                            AreaMark(x: .value("Time", sample.time), y: .value(title, sample.value), stacking: .unstacked)
-                                .foregroundStyle(LinearGradient(colors: [color.opacity(0.22), color.opacity(0.01)], startPoint: .top, endPoint: .bottom))
-                                .interpolationMethod(.linear)
-                        }
+                        // Unstacked: Charts stacks area marks that share an x value, so two
+                        // samples stored at one timestamp (8% and 9%) drew a 17% spike that was
+                        // never measured. Each sample's area must reach only its own value.
+                        // Split at a gap, each segment is its own area series, so the fill
+                        // stops where the line stops.
+                        AreaMark(x: .value("Time", sample.time), y: .value(title, sample.value), series: .value("Segment", index), stacking: .unstacked)
+                            .foregroundStyle(LinearGradient(colors: [color.opacity(0.22), color.opacity(0.01)], startPoint: .top, endPoint: .bottom))
+                            .interpolationMethod(.linear)
                         LineMark(x: .value("Time", sample.time), y: .value(title, sample.value), series: .value("Segment", index))
                             .foregroundStyle(color)
                             .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))

@@ -1288,6 +1288,67 @@ func contrastProperties() {
     print("Contrast minimums: " + summary)
 }
 
+
+/// The Level line must stop at a recording gap instead of drawing readings that were never taken.
+@MainActor func levelGapRegression() {
+    let base = Date(timeIntervalSinceReferenceDate: 790_000_000)
+    func point(_ minute: Double, _ percent: Double) -> TelemetryPoint {
+        TelemetryPoint(time: base.addingTimeInterval(minute * 60), percent: percent, temperature: 30, batteryWatts: 0, systemWatts: nil,
+                       health: 90, cycles: 10, plugged: true)
+    }
+    let value: (TelemetryPoint) -> Double? = { $0.percent }
+    // 0–9 min, a 40-minute hole, then 50–59 min.
+    let raw = (0..<10).map { point(Double($0), 60 + Double($0)) } + (50..<60).map { point(Double($0), 40 + Double($0)) }
+    let window = raw[...]
+    let gaps = TelemetryGraph.gapStartIndices(in: window)
+    expect(gaps == [10], "level gap: the hole is one recording gap (\(gaps))")
+    var flagged = raw
+    for index in gaps { flagged[index].breakBefore = true }
+    let segments = TelemetryGraph.plotSegments(kind: "levelGraph", points: flagged, value: value)
+    expect(segments.count == 2 && segments[0].last?.time == raw[9].time && segments[1].first?.time == raw[10].time,
+           "level gap: the line ends at the last sample before the gap and restarts after it (\(segments.map(\.count)))")
+    expect(TelemetryGraph.breaksAtRecordingGaps("levelGraph") && !TelemetryGraph.breaksOnMissing("levelGraph"), "level gap: Level splits at gaps only")
+    expect(TelemetryGraph.plotSegments(kind: "temperatureGraph", points: flagged, value: value).count == 1, "level gap: other auto-scaled charts are unchanged")
+    let note = TelemetryGraph.chartNote(kind: "levelGraph", window: TelemetryGraphWindow(points: window, gapStarts: gaps), value: value)
+    expect(note?.text == "Chart gaps: 1 gap with no recorded samples.", "level gap: the existing gap note is shown (\(note?.text ?? "nil"))")
+    expect(TelemetryGraph.chartNote(kind: "levelGraph", window: TelemetryGraphWindow(points: raw[0..<10], gapStarts: []), value: value) == nil,
+           "level gap: no gap, no note")
+
+    // Thinned windows: whatever the stride keeps, no drawn segment spans a raw gap.
+    var rng = SplitMix64(state: 0x1E_7E_16A9)
+    let budget = TelemetryGraph.chartPointBudget
+    for trial in 0..<400 {
+        let count = budget + rng.int(1..<(budget * 8))
+        var time = base
+        var points: [TelemetryPoint] = []
+        points.reserveCapacity(count)
+        let gapEvery = [3, 40, 400, 100_000][rng.int(0..<4)]
+        for i in 0..<count {
+            time = time.addingTimeInterval(rng.int(0..<gapEvery) == 0 ? Double(rng.int(181..<20_000)) : 60)
+            points.append(point(0, Double(i % 101)))
+            points[i].time = time
+        }
+        let start = rng.int(0..<5)
+        let slice = points[start...]
+        let gapStarts = TelemetryGraph.gapStartIndices(in: slice)
+        let stride = (slice.count + budget - 1) / budget
+        let first = (slice.startIndex + stride - 1) / stride * stride
+        let thinned = gapStarts.isEmpty ? Array(slice) : TelemetryGraph.strideWithGaps(window: slice, first: first, stride: stride, gapStarts: gapStarts)
+        expect(thinned.count <= budget + 2 || gapStarts.isEmpty, "level gap \(trial): thinned to the budget (\(thinned.count))")
+        expect(thinned.last?.time == slice.last?.time, "level gap \(trial): the newest sample is kept")
+        expect(zip(thinned, thinned.dropFirst()).allSatisfy { $0.time <= $1.time }, "level gap \(trial): time order kept")
+        let gapTimes = gapStarts.map { slice[$0].time }
+        for segment in TelemetryGraph.plotSegments(kind: "levelGraph", points: thinned, value: value) {
+            for (a, b) in zip(segment, segment.dropFirst()) {
+                if gapTimes.contains(where: { $0 > a.time && $0 <= b.time }) {
+                    expect(false, "level gap \(trial): a drawn line spans a recording gap between \(a.time) and \(b.time)")
+                    break
+                }
+            }
+        }
+    }
+}
+
 @main struct Harness {
     @MainActor static func main() async {
         await readoutCrossSurfaceRegression()
@@ -1309,6 +1370,7 @@ func contrastProperties() {
         collectingProgressProperties()
         accessibleText()
         contrastProperties()
+        levelGapRegression()
         if failures == 0 { print("All harness checks passed.") } else { print("\(failures) harness check(s) failed."); exit(1) }
     }
 }
