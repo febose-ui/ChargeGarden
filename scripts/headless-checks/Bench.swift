@@ -192,12 +192,39 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
         }
         print("battery provider entries during burst: \(readCounter.count)")
 
+        // A week of one-minute samples (10,080 rows) is the stress profile requested for every
+        // chart kind. Production retains 24 h, but corrupt or imported history must still plot
+        // bounded output rather than handing five-digit point counts to SwiftUI Charts.
+        var week: [TelemetryPoint] = []
+        time = base
+        for index in 0..<10_080 {
+            time = time.addingTimeInterval(60)
+            week.append(point(time, health: index % 11 == 0 ? nil : 90, cycles: index % 13 == 0 ? nil : 669, percent: rng.double() * 100))
+        }
+        let weekHistory = TelemetryHistory(file: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("bench-week-telemetry.json"))
+        weekHistory.points = week
+        model.state.preferences.graphMinutes = 10_080
+        let weekEnd = time
+        for kind in ["levelGraph", "powerGraph", "temperatureGraph", "healthGraph", "cyclesGraph"] {
+            let weekGraph = TelemetryGraph(model: model, history: weekHistory, kind: kind, endTime: weekEnd)
+            let weekWindow = weekGraph.selectedWindow
+            let plottedCount = weekGraph.points(in: weekWindow).count
+            print("\(kind) week plotted points: \(plottedCount)")
+            if plottedCount > TelemetryGraph.chartPointBudget + 1 {
+                print("BENCH FAIL: \(kind) plotted \(plottedCount) points, above bounded budget \(TelemetryGraph.chartPointBudget + 1)")
+                exit(1)
+            }
+            measure("points(in:), week one-minute \(kind)", iterations: 20) {
+                _ = weekGraph.points(in: weekWindow)
+            }
+        }
+        model.state.preferences.graphMinutes = 1440
+
         // Full chart derivation (window scan + thinning + note) as performed per body evaluation,
         // versus a cache hit once the series is memoized.
         TelemetryGraph.clearDerivedCache()
         let domain = graph.selectedDomain
-        let key = TelemetryGraph.DerivedKey(historyID: ObjectIdentifier(history), count: history.points.count,
-                                            lastTime: history.points.last?.time.timeIntervalSinceReferenceDate ?? -1,
+        let key = TelemetryGraph.DerivedKey(historyID: ObjectIdentifier(history), revision: history.contentRevision,
                                             kind: graph.kind, lower: domain.lowerBound.timeIntervalSinceReferenceDate,
                                             upper: domain.upperBound.timeIntervalSinceReferenceDate)
         let dummy = TelemetryGraph.DerivedSeries(window: TelemetryGraphWindow(points: [], gapStarts: []), points: [], note: nil)

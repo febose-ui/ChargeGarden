@@ -355,8 +355,7 @@ func contrastProperties() {
     TelemetryGraph.clearDerivedCache()
     let domain = graph.selectedDomain
     func key() -> TelemetryGraph.DerivedKey {
-        TelemetryGraph.DerivedKey(historyID: ObjectIdentifier(history), count: history.points.count,
-                                  lastTime: history.points.last?.time.timeIntervalSinceReferenceDate ?? -1,
+        TelemetryGraph.DerivedKey(historyID: ObjectIdentifier(history), revision: history.contentRevision,
                                   kind: graph.kind, lower: domain.lowerBound.timeIntervalSinceReferenceDate,
                                   upper: domain.upperBound.timeIntervalSinceReferenceDate)
     }
@@ -381,10 +380,21 @@ func contrastProperties() {
            "appending a sample invalidates the memo")
 
     // Compaction drops points, so a post-compaction key can never hit a pre-compaction entry.
+    let preRewriteKey = key()
+    var rewritten = history.points
+    rewritten[rewritten.count - 1].health = 91
+    history.points = rewritten
+    expect(key() != preRewriteKey, "a same-count same-timestamp history rewrite invalidates the memo")
+
     history.compact(before: base.addingTimeInterval(600 * 60 - 3600), spacing: 120)
     let compacted = derive(key())
     expect(compacted.window.points.count < grown.window.points.count, "compaction re-derives on the smaller array")
     expect(TelemetryGraph.derivedCache.count <= 16, "memo stays bounded (\(TelemetryGraph.derivedCache.count) entries)")
+
+    let bucketed = TelemetryGraph.productionEndTime(Date(timeIntervalSinceReferenceDate: 129.9), updateInterval: 10)
+    expect(bucketed == Date(timeIntervalSinceReferenceDate: 120), "production chart ends use update-interval buckets")
+    expect(TelemetryGraph.productionEndTime(Date(timeIntervalSinceReferenceDate: 129.9), updateInterval: 2) == Date(timeIntervalSinceReferenceDate: 128),
+           "a faster update interval keeps a finer chart-end bucket")
 
     TelemetryGraph.clearDerivedCache()
     expect(TelemetryGraph.derivedCache.isEmpty, "the clear hook empties the memo")

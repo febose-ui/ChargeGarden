@@ -172,14 +172,21 @@ enum BatteryRuntimeEstimate: Equatable {
     /// slept or sampling stopped), not a sampling cadence.
     static let storedSampleSpacing: TimeInterval = 60
     /// Not @Published: graphs are only told about new samples while they are on screen.
-    var points: [TelemetryPoint] = [] { willSet { if publishesChanges { objectWillChange.send() } else { changedWhileHidden = true } } }
+    var points: [TelemetryPoint] = [] {
+        willSet { if publishesChanges { objectWillChange.send() } else { changedWhileHidden = true } }
+        didSet { contentRevision += 1 }
+    }
+    /// Monotonic mutation count for memoized derived presentation. Unlike count+last-time it
+    /// changes for compaction, restoration prepends and same-shape rewrites, so no stale chart
+    /// series can survive any history edit.
+    private(set) var contentRevision = 0
     private var changedWhileHidden = false
     var publishesChanges = true { didSet { if publishesChanges && !oldValue && changedWhileHidden { changedWhileHidden = false; objectWillChange.send() } } }
     private let file: URL
     private var lastSave = Date()
     private var lastPrune = Date.distantPast
     var dirty = false
-    private var revision = 0
+    private var saveRevision = 0
     private static let writer = DispatchQueue(label: "local.chargegarden.telemetry-writer", qos: .background)
     init(file: URL? = nil) {
         self.file = file ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ChargeGarden/telemetry.json")
@@ -243,7 +250,7 @@ enum BatteryRuntimeEstimate: Equatable {
                             cycles: snapshot.cycleCountReported ? snapshot.cycles : nil,
                             healthAvailable: snapshot.healthAvailable, cyclesAvailable: snapshot.cycleCountReported,
                             plugged: snapshot.plugged))
-        dirty = true; revision += 1
+        dirty = true; saveRevision += 1
         // Points are time-ordered: drop expired ones from the front once a minute instead of
         // filtering the whole day on every sample.
         if now.timeIntervalSince(lastPrune) >= 60 {
@@ -257,7 +264,7 @@ enum BatteryRuntimeEstimate: Equatable {
     }
     func save() {
         guard dirty else { return }
-        let snapshot = points, file = file, revision = revision
+        let snapshot = points, file = file, revision = saveRevision
         // Throttle from the attempt, not the success: a failing disk (or a sample landing while
         // the write runs) would otherwise re-encode and rewrite the whole day on every sample.
         // A failed batch stays dirty and is retried at the next interval, sleep or quit.
@@ -270,7 +277,7 @@ enum BatteryRuntimeEstimate: Equatable {
                 // Only retire the dirty bit if nothing newer was appended while the write ran;
                 // a failed write leaves it set so the next save (or flush) retries the batch.
                 DispatchQueue.main.async { [weak self] in
-                    guard let self, self.revision == revision else { return }
+                    guard let self, self.saveRevision == revision else { return }
                     self.dirty = false
                 }
             } catch { /* Leave dirty set: no sample is lost to a transient I/O failure. */ }

@@ -65,6 +65,15 @@ struct TelemetryGraph: View {
         let end = endTime
         return end.addingTimeInterval(-Double(model.state.preferences.graphMinutes) * 60)...end
     }
+    /// Production chart windows advance in whole update-interval buckets rather than on every
+    /// SwiftUI republish. Samples cannot arrive faster than that interval, so the smaller end
+    /// movement is invisible while allowing the derived-series memo to hit between unrelated
+    /// model republishes. Tests can still inject an exact end time.
+    static func productionEndTime(_ time: Date, updateInterval: TimeInterval) -> Date {
+        let bucket = max(1, min(60, updateInterval))
+        let seconds = time.timeIntervalSinceReferenceDate
+        return Date(timeIntervalSinceReferenceDate: (seconds / bucket).rounded(.down) * bucket)
+    }
     /// Only the two metrics that can be absent opt into the fixed domain. Level, temperature and
     /// power keep their existing auto-scaled charts.
     var chartDomain: ClosedRange<Date>? { Self.breaksOnMissing(kind) ? selectedDomain : nil }
@@ -580,13 +589,12 @@ struct TelemetryGraph: View {
         return kind == "healthGraph" ? "No measured health in this window" : "No measured cycles in this window"
     }
     var unit: String { kind == "temperatureGraph" ? (model.state.preferences.temperatureFahrenheit ? "°F" : "°C") : kind == "powerGraph" ? "W" : kind == "cyclesGraph" ? "Cycles" : "%" }
-    /// Cache key for one chart's derived series: history identity plus append-sensitive shape
-    /// (count and last timestamp), the selected domain and the metric. Compaction rewrites the
-    /// array and drops points, so it can never collide with a pre-compaction key.
+    /// Cache key for one chart's derived series: history identity and mutation revision, the
+    /// selected domain and the metric. The revision changes on every array rewrite, including
+    /// compaction and same-shape restoration, so stale presentation can never be served.
     struct DerivedKey: Hashable {
         let historyID: ObjectIdentifier
-        let count: Int
-        let lastTime: TimeInterval
+        let revision: Int
         let kind: String
         let lower: TimeInterval
         let upper: TimeInterval
@@ -615,8 +623,7 @@ struct TelemetryGraph: View {
         }
         return value
     }
-    /// Test hook: a history rewrite that keeps count and last timestamp identical must still
-    /// re-derive, because per-point fields may have changed. Checks clear the cache explicitly.
+    /// Test hook: checks clear the cache explicitly when they need a completely empty memo.
     static func clearDerivedCache() {
         derivedLock.lock()
         derivedCache = [:]; derivedOrder = []
@@ -624,8 +631,7 @@ struct TelemetryGraph: View {
     }
     var body: some View {
         let domain = selectedDomain
-        let key = DerivedKey(historyID: ObjectIdentifier(history), count: history.points.count,
-                             lastTime: history.points.last?.time.timeIntervalSinceReferenceDate ?? -1,
+        let key = DerivedKey(historyID: ObjectIdentifier(history), revision: history.contentRevision,
                              kind: kind, lower: domain.lowerBound.timeIntervalSinceReferenceDate,
                              upper: domain.upperBound.timeIntervalSinceReferenceDate)
         let derived = Self.cachedDerived(key: key) {
