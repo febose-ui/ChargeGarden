@@ -50,7 +50,7 @@ end probeAX
 -- Row layout: {role, name, description, help, value, x, y, w, h}
 -- ---------------------------------------------------------------------------
 on axSnap()
-	set rows to {}
+	set snapshotRows to {}
 	tell application "System Events"
 		tell process APP_NAME
 			set elems to entire contents
@@ -89,11 +89,11 @@ on axSnap()
 					set ww to (item 1 of s) as integer
 					set hh to (item 2 of s) as integer
 				end try
-				set end of rows to {r, nm, ds, hp, vl, px, py, ww, hh}
+				set end of snapshotRows to {r, nm, ds, hp, vl, px, py, ww, hh}
 			end repeat
 		end tell
 	end tell
-	return rows
+	return snapshotRows
 end axSnap
 
 -- Guard used by every query: probe first, then snapshot, with clean classification.
@@ -174,22 +174,40 @@ end findCmd
 -- state <key> : machine-readable current UI state.
 --   popoverOpen | quitCount | editMode | order
 -- ---------------------------------------------------------------------------
+-- The open check only needs one control's help text. Avoid collecting every
+-- property of the menu bar and popover before looking for that control.
+on popoverState()
+	set permission to probeAX()
+	if permission starts with "BLOCKED" then return permission
+	try
+		tell application "System Events"
+			set appElements to entire contents of process APP_NAME
+			repeat with candidate in appElements
+				set uiElement to contents of candidate
+				try
+					if role of uiElement is "AXButton" then
+						set buttonHelp to help of uiElement
+						if buttonHelp is not missing value then
+							if buttonHelp contains "Open Dashboard and Settings" or buttonHelp contains "Press and hold to edit the popover" then return "DATA|true"
+						end if
+					end if
+				end try
+			end repeat
+		end tell
+	on error errMsg number errNum
+		return "PRECOND|Popover controls unavailable (error " & (errNum as text) & "): " & errMsg
+	end try
+	return "DATA|false"
+end popoverState
+
 on stateCmd(argv)
 	if (count of argv) < 2 then return "PRECOND|usage: state <popoverOpen|dashboardOpen|quitCount|editMode|order>"
 	set wantedKey to item 2 of argv
+	if wantedKey is "popoverOpen" then return popoverState()
 	set g to rowsOrStatus()
 	set statusLine to item 1 of g
 	if statusLine is not "" then return statusLine
 	set rs to item 2 of g
-
-	if wantedKey is "popoverOpen" then
-		set isOpen to false
-		repeat with r in rs
-			if (rowText(r, 4) contains "Press and hold to edit the popover") then set isOpen to true
-			if (rowText(r, 4) contains "Open Dashboard and Settings") then set isOpen to true
-		end repeat
-		return "DATA|" & (isOpen as text)
-	end if
 
 	if wantedKey is "dashboardOpen" then
 		set found to false

@@ -4,6 +4,11 @@ import Foundation
 /// Everything here is side-effect free so the self-test build can check each rule from the
 /// feature spec without touching the hardware.
 enum ChargePolicy {
+    static func typedTarget(_ text: String, in range: ClosedRange<Int>) -> Int? {
+        guard let target = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)), range.contains(target) else { return nil }
+        return target
+    }
+
     /// The four states the Live Status icon shows (spec: "Live Status Icons").
     enum LiveState: String, CaseIterable, Equatable {
         case charging          // plugged in, energy from the adapter, battery charging
@@ -36,6 +41,16 @@ enum ChargePolicy {
         var discharging = false
         var calibrating = false
         var helperAvailable = true
+        /// Explicit availability/source facts from the last successful reading. They default to
+        /// true so the pure decision rules keep their existing behavior; presentation passes the
+        /// real flags so a missing key is never turned into a power state.
+        var available = true
+        var sourceKnown = true
+        var chargingKnown = true
+        /// Measured system load and the adapter's reported rated watts. Only a measured load
+        /// above the reported capacity is evidence that the charger cannot keep up.
+        var systemWatts: Double?
+        var adapterCapacityWatts: Double?
     }
 
     /// A plugged-in Mac counts as "discharging" when the adapter is switched off by Discharge, or
@@ -80,23 +95,44 @@ enum ChargePolicy {
         target < percent ? .discharge(target) : .setLimit(target)
     }
 
-    /// Plain-words status for the Status widget and tooltip.
+    /// Plain-words status for the Status widget and tooltip. Explicit helper modes are reported
+    /// from their own flags and are never inferred from a power reading. Without a successful
+    /// reading, or without a reported power source/charging status, the sentence stays neutral
+    /// instead of guessing a state. "At your limit" is asserted only when the observed level is
+    /// exactly the configured limit, charging is explicitly stopped, and the source is known;
+    /// "charger can't keep up" only when a measured system load exceeds the adapter's reported
+    /// capacity. Otherwise the same readings get neutral, setting-versus-measurement wording.
     static func explanation(_ s: Inputs) -> String {
         if !s.helperAvailable { return "The charging helper isn't connected, so ChargeGarden is only watching the battery." }
         if s.calibrating { return "Calibration Mode is running. It charges to full, discharges to 10%, charges to full again and then returns to your \(s.limit)% limit." }
         if s.heatHeld { return "The battery is too warm, so charging is paused until it cools down (checked every 5 minutes)." }
         if s.topUp { return s.percent >= 100 ? "Top Up reached 100% and holds it while you stay plugged in. Unplug to go back to your usual limit." : "Top Up is charging to 100% once. When you unplug, your usual limit comes back." }
         if s.discharging { return "Discharging to \(s.limit)% while plugged in: the adapter is switched off until the battery gets there." }
-        switch liveState(s) {
-        case .onBattery: return "Running on battery. Your \(s.limit)% limit applies again when you plug in."
-        case .pluggedDischarging: return "Plugged in, but the charger can't keep up, so the battery is helping power your Mac."
-        case .charging: return s.limit >= 100 ? "Charging to 100%." : "Charging to your \(s.limit)% limit."
-        case .holding:
-            if s.paused { return "Charging is stopped. Start charging again from the popover or menu bar." }
-            if sailingActive(s) { return "Sailing: the battery rests between \(max(20, s.limit - s.sailingDelta))% and \(s.limit)% and only charges again at the lower edge." }
-            if s.percent > s.limit { return "Above your \(s.limit)% limit, so charging is paused. Use Discharge to bring it down." }
-            return "At your \(s.limit)% limit. Your Mac runs on adapter power and the battery rests."
+        if s.paused { return "Charging is stopped. Start charging again from the popover or menu bar." }
+        if s.chargingKnown && sailingActive(s) { return "Sailing: the battery rests between \(max(20, s.limit - s.sailingDelta))% and \(s.limit)% and only charges again at the lower edge." }
+        guard s.available else { return "The power source has not been read yet. ChargeGarden will update it when a battery reading succeeds." }
+        guard s.sourceKnown else { return "This reading didn't report whether the charger is connected, so ChargeGarden won't guess the power source." }
+        if !s.externalPower && s.chargingKnown && s.charging { return "This reading says the Mac is unplugged but also charging, so ChargeGarden won't guess the power source." }
+        if !s.externalPower { return "Running on battery. Your \(s.limit)% limit applies again when you plug in." }
+        if s.chargingKnown && s.charging { return s.limit >= 100 ? "Charging to 100%." : "Charging to your \(s.limit)% limit." }
+        if s.batteryWatts < -0.5 {
+            return chargerCapacityExceeded(s)
+                ? "Plugged in, but the charger can't keep up, so the battery is helping power your Mac."
+                : "Plugged in, and the battery is supplying some of the power right now."
         }
+        guard s.chargingKnown else { return "Plugged in, but this reading didn't report whether the battery is charging. Your \(s.limit)% limit is the configured setting." }
+        if s.percent > s.limit { return "Above your \(s.limit)% limit; charging is stopped. Use Discharge to bring it down." }
+        if s.percent == s.limit { return "At your \(s.limit)% limit. Your Mac runs on adapter power and the battery rests." }
+        return "Plugged in, not charging. Your \(s.limit)% limit is the configured setting; this reading doesn't confirm why charging stopped."
+    }
+
+    /// A measured system load above the adapter's own reported rated watts is the only evidence
+    /// used for "charger can't keep up". A missing, non-finite or non-positive value is not
+    /// evidence, and neither is measured battery drain on its own.
+    private static func chargerCapacityExceeded(_ s: Inputs) -> Bool {
+        guard let system = s.systemWatts, system.isFinite, system >= 0,
+              let capacity = s.adapterCapacityWatts, capacity.isFinite, capacity > 0 else { return false }
+        return system > capacity
     }
 }
 

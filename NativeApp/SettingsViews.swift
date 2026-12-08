@@ -9,6 +9,7 @@ struct AutomationSettings: View {
     @State private var shortcutTarget = 80
     @State private var showAllHistory = false
     @State private var confirmingClear = false
+    @State private var copiedLink = false
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
         if section == "all" || section == "schedule" {
@@ -49,8 +50,22 @@ struct AutomationSettings: View {
             Picker("Action", selection: $shortcutAction) { ForEach(CareAction.allCases) { Text($0.title).tag($0) } }
             if shortcutAction.needsTarget { Stepper("Target: \(shortcutTarget)%", value: $shortcutTarget, in: 20...100) }
             let link = AutomationRequest(action: shortcutAction, target: shortcutTarget).url.absoluteString
-            Text(link).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-            Button("Copy automation URL") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(link, forType: .string) }
+            Text(link)
+                .font(.system(.caption, design: .monospaced))
+                .textSelection(.enabled)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+            Button {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(link, forType: .string)
+                copiedLink = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copiedLink = false }
+            } label: {
+                Label(copiedLink ? "Copied!" : "Copy automation URL", systemImage: copiedLink ? "checkmark.circle.fill" : "doc.on.doc")
+                    .contentTransition(.numericText())
+            }
+            .animation(Motion.gentle, value: copiedLink)
         }
         }
         if section == "all" || section == "schedule" {

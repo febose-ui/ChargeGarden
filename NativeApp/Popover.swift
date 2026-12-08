@@ -11,6 +11,7 @@ enum PopoverCatalog {
         ("levelGraph", "Battery Level"), ("temperatureGraph", "Battery Temperature"), ("powerGraph", "Power Consumption"),
         ("healthGraph", "Maximum Capacity"), ("cyclesGraph", "Cycle Count")
     ]
+    static let availableIDs = Set((widgets + graphs).map(\.id)).union(["calibration"])
     static func title(_ id: String) -> String { (widgets + graphs).first { $0.id == id }?.title ?? WidgetDefinition.all.first { $0.id == id }?.title ?? id }
     /// The popover list shown while calibration runs: the Calibration widget is added automatically.
     static func visible(_ list: [String], calibrating: Bool) -> [String] {
@@ -18,73 +19,176 @@ enum PopoverCatalog {
     }
 }
 
-/// The popover's SwiftUI tree stays mounted at its final size, so opening it only has to put an
-/// already laid-out view on screen. While it is closed the hosting view is in no window (nothing is
-/// drawn) and the model stops publishing live readings (`visibleUI`), so it costs nothing at idle.
+enum PopoverLayout {
+    static let preferredSize = CGSize(width: 344, height: 320)
+
+    static func size(on visibleSize: CGSize) -> CGSize {
+        CGSize(width: min(preferredSize.width, max(1, visibleSize.width - 24)),
+               height: min(preferredSize.height, max(1, floor(visibleSize.height * 0.48))))
+    }
+
+    static func preferredEdge(isFlipped: Bool) -> NSRectEdge {
+        isFlipped ? .maxY : .minY
+    }
+}
+
+/// The popover renders at the size chosen for its display.
 struct PopoverRoot: View {
     @ObservedObject var model: BatteryModel
-    var body: some View { PopoverView(model: model).frame(width: 440, height: 720) }
+    var size = PopoverLayout.preferredSize
+    var body: some View { PopoverView(model: model).frame(width: size.width, height: size.height) }
+}
+
+/// The popover's always-visible header. Its percentage is the same shared readout the menu
+/// bar shows: before the first successful sample it is an explicit placeholder, not the
+/// zeroed default snapshot, while a real 0% still renders as "0%".
+struct PopoverHeader: View {
+    @ObservedObject var model: BatteryModel
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    private var editing: Bool { model.popoverEditing }
+    var showMain: () -> Void
+    var percentageText: String {
+        BatteryReadoutCopy.percentageText(percent: model.battery.percent, available: model.battery.available)
+    }
+    var percentageAccessibility: String {
+        BatteryReadoutCopy.percentageAccessibility(percent: model.battery.percent, available: model.battery.available)
+    }
+    var body: some View {
+        let powerSource = model.powerSourceReadout
+        let livePulse = model.uiVisible && !reduce && !powerSource.isNeutral
+            && (model.liveState == .charging || model.care?.topUp == true || model.calibrationActive)
+        let headerSymbol = StatusIcon.symbol(for: model.liveState, powerSource: powerSource).base
+        let watts = model.battery.watts
+        HStack(spacing: 6) {
+            Image(systemName: headerSymbol)
+                .foregroundStyle(model.accentColor)
+                .symbolEffect(.pulse, options: .repeating, isActive: livePulse)
+                .accessibilityHidden(true)
+            if model.state.preferences.popoverShowPercentage {
+                Text(percentageText)
+                    .font(.system(size: 19, weight: .bold, design: .rounded).monospacedDigit())
+                    .lineLimit(1)
+                    .fixedSize()
+                    .contentTransition(.numericText())
+                    .accessibilityLabel(percentageAccessibility)
+            }
+            Text(model.statusTitle)
+                .accessibilityLabel(model.statusAccessibilityTitle)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(model.state.preferences.popoverShowPercentage ? .secondary : .primary)
+                .lineLimit(2)
+                .layoutPriority(1)
+            if watts.isFinite && abs(watts) >= 0.5 && !powerSource.isNeutral {
+                Text(String(format: abs(watts) >= 100 ? "%+.0f W" : "%+.1f W", watts))
+                    .font(.caption2.weight(.medium).monospacedDigit())
+                    .foregroundStyle(watts > 0 ? model.accentColor : .orange)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1.5)
+                    .background((watts > 0 ? model.accentColor : Color.orange).opacity(0.14), in: Capsule())
+                    .contentTransition(.numericText())
+            }
+            Spacer(minLength: 4)
+            if editing { Button("Done") { Motion.run(reduce) { model.popoverEditing = false } }.buttonStyle(.borderedProminent).controlSize(.small) }
+            else {
+                Button { Motion.run(reduce) { model.popoverEditing = true } } label: {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .frame(width: 24, height: 24)
+                        .background(Color.primary.opacity(0.08), in: Circle())
+                        .overlay(Circle().stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
+                }
+                .buttonStyle(SpringButtonStyle())
+                .accessibilityLabel("Edit popover")
+                .help("Edit popover")
+                Button { showMain() } label: {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .frame(width: 24, height: 24)
+                        .background(Color.primary.opacity(0.08), in: Circle())
+                        .overlay(Circle().stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
+                }
+                .buttonStyle(SpringButtonStyle())
+                .accessibilityLabel("Open Dashboard and Settings")
+                .help("Open Dashboard and Settings")
+            }
+        }.padding(.horizontal, 12).padding(.vertical, 8)
+    }
 }
 
 struct PopoverView: View {
     @ObservedObject var model: BatteryModel
+    @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var holdProgress = false
     var editing: Bool { model.popoverEditing }
-    var list: [String] { PopoverCatalog.visible(model.state.preferences.popoverWidgets, calibrating: model.calibrationActive) }
+    private var widgetOrder: [String] {
+        WidgetOrder.visible(model.state.preferences.popoverWidgets, allowed: PopoverCatalog.availableIDs)
+    }
+    var list: [String] { PopoverCatalog.visible(widgetOrder, calibrating: model.calibrationActive) }
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "leaf.fill").foregroundStyle(model.accentColor)
-                Text("ChargeGarden").font(.headline)
-                if model.state.preferences.popoverShowPercentage { Text("\(model.battery.percent)%").font(.headline.monospacedDigit()).foregroundStyle(.secondary) }
-                Spacer()
-                if editing { Button("Done") { model.popoverEditing = false }.buttonStyle(.borderedProminent) }
-                else {
-                    Button { model.popoverEditing = true } label: { Image(systemName: "slider.horizontal.3") }.help("Edit popover")
-                    Button { showMain() } label: { Image(systemName: "gearshape") }.help("Open Dashboard and Settings")
-                }
-            }.padding(.horizontal, 16).padding(.vertical, 12)
+            PopoverHeader(model: model, showMain: showMain)
+            BatteryReadoutLine(model: model)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                LazyVStack(alignment: .leading, spacing: 8) {
                     NoticeBanners(model: model)
                     ActiveModesStrip(model: model)
-                    ChargeWidget(model: model)
+                    ChargeWidget(model: model, compact: true)
                     ForEach(list, id: \.self) { id in
                         VStack(alignment: .leading, spacing: 4) {
-                            if editing && id != "calibration" || editing && model.state.preferences.popoverWidgets.contains(id) {
-                                HStack {
-                                    Image(systemName: "line.3.horizontal"); Text(PopoverCatalog.title(id)).font(.caption.weight(.semibold)); Spacer()
-                                    Button { model.customize { $0.popoverWidgets.removeAll { $0 == id } } } label: { Image(systemName: "minus.circle.fill").foregroundStyle(.red) }.buttonStyle(.borderless).help("Remove")
-                                }.foregroundStyle(.secondary)
+                            if editing && widgetOrder.contains(id) {
+                                WidgetEditRow(id: id, title: PopoverCatalog.title(id), order: widgetOrder,
+                                              move: { model.movePopoverWidget($0, relativeTo: $1) },
+                                              remove: { model.customize { $0.popoverWidgets.removeAll { $0 == id } } })
+                                .transition(reduce ? .opacity : .move(edge: .top).combined(with: .opacity))
                             }
                             WidgetDashboard.widget(id, model: model)
-                            if editing && id == "specs" { SpecificationRowsEditor(model: model) }
+                            if editing && id == "specs" {
+                                SpecificationRowsEditor(model: model)
+                                    .transition(reduce ? .opacity : .move(edge: .top).combined(with: .opacity))
+                            }
                             if editing && id == "powerMode" {
                                 Picker("Style", selection: model.preference(\.compactPowerMode)) { Text("Full").tag(false); Text("Compact").tag(true) }.pickerStyle(.segmented).font(.caption)
+                                    .transition(reduce ? .opacity : .move(edge: .top).combined(with: .opacity))
                             }
                         }
-                        .draggable(id)
+                        .transition(reduce ? .opacity : .scale(scale: 0.96).combined(with: .opacity))
                         .dropDestination(for: String.self) { items, _ in
-                            guard editing, let source = items.first else { return false }
-                            model.movePopoverWidget(source, before: id); return true
+                            guard editing, let source = items.first, widgetOrder.contains(source), widgetOrder.contains(id) else { return false }
+                            return model.movePopoverWidget(source, relativeTo: id, placement: .atDestinationIndex)
                         }
                     }
-                    if editing { PopoverAddSection(model: model) }
-                }.padding(.horizontal, 16).padding(.bottom, 8)
+                    if editing {
+                        PopoverAddSection(model: model)
+                            .transition(reduce ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+                .padding(.horizontal, 12).padding(.bottom, 8)
+                .animation(reduce ? nil : Motion.tab, value: editing)
+                .animation(reduce ? nil : Motion.tab, value: list)
             }
             // Press and hold the bottom edge to enter edit mode.
             ZStack {
                 Rectangle().fill(Color.primary.opacity(holdProgress ? 0.12 : 0.001))
-                Capsule().fill(Color.secondary.opacity(0.35)).frame(width: 36, height: 4)
+                Capsule()
+                    .fill(holdProgress ? model.accentColor : Color.secondary.opacity(0.35))
+                    .frame(width: holdProgress ? 60 : 36, height: 4)
+                    .animation(reduce ? nil : .snappy(duration: 0.25), value: holdProgress)
             }
-            .frame(height: 18).contentShape(Rectangle())
-            .onLongPressGesture(minimumDuration: 0.6, perform: { model.popoverEditing = true }, onPressingChanged: { holdProgress = $0 })
+            .frame(height: 12).contentShape(Rectangle())
+            .onLongPressGesture(minimumDuration: 0.6, perform: { Motion.run(reduce) { model.popoverEditing = true } }, onPressingChanged: { holdProgress = $0 })
             .help("Press and hold to edit the popover")
-            .accessibilityAddTraits(.isButton).accessibilityLabel("Edit popover")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel("Edit popover")
+            .accessibilityAction { Motion.run(reduce) { model.popoverEditing = true } }
         }
         .background(model.state.preferences.theme == "dark" ? Color(white: 0.12) : Color(nsColor: .windowBackgroundColor))
         .preferredColorScheme(model.state.preferences.theme == "system" ? nil : model.state.preferences.theme == "light" ? .light : .dark)
         .tint(model.accentColor)
+        .environment(\.cardAccent, model.accentColor)
     }
     func showMain() { DashboardWindowController.shared.show(model: model) }
 }
@@ -125,35 +229,105 @@ struct SpecificationRowsEditor: View {
     }
 }
 
-/// Plain-words description of what ChargeGarden is doing right now.
-struct StatusWidget: View {
+/// The shared readout-freshness line. The model invalidates visible SwiftUI through
+/// readoutRevision whenever a read starts or finishes, and while the shared flight is pending
+/// both this line and the menu tooltip describe the same "refreshing now" state.
+struct BatteryReadoutLine: View {
     @ObservedObject var model: BatteryModel
     var body: some View {
-        let state = model.liveState
-        let symbols = StatusIcon.symbol(for: state)
-        CareCard(title: "Status", symbol: "leaf") {
-            HStack(alignment: .top, spacing: 12) {
-                ZStack(alignment: .bottomTrailing) {
-                    Image(systemName: symbols.base).font(.title).foregroundStyle(model.accentColor)
-                    if let badge = StatusIcon.badge(heat: model.care?.heatHeld == true, topUp: model.care?.topUp == true, calibrating: model.calibrationActive) ?? symbols.badge {
-                        Image(systemName: badge).font(.caption.bold()).padding(2).background(Circle().fill(.background))
-                    }
-                }.frame(width: 36)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(model.statusTitle).font(.headline)
-                    Text(model.statusExplanation).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        let now = model.now()
+        let status = model.readoutStatus(now: now)
+        let refreshing = model.readoutRefreshing
+        let failed = model.readoutAttemptFailed
+        let needsRetry = model.readoutNeedsRetry(now: now)
+        let line = model.readoutLine(now: now)
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Image(systemName: failed ? BatteryReadoutStatus.unavailable.symbol : status.symbol)
+                .font(.caption2)
+                .foregroundStyle(failed ? .red : color(status))
+                .accessibilityHidden(true)
+            Text(line)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(line)
+            Spacer(minLength: 4)
+            if needsRetry {
+                Button {
+                    _ = model.requestBatteryRetry()
+                } label: {
+                    Text(BatteryReadoutCopy.buttonTitle(refreshing: refreshing))
                 }
+                .controlSize(.small)
+                .fixedSize()
+                .disabled(refreshing)
+                .help(BatteryReadoutCopy.accessibilityHint(refreshing: refreshing))
+                .accessibilityLabel(BatteryReadoutCopy.accessibilityLabel(refreshing: refreshing))
+                .accessibilityHint(BatteryReadoutCopy.accessibilityHint(refreshing: refreshing))
+                .accessibilityValue(refreshing ? "Read in progress" : failed ? "Latest refresh failed" : status.title)
             }
+        }
+    }
+    private func color(_ status: BatteryReadoutStatus) -> Color {
+        switch status {
+        case .current: return .secondary
+        case .delayed: return .orange
+        case .unavailable: return .red
         }
     }
 }
 
-extension BatteryModel {
-    func movePopoverWidget(_ source: String, before target: String) {
-        guard source != target else { return }
-        customize { p in
-            if let from = p.popoverWidgets.firstIndex(of: source) { p.popoverWidgets.remove(at: from) }
-            p.popoverWidgets.insert(source, at: p.popoverWidgets.firstIndex(of: target) ?? p.popoverWidgets.endIndex)
+/// Plain-words description of what ChargeGarden is doing right now.
+struct StatusWidget: View {
+    @ObservedObject var model: BatteryModel
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    var body: some View {
+        let state = model.liveState
+        let powerSource = model.powerSourceReadout
+        let status = model.statusReadout
+        let symbols = StatusIcon.symbol(for: state, powerSource: powerSource)
+        let activePulse = model.uiVisible && !reduce && !powerSource.isNeutral && (state == .charging || model.care?.topUp == true || model.calibrationActive)
+        CareCard(title: "Status", symbol: "leaf") {
+            HStack(alignment: .top, spacing: 12) {
+                ZStack(alignment: .bottomTrailing) {
+                    ZStack {
+                        if activePulse && !ProcessInfo.processInfo.isLowPowerModeEnabled {
+                            TimelineView(.animation(minimumInterval: 1 / 12, paused: !activePulse)) { timeline in
+                                let t = timeline.date.timeIntervalSinceReferenceDate
+                                let wave = (t * 0.7).truncatingRemainder(dividingBy: 1)
+                                Circle()
+                                    .stroke(model.accentColor.opacity((1 - wave) * 0.55), lineWidth: 1.5)
+                                    .frame(width: 30 + CGFloat(wave) * 14, height: 30 + CGFloat(wave) * 14)
+                            }
+                            Circle()
+                                .fill(model.accentColor.opacity(0.14))
+                                .frame(width: 32, height: 32)
+                        }
+                        Image(systemName: symbols.base)
+                            .font(.title)
+                            .foregroundStyle(model.accentColor)
+                            .symbolEffect(.pulse, options: .repeating, isActive: activePulse)
+                    }
+                    if let badge = StatusIcon.badge(heat: model.care?.heatHeld == true, topUp: model.care?.topUp == true, calibrating: model.calibrationActive, freshness: model.readoutStatus(), attemptFailed: model.readoutAttemptFailed, hasSample: model.battery.available) ?? symbols.badge {
+                        Image(systemName: badge).font(.caption.bold()).padding(2).background(Circle().fill(.background))
+                    }
+                }.frame(width: 36)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(status.title).font(.headline)
+                    Text(status.explanation).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Status. \(status.title). \(status.explanation)")
+    }
+}
+
+extension BatteryModel {
+    @discardableResult
+    func movePopoverWidget(_ source: String, relativeTo target: String, placement: WidgetOrder.Placement = .before) -> Bool {
+        guard let order = WidgetOrder.moving(source, relativeTo: target, in: state.preferences.popoverWidgets, placement: placement) else { return false }
+        customize { $0.popoverWidgets = order }
+        return true
     }
 }

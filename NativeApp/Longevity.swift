@@ -57,7 +57,7 @@ import Foundation
             if !updated.preferences.widgetOrder.contains("charge") { updated.preferences.widgetOrder.insert("charge", at: 0) }
             updated.preferences.hiddenWidgets.removeAll { $0 == "charge" }
             try store.save(updated)
-            state = updated; limit = 50; config = currentConfig; careValues = currentCare; powerModes = currentPower
+            state = updated; config = currentConfig; careValues = currentCare; powerModes = currentPower
             care = verifiedCare
             awake.update(system: false, display: false)
         } catch {

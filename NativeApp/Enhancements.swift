@@ -24,7 +24,7 @@ enum Motion {
             reduced
                 ? AnyTransition.opacity
                 : AnyTransition.asymmetric(
-                    insertion: .move(edge: .top).combined(with: .opacity),
+                    insertion: .opacity.combined(with: .offset(y: 8)).combined(with: .scale(scale: 0.992, anchor: .top)),
                     removal: .opacity
                 )
         }
@@ -47,7 +47,310 @@ struct SpringButtonStyle: ButtonStyle {
     }
 }
 
-// MARK: - Reusable animated level bar
+// MARK: - Reusable animated level bar & battery
+
+/// Pure visual mode mapping for battery animations, separated for unit checks.
+enum BatteryVisualMode: Equatable {
+    case charging, holding, discharging
+
+    static func resolve(state: ChargePolicy.LiveState, topUp: Bool, calibrating: Bool) -> BatteryVisualMode {
+        if topUp || state == .charging || calibrating { return .charging }
+        if state == .holding { return .holding }
+        return .discharging
+    }
+
+    var cycleSeconds: Double {
+        switch self {
+        case .charging: return 2.2
+        case .holding: return 3.8
+        case .discharging: return 3.0
+        }
+    }
+}
+
+/// Adaptive animation pacing that keeps active motion fluid while cutting unnecessary GPU/CPU
+/// wakeups when holding/discharging or when macOS Low Power Mode is active.
+enum BatteryAnimationPacing {
+    static func interval(mode: BatteryVisualMode, lowPower: Bool, active: Bool) -> Double? {
+        guard active else { return nil }
+        if lowPower {
+            return mode == .charging ? (1.0 / 12.0) : nil
+        }
+        switch mode {
+        case .charging: return 1.0 / 24.0
+        case .discharging: return 1.0 / 12.0
+        case .holding: return 1.0 / 8.0
+        }
+    }
+
+    static func flowInterval(lowPower: Bool, active: Bool, anyFlow: Bool) -> Double? {
+        guard active && anyFlow else { return nil }
+        return lowPower ? (1.0 / 12.0) : (1.0 / 24.0)
+    }
+}
+
+/// Animatable Canvas wrapper so live level and target pin glide with spring inertia instead
+/// of jumping between discrete ticks inside `Canvas`.
+private struct AnimatedBatteryCanvas: View, Animatable {
+    var fillFraction: Double
+    var limitFraction: Double
+    var sailingLower: Double?
+    var mode: BatteryVisualMode
+    var activeColor: Color
+    var liveAnimate: Bool
+
+    var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(fillFraction, limitFraction) }
+        set {
+            fillFraction = newValue.first
+            limitFraction = newValue.second
+        }
+    }
+
+    var body: some View {
+        let stepInterval = BatteryAnimationPacing.interval(mode: mode, lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, active: liveAnimate)
+        let running = stepInterval != nil
+        TimelineView(.animation(minimumInterval: stepInterval ?? 1.0, paused: !running)) { timeline in
+            let t = running ? timeline.date.timeIntervalSinceReferenceDate : 0
+            Canvas { context, size in
+                let w = size.width
+                let h = size.height
+                let corner = min(h * 0.36, 7)
+                let shellRect = CGRect(x: 0, y: 0, width: w, height: h)
+                let shellPath = RoundedRectangle(cornerRadius: corner).path(in: shellRect)
+                let insetRect = shellRect.insetBy(dx: 1.5, dy: 1.5)
+
+                // Subtle recessed shell background and quartile scale hairlines
+                context.fill(shellPath, with: .color(Color.primary.opacity(0.08)))
+                for q in [0.25, 0.5, 0.75] {
+                    let qx = insetRect.minX + insetRect.width * CGFloat(q)
+                    var tick = Path()
+                    tick.move(to: CGPoint(x: qx, y: 2.5))
+                    tick.addLine(to: CGPoint(x: qx, y: h - 2.5))
+                    context.stroke(tick, with: .color(Color.primary.opacity(0.08)), lineWidth: 0.75)
+                }
+
+                // Sailing range band and lower threshold tick inside the battery
+                if let lower = sailingLower {
+                    let lowX = max(insetRect.minX + 1, min(insetRect.maxX - 1, w * CGFloat(min(1, max(0, lower / 100)))))
+                    let highX = w * CGFloat(limitFraction)
+                    if highX > lowX {
+                        let bandRect = CGRect(x: lowX, y: 1.5, width: highX - lowX, height: h - 3)
+                        context.fill(Path(bandRect), with: .color(activeColor.opacity(0.16)))
+                        var lowerTick = Path()
+                        lowerTick.move(to: CGPoint(x: lowX, y: 2))
+                        lowerTick.addLine(to: CGPoint(x: lowX, y: h - 2))
+                        context.stroke(lowerTick, with: .color(activeColor.opacity(0.7)),
+                                       style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [2, 2]))
+                    }
+                }
+
+                // Clip liquid contents inside the battery interior
+                let innerPath = RoundedRectangle(cornerRadius: max(2, corner - 1.5)).path(in: insetRect)
+                context.drawLayer { layer in
+                    layer.clip(to: innerPath)
+                    let fillW = insetRect.width * CGFloat(fillFraction)
+                    if fillW > 0.5 {
+                        let taper: CGFloat = (fillFraction > 0.03 && fillFraction < 0.99) ? 1.0 : 0.25
+                        let edgeX = insetRect.minX + fillW
+                        let steps = 24
+
+                        func wavePath(amp: CGFloat, phase: Double, freqOffset: CGFloat = 0) -> (path: Path, crest: Path) {
+                            var body = Path()
+                            var crest = Path()
+                            body.move(to: CGPoint(x: insetRect.minX, y: insetRect.minY))
+                            for i in 0...steps {
+                                let frac = CGFloat(i) / CGFloat(steps)
+                                let y = insetRect.minY + frac * insetRect.height
+                                let ripple = sin(frac * (.pi * 2.2 + freqOffset) + phase) * amp * 0.65
+                                    + cos(frac * .pi * 3.6 - phase * 0.85) * amp * 0.35
+                                let x = max(insetRect.minX, min(insetRect.maxX, edgeX + ripple * taper))
+                                let pt = CGPoint(x: x, y: y)
+                                body.addLine(to: pt)
+                                if i == 0 { crest.move(to: pt) } else { crest.addLine(to: pt) }
+                            }
+                            body.addLine(to: CGPoint(x: insetRect.minX, y: insetRect.maxY))
+                            body.closeSubpath()
+                            return (body, crest)
+                        }
+
+                        // Secondary depth wave behind primary meniscus while actively animating
+                        if liveAnimate && taper > 0.4 {
+                            let backAmp: CGFloat = mode == .charging ? 3.2 : mode == .discharging ? 2.2 : 1.1
+                            let backPhase = t * (mode == .charging ? -3.4 : mode == .discharging ? -2.0 : -1.2) + 1.4
+                            let back = wavePath(amp: backAmp, phase: backPhase, freqOffset: 0.7).path
+                            layer.fill(back, with: .color(activeColor.opacity(0.35)))
+                        }
+
+                        let waveAmp: CGFloat = liveAnimate ? (mode == .charging ? 2.8 : mode == .discharging ? 1.9 : 0.9) : 0
+                        let phase = t * (mode == .charging ? 4.8 : mode == .discharging ? 2.6 : 1.5)
+                        let primary = wavePath(amp: waveAmp, phase: phase)
+                        let liquid = primary.path
+
+                        let baseGradient = Gradient(colors: [
+                            activeColor.opacity(0.66),
+                            activeColor.opacity(0.88),
+                            activeColor
+                        ])
+                        layer.fill(liquid, with: .linearGradient(baseGradient,
+                                                                 startPoint: CGPoint(x: insetRect.minX, y: insetRect.midY),
+                                                                 endPoint: CGPoint(x: insetRect.minX + fillW, y: insetRect.midY)))
+
+                        // Subtle horizontal internal fluid caustic waves across the whole filled body
+                        if liveAnimate && fillW > 12 {
+                            let drift = CGFloat(sin(t * (mode == .charging ? 2.8 : 1.4))) * (fillW * 0.08)
+                            let caustic = Gradient(colors: [.clear, .white.opacity(mode == .charging ? 0.16 : 0.09), .clear])
+                            layer.fill(liquid, with: .linearGradient(caustic,
+                                                                     startPoint: CGPoint(x: insetRect.minX + fillW * 0.25 + drift, y: insetRect.minY),
+                                                                     endPoint: CGPoint(x: insetRect.minX + fillW * 0.75 + drift, y: insetRect.maxY)))
+                        }
+
+                        // Subtle top specular highlight for glass depth
+                        let topGloss = Gradient(colors: [.white.opacity(0.26), .clear])
+                        layer.fill(liquid, with: .linearGradient(topGloss,
+                                                                 startPoint: CGPoint(x: insetRect.midX, y: insetRect.minY),
+                                                                 endPoint: CGPoint(x: insetRect.midX, y: insetRect.minY + insetRect.height * 0.48)))
+
+                        // Crisp luminous meniscus line along the liquid edge
+                        if fillFraction > 0.02 && fillFraction < 0.99 {
+                            layer.stroke(primary.crest, with: .color(.white.opacity(mode == .charging ? 0.65 : 0.42)), lineWidth: 1.3)
+                        }
+
+                        // Travelling energy shimmer & micro-bubbles when charging, reverse drain when discharging
+                        if liveAnimate && mode == .charging {
+                            let cycle = (t / mode.cycleSeconds).truncatingRemainder(dividingBy: 1)
+                            let sweepX = insetRect.minX - 28 + (fillW + 56) * CGFloat(cycle)
+                            let shimmer = Gradient(colors: [.clear, .white.opacity(0.42), .clear])
+                            layer.fill(liquid, with: .linearGradient(shimmer,
+                                                                     startPoint: CGPoint(x: sweepX - 26, y: insetRect.minY),
+                                                                     endPoint: CGPoint(x: sweepX + 26, y: insetRect.maxY)))
+
+                            if fillW > 18 {
+                                for idx in 0..<6 {
+                                    let seed = Double(idx) * 0.19
+                                    let speed = 0.55 + Double(idx % 3) * 0.18
+                                    let progress = (t * speed + seed).truncatingRemainder(dividingBy: 1)
+                                    let xFrac = CGFloat(0.10 + 0.80 * ((Double(idx) * 0.31 + sin(progress * .pi) * 0.09).truncatingRemainder(dividingBy: 1)))
+                                    let px = insetRect.minX + fillW * xFrac
+                                    let py = insetRect.maxY - CGFloat(progress) * insetRect.height
+                                    let alpha = sin(progress * .pi) * 0.68
+                                    let r: CGFloat = idx.isMultiple(of: 2) ? 1.7 : 1.15
+                                    layer.fill(Path(ellipseIn: CGRect(x: px - r, y: py - r, width: r * 2, height: r * 2)),
+                                               with: .color(.white.opacity(alpha)))
+                                }
+                            }
+                        } else if liveAnimate && mode == .discharging {
+                            let cycle = 1 - (t / mode.cycleSeconds).truncatingRemainder(dividingBy: 1)
+                            let sweepX = insetRect.minX - 24 + (fillW + 48) * CGFloat(cycle)
+                            let drain = Gradient(colors: [.clear, .white.opacity(0.24), .clear])
+                            layer.fill(liquid, with: .linearGradient(drain,
+                                                                     startPoint: CGPoint(x: sweepX - 22, y: insetRect.minY),
+                                                                     endPoint: CGPoint(x: sweepX + 22, y: insetRect.maxY)))
+                        } else if liveAnimate && mode == .holding {
+                            let pulse = 0.07 + 0.12 * (0.5 + 0.5 * sin(t * 2.1))
+                            layer.fill(liquid, with: .color(.white.opacity(pulse)))
+                        }
+                    }
+                }
+
+                // Target limit marker pin
+                let targetX = max(insetRect.minX + 1, min(insetRect.maxX - 1, w * CGFloat(limitFraction)))
+                let pinGlow = liveAnimate && mode == .holding ? 0.62 + 0.34 * (0.5 + 0.5 * sin(t * 2.5)) : 0.90
+                let pinRect = CGRect(x: targetX - 1, y: 1, width: 2, height: h - 2)
+                context.fill(RoundedRectangle(cornerRadius: 1).path(in: pinRect), with: .color(.primary.opacity(pinGlow)))
+
+                // Crisp outer border (soft accent pulse while actively charging)
+                let borderPulse = (liveAnimate && mode == .charging) ? (0.35 + 0.25 * (0.5 + 0.5 * sin(t * 3.2))) : 0.24
+                let borderColor = (liveAnimate && mode == .charging) ? activeColor.opacity(borderPulse) : Color.primary.opacity(0.24)
+                context.stroke(shellPath, with: .color(borderColor), lineWidth: 1)
+            }
+        }
+    }
+}
+
+/// Sleek animated battery pill with a liquid meniscus wave, energy shimmer, sailing band, and target pin.
+/// Animation runs only while `animate` is true and Reduce Motion is off, costing zero CPU when hidden.
+struct AnimatedBatteryBar: View {
+    var percent: Int
+    var limit: Double
+    var sailingLower: Double? = nil
+    var mode: BatteryVisualMode
+    var color: Color
+    var animate: Bool
+    var height: CGFloat = 18
+    var compact: Bool = false
+    var available = true
+    var powerSourceKnown = true
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    private struct Key: Equatable { let percent: Int; let limit: Double; let lower: Double?; let mode: BatteryVisualMode }
+
+    var body: some View {
+        let clamped = min(100, max(0, percent))
+        let fillFraction = available ? Double(clamped) / 100 : 0
+        let limitFraction = min(1, max(0, limit / 100))
+        let activeColor: Color = mode == .discharging ? .orange : color
+        let key = Key(percent: clamped, limit: limit, lower: sailingLower, mode: mode)
+        let liveAnimate = animate && !reduce && available && powerSourceKnown
+
+        HStack(spacing: 2) {
+            ZStack(alignment: .leading) {
+                AnimatedBatteryCanvas(
+                    fillFraction: fillFraction,
+                    limitFraction: limitFraction,
+                    sailingLower: sailingLower,
+                    mode: mode,
+                    activeColor: activeColor,
+                    liveAnimate: liveAnimate
+                )
+
+                // Compact live percentage + icon badge inside the battery bar
+                HStack(spacing: 4) {
+                    HStack(spacing: 3.5) {
+                        Image(systemName: available && powerSourceKnown ? (mode == .charging ? "bolt.fill" : mode == .holding ? "pause.fill" : "arrow.down.right") : "battery.50percent")
+                            .font(.system(size: compact ? 8.5 : 9.5, weight: .bold))
+                            .symbolEffect(.pulse, options: .repeating, isActive: liveAnimate && mode == .charging)
+                        Text(BatteryReadoutCopy.percentageText(percent: clamped, available: available))
+                            .font(.system(size: compact ? 10 : 11, weight: .semibold, design: .rounded).monospacedDigit())
+                            .contentTransition(.numericText())
+                    }
+                    .foregroundStyle(fillFraction > 0.12 ? .white : .primary)
+                    .padding(.horizontal, fillFraction > 0.12 ? 6 : 2)
+                    .padding(.vertical, 1.5)
+                    .background(fillFraction > 0.12 ? Color.black.opacity(0.36) : Color.clear, in: Capsule())
+                    .overlay(Capsule().stroke(fillFraction > 0.12 ? Color.white.opacity(0.20) : Color.clear, lineWidth: 0.5))
+
+                    Spacer()
+                    if !compact {
+                        Text("Limit \(Int(limit.rounded()))%")
+                            .font(.system(size: 10, weight: .medium).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Color.primary.opacity(0.06), in: Capsule())
+                    } else {
+                        Text(sailingLower.map { "\(Int($0.rounded()))–\(Int(limit.rounded()))%" } ?? "Limit \(Int(limit.rounded()))%")
+                            .font(.system(size: 9, weight: .medium).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Color.primary.opacity(0.06), in: Capsule())
+                    }
+                }
+                .padding(.horizontal, 5)
+            }
+            .frame(height: height)
+            .animation(reduce ? nil : Motion.gauge, value: key)
+
+            // Battery positive terminal nub
+            RoundedRectangle(cornerRadius: 1.5)
+                .fill(Color.primary.opacity(0.28))
+                .frame(width: 3, height: max(6, height * 0.44))
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(BatteryReadoutCopy.chargeLevelAccessibility(percent: clamped, target: Int(limit.rounded()), available: available))
+    }
+}
 
 /// One polished progress bar shared by the charge-limit indicator and the energy-impact rows.
 /// The fill and optional target marker animate together from a single equatable value (stacking two
@@ -58,15 +361,22 @@ struct LevelBar: View {
     var color: Color
     var height: CGFloat = 5
     var label: String = ""
+    /// No successful reading exists yet. Draw a hatched placeholder instead of an empty fill,
+    /// which would look like a real 0%; the target marker still shows the configured value.
+    var unknown: Bool = false
     @Environment(\.accessibilityReduceMotion) private var reduce
-    private struct Key: Equatable { let fraction: Double; let marker: Double? }
+    private struct Key: Equatable { let fraction: Double; let marker: Double?; let unknown: Bool }
     var body: some View {
         let fill = min(1, max(0, fraction))
         GeometryReader { g in
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.primary.opacity(0.08)).frame(height: height)
-                Capsule().fill(color.opacity(0.75))
-                    .frame(width: g.size.width * CGFloat(fill), height: height)
+                if unknown {
+                    UnknownBarFill(height: height)
+                } else {
+                    Capsule().fill(color.opacity(0.75))
+                        .frame(width: g.size.width * CGFloat(fill), height: height)
+                }
                 if let m = marker {
                     Rectangle().fill(color).frame(width: 2, height: height + 6)
                         .offset(x: g.size.width * CGFloat(min(1, max(0, m))) - 1)
@@ -74,10 +384,32 @@ struct LevelBar: View {
             }
         }
         .frame(height: height + (marker == nil ? 0 : 6))
-        .animation(reduce ? nil : Motion.gentle, value: Key(fraction: fill, marker: marker))
+        .animation(reduce ? nil : Motion.gentle, value: Key(fraction: fill, marker: marker, unknown: unknown))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityHidden(label.isEmpty)
+    }
+}
+
+/// A faint neutral fill with diagonal hatching: visibly "not measured", never an empty bar.
+private struct UnknownBarFill: View {
+    var height: CGFloat
+    var body: some View {
+        Canvas { context, size in
+            var path = Path()
+            let spacing: CGFloat = 5
+            var x = -size.height
+            while x < size.width + size.height {
+                path.move(to: CGPoint(x: x, y: size.height))
+                path.addLine(to: CGPoint(x: x + size.height, y: 0))
+                x += spacing
+            }
+            context.stroke(path, with: .color(.secondary.opacity(0.35)), lineWidth: 1)
+        }
+        .background(Capsule().fill(Color.secondary.opacity(0.10)))
+        .clipShape(Capsule())
+        .frame(height: height)
+        .accessibilityHidden(true)
     }
 }
 
@@ -110,8 +442,11 @@ struct BatteryHealthGauge: View {
         let available = BatteryHealth.hasReading(maximumCapacity: raw, available: model.battery.available)
         let health = min(100, max(0, raw))
         let cycles = model.battery.cycles
+        let cyclesReported = model.battery.cycleCountReported
+        let conditionReported = model.battery.conditionReported
         let grade = BatteryHealth.grade(maximumCapacity: health, cycles: cycles)
         let target = appeared && available ? Double(health) / 100 : 0
+        let liveAnimate = model.uiVisible && !reduce
         CareCard(title: "Health at a Glance", symbol: "heart.circle.fill") {
             HStack(spacing: 18) {
                 ZStack {
@@ -119,15 +454,27 @@ struct BatteryHealthGauge: View {
                     if available {
                         Circle()
                             .trim(from: 0, to: target)
-                            .stroke(LinearGradient(gradient: Gradient(colors: [grade.color.opacity(0.55), grade.color]), startPoint: .bottomLeading, endPoint: .topTrailing),
+                            .stroke(LinearGradient(gradient: Gradient(colors: [grade.color.opacity(0.45), grade.color]), startPoint: .bottomLeading, endPoint: .topTrailing),
                                     style: StrokeStyle(lineWidth: 9, lineCap: .round))
                             .rotationEffect(.degrees(-90))
+                            .shadow(color: grade.color.opacity(liveAnimate ? 0.32 : 0), radius: 5)
                             .animation(reduce ? nil : Motion.gauge, value: target)
+                        if target > 0.02 {
+                            Circle()
+                                .fill(.white.opacity(0.9))
+                                .frame(width: 5, height: 5)
+                                .shadow(color: grade.color, radius: 3)
+                                .offset(y: -38.5)
+                                .rotationEffect(.degrees(target * 360))
+                                .animation(reduce ? nil : Motion.gauge, value: target)
+                        }
                     } else {
                         Circle().stroke(Color.secondary.opacity(0.25), style: StrokeStyle(lineWidth: 9, lineCap: .round))
                     }
                     VStack(spacing: 0) {
-                        Text(available ? "\(health)%" : "—").font(.title2.weight(.semibold)).monospacedDigit()
+                        Text(available ? "\(health)%" : "—")
+                            .font(.title2.weight(.semibold)).monospacedDigit()
+                            .contentTransition(.numericText())
                         Text("capacity").font(.caption2).foregroundStyle(.secondary)
                     }
                 }.frame(width: 86, height: 86)
@@ -135,8 +482,8 @@ struct BatteryHealthGauge: View {
                     Label(available ? grade.title : "No health data", systemImage: available ? grade.symbol : "questionmark.circle")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(available ? grade.color : .secondary)
-                    Text("\(cycles) charge cycles").font(.caption).foregroundStyle(.secondary)
-                    if !model.battery.condition.isEmpty { Text("macOS condition: \(model.battery.condition)").font(.caption).foregroundStyle(.secondary) }
+                    Text(cyclesReported ? "\(cycles) charge cycles" : "Charge cycles not reported").font(.caption).foregroundStyle(.secondary)
+                    if conditionReported { Text("macOS condition: \(model.battery.condition)").font(.caption).foregroundStyle(.secondary) }
                     if let last = model.milestones.lastFullCharge {
                         Text("Full charge \(last.formatted(.dateTime.month(.abbreviated).day().hour().minute()))")
                             .font(.caption2).foregroundStyle(.secondary)
@@ -148,7 +495,7 @@ struct BatteryHealthGauge: View {
         .onAppear { appeared = true }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(available
-            ? "Battery health \(health) percent, \(grade.title), \(cycles) charge cycles"
+            ? "Battery health \(health) percent, \(grade.title)" + (cyclesReported ? ", \(cycles) charge cycles" : ", charge cycles not reported")
             : "Battery health data unavailable")
     }
 }
@@ -156,49 +503,128 @@ struct BatteryHealthGauge: View {
 // MARK: - Charge ring
 
 /// A compact circular reading of where the battery is against its limit — the charge card's
-/// equivalent of the health gauge. The dashed arc is the sailing band and the tick is the target.
-/// Pure geometry keeps it cheap; Reduce Motion removes the sweep and tick movement.
+/// equivalent of the health gauge. The dashed arc is the sailing band, the tick is the target,
+/// and an orbiting energy pulse animates along the arc when visible.
 struct ChargeRing: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.accessibilityReduceMotion) private var reduce
     var size: CGFloat = 82
-    private struct Key: Equatable { let percent: Int; let limit: Int; let lower: Int }
+    var readout: ChargeLevelReadout { model.chargeLevelReadout }
+    private struct Key: Equatable { let percent: Int; let limit: Int; let lower: Int; let available: Bool; let mode: BatteryVisualMode }
     var body: some View {
-        let percent = min(100, max(0, model.battery.percent))
-        let limit = Int(model.limit.rounded())
-        let delta = model.config["lowerLimitDelta"] as? Int ?? 0
-        let lower = max(20, limit - delta)
-        let key = Key(percent: percent, limit: limit, lower: lower)
-        let color = model.accentColor
+        let readout = self.readout
+        let percent = min(100, max(0, readout.percent))
+        let limit = readout.target
+        let lower = readout.sailingLower ?? limit
+        let mode = BatteryVisualMode.resolve(state: model.liveState, topUp: model.care?.topUp == true, calibrating: model.calibrationActive)
+        let key = Key(percent: percent, limit: limit, lower: lower, available: readout.available, mode: mode)
+        let color: Color = mode == .discharging ? .orange : model.accentColor
+        let liveAnimate = model.uiVisible && !reduce && !model.powerSourceReadout.isNeutral
+        let frac = CGFloat(percent) / 100
+        let radius = (size - 7) / 2
+
         ZStack {
             Circle().stroke(Color.primary.opacity(0.10), lineWidth: 7)
-            if let band = SailingBand.range(upper: Double(limit), delta: delta) {
+            if let sailingLower = readout.sailingLower {
                 Circle()
-                    .trim(from: CGFloat(band.lowerBound) / 100, to: CGFloat(band.upperBound) / 100)
-                    .stroke(color.opacity(0.45), style: StrokeStyle(lineWidth: 7, lineCap: .butt, dash: [3, 3]))
+                    .trim(from: CGFloat(sailingLower) / 100, to: CGFloat(limit) / 100)
+                    .stroke(color.opacity(0.42), style: StrokeStyle(lineWidth: 7, lineCap: .butt, dash: [3, 3]))
                     .rotationEffect(.degrees(-90))
                     .animation(reduce ? nil : Motion.gentle, value: key)
             }
-            Circle()
-                .trim(from: 0, to: CGFloat(percent) / 100)
-                .stroke(color, style: StrokeStyle(lineWidth: 7, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(reduce ? nil : Motion.gauge, value: key)
+            if readout.available {
+                let stepInterval = BatteryAnimationPacing.interval(mode: mode, lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, active: liveAnimate)
+                let running = stepInterval != nil
+                TimelineView(.animation(minimumInterval: stepInterval ?? 1.0, paused: !running)) { timeline in
+                    let t = running ? timeline.date.timeIntervalSinceReferenceDate : 0
+                    let pulse = 0.5 + 0.5 * sin(t * (mode == .charging ? 4.4 : 2.3))
+                    ZStack {
+                        Circle()
+                            .trim(from: 0, to: frac)
+                            .stroke(
+                                AngularGradient(
+                                    gradient: Gradient(colors: [color.opacity(0.55), color, color.opacity(0.95)]),
+                                    center: .center,
+                                    startAngle: .degrees(-90),
+                                    endAngle: .degrees(-90 + Double(percent) * 3.6)
+                                ),
+                                style: StrokeStyle(lineWidth: 7, lineCap: .round)
+                            )
+                            .rotationEffect(.degrees(-90))
+                            .shadow(color: color.opacity(liveAnimate ? (0.24 + 0.28 * pulse) : 0), radius: mode == .charging ? 6 : 3.5)
+                            .animation(reduce ? nil : Motion.gauge, value: key)
+
+                        // Orbiting shimmer arc along the active segment (forward charging or slow reverse drain)
+                        if liveAnimate && frac > 0.08 {
+                            if mode == .charging {
+                                let sweep = (t / mode.cycleSeconds).truncatingRemainder(dividingBy: 1)
+                                let span = min(frac * 0.34, 0.15)
+                                let head = CGFloat(sweep) * frac
+                                let tail = max(0, head - span)
+                                Circle()
+                                    .trim(from: tail, to: head)
+                                    .stroke(Color.white.opacity(0.75), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                                    .rotationEffect(.degrees(-90))
+                            } else if mode == .discharging {
+                                let sweep = 1 - (t / mode.cycleSeconds).truncatingRemainder(dividingBy: 1)
+                                let span = min(frac * 0.25, 0.11)
+                                let head = CGFloat(sweep) * frac
+                                let tail = max(0, head - span)
+                                Circle()
+                                    .trim(from: tail, to: head)
+                                    .stroke(Color.white.opacity(0.45), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                                    .rotationEffect(.degrees(-90))
+                            }
+                        }
+
+                        // Glowing tip orb on the charge arc
+                        if frac > 0.02 {
+                            let haloSize: CGFloat = liveAnimate ? (8 + 3.5 * pulse) : 5
+                            Circle()
+                                .fill(color.opacity(liveAnimate ? 0.25 + 0.22 * pulse : 0))
+                                .frame(width: haloSize, height: haloSize)
+                                .offset(y: -radius)
+                                .rotationEffect(.degrees(Double(percent) * 3.6))
+                                .animation(reduce ? nil : Motion.gauge, value: key)
+                            Circle()
+                                .fill(Color.white.opacity(liveAnimate ? 0.78 + 0.22 * pulse : 0.85))
+                                .frame(width: mode == .charging && liveAnimate ? 5 + 1.5 * pulse : 4.5,
+                                       height: mode == .charging && liveAnimate ? 5 + 1.5 * pulse : 4.5)
+                                .shadow(color: color, radius: liveAnimate ? 4 : 1)
+                                .offset(y: -radius)
+                                .rotationEffect(.degrees(Double(percent) * 3.6))
+                                .animation(reduce ? nil : Motion.gauge, value: key)
+                        }
+                    }
+                }
+            } else {
+                // No reading yet: a dashed neutral ring, never a real empty 0% arc.
+                Circle()
+                    .trim(from: 0, to: 1)
+                    .stroke(Color.secondary.opacity(0.45), style: StrokeStyle(lineWidth: 7, lineCap: .butt, dash: [2, 6]))
+                    .rotationEffect(.degrees(-90))
+                    .animation(reduce ? nil : Motion.gentle, value: key)
+            }
+
+            // Target limit tick
             ZStack {
-                Rectangle().fill(Color.primary).frame(width: 2, height: 10)
+                Capsule().fill(Color.primary).frame(width: 2.5, height: 11)
                     .offset(y: -(size / 2 - 3))
             }
             .frame(width: size, height: size)
             .rotationEffect(.degrees(Double(limit) * 3.6))
-            .animation(reduce ? nil : Motion.gentle, value: key)
+            .animation(reduce ? nil : Motion.gauge, value: key)
+
             VStack(spacing: 0) {
-                Text("\(percent)%").font(.title3.weight(.semibold)).monospacedDigit()
-                Text("of \(limit)%").font(.caption2).foregroundStyle(.secondary)
+                Text(readout.percentageText)
+                    .font(.title3.weight(.semibold)).monospacedDigit()
+                    .contentTransition(.numericText())
+                Text(readout.ringTargetText).font(.caption2).foregroundStyle(.secondary)
             }
         }
         .frame(width: size, height: size)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Battery \(percent) percent, charge limit \(limit) percent" + (SailingBand.range(upper: Double(limit), delta: delta) != nil ? ", sailing from \(lower) percent" : ""))
+        .accessibilityLabel(readout.ringAccessibility)
     }
 }
 
@@ -284,29 +710,37 @@ enum ChargePreset: CaseIterable, Identifiable {
 /// One-tap charge limits for the three ways people actually use a Mac, with an animated selection.
 struct ChargePresetBar: View {
     @ObservedObject var model: BatteryModel
+    let apply: (Int) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Namespace private var presetSelection
     var body: some View {
+        let current = model.chargeLimitTarget
         HStack(spacing: 8) {
             ForEach(ChargePreset.allCases) { preset in
-                let selected = Int(model.limit) == preset.target
-                let gated = preset.target < 80 && !model.state.preferences.allowBelow80
-                Button {
-                    Task { await model.run(.init(action: .setLimit, target: preset.target)) }
-                } label: {
+                let selected = current == preset.target
+                let gated = !model.chargeLimitRange.contains(preset.target)
+                Button { apply(preset.target) } label: {
                     VStack(spacing: 1) {
                         Text(preset.title).font(.caption.weight(.semibold))
                         Text(preset.caption).font(.caption2).foregroundStyle(.secondary)
-                    }.frame(maxWidth: .infinity).padding(.vertical, 6)
-                    .background(selected ? model.accentColor.opacity(0.20) : Color.primary.opacity(0.05),
-                                in: RoundedRectangle(cornerRadius: 9))
-                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(selected ? model.accentColor.opacity(0.6) : Color.clear, lineWidth: 1))
-                    .animation(reduce ? nil : Motion.gentle, value: selected)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 6)
+                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 9))
+                    .background {
+                        if selected {
+                            RoundedRectangle(cornerRadius: 9)
+                                .fill(model.accentColor.opacity(0.20))
+                                .overlay(RoundedRectangle(cornerRadius: 9).stroke(model.accentColor.opacity(0.65), lineWidth: 1))
+                                .matchedGeometryEffect(id: "presetSelection", in: presetSelection)
+                        }
+                    }
                 }
                 .buttonStyle(SpringButtonStyle())
-                .disabled(gated)
+                .disabled(gated || !model.canSetChargeLimit)
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .help(gated ? "Enable charge limits below 80% in Charge Control first." : "Set the charge limit to \(preset.target)%")
             }
         }
+        .animation(reduce ? nil : Motion.tab, value: current)
     }
 }

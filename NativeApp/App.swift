@@ -41,6 +41,7 @@ import UserNotifications
         // Tear down SwiftUI + Charts + Metal backing stores whenever the Dashboard is closed.
         closed.contentViewController = nil
         window = nil
+        URLCache.shared.removeAllCachedResponses()
         DispatchQueue.main.async { BatteryModel.shared.visibilityChanged() }
     }
 }
@@ -93,7 +94,6 @@ import UserNotifications
         let model = BatteryModel.shared
         UNUserNotificationCenter.current().delegate = self
         statusController = StatusBarController(model: model)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.statusController?.prewarmPopover() }
         if CommandLine.arguments.contains("--install-helper") || CommandLine.arguments.contains("--apply-longevity") {
             Task {
                 if CommandLine.arguments.contains("--install-helper") { await model.install() }
@@ -108,6 +108,7 @@ import UserNotifications
             }
         }
         NSApplication.shared.setActivationPolicy(model.state.preferences.showDockIcon ? .regular : .accessory)
+        guard !CommandLine.arguments.contains("--background") else { return }
         // Show on Startup opens the popover; without a menu bar item the dashboard window opens instead.
         // The dashboard window is otherwise created lazily when opened from the popover or the Dock.
         let showPopover = model.state.preferences.showOnStartup && statusController?.statusItemVisible == true && model.state.preferences.onboardingCompleted

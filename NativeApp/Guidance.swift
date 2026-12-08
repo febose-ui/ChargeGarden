@@ -33,13 +33,14 @@ struct MacOSChargePolicy: Equatable {
         let records = (root as? [Any] ?? []).compactMap { $0 as? ChargePolicyRecord }
         return records.filter { !$0.terminated && (1..<100).contains($0.limit) }.min { $0.limit < $1.limit }.map { .init(limit: $0.limit, reason: $0.reason) }
     }
-    static func currentBootSession() -> String? {
+    private static let cachedBootSession: String? = {
         var size = 0
         guard sysctlbyname("kern.bootsessionuuid", nil, &size, nil, 0) == 0, size > 0 else { return nil }
         var buffer = [CChar](repeating: 0, count: size)
         guard sysctlbyname("kern.bootsessionuuid", &buffer, &size, nil, 0) == 0 else { return nil }
         return String(cString: buffer)
-    }
+    }()
+    static func currentBootSession() -> String? { cachedBootSession }
 }
 /// Stand-in for powerd's private `ChargeCtrlPolicy` class; also encodes so checks can build fixtures.
 @objc(ChargeGardenChargePolicyRecord) final class ChargePolicyRecord: NSObject, NSCoding {
@@ -188,7 +189,7 @@ extension BatteryModel {
     func applySetup(_ plan: SetupPlan) async -> [String] {
         customize { $0.popoverPreset = plan.popoverPreset; $0.popoverWidgets = PopoverPreset.find(plan.popoverPreset).widgets; if plan.target < 80 { $0.allowBelow80 = true }; $0.onboardingCompleted = true }
         guard gardenReady else {
-            customize { $0.target = plan.target }; limit = Double(plan.target)
+            customize { $0.target = plan.target }
             return ["Saved \(plan.target)% as your limit. It's applied when the helper is installed; set sailing and heat protection in Charge Control afterwards."]
         }
         var results: [String] = []
@@ -269,12 +270,30 @@ struct OnboardingView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack { ForEach(0...last, id: \.self) { i in Capsule().fill(i <= step ? model.accentColor : Color.primary.opacity(0.12)).frame(height: 4) } }
-                .animation(Motion.gentle, value: step)
+                .animation(reduceMotion ? nil : Motion.gentle, value: step)
             Group {
                 switch step {
                 case 0:
                     Label("Welcome to ChargeGarden", systemImage: "leaf.fill").font(.largeTitle.bold()).foregroundStyle(model.accentColor)
                     Text("ChargeGarden keeps your battery at a healthy charge level instead of always at 100%. This short setup installs the helper, checks macOS's own charging settings and picks settings that suit how you use your Mac.")
+                    VStack(alignment: .leading, spacing: 10) {
+                        AnimatedBatteryBar(
+                            percent: model.battery.available ? model.battery.percent : 80,
+                            limit: 80,
+                            sailingLower: 75,
+                            mode: .holding,
+                            color: model.accentColor,
+                            animate: !reduceMotion,
+                            height: 22,
+                            compact: false
+                        )
+                        Label("Hold a custom charge limit with Sailing & Heat Protection", systemImage: "battery.75percent").font(.caption).foregroundStyle(.secondary)
+                        Label("Automate limits, calibration, and Low Power Mode via Schedules & Shortcuts", systemImage: "calendar.badge.clock").font(.caption).foregroundStyle(.secondary)
+                        Label("Keep sleep, MagSafe LED, and live power telemetry under your control", systemImage: "bolt.horizontal").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(14)
+                    .background(Color.accentColor.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.primary.opacity(0.08), lineWidth: 1))
                 case 1:
                     Text("First things first: install the helper").font(.title2.bold())
                     Text("To control charging, ChargeGarden needs a small helper that runs in the background. It talks to macOS and the battery hardware to manage the charge limit, Discharge, Heat Protection and the rest. It uses very little energy and keeps your limit while ChargeGarden is closed.")
@@ -324,7 +343,7 @@ struct OnboardingView: View {
                         Image(systemName: selection.wrappedValue == item.0 ? "checkmark.circle.fill" : "circle").foregroundStyle(model.accentColor)
                     }.padding(12).contentShape(Rectangle())
                     .background(selection.wrappedValue == item.0 ? model.accentColor.opacity(0.12) : Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
-                    .animation(Motion.gentle, value: selection.wrappedValue)
+                    .animation(reduceMotion ? nil : Motion.gentle, value: selection.wrappedValue)
                 }.buttonStyle(SpringButtonStyle())
             }
         }
