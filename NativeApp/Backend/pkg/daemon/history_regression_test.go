@@ -19,6 +19,9 @@ package daemon
 //	         TestShowScheduleWithStoredExhaustedCronReportsNoRuns cover the read path and the
 //	         occurrence list itself.
 //
+// API gap (Schedule while running, then Stop and Start with no new Schedule):
+//   TestRestartKeepsUnappliedScheduleReplacement - the replacement is applied by the restart.
+//
 // No test here talks to SMC, the charger or a real calibration: Task and PreCheck are fakes,
 // the schedule is a fake cron.Schedule and the config lives in t.TempDir().
 
@@ -298,6 +301,96 @@ func TestRestartDropsCommandsQueuedForReplacedGeneration(t *testing.T) {
 	want := sched.Next(occurrenceC)
 	if next, running := s.Status(); !running || !next.Equal(want) {
 		t.Fatalf("after C ran: next %s running %v, want C's following occurrence %s", next, running, want)
+	}
+}
+
+// Invariant: a schedule replacement survives a restart even when the stopped generation never
+// applied it. Fixture: A is live and its worker is parked in A's pre-check, so it reads no
+// commands; Schedule(B) queues. The scheduler is then stopped and started again with no new
+// Schedule call. Before this was made explicit, B died with generation 1's queue and the
+// restarted scheduler silently went back to A. No daemon path does this today (re-enabling
+// always calls Schedule first), so this pins the API so a future caller cannot hit it.
+func TestRestartKeepsUnappliedScheduleReplacement(t *testing.T) {
+	events := captureSchedulerEvents(t)
+
+	var taskRuns atomic.Int32
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var parkOnce sync.Once
+	s := NewScheduler(
+		func() error { taskRuns.Add(1); return nil },
+		func() error {
+			parkOnce.Do(func() { close(entered); <-release })
+			return nil
+		},
+		nil, nil,
+	)
+	t.Cleanup(s.Stop)
+
+	if err := s.Schedule("@every 1h"); err != nil { // A
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	s.nextRun = time.Now().Add(100 * time.Millisecond)
+	s.mu.Unlock()
+	s.Start()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("generation 1 never reached the pre-check of A's occurrence")
+	}
+
+	const cronB = "@every 2h"
+	if err := s.Schedule(cronB); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	queued := len(s.controls.pending)
+	s.mu.Unlock()
+	if queued != 1 {
+		t.Fatalf("%d commands queued, want B's replacement", queued)
+	}
+
+	s.Stop()
+	restarted := time.Now()
+	s.Start() // no Schedule in between
+	next, running := s.Status()
+	if !running {
+		t.Fatal("Start did not restart the scheduler")
+	}
+	// "@every" rounds to whole seconds, so compare the offset: B is two hours out, A one.
+	if offset := next.Sub(restarted); offset < 2*time.Hour-2*time.Second || offset > 2*time.Hour+2*time.Second {
+		t.Fatalf("after restart the next run is %s from now; want B's two-hour step, not A's one hour", offset)
+	}
+
+	close(release)
+	select {
+	case <-events.exited:
+	case <-time.After(5 * time.Second):
+		t.Fatal("generation 1 did not exit after it was stopped")
+	}
+	// Barrier: generation 2 reads only its own commands; the replacement queued for generation 1
+	// is not received a second time, and B stays in place.
+	s.HandleWakeUp()
+	select {
+	case kind := <-events.received:
+		if kind != ctrlWake {
+			t.Fatalf("generation 2 received a %v command queued for generation 1", kind)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("generation 2 never received the barrier wake")
+	}
+	if again, _ := s.Status(); !again.Equal(next) {
+		t.Fatalf("next run moved from %s to %s after the barrier", next, again)
+	}
+	if n := taskRuns.Load(); n != 0 {
+		t.Fatalf("the task ran %d times; A's parked occurrence was stopped and B's is two hours out", n)
+	}
+	s.mu.Lock()
+	leftover := s.requested
+	s.mu.Unlock()
+	if leftover != nil {
+		t.Fatal("the applied replacement is still marked as requested")
 	}
 }
 
