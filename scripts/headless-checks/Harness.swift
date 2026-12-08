@@ -20,7 +20,9 @@ struct SplitMix64: RandomNumberGenerator {
 }
 
 var failures = 0
+var checks = 0
 func expect(_ condition: Bool, _ what: @autoclosure () -> String) {
+    checks += 1
     if !condition { failures += 1; print("FAIL: " + what()) }
 }
 
@@ -1416,6 +1418,6 @@ func contrastProperties() {
         contrastProperties()
         levelGapRegression()
         helperMissingRegression()
-        if failures == 0 { print("All harness checks passed.") } else { print("\(failures) harness check(s) failed."); exit(1) }
+        if failures == 0 { print("All harness checks passed (\(checks) checks).") } else { print("\(failures) of \(checks) harness check(s) failed."); exit(1) }
     }
 }
