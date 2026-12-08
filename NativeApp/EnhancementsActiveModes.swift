@@ -1,0 +1,83 @@
+import SwiftUI
+import AppKit
+
+// MARK: - Active modes
+
+/// The features currently owning charging are shown as small status chips. The ordering is pure and
+/// checked, so the strip shows the most important mode first.
+enum ActiveModes {
+    static func keys(calibrating: Bool, heatHeld: Bool, topUp: Bool, discharging: Bool, sailing: Bool, paused: Bool, lowPower: Bool) -> [String] {
+        var keys: [String] = []
+        if calibrating { keys.append("calibration") }
+        if heatHeld { keys.append("heat") }
+        if topUp { keys.append("topUp") }
+        if discharging { keys.append("discharge") }
+        if sailing { keys.append("sailing") }
+        if paused { keys.append("paused") }
+        if lowPower { keys.append("lowPower") }
+        return keys
+    }
+    static func title(_ key: String) -> String {
+        switch key {
+        case "calibration": return "Calibrating"; case "heat": return "Heat Protection"; case "topUp": return "Top Up"
+        case "discharge": return "Discharging"; case "sailing": return "Sailing"; case "paused": return "Paused"; case "lowPower": return "Low Power"
+        default: return key.capitalized
+        }
+    }
+    static func symbol(_ key: String) -> String {
+        switch key {
+        case "calibration": return "slider.vertical.3"; case "heat": return "thermometer.sun"; case "topUp": return "plus.circle"
+        case "discharge": return "battery.0percent"; case "sailing": return "paperplane"; case "paused": return "pause.circle"; case "lowPower": return "leaf"
+        default: return "circle"
+        }
+    }
+    static func color(_ key: String, accent: Color) -> Color {
+        switch key {
+        case "heat": return Hue.heat; case "topUp": return Hue.charge; case "discharge": return Hue.power
+        case "calibration": return Hue.cycles; case "paused": return Hue.settings
+        case "sailing": return Hue.time; case "lowPower": return Hue.power
+        default: return accent
+        }
+    }
+}
+
+struct ActiveModesStrip: View {
+    @ObservedObject var model: BatteryModel
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    var body: some View {
+        let keys = ActiveModes.keys(
+            calibrating: model.calibrationActive,
+            heatHeld: model.care?.heatHeld == true,
+            topUp: model.care?.topUp == true,
+            discharging: model.care?.ownsAdapter == true,
+            sailing: ChargePolicy.sailingActive(model.policyInputs),
+            paused: model.care?.paused == true,
+            lowPower: model.lowPowerBattery || model.lowPowerAdapter
+        )
+        if !keys.isEmpty {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: DS.Space.s) {
+                    ForEach(keys, id: \.self) { chip($0) }
+                }
+                VStack(alignment: .leading, spacing: DS.Space.s) {
+                    ForEach(keys, id: \.self) { chip($0) }
+                }
+            }
+            .animation(reduce ? nil : Motion.gentle, value: keys)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Active modes: " + keys.map(ActiveModes.title).joined(separator: ", "))
+        }
+    }
+
+    @ViewBuilder private func chip(_ key: String) -> some View {
+        let chip = Contrast.solid(Contrast.RGB(ActiveModes.color(key, accent: model.accentColor)), minimum: Contrast.text)
+        Label(ActiveModes.title(key), systemImage: ActiveModes.symbol(key))
+            .dsFont(size: DS.Font.captionSize, weight: .bold)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, DS.Inset.chipHorizontal).padding(.vertical, DS.Inset.chipVertical)
+            .foregroundStyle(chip.ink.color)
+            .background(LinearGradient(colors: [chip.fill.color, Hue.deep(chip.fill.color)], startPoint: .top, endPoint: .bottom), in: Capsule())
+            .shadow(color: chip.fill.color.opacity(0.3), radius: 3, y: 1)
+            .transition(reduce ? AnyTransition.opacity : .scale.combined(with: .opacity))
+    }
+}
