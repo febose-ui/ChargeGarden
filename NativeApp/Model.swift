@@ -81,7 +81,7 @@ import ServiceManagement
     let milestones = BatteryMilestones()
     /// One row per day of health/capacity/cycles — the long-term record behind Insights.
     let dailyStats: DailyStatsStore
-    private let sleepExtras = SleepExtras()
+    let sleepExtras = SleepExtras()
     private var lastDetailsError: String?
     var details: String {
         if let lastDetailsError { return lastDetailsError }
@@ -102,7 +102,7 @@ import ServiceManagement
     let store: StateStore
     let awake = AwakeController()
     private var observers: [NSObjectProtocol] = []
-    private var lastActivityRead = Date.distantPast
+    var lastActivityRead = Date.distantPast
     // Power-efficiency state: the app polls quickly only while a window or the popover is on
     // screen, re-reads static data rarely and only republishes values that actually changed, so
     // SwiftUI and the menu bar do not redraw on every tick.
@@ -382,10 +382,7 @@ import ServiceManagement
     var statusAccessibilityTitle: String { statusReadout.accessibilityTitle }
     var statusIsPowerSource: Bool { statusReadout.isPowerSource }
     var temperatureText: String { temperatureText(battery.temperature) }
-    func temperatureText(_ celsius: Double?) -> String {
-        guard let c = celsius else { return "—" }
-        return String(format: state.preferences.temperatureFahrenheit ? "%.1f °F" : "%.1f °C", state.preferences.temperatureFahrenheit ? c * 1.8 + 32 : c)
-    }
+    func temperatureText(_ celsius: Double?) -> String { TemperatureFormat.text(celsius, fahrenheit: state.preferences.temperatureFahrenheit) }
     init(backend: ChargingBackend = LiveBackend(), store: StateStore = .standard, startPolling: Bool = true, expectedHelperRelease: String? = nil, batteryReader: @escaping @Sendable () async -> BatterySnapshot = { BatterySnapshot.read() }, now: @escaping () -> Date = { Date() }, dailyStats: DailyStatsStore? = nil) {
         self.backend = backend; self.store = store; self.batteryReader = batteryReader; self.now = now
         self.dailyStats = dailyStats ?? DailyStatsStore()
@@ -902,164 +899,5 @@ import ServiceManagement
             else if freshInstall { await run(.init(action: .setLimit, target: state.preferences.target)); Notifier.post("Helper Installed", "The charging helper was installed and ChargeGarden now manages your \(state.preferences.target)% limit.") }
             else { message = "Charging helper updated and connected." }
         } else { message = "Setup did not complete: " + String(result.output.suffix(900)) }
-    }
-}
-
-extension BatteryModel {
-    func setPowerMode(_ mode: String, source: String) async {
-        guard gardenReady && !busy else { return }; busy = true
-        do { _ = try await backend.request("/garden/power", payload: ["source": source, "mode": mode]); message = "Energy mode updated."; lastActivityRead = .distantPast }
-        catch { message = error.localizedDescription }
-        busy = false; await refresh()
-    }
-    func setLowPowerPolicy(_ policy: LowPowerPolicy) async {
-        do { try await applyEnergyPolicy(policy.rawValue, high: false); message = "Low Power Mode: " + policy.title + "."; lastActivityRead = .distantPast }
-        catch { message = error.localizedDescription }
-        await refresh()
-    }
-    func manualSleep(_ enabled: Bool, minutes: Int? = nil) async {
-        guard gardenReady && !busy else { return }
-        if enabled && state.preferences.sleepOnUnplug {
-            let reading = await refreshBatteryReadout(background: false)
-            if !reading.physicalAdapter {
-                message = blocked("Prevent Sleep isn't available while unplugged", "\"Re-enable Sleep when Unplugged\" is turned on, so sleep can't be prevented manually while the charger is disconnected.").localizedDescription
-                return
-            }
-        }
-        busy = true
-        do {
-            _ = try await backend.request("/garden/sleep", payload: ["enabled": enabled, "threshold": state.preferences.sleepBatteryThreshold, "onUnplug": state.preferences.sleepOnUnplug, "minutes": enabled ? (minutes ?? state.preferences.manualSleepDurationMinutes) : 0])
-            message = enabled ? "Manual sleep prevention enabled." : "Normal sleep restored."
-        } catch { message = error.localizedDescription }
-        busy = false; await refresh()
-    }
-    func stopManualSleepForQuit() async throws {
-        guard gardenReady, careValues["manualSleep"] as? Bool == true else { return }
-        _ = try await backend.request("/garden/sleep", payload: ["enabled": false, "threshold": state.preferences.sleepBatteryThreshold, "onUnplug": state.preferences.sleepOnUnplug, "minutes": 0])
-    }
-    func finishUI() {
-        sleepExtras.restoreMute(); awake.update(system: false, display: false); telemetry.flush()
-        dailyStats.flush()
-    }
-    /// Text for a menu bar item or Specifications row. The menu bar passes its own, more frequently
-    /// read snapshot so live values refresh without republishing the whole model.
-    func metric(_ key: String, battery b: BatterySnapshot? = nil) -> String {
-        let battery = b ?? self.battery
-        switch key {
-        case "lastFull": return milestones.lastFullCharge?.formatted(date: .abbreviated, time: .shortened) ?? "Not observed yet"
-        case "percentage": return BatteryReadoutCopy.percentageText(percent: battery.percent, available: battery.available)
-        // Spec: whole percent, "--" when the battery management system value can't be read.
-        case "hardware": return battery.hardwarePercent.map { String(format: "%.0f%%", $0.rounded(.down)) } ?? "--"
-        case "temperature": return temperatureText(battery.temperature)
-        case "power": return battery.available ? String(format: "%+.1f W", battery.watts) : "—"
-        case "voltage": return battery.available ? String(format: "%.2f V", battery.voltage) : "—"
-        case "current": return battery.available ? String(format: "%+.2f A", battery.voltage > 0 ? battery.watts / battery.voltage : 0) : "—"
-        case "cycles": return battery.cycleCountReported ? String(battery.cycles) : "—"
-        case "health": return battery.healthAvailable ? "\(battery.maximumHealth)%" : "—"
-        case "capacity": return battery.nominalCapacityAvailable ? "\(battery.capacity) mAh" : "—"
-        case "condition": return battery.conditionReported ? battery.condition : "—"
-        case "system": return battery.systemWatts.map { String(format: "%.1f W", $0) } ?? "—"
-        case "adapterPower": return battery.adapterWatts.map { String(format: "%.1f W", $0) } ?? "—"
-        // Adapter readings are only real while a charger is physically attached; without one
-        // the menu bar shows nothing (the item hides) instead of live-looking zeros.
-        case "adapterVoltage": return battery.physicalAdapter ? String(format: "%.2f V", battery.adapterVoltage) : ""
-        case "adapterCurrent": return battery.physicalAdapter ? String(format: "%.2f A", battery.adapterCurrent) : ""
-        // The OS time estimate is directional and only valid for the condition it describes.
-        // A retained value is withheld here (the graph names it last known) so the menu bar
-        // cannot present a pre-wake, pre-unplug or failed-refresh estimate as live.
-        case "remaining": return systemTimeEstimateReadout().menuText
-        // Status items appear only while the feature is actually doing something.
-        case "calibration": return calibrationActive ? "Calibrating" : ""
-        case "heat": return care?.heatHeld == true ? "Cooling" : ""
-        case "sailing":
-            // The only metric that needs the policy inputs; build them here instead of on
-            // every menu-bar update for every item.
-            var inputs = policyInputs; inputs.percent = battery.percent; inputs.charging = battery.charging
-            inputs.physicalAdapter = battery.physicalAdapter; inputs.externalPower = battery.plugged; inputs.batteryWatts = battery.watts
-            return ChargePolicy.sailingActive(inputs) ? "Sailing" : ""
-        case "topUp": return care?.topUp == true ? "Top Up" : ""
-        default: return "—"
-        }
-    }
-    @discardableResult
-    func moveWidget(_ source: String, relativeTo target: String, placement: WidgetOrder.Placement = .before) -> Bool {
-        guard let order = WidgetOrder.moving(source, relativeTo: target, in: state.preferences.widgetOrder, placement: placement) else { return false }
-        state.preferences.widgetOrder = order
-        persist()
-        return true
-    }
-    func exportDiagnostics() {
-        let panel = NSSavePanel(); panel.nameFieldStringValue = "ChargeGarden-Diagnostics.txt"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        let report = "ChargeGarden 3\n" + ProcessInfo.processInfo.operatingSystemVersionString + "\nBattery: \(battery.percent)% · \(temperatureText)\n\n" + details
-        do { try report.write(to: url, atomically: true, encoding: .utf8); message = "Diagnostics saved." } catch { message = error.localizedDescription }
-    }
-    func backupSettings() {
-        let panel = NSSavePanel(); panel.nameFieldStringValue = "ChargeGarden-Settings.json"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try StateStore(url: url).save(state, explicitlyReplacing: true); message = "Settings backup saved." } catch { message = error.localizedDescription }
-    }
-    func restoreSettings() {
-        let panel = NSOpenPanel(); panel.canChooseDirectories = false
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            try replaceSettings(StateStore(url: url).load(), backupExtension: "before-restore")
-            message = "Settings restored. Hardware controls are unchanged until applied."
-        } catch { message = "Settings were not restored: " + error.localizedDescription }
-    }
-}
-
-extension BatteryModel {
-    func applyEnergyMode(_ mode: String, source: String) async throws {
-        guard gardenReady else { throw AutomationError.helperUnavailable }
-        guard !busy else { throw AutomationError.command("Another operation is running.") }
-        busy = true; defer { busy = false }
-        _ = try await backend.request("/garden/power", payload: ["source": source, "mode": mode])
-    }
-    func applyEnergyPolicy(_ policy: String, high: Bool) async throws {
-        let enabledMode = high ? "high" : "low"
-        guard policy == "battery" || policy == "adapter" else {
-            return try await applyEnergyMode(policy == "always" ? enabledMode : "automatic", source: "both")
-        }
-
-        guard gardenReady else { throw AutomationError.helperUnavailable }
-        guard !busy else { throw AutomationError.command("Another operation is running.") }
-        busy = true
-        defer { busy = false }
-
-        let snapshot = try await backend.request("/garden/power", payload: nil)
-        guard let modes = try JSONSerialization.jsonObject(with: snapshot) as? [String: Any],
-              let batteryMode = modes["battery"] as? String,
-              let adapterMode = modes["adapter"] as? String else {
-            throw AutomationError.command("The helper did not report both power modes.")
-        }
-        let changes = [
-            (source: "battery", original: batteryMode, mode: policy == "battery" ? enabledMode : "automatic"),
-            (source: "adapter", original: adapterMode, mode: policy == "adapter" ? enabledMode : "automatic"),
-        ]
-        do {
-            for change in changes {
-                _ = try await backend.request("/garden/power", payload: ["source": change.source, "mode": change.mode])
-            }
-        } catch let writeError {
-            var failedSources: [String] = []
-            for change in changes {
-                do {
-                    _ = try await backend.request("/garden/power", payload: ["source": change.source, "mode": change.original])
-                } catch { failedSources.append(change.source) }
-            }
-            if !failedSources.isEmpty {
-                throw AutomationError.command(writeError.localizedDescription + " Could not restore the original power mode for " + failedSources.joined(separator: " and ") + ".")
-            }
-            throw writeError
-        }
-    }
-    /// Applies both MagSafe controls; Off During Sleep needs the garden helper, the mode only batt.
-    func applyMagSafeSettings(indicate: Bool, setting: MagSafeSettings.LEDSetting) async {
-        state.preferences.magSafeIndicate = indicate; persist()
-        await backendSetting(["magsafe-led", MagSafeSettings.helperMode(indicate: indicate, setting: setting)])
-        if setting != .alwaysOff, (care?.magSafeOffDuringSleep ?? false) != (setting == .offDuringSleep) {
-            await changeCare(["magSafeOffDuringSleep": setting == .offDuringSleep])
-        }
     }
 }

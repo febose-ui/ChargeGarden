@@ -19,6 +19,7 @@ import AppKit
         widgetOrderProperties()
         readoutStateMachine()
         parserRobustness()
+        metricFormattingProperties()
         do { try settingsMigration() } catch { expect(false, "settings migration threw: \(error)") }
         insightsRegression()
         masonryProperties()
