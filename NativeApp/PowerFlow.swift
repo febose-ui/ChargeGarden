@@ -379,8 +379,8 @@ struct PowerFlowDiagram: View {
             Text(watts.map { String(format: signed ? "%+.1f W" : "%.1f W", $0) } ?? "—").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 7).padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 9).fill(.background.opacity(0.88)))
-        .overlay(RoundedRectangle(cornerRadius: 9).stroke((highlight ?? Color.primary).opacity(highlight == nil ? 0.10 : 0.35), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: DS.Radius.inset).fill(.background.opacity(0.88)))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.inset).stroke((highlight ?? Color.primary).opacity(highlight == nil ? 0.10 : 0.35), lineWidth: 1))
     }
 }
 
@@ -446,8 +446,8 @@ struct PowerFlowBar: View {
         .clipped()
         .padding(12)
         .background(LinearGradient(colors: [Hue.power.opacity(hovered && !reduce ? 0.20 : 0.13), Hue.adapter.opacity(0.08)], startPoint: .leading, endPoint: .trailing),
-                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Hue.power.opacity(hovered && !reduce ? 0.45 : 0.22), lineWidth: 1))
+                    in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(Hue.power.opacity(hovered && !reduce ? 0.45 : 0.22), lineWidth: 1))
         .onHover { hovered = $0 }
         .animation(reduce ? nil : Motion.gentle, value: hovered)
         .onAppear { if tracksVisibility { model.widgetAppeared("flow") } }.onDisappear { if tracksVisibility { model.widgetDisappeared("flow") } }
@@ -498,7 +498,7 @@ struct FlowNode: View {
         let strip = Contrast.flowStrip(dark: dark)
         HStack(spacing: 7) {
             Image(systemName: symbol)
-                .font(.system(size: 11, weight: .bold))
+                .font(DS.Font.flowTile)
                 .foregroundStyle(disc.ink.color)
                 .frame(width: 26, height: 26)
                 .background(LinearGradient(colors: [disc.fill.color, Hue.deep(disc.fill.color)], startPoint: .top, endPoint: .bottom), in: Circle())
@@ -506,9 +506,9 @@ struct FlowNode: View {
                 .opacity(active ? 1 : 0.6)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
-                Text(title).font(.system(size: 10, weight: .medium))
+                Text(title).font(DS.Font.flowLabel)
                     .foregroundStyle(active ? Contrast.ink(color, on: strip, dark: dark).color : Contrast.muted(on: strip, dark: dark).color)
-                Text(value).font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
+                Text(value).font(DS.Font.flowValue)
                     .foregroundStyle(active ? Color.primary : Contrast.muted(on: strip, dark: dark).color)
                     .contentTransition(.numericText())
             }
@@ -537,7 +537,7 @@ struct FlowConnector: View {
                         style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: active ? [] : [3, 3]))
                 .frame(height: 2)
             Image(systemName: "chevron.right")
-                .font(.system(size: 9, weight: .heavy))
+                .font(DS.Font.flowBadge)
                 .foregroundStyle(active ? color : Color.secondary.opacity(0.5))
         }
         .frame(minWidth: 22, idealWidth: 44, maxWidth: 64)

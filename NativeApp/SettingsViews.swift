@@ -61,7 +61,7 @@ struct AutomationSettings: View {
                 .textSelection(.enabled)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: DS.Radius.control))
             Button {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(link, forType: .string)

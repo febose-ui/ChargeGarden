@@ -62,7 +62,7 @@ struct PopoverHeader: View {
         let showPercentage = model.state.preferences.popoverShowPercentage
         HStack(alignment: .center, spacing: 10) {
             Image(systemName: headerSymbol)
-                .font(.system(size: 15, weight: .semibold))
+                .font(DS.Font.cardHeadline)
                 .foregroundStyle(Contrast.tile(model.stateHue).ink)
                 .symbolEffect(.pulse, options: .repeating, isActive: livePulse)
                 .frame(width: 34, height: 34)
@@ -74,7 +74,7 @@ struct PopoverHeader: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     if showPercentage {
                         Text(percentageText)
-                            .font(.system(size: 24, weight: .bold, design: .rounded).monospacedDigit())
+                            .font(DS.Font.popoverValue)
                             .lineLimit(1)
                             .fixedSize()
                             .contentTransition(.numericText())
@@ -104,7 +104,7 @@ struct PopoverHeader: View {
             else {
                 Button { Motion.run(reduce) { model.popoverEditing = true } } label: {
                     Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(DS.Font.popoverRow)
                         .frame(width: 24, height: 24)
                         .background(Color.primary.opacity(0.08), in: Circle())
                         .overlay(Circle().stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
@@ -114,7 +114,7 @@ struct PopoverHeader: View {
                 .help("Edit popover")
                 Button { showMain() } label: {
                     Image(systemName: "gearshape")
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(DS.Font.popoverRow)
                         .frame(width: 24, height: 24)
                         .background(Color.primary.opacity(0.08), in: Circle())
                         .overlay(Circle().stroke(Color.primary.opacity(0.08), lineWidth: 0.5))

@@ -104,7 +104,7 @@ struct ReferenceAppView: View {
             Divider().opacity(0.6)
             Button { NSApplication.shared.terminate(nil) } label: {
                 Label("Quit ChargeGarden", systemImage: "power")
-                    .font(.system(size: 12))
+                    .font(DS.Font.rowDetail)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 10).padding(.vertical, 8)
                     .contentShape(Rectangle())
@@ -121,7 +121,7 @@ struct ReferenceAppView: View {
             HStack(spacing: 10) {
                 SymbolTile(symbol: section.symbol, size: 24, color: section.color)
                 Text(section.title)
-                    .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                    .font(.system(size: DS.Font.sidebarRowSize, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.85))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -220,14 +220,14 @@ struct SidebarBrand: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "leaf.fill")
-                .font(.system(size: 15, weight: .semibold))
+                .font(DS.Font.cardHeadline)
                 .foregroundStyle(Contrast.tile(model.stateHue).ink)
                 .frame(width: 32, height: 32)
                 .background(LinearGradient(colors: [Contrast.tile(model.stateHue).top, Contrast.tile(model.stateHue).bottom], startPoint: .topLeading, endPoint: .bottomTrailing),
-                            in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                            in: RoundedRectangle(cornerRadius: DS.Radius.inset, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text("ChargeGarden").font(.system(size: 13, weight: .semibold))
+                Text("ChargeGarden").font(DS.Font.cardTitle)
                 Text(BatteryReadoutCopy.percentageText(percent: model.battery.percent, available: model.battery.available) + " · " + model.statusTitle)
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     .contentTransition(.numericText())
@@ -555,7 +555,7 @@ struct SupportSettings: View {
             Button("Export Debug File…") { model.exportDiagnostics() }
             Toggle("Detailed Helper Logging", isOn: Binding(get: { model.helperDebugLogging }, set: { value in Task { await model.changeCare(["logLevel": value ? "debug" : "info"]) } })).disabled(!model.helperCurrent || model.busy)
             Text("Detailed logging records charging decisions for troubleshooting. The helper caps the log at 2 MB and keeps one older copy.").font(.caption).foregroundStyle(.secondary)
-            DisclosureGroup("Diagnostics") { Text(model.details).font(.system(size: 10, design: .monospaced)).textSelection(.enabled) }
+            DisclosureGroup("Diagnostics") { Text(model.details).font(DS.Font.diagnostics).textSelection(.enabled) }
             Link("Battery backend community", destination: URL(string: "https://github.com/charlie0129/batt")!)
         }
     }

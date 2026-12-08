@@ -580,11 +580,62 @@ struct TelemetryGraph: View {
         return kind == "healthGraph" ? "No measured health in this window" : "No measured cycles in this window"
     }
     var unit: String { kind == "temperatureGraph" ? (model.state.preferences.temperatureFahrenheit ? "°F" : "°C") : kind == "powerGraph" ? "W" : kind == "cyclesGraph" ? "Cycles" : "%" }
+    /// Cache key for one chart's derived series: history identity plus append-sensitive shape
+    /// (count and last timestamp), the selected domain and the metric. Compaction rewrites the
+    /// array and drops points, so it can never collide with a pre-compaction key.
+    struct DerivedKey: Hashable {
+        let historyID: ObjectIdentifier
+        let count: Int
+        let lastTime: TimeInterval
+        let kind: String
+        let lower: TimeInterval
+        let upper: TimeInterval
+    }
+    struct DerivedSeries {
+        let window: TelemetryGraphWindow
+        let points: [TelemetryPoint]
+        let note: TelemetryChartNote?
+    }
+    /// Bounded memo of derived window/sample/note triples. Without it every republish re-scans
+    /// and re-samples the whole raw window once for the chart and once for the note; a cache hit
+    /// costs one dictionary lookup. Capped at 16 entries (five chart kinds times a few windows).
+    static let derivedLock = NSLock()
+    static var derivedCache: [DerivedKey: DerivedSeries] = [:]
+    static var derivedOrder: [DerivedKey] = []
+    static func cachedDerived(key: DerivedKey, compute: () -> DerivedSeries) -> DerivedSeries {
+        derivedLock.lock()
+        defer { derivedLock.unlock() }
+        if let hit = derivedCache[key] { return hit }
+        let value = compute()
+        derivedCache[key] = value
+        derivedOrder.append(key)
+        if derivedOrder.count > 16 {
+            let drop = derivedOrder.removeFirst()
+            derivedCache.removeValue(forKey: drop)
+        }
+        return value
+    }
+    /// Test hook: a history rewrite that keeps count and last timestamp identical must still
+    /// re-derive, because per-point fields may have changed. Checks clear the cache explicitly.
+    static func clearDerivedCache() {
+        derivedLock.lock()
+        derivedCache = [:]; derivedOrder = []
+        derivedLock.unlock()
+    }
     var body: some View {
-        let window = selectedWindow
-        let points = self.points(in: window)
+        let domain = selectedDomain
+        let key = DerivedKey(historyID: ObjectIdentifier(history), count: history.points.count,
+                             lastTime: history.points.last?.time.timeIntervalSinceReferenceDate ?? -1,
+                             kind: kind, lower: domain.lowerBound.timeIntervalSinceReferenceDate,
+                             upper: domain.upperBound.timeIntervalSinceReferenceDate)
+        let derived = Self.cachedDerived(key: key) {
+            let rawWindow = self.selectedWindow
+            return DerivedSeries(window: rawWindow, points: self.points(in: rawWindow), note: Self.chartNote(kind: self.kind, window: rawWindow, value: self.value))
+        }
+        let window = derived.window
+        let points = derived.points
         let headline = Self.headlineState(kind: kind, points: points, value: value)
-        let note = Self.chartNote(kind: kind, window: window, value: value)
+        let note = derived.note
         let selection = Self.activeSelection(inspection, kind: kind, window: window.points)
         let target: ChartInspectionTarget
         // A pointer target names the first sample at a time; the committed selection keeps its
@@ -603,12 +654,12 @@ struct TelemetryGraph: View {
             if let value = headline.value {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(String(format: kind == "temperatureGraph" || kind == "powerGraph" ? "%.1f" : "%.0f", value))
-                        .font(.system(size: 32, weight: .bold, design: .rounded))
+                        .font(DS.Font.chartHeadline)
                         .foregroundStyle(LinearGradient(colors: [Self.hue(kind), Hue.deep(Self.hue(kind))], startPoint: .top, endPoint: .bottom))
                         .monospacedDigit()
                         .contentTransition(.numericText())
                     Text(unit)
-                        .font(.system(size: 15, weight: .medium, design: .rounded))
+                        .font(DS.Font.chartCaption)
                         .foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)

@@ -36,6 +36,12 @@ enum DS {
         static let card: CGFloat = 14
         static let control: CGFloat = 8
         static let tile: CGFloat = 10
+        /// Inset chips and wells nested inside a card.
+        static let inset: CGFloat = 9
+        /// Small inline pills (status chips, legend swatches).
+        static let chip: CGFloat = 6
+        /// Segmented picker rows that sit between a tile and a card.
+        static let picker: CGFloat = 12
     }
     enum Font {
         static let pageTitle = SwiftUI.Font.system(size: 22, weight: .bold)
@@ -46,6 +52,20 @@ enum DS {
         static let statValue = SwiftUI.Font.system(size: 19, weight: .bold, design: .rounded).monospacedDigit()
         static let statLabel = SwiftUI.Font.system(size: 11, weight: .medium)
         static let sectionLabel = SwiftUI.Font.system(size: 11, weight: .semibold)
+        static let cardHeadline = SwiftUI.Font.system(size: 15, weight: .semibold)
+        static let rowDetail = SwiftUI.Font.system(size: 12)
+        static let sidebarRowSize: CGFloat = 13
+        static let chartHeadline = SwiftUI.Font.system(size: 32, weight: .bold, design: .rounded)
+        static let chartCaption = SwiftUI.Font.system(size: 15, weight: .medium, design: .rounded)
+        static let popoverValue = SwiftUI.Font.system(size: 24, weight: .bold, design: .rounded).monospacedDigit()
+        static let popoverRow = SwiftUI.Font.system(size: 11.5, weight: .semibold)
+        static let gaugeValue = SwiftUI.Font.system(size: 24, weight: .bold)
+        static let flowTile = SwiftUI.Font.system(size: 11, weight: .bold)
+        static let flowLabel = SwiftUI.Font.system(size: 10, weight: .medium)
+        static let flowValue = SwiftUI.Font.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit()
+        static let flowBadge = SwiftUI.Font.system(size: 9, weight: .heavy)
+        static let presetBadge = SwiftUI.Font.system(size: 10, weight: .bold)
+        static let diagnostics = SwiftUI.Font.system(size: 10, design: .monospaced)
     }
     /// Window and card backgrounds. Cards sit one step above the window in both themes, so
     /// elevation reads from contrast rather than heavy shadows.

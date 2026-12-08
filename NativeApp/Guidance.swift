@@ -285,7 +285,7 @@ struct NoticeBanners: View {
                 }
             }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
+            .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: DS.Radius.card))
             .transition(reduce ? AnyTransition.opacity : Motion.Transition.banner)
             .animation(reduce ? nil : Motion.banner, value: model.notices.map(\.id))
         }
@@ -350,8 +350,8 @@ struct OnboardingView: View {
                         }
                     }
                     .padding(14)
-                    .background(Color.accentColor.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.primary.opacity(0.08), lineWidth: 1))
+                    .background(Color.accentColor.opacity(0.06), in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).stroke(Color.primary.opacity(0.08), lineWidth: 1))
                 case 1:
                     Text("First things first: install the helper").font(.title2.bold())
                     Text("To control charging, ChargeGarden needs a small helper that runs in the background. It talks to macOS and the battery hardware to manage the charge limit, Discharge, Heat Protection and the rest. It uses very little energy and keeps your limit while ChargeGarden is closed.")
@@ -400,7 +400,7 @@ struct OnboardingView: View {
                         Spacer()
                         Image(systemName: selection.wrappedValue == item.0 ? "checkmark.circle.fill" : "circle").foregroundStyle(model.accentColor)
                     }.padding(12).contentShape(Rectangle())
-                    .background(selection.wrappedValue == item.0 ? model.accentColor.opacity(0.12) : Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
+                    .background(selection.wrappedValue == item.0 ? model.accentColor.opacity(0.12) : Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: DS.Radius.picker))
                     .animation(reduceMotion ? nil : Motion.gentle, value: selection.wrappedValue)
                 }.buttonStyle(SpringButtonStyle())
             }

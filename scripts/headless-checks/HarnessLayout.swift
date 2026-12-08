@@ -334,3 +334,60 @@ func contrastProperties() {
            "helper: no 'not enforced' warning once connected")
     expect(helper.calls.isEmpty, "helper: the checks never reach the helper (calls: \(helper.calls))")
 }
+
+/// The chart series memo must never serve stale data: appending a sample invalidates the entry,
+/// compaction (which drops points) invalidates it, and the explicit clear hook forces re-derivation.
+@MainActor func chartSeriesCacheRegression() {
+    let base = Date(timeIntervalSinceReferenceDate: 700_000_000)
+    let historyURL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("cache-regression-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: historyURL) }
+    let history = TelemetryHistory(file: historyURL)
+    let statsURL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("cache-regression-daily-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: statsURL) }
+    let model = BatteryModel(store: StateStore(url: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("cache-regression-state-\(UUID().uuidString).json")), startPolling: false, dailyStats: DailyStatsStore(url: statsURL))
+    model.state.preferences.graphMinutes = 1440
+    var points: [TelemetryPoint] = []
+    for minute in 0..<600 {
+        points.append(TelemetryPoint(time: base.addingTimeInterval(Double(minute) * 60), percent: 60 + Double(minute % 20), temperature: 30, batteryWatts: -8, systemWatts: nil, health: minute % 2 == 0 ? 90 : nil, cycles: minute % 2 == 0 ? 100 : nil, plugged: false))
+    }
+    history.points = points
+    let graph = TelemetryGraph(model: model, history: history, kind: "healthGraph", endTime: base.addingTimeInterval(600 * 60))
+    TelemetryGraph.clearDerivedCache()
+    let domain = graph.selectedDomain
+    func key() -> TelemetryGraph.DerivedKey {
+        TelemetryGraph.DerivedKey(historyID: ObjectIdentifier(history), count: history.points.count,
+                                  lastTime: history.points.last?.time.timeIntervalSinceReferenceDate ?? -1,
+                                  kind: graph.kind, lower: domain.lowerBound.timeIntervalSinceReferenceDate,
+                                  upper: domain.upperBound.timeIntervalSinceReferenceDate)
+    }
+    func derive(_ k: TelemetryGraph.DerivedKey) -> TelemetryGraph.DerivedSeries {
+        TelemetryGraph.cachedDerived(key: k) {
+            let w = graph.selectedWindow
+            return TelemetryGraph.DerivedSeries(window: w, points: graph.points(in: w), note: TelemetryGraph.chartNote(kind: graph.kind, window: w, value: graph.value))
+        }
+    }
+    // TelemetryPoint is not Equatable; compare the shape that matters for a cached series.
+    func shape(_ s: TelemetryGraph.DerivedSeries) -> (Int, TimeInterval, Double) {
+        (s.points.count, s.points.first?.time.timeIntervalSinceReferenceDate ?? -1, s.points.last?.percent ?? -1)
+    }
+    let first = derive(key())
+    let second = derive(key())
+    expect(shape(first) == shape(second), "cache hit returns the identical series")
+    expect(TelemetryGraph.derivedCache.count == 1, "one memo entry per key")
+
+    history.points.append(TelemetryPoint(time: base.addingTimeInterval(600 * 60 + 30), percent: 80, temperature: 30, batteryWatts: -8, systemWatts: nil, health: 90, cycles: 100, plugged: false))
+    let grown = derive(key())
+    expect(grown.points.count != first.points.count || grown.window.points.last?.time != first.window.points.last?.time,
+           "appending a sample invalidates the memo")
+
+    // Compaction drops points, so a post-compaction key can never hit a pre-compaction entry.
+    history.compact(before: base.addingTimeInterval(600 * 60 - 3600), spacing: 120)
+    let compacted = derive(key())
+    expect(compacted.window.points.count < grown.window.points.count, "compaction re-derives on the smaller array")
+    expect(TelemetryGraph.derivedCache.count <= 16, "memo stays bounded (\(TelemetryGraph.derivedCache.count) entries)")
+
+    TelemetryGraph.clearDerivedCache()
+    expect(TelemetryGraph.derivedCache.isEmpty, "the clear hook empties the memo")
+    let fresh = derive(key())
+    expect(shape(fresh) == shape(compacted), "re-derivation after clearing reproduces the series")
+}

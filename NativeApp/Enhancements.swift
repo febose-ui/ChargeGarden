@@ -730,7 +730,7 @@ struct ChargePresetBar: View {
                 Button { apply(preset.target) } label: {
                     HStack(spacing: 6) {
                         Image(systemName: preset.symbol)
-                            .font(.system(size: 10, weight: .bold))
+                            .font(DS.Font.presetBadge)
                             .foregroundStyle(selected ? Color.white : preset.color)
                             .frame(width: 20, height: 20)
                             .background(selected ? AnyShapeStyle(LinearGradient(colors: [preset.color, Hue.deep(preset.color)], startPoint: .top, endPoint: .bottom))
@@ -742,12 +742,12 @@ struct ChargePresetBar: View {
                         }
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 6)
-                    .background(preset.color.opacity(0.07), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .background(preset.color.opacity(0.07), in: RoundedRectangle(cornerRadius: DS.Radius.inset, style: .continuous))
                     .background {
                         if selected {
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            RoundedRectangle(cornerRadius: DS.Radius.inset, style: .continuous)
                                 .fill(preset.color.opacity(0.20))
-                                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(preset.color.opacity(0.7), lineWidth: 1.2))
+                                .overlay(RoundedRectangle(cornerRadius: DS.Radius.inset, style: .continuous).strokeBorder(preset.color.opacity(0.7), lineWidth: 1.2))
                                 .matchedGeometryEffect(id: "presetSelection", in: presetSelection)
                         }
                     }

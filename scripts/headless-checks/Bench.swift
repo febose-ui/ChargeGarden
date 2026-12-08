@@ -148,5 +148,25 @@ func measure(_ name: String, iterations: Int, _ body: () -> Void) -> Double {
         measure("TelemetryHistory.firstIndex(atOrAfter)", iterations: 100_000) {
             _ = history.firstIndex(atOrAfter: base.addingTimeInterval(43_200))
         }
+
+        // Full chart derivation (window scan + thinning + note) as performed per body evaluation,
+        // versus a cache hit once the series is memoized.
+        TelemetryGraph.clearDerivedCache()
+        let domain = graph.selectedDomain
+        let key = TelemetryGraph.DerivedKey(historyID: ObjectIdentifier(history), count: history.points.count,
+                                            lastTime: history.points.last?.time.timeIntervalSinceReferenceDate ?? -1,
+                                            kind: graph.kind, lower: domain.lowerBound.timeIntervalSinceReferenceDate,
+                                            upper: domain.upperBound.timeIntervalSinceReferenceDate)
+        let dummy = TelemetryGraph.DerivedSeries(window: TelemetryGraphWindow(points: [], gapStarts: []), points: [], note: nil)
+        measure("TelemetryGraph derived series, 8640 uncached", iterations: 20) {
+            TelemetryGraph.clearDerivedCache()
+            _ = TelemetryGraph.cachedDerived(key: key) {
+                let w = graph.selectedWindow
+                return TelemetryGraph.DerivedSeries(window: w, points: graph.points(in: w), note: TelemetryGraph.chartNote(kind: graph.kind, window: w, value: graph.value))
+            }
+        }
+        measure("TelemetryGraph derived series, 8640 cache hit", iterations: 20_000) {
+            _ = TelemetryGraph.cachedDerived(key: key) { dummy }
+        }
     }
 }

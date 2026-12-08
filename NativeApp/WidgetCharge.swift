@@ -92,7 +92,7 @@ struct ChargeWidget: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ActiveModesStrip(model: model)
                     Text(status.title)
-                        .font(.system(size: 24, weight: .bold))
+                        .font(DS.Font.gaugeValue)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(status.explanation)
                         .font(.callout)
@@ -216,9 +216,9 @@ struct ChargeWidget: View {
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 4)
-            .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 6))
+            .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: DS.Radius.chip))
             .overlay {
-                RoundedRectangle(cornerRadius: 6)
+                RoundedRectangle(cornerRadius: DS.Radius.chip)
                     .strokeBorder(targetFieldBorder)
                     .allowsHitTesting(false)
             }
