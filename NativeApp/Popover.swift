@@ -59,36 +59,44 @@ struct PopoverHeader: View {
             && (model.liveState == .charging || model.care?.topUp == true || model.calibrationActive)
         let headerSymbol = StatusIcon.symbol(for: model.liveState, powerSource: powerSource).base
         let watts = model.battery.watts
-        HStack(spacing: 6) {
+        let showPercentage = model.state.preferences.popoverShowPercentage
+        HStack(alignment: .center, spacing: 10) {
             Image(systemName: headerSymbol)
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(model.accentColor)
                 .symbolEffect(.pulse, options: .repeating, isActive: livePulse)
+                .frame(width: 32, height: 32)
+                .background(model.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .accessibilityHidden(true)
-            if model.state.preferences.popoverShowPercentage {
-                Text(percentageText)
-                    .font(.system(size: 19, weight: .bold, design: .rounded).monospacedDigit())
-                    .lineLimit(1)
-                    .fixedSize()
-                    .contentTransition(.numericText())
-                    .accessibilityLabel(percentageAccessibility)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    if showPercentage {
+                        Text(percentageText)
+                            .font(.system(size: 24, weight: .bold, design: .rounded).monospacedDigit())
+                            .lineLimit(1)
+                            .fixedSize()
+                            .contentTransition(.numericText())
+                            .accessibilityLabel(percentageAccessibility)
+                    } else {
+                        statusText.font(.headline)
+                    }
+                    if watts.isFinite && abs(watts) >= 0.5 && !powerSource.isNeutral {
+                        Text(String(format: abs(watts) >= 100 ? "%+.0f W" : "%+.1f W", watts))
+                            .font(.caption2.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(watts > 0 ? model.accentColor : .orange)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background((watts > 0 ? model.accentColor : Color.orange).opacity(0.14), in: Capsule())
+                            .contentTransition(.numericText())
+                    }
+                }
+                if showPercentage {
+                    statusText.font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                }
             }
-            Text(model.statusTitle)
-                .accessibilityLabel(model.statusAccessibilityTitle)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(model.state.preferences.popoverShowPercentage ? .secondary : .primary)
-                .lineLimit(2)
-                .layoutPriority(1)
-            if watts.isFinite && abs(watts) >= 0.5 && !powerSource.isNeutral {
-                Text(String(format: abs(watts) >= 100 ? "%+.0f W" : "%+.1f W", watts))
-                    .font(.caption2.weight(.medium).monospacedDigit())
-                    .foregroundStyle(watts > 0 ? model.accentColor : .orange)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1.5)
-                    .background((watts > 0 ? model.accentColor : Color.orange).opacity(0.14), in: Capsule())
-                    .contentTransition(.numericText())
-            }
+            .layoutPriority(1)
             Spacer(minLength: 4)
             if editing { Button("Done") { Motion.run(reduce) { model.popoverEditing = false } }.buttonStyle(.borderedProminent).controlSize(.small) }
             else {
@@ -113,7 +121,13 @@ struct PopoverHeader: View {
                 .accessibilityLabel("Open Dashboard and Settings")
                 .help("Open Dashboard and Settings")
             }
-        }.padding(.horizontal, 12).padding(.vertical, 8)
+        }.padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 8)
+    }
+    private var statusText: some View {
+        Text(model.statusTitle)
+            .accessibilityLabel(model.statusAccessibilityTitle)
+            .lineLimit(1)
+            .truncationMode(.tail)
     }
 }
 
@@ -126,12 +140,20 @@ struct PopoverView: View {
         WidgetOrder.visible(model.state.preferences.popoverWidgets, allowed: PopoverCatalog.availableIDs)
     }
     var list: [String] { PopoverCatalog.visible(widgetOrder, calibrating: model.calibrationActive) }
+    private var readoutNeedsAttention: Bool {
+        let now = model.now()
+        return model.readoutStatus(now: now) != .current || model.readoutAttemptFailed || model.readoutNeedsRetry(now: now)
+    }
     var body: some View {
         VStack(spacing: 0) {
             PopoverHeader(model: model, showMain: showMain)
-            BatteryReadoutLine(model: model)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 8)
+            // A current reading is implied by the header itself; the freshness line appears only
+            // when there is something to say (delayed, unavailable, failed or offering Retry).
+            if readoutNeedsAttention {
+                BatteryReadoutLine(model: model)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+            }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {
                     NoticeBanners(model: model)
@@ -167,6 +189,7 @@ struct PopoverView: View {
                     }
                 }
                 .padding(.horizontal, 12).padding(.bottom, 8)
+                .environment(\.cardDensity, .compact)
                 .animation(reduce ? nil : Motion.tab, value: editing)
                 .animation(reduce ? nil : Motion.tab, value: list)
             }
@@ -185,7 +208,7 @@ struct PopoverView: View {
             .accessibilityLabel("Edit popover")
             .accessibilityAction { Motion.run(reduce) { model.popoverEditing = true } }
         }
-        .background(model.state.preferences.theme == "dark" ? Color(white: 0.12) : Color(nsColor: .windowBackgroundColor))
+        .background(ThemedBackdrop())
         .preferredColorScheme(model.state.preferences.theme == "system" ? nil : model.state.preferences.theme == "light" ? .light : .dark)
         .tint(model.accentColor)
         .environment(\.cardAccent, model.accentColor)
@@ -281,7 +304,33 @@ struct BatteryReadoutLine: View {
 struct StatusWidget: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.cardDensity) private var density
     var body: some View {
+        if density == .compact { compactBody } else { regularBody }
+    }
+    /// The popover header already names the state, so the compact card leads with the reason.
+    private var compactBody: some View {
+        let status = model.statusReadout
+        let symbols = StatusIcon.symbol(for: model.liveState, powerSource: model.powerSourceReadout)
+        return HStack(alignment: .top, spacing: DS.Space.m) {
+            Image(systemName: symbols.base)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(model.accentColor)
+                .frame(width: 22)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(status.title).font(DS.Font.compactCardTitle)
+                Text(status.explanation).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(DS.Space.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface()
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Status. \(status.title). \(status.explanation)")
+    }
+    @ViewBuilder private var regularBody: some View {
         let state = model.liveState
         let powerSource = model.powerSourceReadout
         let status = model.statusReadout

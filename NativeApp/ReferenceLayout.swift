@@ -1,6 +1,41 @@
 import SwiftUI
 import AppKit
 
+/// The window's navigation: seven sections, some with sub-pages. Every older tab id (deep links,
+/// Feature Finder, ⌘, and saved state) still resolves, so a sub-page is reachable directly.
+struct NavSection: Identifiable {
+    let id: String
+    let title: String
+    let symbol: String
+    let subtitle: String
+    let tabs: [(id: String, title: String)]
+
+    static let all: [NavSection] = [
+        .init(id: "dashboard", title: "Dashboard", symbol: "square.grid.2x2", subtitle: "Your battery at a glance.", tabs: [("dashboard", "Dashboard")]),
+        .init(id: "insights", title: "Insights", symbol: "chart.line.uptrend.xyaxis", subtitle: "How you charge, and how the battery is ageing.", tabs: [("insights", "Insights")]),
+        .init(id: "charge", title: "Charging", symbol: "battery.100percent.bolt", subtitle: "Charge limit, longevity, heat protection and calibration.", tabs: [("charge", "Charge Control"), ("magsafe", "MagSafe LED")]),
+        .init(id: "energy", title: "Power & Sleep", symbol: "leaf", subtitle: "Power modes, energy use and what happens while the Mac sleeps.", tabs: [("energy", "Energy"), ("sleep", "Sleep")]),
+        .init(id: "schedule", title: "Automation", symbol: "calendar.badge.clock", subtitle: "Scheduled actions, Shortcuts and automation links.", tabs: [("schedule", "Schedules"), ("shortcuts", "Shortcuts & Links")]),
+        .init(id: "general", title: "Settings", symbol: "gearshape", subtitle: "How ChargeGarden looks and behaves.", tabs: [("general", "General"), ("appearance", "Appearance"), ("menubar", "Menu Bar"), ("popover", "Popover")]),
+        .init(id: "help", title: "Help", symbol: "questionmark.circle", subtitle: "Find any feature, export diagnostics and get support.", tabs: [("features", "Feature Finder"), ("help", "Diagnostics")])
+    ]
+
+    /// Older ids that now share a page with a newer one.
+    static func canonical(_ tab: String) -> String {
+        switch tab {
+        case "care": return "charge"
+        case "other": return "appearance"
+        case "automation": return "schedule"
+        default: return tab
+        }
+    }
+    /// The section that owns a tab; unknown ids land on Help, as the old default page did.
+    static func section(for tab: String) -> NavSection {
+        let tab = canonical(tab)
+        return all.first { $0.tabs.contains { $0.id == tab } } ?? all.last!
+    }
+}
+
 struct ReferenceAppView: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -13,13 +48,15 @@ struct ReferenceAppView: View {
                 PopoverView(model: model)
             } else {
                 HStack(spacing: 0) {
-                    sidebar.frame(width: 215)
+                    sidebar.frame(width: 220)
                     Divider()
                     VStack(spacing: 0) {
                         ScrollView {
-                            page.padding(24).frame(maxWidth: .infinity, alignment: .topLeading)
+                            page.padding(.horizontal, 28).padding(.top, 24).padding(.bottom, 28)
+                                .frame(maxWidth: 1120, alignment: .topLeading)
+                                .frame(maxWidth: .infinity, alignment: .top)
                         }
-                        .id(model.selectedTab)
+                        .id(NavSection.canonical(model.selectedTab))
                         .transition(Motion.Transition.page)
                         statusFooter
                     }
@@ -28,112 +65,101 @@ struct ReferenceAppView: View {
                     .sheet(isPresented: Binding(get: { !model.state.preferences.onboardingCompleted }, set: { shown in if !shown && !model.state.preferences.onboardingCompleted { model.customize { $0.onboardingCompleted = true } } })) { OnboardingView(model: model) }
             }
         }
-        .background(model.state.preferences.theme == "dark" ? Color(white: 0.12) : Color(nsColor: .windowBackgroundColor))
+        .background(ThemedBackdrop())
         .preferredColorScheme(model.state.preferences.theme == "system" ? nil : model.state.preferences.theme == "light" ? .light : .dark)
         .tint(model.accentColor)
         .environment(\.cardAccent, model.accentColor)
     }
     var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
+            SidebarBrand(model: model)
+                .padding(.horizontal, 14).padding(.top, 16).padding(.bottom, 12)
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    nav("Dashboard", "square.grid.2x2", "dashboard")
-
-                    heading("Battery Care")
-                    nav("Charge Control", "battery.100percent.bolt", "charge")
-                    nav("Battery Insights", "chart.line.uptrend.xyaxis", "insights")
-                    nav("MagSafe LED", "lightbulb", "magsafe")
-
-                    heading("Power & Sleep")
-                    nav("Energy & Power Modes", "leaf", "energy")
-                    nav("Sleep Behavior", "moon", "sleep")
-
-                    heading("Automation")
-                    nav("Schedules", "calendar.badge.clock", "schedule")
-                    nav("Shortcuts & Links", "command", "shortcuts")
-
-                    heading("App Settings")
-                    nav("General", "gearshape", "general")
-                    nav("Appearance", "paintpalette", "appearance")
-                    nav("Menu Bar", "menubar.rectangle", "menubar")
-                    nav("Menu Bar Popover", "rectangle.3.group", "popover")
-
-                    heading("Help")
-                    nav("Feature Finder", "list.bullet.rectangle", "features")
-                    nav("Help & Diagnostics", "questionmark.circle", "help")
+                    ForEach(NavSection.all) { section in nav(section) }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 14)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
             }
-            Divider()
+            Spacer(minLength: 0)
+            Divider().opacity(0.6)
             Button { NSApplication.shared.terminate(nil) } label: {
                 Label("Quit ChargeGarden", systemImage: "power")
+                    .font(.system(size: 12))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(8)
+                    .padding(.horizontal, 10).padding(.vertical, 8)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .padding(8)
+            .padding(.horizontal, 10).padding(.vertical, 8)
         }
-        .background(model.state.preferences.reduceTransparency ? Color(nsColor: .windowBackgroundColor) : Color.primary.opacity(0.035))
+        .background(model.state.preferences.reduceTransparency ? Color(nsColor: .windowBackgroundColor) : Color.primary.opacity(0.03))
     }
-    func heading(_ title: String) -> some View {
-        Text(title)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .accessibilityAddTraits(.isHeader)
-            .padding(.top, 11)
-            .padding(.bottom, 2)
-            .padding(.leading, 10)
-    }
-    func nav(_ title: String, _ symbol: String, _ id: String) -> some View {
-        let selected = model.selectedTab == id ||
-            (id == "appearance" && model.selectedTab == "other") ||
-            (id == "charge" && model.selectedTab == "care") ||
-            (id == "schedule" && model.selectedTab == "automation")
-        return Button { Motion.run(reduceMotion) { model.selectedTab = id } } label: {
-            HStack(spacing: 8) {
-                Image(systemName: symbol)
+    func nav(_ section: NavSection) -> some View {
+        let selected = NavSection.section(for: model.selectedTab).id == section.id
+        return Button { Motion.run(reduceMotion) { model.selectedTab = section.tabs[0].id } } label: {
+            HStack(spacing: 10) {
+                Image(systemName: section.symbol)
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(selected ? model.accentColor : .secondary)
-                    .frame(width: 18)
-                Text(title)
+                    .frame(width: 20)
+                Text(section.title)
                     .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.85))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 10)
-            .padding(.vertical, 7)
+            .padding(.vertical, 8)
             .background {
                 if selected {
-                    RoundedRectangle(cornerRadius: 7)
-                        .fill(Color.primary.opacity(0.12))
-                        .overlay(alignment: .leading) {
-                            Capsule()
-                                .fill(model.accentColor)
-                                .frame(width: 3, height: 14)
-                                .padding(.leading, 2)
-                        }
+                    RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
+                        .fill(model.accentColor.opacity(0.16))
                         .matchedGeometryEffect(id: "sidebarActive", in: sidebarSelection)
                 }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(section.title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
     @ViewBuilder var page: some View {
+        let tab = NavSection.canonical(model.selectedTab)
+        let section = NavSection.section(for: tab)
         VStack(alignment: .leading, spacing: 20) {
-            switch model.selectedTab {
-            case "dashboard": WidgetDashboard(model: model)
+            if section.id != "dashboard" {
+                PageHeader(title: section.title, subtitle: section.subtitle) {
+                    if section.tabs.count > 1 {
+                        Picker("Page", selection: Binding(get: { tab }, set: { value in Motion.run(reduceMotion) { model.selectedTab = value } })) {
+                            ForEach(section.tabs, id: \.id) { Text($0.title).tag($0.id) }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+                }
+            }
+            if tab == "dashboard" {
+                WidgetDashboard(model: model)
+            } else {
+                settingsPage(tab).toggleStyle(SettingsSwitchStyle())
+            }
+        }
+    }
+    @ViewBuilder func settingsPage(_ tab: String) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            switch tab {
             case "insights": InsightsPage(model: model)
             case "features": FeatureDirectory(model: model)
-            case "charge", "care": ChargeReferenceSettings(model: model)
+            case "charge": ChargeReferenceSettings(model: model)
             case "sleep": AdvancedSleepSettings(model: model)
             case "energy": VStack(spacing: 20) { PowerModeWidget(model: model, forceExpanded: true); EnergyWidget(model: model); EnergyOptions(model: model) }
-            case "schedule", "automation": AutomationSettings(model: model, section: "schedule")
+            case "schedule": AutomationSettings(model: model, section: "schedule")
             case "shortcuts": AutomationSettings(model: model, section: "shortcuts")
             case "menubar": MenuBarSettings(model: model)
             case "popover": WidgetSettings(model: model)
-            case "other", "appearance": AppearanceSettings(model: model)
+            case "appearance": AppearanceSettings(model: model)
             case "magsafe": MagSafeSettingsPage(model: model)
             case "general": GeneralSettings(model: model)
             default: SupportSettings(model: model)
@@ -141,19 +167,22 @@ struct ReferenceAppView: View {
         }
     }
     var statusFooter: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Divider()
+        VStack(alignment: .leading, spacing: 6) {
+            Divider().opacity(0.6)
             if model.competingController {
                 Label("AlDente is also running. Quit it so ChargeGarden can control charging reliably.", systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption).foregroundStyle(.orange).padding(.horizontal, 16)
+                    .font(.caption).foregroundStyle(.orange).padding(.horizontal, 20)
             }
-            HStack(alignment: .top) {
-                Image(systemName: model.ready ? "checkmark.circle" : "info.circle").foregroundStyle(model.ready ? model.accentColor : .secondary)
-                Text(model.message).font(.caption).lineLimit(3).textSelection(.enabled)
+            HStack(alignment: .center, spacing: 8) {
+                Circle()
+                    .fill(model.ready ? (model.helperCurrent ? model.accentColor : Color.orange) : Color.secondary)
+                    .frame(width: 7, height: 7)
+                    .accessibilityHidden(true)
+                Text(model.message).font(.caption).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
                 Spacer()
-                if !model.helperCurrent { Button(model.ready ? "Update helper…" : "Install helper…") { confirmingHelperUpdate = true }.disabled(model.busy || !model.battery.available) }
                 if model.busy { ProgressView().controlSize(.small) }
-            }.padding(.horizontal, 16).padding(.bottom, 12)
+                if !model.helperCurrent { Button(model.ready ? "Update helper…" : "Install helper…") { confirmingHelperUpdate = true }.controlSize(.small).disabled(model.busy || !model.battery.available) }
+            }.padding(.horizontal, 20).padding(.bottom, 10).padding(.top, 2)
             .alert("Install or Update Charging Helper?", isPresented: $confirmingHelperUpdate) {
                 Button("Cancel", role: .cancel) {}
                 Button("Install / Update") { Task { await model.install() } }
@@ -161,6 +190,35 @@ struct ReferenceAppView: View {
         }
     }
     func showMain() { DashboardWindowController.shared.show(model: model) }
+}
+
+/// Window background that follows the resolved colour scheme (System, Light or Dark).
+struct ThemedBackdrop: View {
+    @Environment(\.colorScheme) private var colorScheme
+    var body: some View { DS.windowBackground(dark: colorScheme == .dark).ignoresSafeArea() }
+}
+
+/// App identity and the live state at the top of the sidebar, so every page shows the battery.
+struct SidebarBrand: View {
+    @ObservedObject var model: BatteryModel
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "leaf.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 32, height: 32)
+                .background(LinearGradient(colors: [model.accentColor, model.accentColor.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                            in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("ChargeGarden").font(.system(size: 13, weight: .semibold))
+                Text(BatteryReadoutCopy.percentageText(percent: model.battery.percent, available: model.battery.available) + " · " + model.statusTitle)
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .contentTransition(.numericText())
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
 }
 struct WindowLayoutProbe: NSViewRepresentable {
     var restore: Bool

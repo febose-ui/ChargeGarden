@@ -87,19 +87,20 @@ struct WidgetDashboard: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editing = false
-    private static let editable = WidgetDefinition.all.filter { $0.id != "calibration" }
+    /// Charge control and status live in the hero card above the grid, so they aren't grid widgets.
+    static let heroIDs: Set<String> = ["charge", "status"]
+    private static let editable = WidgetDefinition.all.filter { $0.id != "calibration" && !heroIDs.contains($0.id) }
     private static let editableIDs = Set(editable.map(\.id))
     private var widgetOrder: [String] {
         WidgetOrder.visible(model.state.preferences.widgetOrder, allowed: Self.editableIDs)
             .filter { !model.state.preferences.hiddenWidgets.contains($0) }
     }
-    var shown: [String] { PopoverCatalog.visible(widgetOrder, calibrating: model.calibrationActive) }
+    /// Calibration is shown above the hero while it runs, so the grid never repeats it.
+    var shown: [String] { widgetOrder.filter { $0 != "calibration" } }
     var body: some View {
         let available = Self.editable.filter { !widgetOrder.contains($0.id) }
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("Dashboard").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                Spacer()
+        VStack(alignment: .leading, spacing: DS.Space.l) {
+            PageHeader(title: "Dashboard", subtitle: nil) {
                 Menu {
                     ForEach(available) { item in
                         Button { show(item.id) } label: { Label(item.title, systemImage: item.symbol) }
@@ -114,14 +115,18 @@ struct WidgetDashboard: View {
                 }
             }
             NoticeBanners(model: model)
-            ActiveModesStrip(model: model)
+            if model.calibrationActive { CalibrationWidget(model: model) }
+            ChargeWidget(model: model, hero: true)
             PowerFlowBar(model: model)
+            if !shown.isEmpty {
+                Text("Widgets").font(DS.Font.sectionLabel).foregroundStyle(.secondary).padding(.top, DS.Space.xs)
+            }
             if shown.isEmpty {
                 CareCard(title: "Your dashboard is empty", symbol: "square.grid.2x2") {
                     Text("Use Add Widget to choose what to show.").foregroundStyle(.secondary)
                 }
             }
-            LazyVGrid(columns: [GridItem(.flexible(), alignment: .top), GridItem(.flexible(), alignment: .top)], alignment: .leading, spacing: 16) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: DS.Space.l, alignment: .top), GridItem(.flexible(), alignment: .top)], alignment: .leading, spacing: DS.Space.l) {
                 ForEach(shown, id: \.self) { id in
                     VStack(alignment: .leading, spacing: 5) {
                         if editing && id != "calibration" {
@@ -174,6 +179,8 @@ extension BatteryModel {
 struct ChargeWidget: View {
     @ObservedObject var model: BatteryModel
     var compact = false
+    /// The Dashboard's lead card: status, headline numbers and the charge controls in one place.
+    var hero = false
     @State private var enteredLimit: String?
     @State private var commandError: String?
     @State private var confirmingDischarge = false
@@ -185,6 +192,8 @@ struct ChargeWidget: View {
         Group {
             if compact {
                 compactControls
+            } else if hero {
+                heroControls
             } else {
                 fullControls
             }
@@ -239,6 +248,53 @@ struct ChargeWidget: View {
             }
             modeNotes
         }
+    }
+
+    private var heroControls: some View {
+        let status = model.statusReadout
+        return VStack(alignment: .leading, spacing: DS.Space.l) {
+            HStack(alignment: .center, spacing: DS.Space.xl) {
+                ChargeRing(model: model, size: 116)
+                VStack(alignment: .leading, spacing: 6) {
+                    ActiveModesStrip(model: model)
+                    Text(status.title)
+                        .font(.system(size: 24, weight: .bold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(status.explanation)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .accessibilityElement(children: .contain)
+            DashboardStats(model: model)
+            Divider().opacity(0.7)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: DS.Space.xl) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Charge limit").font(DS.Font.sectionLabel).foregroundStyle(.secondary)
+                        HStack(spacing: 10) { limitSlider; targetControls }
+                    }
+                    .frame(minWidth: 300)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Presets").font(DS.Font.sectionLabel).foregroundStyle(.secondary)
+                        ChargePresetBar(model: model, apply: applyLimit)
+                    }
+                    .frame(minWidth: 260)
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Charge limit").font(DS.Font.sectionLabel).foregroundStyle(.secondary)
+                    HStack(spacing: 10) { limitSlider; targetControls }
+                    ChargePresetBar(model: model, apply: applyLimit)
+                }
+            }
+            actions
+            modeNotes
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(DS.Space.xl - 2)
+        .cardSurface()
     }
 
     private var chargeSummary: some View {
@@ -417,6 +473,31 @@ struct ChargeWidget: View {
         if model.careValues["systemOverride"] as? Bool == true { Label("macOS is running a battery calibration", systemImage: "apple.logo").font(.caption).foregroundStyle(.orange) }
     }
 }
+/// The hero's headline numbers. Every value comes from the same readouts the menu bar uses, so
+/// an unknown value is a dash, never a zero, and a retained time estimate is not shown as live.
+struct DashboardStats: View {
+    @ObservedObject var model: BatteryModel
+    var body: some View {
+        let battery = model.battery
+        let sailing = model.activeSailingBand.map { Int($0.lowerBound) }
+        let time = model.systemTimeEstimateReadout().menuText
+        let pluggedIn = battery.available && battery.sourceKnown && battery.plugged
+        let timeValue = time != "—" ? time : (pluggedIn ? "On power" : "—")
+        let timeDetail: String? = time != "—" ? nil : (pluggedIn ? "No time estimate" : nil)
+        let health = model.metric("health")
+        let cycles = model.metric("cycles")
+        let mac = model.metric("system")
+        let adapter = model.metric("adapterPower")
+        let heat = model.care?.heatEnabled == true ? "Heat limit \(model.temperatureText(model.care?.maxTemperature))" : nil
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 110), spacing: DS.Space.s), count: 5), spacing: DS.Space.s) {
+            StatTile(label: "Limit", value: "\(model.currentLimit)%", detail: sailing.map { "Sails from \($0)%" } ?? "Charging stops here", symbol: "battery.75percent")
+            StatTile(label: "Time", value: timeValue, detail: timeDetail, symbol: "clock")
+            StatTile(label: "Health", value: health, detail: cycles == "—" ? nil : "\(cycles) cycles", symbol: "heart")
+            StatTile(label: "Temperature", value: model.metric("temperature"), detail: heat, symbol: "thermometer.medium")
+            StatTile(label: "Mac power", value: mac, detail: adapter == "—" ? nil : "Adapter \(adapter)", symbol: "bolt")
+        }
+    }
+}
 extension BatteryModel {
     /// Presentation-only health rows from the last successful snapshot. A later failed refresh
     /// keeps those values and changes only the note to "Last known"; a valid level-only sample
@@ -455,13 +536,7 @@ struct SpecificationsWidget: View {
     var cardNote: String? { healthNote ?? adapterNote }
     var body: some View {
         CareCard(title: type == "health" ? "Battery Health" : type == "adapter" ? "Power Adapter Specs" : "Battery Specs", symbol: type == "health" ? "heart" : type == "adapter" ? "powerplug" : "bolt") {
-            ForEach(Array(fields.enumerated()), id: \.offset) { _, item in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(item.0).foregroundStyle(.secondary)
-                    Spacer(minLength: 8)
-                    Text(item.1).monospacedDigit().fontWeight(.medium).multilineTextAlignment(.trailing).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                }.font(.caption)
-            }
+            SpecRows(rows: fields)
             if let note = cardNote { Text(note).font(.caption2).foregroundStyle(.secondary) }
         }
     }

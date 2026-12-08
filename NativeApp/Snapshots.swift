@@ -83,7 +83,7 @@ import AppKit
         @ViewBuilder var content: Content
         var body: some View {
             content
-                .background(theme == "dark" ? Color(white: 0.12) : Color(nsColor: .windowBackgroundColor))
+                .background(DS.windowBackground(dark: theme == "dark"))
                 .preferredColorScheme(theme == "light" ? .light : .dark)
                 .tint(accent)
                 .environment(\.cardAccent, accent)

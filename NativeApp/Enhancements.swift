@@ -617,9 +617,9 @@ struct ChargeRing: View {
 
             VStack(spacing: 0) {
                 Text(readout.percentageText)
-                    .font(.title3.weight(.semibold)).monospacedDigit()
+                    .font(size > 100 ? .system(size: size * 0.24, weight: .bold, design: .rounded).monospacedDigit() : .title3.weight(.semibold).monospacedDigit())
                     .contentTransition(.numericText())
-                Text(readout.ringTargetText).font(.caption2).foregroundStyle(.secondary)
+                Text(readout.ringTargetText).font(size > 100 ? .caption : .caption2).foregroundStyle(.secondary)
             }
         }
         .frame(width: size, height: size)
