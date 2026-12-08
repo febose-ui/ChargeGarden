@@ -26,6 +26,7 @@ import AppKit
         splitBarProperties()
         collectingProgressProperties()
         accessibleText()
+        popoverLayoutProperties()
         contrastProperties()
         levelGapRegression()
         chartSeriesCacheRegression()

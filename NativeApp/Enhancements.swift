@@ -270,6 +270,19 @@ private struct AnimatedBatteryCanvas: View, Animatable {
     }
 }
 
+enum BatteryBarLayout {
+    /// Inline battery text is redundant with the surrounding readouts. Once accessibility text
+    /// would no longer fit inside the fixed-height bar, the bar stays graphical instead of clipping it.
+    static func inlineTextFits(typeScale: CGFloat, compact: Bool) -> Bool {
+        let base: CGFloat = compact ? 10 : 11
+        let height: CGFloat = compact ? 24 : 18
+        let fits = base * typeScale + 3 <= height
+        // In the compact popover the labels are redundant with the header and target field, so
+        // they leave at accessibility sizes even before their vertical fit becomes marginal.
+        return fits && (!compact || typeScale <= 1.2)
+    }
+}
+
 /// Sleek animated battery pill with a liquid meniscus wave, energy shimmer, sailing band, and target pin.
 /// Animation runs only while `animate` is true and Reduce Motion is off, costing zero CPU when hidden.
 struct AnimatedBatteryBar: View {
@@ -284,6 +297,7 @@ struct AnimatedBatteryBar: View {
     var available = true
     var powerSourceKnown = true
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private struct Key: Equatable { let percent: Int; let limit: Double; let lower: Double?; let mode: BatteryVisualMode }
 
@@ -306,40 +320,46 @@ struct AnimatedBatteryBar: View {
                     liveAnimate: liveAnimate
                 )
 
-                // Compact live percentage + icon badge inside the battery bar
-                HStack(spacing: 4) {
-                    HStack(spacing: 3.5) {
-                        Image(systemName: available && powerSourceKnown ? (mode == .charging ? "bolt.fill" : mode == .holding ? "pause.fill" : "arrow.down.right") : "battery.50percent")
-                            .font(DS.Font.batteryIcon(compact: compact))
-                            .symbolEffect(.pulse, options: .repeating, isActive: liveAnimate && mode == .charging)
-                        Text(BatteryReadoutCopy.percentageText(percent: clamped, available: available))
-                            .font(DS.Font.batteryValue(compact: compact))
-                            .contentTransition(.numericText())
-                    }
-                    .foregroundStyle(fillFraction > 0.12 ? .white : .primary)
-                    .padding(.horizontal, fillFraction > 0.12 ? 6 : 2)
-                    .padding(.vertical, 1.5)
-                    .background(fillFraction > 0.12 ? Color.black.opacity(0.36) : Color.clear, in: Capsule())
-                    .overlay(Capsule().stroke(fillFraction > 0.12 ? Color.white.opacity(0.20) : Color.clear, lineWidth: 0.5))
+                // Compact live percentage + icon badge inside the battery bar. At very large
+                // accessibility text sizes these redundant labels step out rather than clipping.
+                if BatteryBarLayout.inlineTextFits(typeScale: DS.Font.typeScale(dynamicTypeSize), compact: compact) {
+                    HStack(spacing: 4) {
+                        HStack(spacing: 3.5) {
+                            Image(systemName: available && powerSourceKnown ? (mode == .charging ? "bolt.fill" : mode == .holding ? "pause.fill" : "arrow.down.right") : "battery.50percent")
+                                .dsFont(size: compact ? DS.Font.batteryIconCompactSize : DS.Font.batteryIconSize, weight: .bold)
+                                .symbolEffect(.pulse, options: .repeating, isActive: liveAnimate && mode == .charging)
+                            Text(BatteryReadoutCopy.percentageText(percent: clamped, available: available))
+                                .dsFont(size: compact ? DS.Font.batteryValueCompactSize : DS.Font.batteryValueSize, weight: .semibold, design: .rounded)
+                                .monospacedDigit()
+                                .contentTransition(.numericText())
+                        }
+                        .foregroundStyle(fillFraction > 0.12 ? .white : .primary)
+                        .padding(.horizontal, fillFraction > 0.12 ? 6 : 2)
+                        .padding(.vertical, 1.5)
+                        .background(fillFraction > 0.12 ? Color.black.opacity(0.36) : Color.clear, in: Capsule())
+                        .overlay(Capsule().stroke(fillFraction > 0.12 ? Color.white.opacity(0.20) : Color.clear, lineWidth: 0.5))
 
-                    Spacer()
-                    if !compact {
-                        Text("Limit \(Int(limit.rounded()))%")
-                            .font(DS.Font.batteryBadge(compact: false))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(Color.primary.opacity(0.06), in: Capsule())
-                    } else {
-                        Text(sailingLower.map { "\(Int($0.rounded()))–\(Int(limit.rounded()))%" } ?? "Limit \(Int(limit.rounded()))%")
-                            .font(DS.Font.batteryBadge(compact: true))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1)
-                            .background(Color.primary.opacity(0.06), in: Capsule())
+                        Spacer()
+                        if !compact {
+                            Text("Limit \(Int(limit.rounded()))%")
+                                .dsFont(size: DS.Font.batteryBadgeSize, weight: .medium)
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(Color.primary.opacity(0.06), in: Capsule())
+                        } else {
+                            Text(sailingLower.map { "\(Int($0.rounded()))–\(Int(limit.rounded()))%" } ?? "Limit \(Int(limit.rounded()))%")
+                                .dsFont(size: DS.Font.batteryBadgeCompactSize, weight: .medium)
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 1)
+                                .background(Color.primary.opacity(0.06), in: Capsule())
+                        }
                     }
+                    .padding(.horizontal, 5)
                 }
-                .padding(.horizontal, 5)
             }
             .frame(height: height)
             .animation(reduce ? nil : Motion.gauge, value: key)
@@ -686,22 +706,30 @@ struct ActiveModesStrip: View {
             lowPower: model.lowPowerBattery || model.lowPowerAdapter
         )
         if !keys.isEmpty {
-            HStack(spacing: 8) {
-                ForEach(keys, id: \.self) { key in
-                    let chip = Contrast.solid(Contrast.RGB(ActiveModes.color(key, accent: model.accentColor)), minimum: Contrast.text)
-                    Label(ActiveModes.title(key), systemImage: ActiveModes.symbol(key))
-                        .font(.caption.weight(.bold))
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .foregroundStyle(chip.ink.color)
-                        .background(LinearGradient(colors: [chip.fill.color, Hue.deep(chip.fill.color)], startPoint: .top, endPoint: .bottom), in: Capsule())
-                        .shadow(color: chip.fill.color.opacity(0.3), radius: 3, y: 1)
-                        .transition(reduce ? AnyTransition.opacity : .scale.combined(with: .opacity))
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: DS.Space.s) {
+                    ForEach(keys, id: \.self) { chip($0) }
+                }
+                VStack(alignment: .leading, spacing: DS.Space.s) {
+                    ForEach(keys, id: \.self) { chip($0) }
                 }
             }
             .animation(reduce ? nil : Motion.gentle, value: keys)
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Active modes: " + keys.map(ActiveModes.title).joined(separator: ", "))
         }
+    }
+
+    @ViewBuilder private func chip(_ key: String) -> some View {
+        let chip = Contrast.solid(Contrast.RGB(ActiveModes.color(key, accent: model.accentColor)), minimum: Contrast.text)
+        Label(ActiveModes.title(key), systemImage: ActiveModes.symbol(key))
+            .dsFont(size: DS.Font.captionSize, weight: .bold)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .foregroundStyle(chip.ink.color)
+            .background(LinearGradient(colors: [chip.fill.color, Hue.deep(chip.fill.color)], startPoint: .top, endPoint: .bottom), in: Capsule())
+            .shadow(color: chip.fill.color.opacity(0.3), radius: 3, y: 1)
+            .transition(reduce ? AnyTransition.opacity : .scale.combined(with: .opacity))
     }
 }
 

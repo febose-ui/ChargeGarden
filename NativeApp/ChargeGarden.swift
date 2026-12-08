@@ -50,21 +50,43 @@ enum DS {
         static let hairline: CGFloat = 1
     }
     enum Font {
-        static let pageTitle = SwiftUI.Font.system(size: 22, weight: .bold)
-        static let pageSubtitle = SwiftUI.Font.system(size: 13)
-        static let cardTitle = SwiftUI.Font.system(size: 13, weight: .semibold)
-        static let compactCardTitle = SwiftUI.Font.system(size: 12, weight: .semibold)
+        static let pageTitleSize: CGFloat = 22
+        static let pageSubtitleSize: CGFloat = 13
+        static let cardTitleSize: CGFloat = 13
+        static let compactCardTitleSize: CGFloat = 12
+        static let statValueSize: CGFloat = 19
+        static let statLabelSize: CGFloat = 11
+        static let sectionLabelSize: CGFloat = 11
+        static let cardHeadlineSize: CGFloat = 15
+        static let rowDetailSize: CGFloat = 12
+        static let captionSize: CGFloat = 11
+        static let caption2Size: CGFloat = 10
+        static let popoverValueSize: CGFloat = 24
+        static let popoverRowSize: CGFloat = 11.5
+        static let actionLabelSize: CGFloat = 12
+        static let actionLabelSmallSize: CGFloat = 11.5
+        static let batteryIconCompactSize: CGFloat = 8.5
+        static let batteryIconSize: CGFloat = 9.5
+        static let batteryValueCompactSize: CGFloat = 10
+        static let batteryValueSize: CGFloat = 11
+        static let batteryBadgeCompactSize: CGFloat = 9
+        static let batteryBadgeSize: CGFloat = 10
+
+        static let pageTitle = SwiftUI.Font.system(size: pageTitleSize, weight: .bold)
+        static let pageSubtitle = SwiftUI.Font.system(size: pageSubtitleSize)
+        static let cardTitle = SwiftUI.Font.system(size: cardTitleSize, weight: .semibold)
+        static let compactCardTitle = SwiftUI.Font.system(size: compactCardTitleSize, weight: .semibold)
         static let hero = SwiftUI.Font.system(size: 46, weight: .bold, design: .rounded).monospacedDigit()
-        static let statValue = SwiftUI.Font.system(size: 19, weight: .bold, design: .rounded).monospacedDigit()
-        static let statLabel = SwiftUI.Font.system(size: 11, weight: .medium)
-        static let sectionLabel = SwiftUI.Font.system(size: 11, weight: .semibold)
-        static let cardHeadline = SwiftUI.Font.system(size: 15, weight: .semibold)
-        static let rowDetail = SwiftUI.Font.system(size: 12)
+        static let statValue = SwiftUI.Font.system(size: statValueSize, weight: .bold, design: .rounded).monospacedDigit()
+        static let statLabel = SwiftUI.Font.system(size: statLabelSize, weight: .medium)
+        static let sectionLabel = SwiftUI.Font.system(size: sectionLabelSize, weight: .semibold)
+        static let cardHeadline = SwiftUI.Font.system(size: cardHeadlineSize, weight: .semibold)
+        static let rowDetail = SwiftUI.Font.system(size: rowDetailSize)
         static let sidebarRowSize: CGFloat = 13
         static let chartHeadline = SwiftUI.Font.system(size: 32, weight: .bold, design: .rounded)
         static let chartCaption = SwiftUI.Font.system(size: 15, weight: .medium, design: .rounded)
-        static let popoverValue = SwiftUI.Font.system(size: 24, weight: .bold, design: .rounded).monospacedDigit()
-        static let popoverRow = SwiftUI.Font.system(size: 11.5, weight: .semibold)
+        static let popoverValue = SwiftUI.Font.system(size: popoverValueSize, weight: .bold, design: .rounded).monospacedDigit()
+        static let popoverRow = SwiftUI.Font.system(size: popoverRowSize, weight: .semibold)
         static let gaugeValue = SwiftUI.Font.system(size: 24, weight: .bold)
         static let heroStatus = SwiftUI.Font.system(size: 28, weight: .bold, design: .rounded)
         static let flowTile = SwiftUI.Font.system(size: 11, weight: .bold)
@@ -74,16 +96,41 @@ enum DS {
         static let presetBadge = SwiftUI.Font.system(size: 10, weight: .bold)
         static let diagnostics = SwiftUI.Font.system(size: 10, design: .monospaced)
         /// Compact battery-bar typography; the size steps are one visual family, not ad hoc values.
-        static func batteryIcon(compact: Bool) -> SwiftUI.Font { SwiftUI.Font.system(size: compact ? 8.5 : 9.5, weight: .bold) }
-        static func batteryValue(compact: Bool) -> SwiftUI.Font { SwiftUI.Font.system(size: compact ? 10 : 11, weight: .semibold, design: .rounded).monospacedDigit() }
-        static func batteryBadge(compact: Bool) -> SwiftUI.Font { SwiftUI.Font.system(size: compact ? 9 : 10, weight: .medium).monospacedDigit() }
+        static func batteryIcon(compact: Bool) -> SwiftUI.Font { SwiftUI.Font.system(size: compact ? batteryIconCompactSize : batteryIconSize, weight: .bold) }
+        static func batteryValue(compact: Bool) -> SwiftUI.Font { SwiftUI.Font.system(size: compact ? batteryValueCompactSize : batteryValueSize, weight: .semibold, design: .rounded).monospacedDigit() }
+        static func batteryBadge(compact: Bool) -> SwiftUI.Font { SwiftUI.Font.system(size: compact ? batteryBadgeCompactSize : batteryBadgeSize, weight: .medium).monospacedDigit() }
         static let sessionBadge = SwiftUI.Font.system(size: 9, weight: .bold)
         static let snapshotLabel = SwiftUI.Font.system(size: 8)
         static let codeCaption = SwiftUI.Font.system(.caption, design: .monospaced)
         static let emptyBadgeSymbol = SwiftUI.Font.system(size: 13, weight: .semibold)
         static let statBadgeSymbol = SwiftUI.Font.system(size: 10, weight: .bold)
-        static func actionLabel(small: Bool) -> SwiftUI.Font { SwiftUI.Font.system(size: small ? 11.5 : 12, weight: .semibold) }
+        static func actionLabel(small: Bool) -> SwiftUI.Font { SwiftUI.Font.system(size: small ? actionLabelSmallSize : actionLabelSize, weight: .semibold) }
         static func symbolGlyph(tileSize: CGFloat) -> SwiftUI.Font { SwiftUI.Font.system(size: tileSize * 0.5, weight: .semibold) }
+
+        /// Dynamic Type does not scale fonts automatically in a macOS SwiftUI view. These compact-surface
+        /// proportions keep text meaningfully larger without letting one label consume the whole popover;
+        /// they are applied manually when the environment carries an accessibility size.
+        static func typeScale(_ size: DynamicTypeSize) -> CGFloat {
+            switch size {
+            case .xSmall: return 0.82
+            case .small: return 0.88
+            case .medium: return 0.94
+            case .large: return 1
+            case .xLarge: return 1.06
+            case .xxLarge: return 1.12
+            case .xxxLarge: return 1.18
+            case .accessibility1: return 1.25
+            case .accessibility2: return 1.35
+            case .accessibility3: return 1.45
+            case .accessibility4: return 1.55
+            case .accessibility5: return 1.65
+            @unknown default: return 1
+            }
+        }
+        static func scaled(size: CGFloat, weight: SwiftUI.Font.Weight = .regular, design: SwiftUI.Font.Design = .default,
+                           dynamicTypeSize: DynamicTypeSize) -> SwiftUI.Font {
+            SwiftUI.Font.system(size: size * typeScale(dynamicTypeSize), weight: weight, design: design)
+        }
     }
     /// Window and card backgrounds. Cards sit one step above the window in both themes, so
     /// elevation reads from contrast rather than heavy shadows.
@@ -91,6 +138,24 @@ enum DS {
     static func cardFill(dark: Bool) -> Color { dark ? Color(white: 0.165) : .white }
     static func hairline(dark: Bool) -> Color { dark ? Color.white.opacity(0.08) : Color.black.opacity(0.075) }
     static func insetFill(dark: Bool) -> Color { dark ? Color.white.opacity(0.055) : Color.black.opacity(0.035) }
+}
+
+
+private struct AccessibilityScaledFont: ViewModifier {
+    var size: CGFloat
+    var weight: SwiftUI.Font.Weight = .regular
+    var design: SwiftUI.Font.Design = .default
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    func body(content: Content) -> some View {
+        content.font(DS.Font.scaled(size: size, weight: weight, design: design, dynamicTypeSize: dynamicTypeSize))
+    }
+}
+
+extension View {
+    /// A design-token font that still honours an accessibility Dynamic Type size on macOS.
+    func dsFont(size: CGFloat, weight: SwiftUI.Font.Weight = .regular, design: SwiftUI.Font.Design = .default) -> some View {
+        modifier(AccessibilityScaledFont(size: size, weight: weight, design: design))
+    }
 }
 
 /// Every kind of information has its own colour, used the same way everywhere: card headers,
@@ -333,7 +398,8 @@ struct CareCard<Content: View>: View {
         VStack(alignment: .leading, spacing: compact ? DS.Space.s + 2 : DS.Space.m) {
             HStack(spacing: DS.Space.s) {
                 SymbolTile(symbol: symbol, size: compact ? 20 : 24, color: color)
-                Text(title).font(compact ? DS.Font.compactCardTitle : DS.Font.cardTitle)
+                Text(title)
+                    .dsFont(size: compact ? DS.Font.compactCardTitleSize : DS.Font.cardTitleSize, weight: .semibold)
                     .accessibilityAddTraits(.isHeader)
             }
             content().environment(\.cardHue, color)
@@ -367,8 +433,8 @@ struct EmptyState: View {
                 .background(badge.color, in: Circle())
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(message).font(.callout).fixedSize(horizontal: false, vertical: true)
-                if let hint { Text(hint).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                Text(message).dsFont(size: DS.Font.rowDetailSize).fixedSize(horizontal: false, vertical: true)
+                if let hint { Text(hint).dsFont(size: DS.Font.captionSize).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             }
             Spacer(minLength: 0)
         }
@@ -391,7 +457,7 @@ struct SpecRows: View {
                     Text(item.1).monospacedDigit().fontWeight(.medium).multilineTextAlignment(.trailing)
                         .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 }
-                .font(.caption)
+                .dsFont(size: DS.Font.captionSize)
                 .padding(.vertical, 6)
                 if index < rows.count - 1 {
                     Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1)
@@ -437,6 +503,7 @@ struct PillButtonStyle: ButtonStyle {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.controlSize) private var controlSize
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     func makeBody(configuration: Configuration) -> some View {
         let dark = colorScheme == .dark
         let color = configuration.role == .destructive ? Hue.automation : (self.color ?? cardHue ?? Hue.settings)
@@ -447,10 +514,13 @@ struct PillButtonStyle: ButtonStyle {
         Group {
             if small { configuration.label.labelStyle(.titleOnly) } else { configuration.label.labelStyle(.titleAndIcon) }
         }
-            .font(DS.Font.actionLabel(small: small))
-            .lineLimit(1)
+            .dsFont(size: small ? DS.Font.actionLabelSmallSize : DS.Font.actionLabelSize, weight: .semibold)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, small ? 10 : 12)
             .padding(.vertical, small ? 5 : 6)
+            .frame(minHeight: small ? 24 : 26)
             .foregroundStyle(prominent ? solid.ink.color : ink.color)
             .background {
                 if prominent {

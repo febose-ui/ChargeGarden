@@ -142,6 +142,33 @@ func collectingProgressProperties() {
     expect(CollectingProgress.counts(done: 30, total: 21) == (21, 21, 1), "progress: over the total is full, never more")
 }
 
+
+/// Popover calm-pass invariants: row metrics share the token grid, accessibility sizes choose
+/// stacked controls rather than squeezed rows, manual type scaling stays ordered, and redundant
+/// battery-bar labels disappear before they can clip.
+func popoverLayoutProperties() {
+    expect(PopoverLayout.horizontalPadding == DS.Space.m, "popover: horizontal padding uses the shared medium space token")
+    expect(PopoverLayout.sectionSpacing == DS.Space.s && PopoverLayout.rowSpacing == DS.Space.s, "popover: section and row gaps use the shared small space token")
+    for value in [PopoverLayout.controlRowHeight, PopoverLayout.meterRowHeight, PopoverLayout.editRowHeight] {
+        expect(value > 0 && value.isFinite && value.truncatingRemainder(dividingBy: 4) == 0, "popover: row heights stay on the 4 pt grid (\(value))")
+    }
+    expect(!PopoverLayout.stacksControls(for: .large) && !PopoverLayout.stacksControls(for: .xxxLarge), "popover: ordinary text sizes keep compact controls on one row")
+    for size in [DynamicTypeSize.accessibility1, .accessibility2, .accessibility3, .accessibility4, .accessibility5] {
+        expect(PopoverLayout.stacksControls(for: size), "popover: accessibility text size \(size) stacks compact controls")
+    }
+    let ordered: [DynamicTypeSize] = [.xSmall, .small, .medium, .large, .xLarge, .xxLarge, .xxxLarge, .accessibility1, .accessibility2, .accessibility3, .accessibility4, .accessibility5]
+    let scales = ordered.map(DS.Font.typeScale)
+    expect(scales.allSatisfy { $0.isFinite && $0 > 0 }, "popover: every type scale is finite and positive")
+    expect(zip(scales, scales.dropFirst()).allSatisfy { $0 < $1 }, "popover: type scales strictly increase (\(scales))")
+    expect(scales[3] == 1, "popover: large is the unscaled baseline")
+    expect(BatteryBarLayout.inlineTextFits(typeScale: 1, compact: true), "battery bar: default compact text fits")
+    expect(BatteryBarLayout.inlineTextFits(typeScale: 1, compact: false), "battery bar: default regular text fits")
+    expect(BatteryBarLayout.inlineTextFits(typeScale: DS.Font.typeScale(.xxxLarge), compact: true), "battery bar: compact text remains through ordinary large text")
+    expect(!BatteryBarLayout.inlineTextFits(typeScale: DS.Font.typeScale(.accessibility1), compact: true), "battery bar: redundant compact text steps out at accessibility sizes")
+    expect(BatteryBarLayout.inlineTextFits(typeScale: DS.Font.typeScale(.accessibility2), compact: false), "battery bar: regular text still fits at accessibility2")
+    expect(!BatteryBarLayout.inlineTextFits(typeScale: DS.Font.typeScale(.accessibility3), compact: false), "battery bar: regular text steps out before accessibility3 clips it")
+}
+
 @MainActor func accessibleText() {
     expect(StatTile.spokenValue(value: "2.0 h", detail: nil) == "2.0 hours", "tile: hours spoken in words")
     expect(StatTile.spokenValue(value: "—", detail: "676 cycles") == "not available, 676 cycles", "tile: a dash is spoken as not available")
