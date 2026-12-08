@@ -65,6 +65,8 @@ struct InsightsPage: View {
     @ObservedObject private var history: TelemetryHistory
     @ObservedObject private var daily: DailyStatsStore
     @Environment(\.colorScheme) private var colorScheme
+    private static let sessionBadgeSize: CGFloat = 18
+    private static let sessionSeparatorLeading = sessionBadgeSize + DS.Space.s
     @State private var deadline = Date().addingTimeInterval(8 * 3600)
     @State private var exportRange: TelemetryExportRange = .day
     @State private var exportMessage = ""
@@ -122,7 +124,7 @@ struct InsightsPage: View {
                         HStack {
                             Image(systemName: session.end == nil ? "bolt.fill" : "bolt")
                                 .font(DS.Font.sessionBadge).foregroundStyle(.white)
-                                .frame(width: 18, height: 18)
+                                .frame(width: Self.sessionBadgeSize, height: Self.sessionBadgeSize)
                                 .background(LinearGradient(colors: [Hue.charge, Hue.deep(Hue.charge)], startPoint: .top, endPoint: .bottom), in: Circle())
                                 .opacity(session.end == nil ? 1 : 0.7)
                                 .accessibilityHidden(true)
@@ -132,9 +134,9 @@ struct InsightsPage: View {
                             if let watts = session.averageChargeWatts { Text(String(format: "%.0f W", watts)).monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 38, alignment: .trailing) }
                         }
                         .font(.callout)
-                        .padding(.vertical, 5)
+                        .padding(.vertical, DS.Inset.rowVertical)
                         if index < list.count - 1 {
-                            Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1).padding(.leading, 26)
+                            Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1).padding(.leading, Self.sessionSeparatorLeading)
                         }
                     }
                 }

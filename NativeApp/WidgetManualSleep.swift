@@ -38,7 +38,7 @@ struct ManualSleepWidget: View {
                 Text("Prevent sleep for").font(.headline)
                 Stepper("\(customMinutes / 60) h \(customMinutes % 60) min", value: $customMinutes, in: 5...1440, step: 5)
                 HStack { Spacer(); Button("Cancel") { choosingCustom = false }; Button("Start") { choosingCustom = false; start(customMinutes) }.buttonStyle(.borderedProminent) }
-            }.padding(16).frame(width: 260)
+            }.padding(DS.Space.l).frame(width: 260)
         }
     }
     func start(_ minutes: Int) { Task { await model.manualSleep(true, minutes: minutes) } }

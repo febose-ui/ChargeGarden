@@ -271,6 +271,16 @@ private struct AnimatedBatteryCanvas: View, Animatable {
 }
 
 enum BatteryBarLayout {
+    // The battery silhouette has its own sub-grid: these tiny insets position text inside a
+    // fixed-height pictogram, so they are component geometry rather than shared page spacing.
+    static let inlineHorizontalInset: CGFloat = 5
+    static let inlinePillFillThreshold = 0.12
+    static let inlineFilledHorizontalInset: CGFloat = 6
+    static let inlineEmptyHorizontalInset: CGFloat = 2
+    static let inlineVerticalInset: CGFloat = 1.5
+    static let badgeHorizontalInset: CGFloat = 5
+    static let badgeCompactHorizontalInset: CGFloat = 4
+    static let badgeVerticalInset: CGFloat = 1
     /// Inline battery text is redundant with the surrounding readouts. Once accessibility text
     /// would no longer fit inside the fixed-height bar, the bar stays graphical instead of clipping it.
     static func inlineTextFits(typeScale: CGFloat, compact: Bool) -> Bool {
@@ -333,11 +343,11 @@ struct AnimatedBatteryBar: View {
                                 .monospacedDigit()
                                 .contentTransition(.numericText())
                         }
-                        .foregroundStyle(fillFraction > 0.12 ? .white : .primary)
-                        .padding(.horizontal, fillFraction > 0.12 ? 6 : 2)
-                        .padding(.vertical, 1.5)
-                        .background(fillFraction > 0.12 ? Color.black.opacity(0.36) : Color.clear, in: Capsule())
-                        .overlay(Capsule().stroke(fillFraction > 0.12 ? Color.white.opacity(0.20) : Color.clear, lineWidth: 0.5))
+                        .foregroundStyle(fillFraction > BatteryBarLayout.inlinePillFillThreshold ? .white : .primary)
+                        .padding(.horizontal, fillFraction > BatteryBarLayout.inlinePillFillThreshold ? BatteryBarLayout.inlineFilledHorizontalInset : BatteryBarLayout.inlineEmptyHorizontalInset)
+                        .padding(.vertical, BatteryBarLayout.inlineVerticalInset)
+                        .background(fillFraction > BatteryBarLayout.inlinePillFillThreshold ? Color.black.opacity(0.36) : Color.clear, in: Capsule())
+                        .overlay(Capsule().stroke(fillFraction > BatteryBarLayout.inlinePillFillThreshold ? Color.white.opacity(0.20) : Color.clear, lineWidth: 0.5))
 
                         Spacer()
                         if !compact {
@@ -345,20 +355,20 @@ struct AnimatedBatteryBar: View {
                                 .dsFont(size: DS.Font.batteryBadgeSize, weight: .medium)
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1)
+                                .padding(.horizontal, BatteryBarLayout.badgeHorizontalInset)
+                                .padding(.vertical, BatteryBarLayout.badgeVerticalInset)
                                 .background(Color.primary.opacity(0.06), in: Capsule())
                         } else {
                             Text(sailingLower.map { "\(Int($0.rounded()))–\(Int(limit.rounded()))%" } ?? "Limit \(Int(limit.rounded()))%")
                                 .dsFont(size: DS.Font.batteryBadgeCompactSize, weight: .medium)
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
-                                .padding(.horizontal, 4)
-                                .padding(.vertical, 1)
+                                .padding(.horizontal, BatteryBarLayout.badgeCompactHorizontalInset)
+                                .padding(.vertical, BatteryBarLayout.badgeVerticalInset)
                                 .background(Color.primary.opacity(0.06), in: Capsule())
                         }
                     }
-                    .padding(.horizontal, 5)
+                    .padding(.horizontal, BatteryBarLayout.inlineHorizontalInset)
                 }
             }
             .frame(height: height)
@@ -725,7 +735,7 @@ struct ActiveModesStrip: View {
         Label(ActiveModes.title(key), systemImage: ActiveModes.symbol(key))
             .dsFont(size: DS.Font.captionSize, weight: .bold)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 10).padding(.vertical, 5)
+            .padding(.horizontal, DS.Inset.chipHorizontal).padding(.vertical, DS.Inset.chipVertical)
             .foregroundStyle(chip.ink.color)
             .background(LinearGradient(colors: [chip.fill.color, Hue.deep(chip.fill.color)], startPoint: .top, endPoint: .bottom), in: Capsule())
             .shadow(color: chip.fill.color.opacity(0.3), radius: 3, y: 1)
@@ -771,7 +781,7 @@ struct ChargePresetBar: View {
                             Text(preset.caption).font(.caption2).foregroundStyle(.secondary)
                         }
                     }
-                    .frame(maxWidth: .infinity).padding(.vertical, 6)
+                    .frame(maxWidth: .infinity).padding(.vertical, DS.Inset.rowVertical)
                     .background(preset.color.opacity(0.07), in: RoundedRectangle(cornerRadius: DS.Radius.inset, style: .continuous))
                     .background {
                         if selected {

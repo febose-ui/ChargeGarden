@@ -284,7 +284,7 @@ struct NoticeBanners: View {
                     }
                 }
             }
-            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(DS.Inset.callout).frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: DS.Radius.card))
             .transition(reduce ? AnyTransition.opacity : Motion.Transition.banner)
             .animation(reduce ? nil : Motion.banner, value: model.notices.map(\.id))
@@ -349,7 +349,7 @@ struct OnboardingView: View {
                             Text("Keep sleep, MagSafe LED, and live power telemetry under your control").font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    .padding(14)
+                    .padding(DS.Inset.callout)
                     .background(Color.accentColor.opacity(0.06), in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).stroke(Color.primary.opacity(0.08), lineWidth: 1))
                 case 1:
@@ -389,7 +389,7 @@ struct OnboardingView: View {
                 else { Button("Done") { finish() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction) }
                 if applying { ProgressView().controlSize(.small) }
             }
-        }.padding(28).frame(width: 560, height: 470)
+        }.padding(DS.Layout.onboardingPadding).frame(width: 560, height: 470)
     }
     func choices(_ items: [(String, String, String)], selection: Binding<String>) -> some View {
         VStack(spacing: 8) {
@@ -399,7 +399,7 @@ struct OnboardingView: View {
                         VStack(alignment: .leading, spacing: 2) { Text(item.1).font(.headline); Text(item.2).font(.caption).foregroundStyle(.secondary) }
                         Spacer()
                         Image(systemName: selection.wrappedValue == item.0 ? "checkmark.circle.fill" : "circle").foregroundStyle(model.accentColor).accessibilityHidden(true)
-                    }.padding(12).contentShape(Rectangle())
+                    }.padding(DS.Space.m).contentShape(Rectangle())
                     .background(selection.wrappedValue == item.0 ? model.accentColor.opacity(0.12) : Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: DS.Radius.picker))
                     .animation(reduceMotion ? nil : Motion.gentle, value: selection.wrappedValue)
                 }.buttonStyle(SpringButtonStyle())

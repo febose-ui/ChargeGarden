@@ -356,7 +356,7 @@ struct PowerFlowDiagram: View {
                         ZStack(alignment: .topTrailing) {
                             node("laptopcomputer", "Mac", macNodeWatts, highlight: flow.macWatts >= PowerFlowModel.threshold ? Color.primary.opacity(0.25) : nil)
                             if !details && !flow.visibleBreakdown.isEmpty {
-                                Text("\(flow.visibleBreakdown.count)").font(.caption2.bold()).foregroundStyle(.white).padding(4).background(Circle().fill(accent)).offset(x: 8, y: -6)
+                                Text("\(flow.visibleBreakdown.count)").font(.caption2.bold()).foregroundStyle(.white).padding(DS.Inset.badge).background(Circle().fill(accent)).offset(x: 8, y: -6)
                             }
                         }
                     }.buttonStyle(.plain)
@@ -378,7 +378,7 @@ struct PowerFlowDiagram: View {
             Text(title).font(.caption2)
             Text(watts.map { String(format: signed ? "%+.1f W" : "%.1f W", $0) } ?? "—").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
         }
-        .padding(.horizontal, 7).padding(.vertical, 5)
+        .padding(.horizontal, DS.Space.s).padding(.vertical, DS.Space.xs)
         .background(RoundedRectangle(cornerRadius: DS.Radius.inset).fill(.background.opacity(0.88)))
         .overlay(RoundedRectangle(cornerRadius: DS.Radius.inset).stroke((highlight ?? Color.primary).opacity(highlight == nil ? 0.10 : 0.35), lineWidth: 1))
     }
@@ -444,7 +444,7 @@ struct PowerFlowBar: View {
             }
         }
         .clipped()
-        .padding(12)
+        .padding(DS.Space.m)
         .background(LinearGradient(colors: [Hue.power.opacity(hovered && !reduce ? 0.20 : 0.13), Hue.adapter.opacity(0.08)], startPoint: .leading, endPoint: .trailing),
                     in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(Hue.power.opacity(hovered && !reduce ? 0.45 : 0.22), lineWidth: 1))

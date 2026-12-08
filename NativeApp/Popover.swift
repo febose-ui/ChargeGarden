@@ -100,8 +100,8 @@ struct PopoverHeader: View {
                             .foregroundStyle(watts > 0 ? model.accentColor : .orange)
                             .lineLimit(1)
                             .fixedSize()
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
+                            .padding(.horizontal, DS.Inset.miniChipHorizontal)
+                            .padding(.vertical, DS.Inset.miniChipVertical)
                             .background((watts > 0 ? model.accentColor : Color.orange).opacity(0.14), in: Capsule())
                             .contentTransition(.numericText())
                     }
@@ -179,7 +179,7 @@ struct PopoverView: View {
             if readoutNeedsAttention {
                 BatteryReadoutLine(model: model)
                     .padding(.horizontal, DS.Space.s)
-                    .padding(.vertical, 6)
+                    .padding(.vertical, DS.Inset.rowVertical)
                     .background(DS.insetFill(dark: colorScheme == .dark), in: RoundedRectangle(cornerRadius: DS.Radius.inset, style: .continuous))
                     .padding(.horizontal, PopoverLayout.horizontalPadding)
                     .padding(.vertical, DS.Space.xs)
@@ -421,7 +421,7 @@ struct StatusWidget: View {
                             .symbolEffect(.pulse, options: .repeating, isActive: activePulse)
                     }
                     if let badge = StatusIcon.badge(heat: model.care?.heatHeld == true, topUp: model.care?.topUp == true, calibrating: model.calibrationActive, freshness: model.readoutStatus(), attemptFailed: model.readoutAttemptFailed, hasSample: model.battery.available) ?? symbols.badge {
-                        Image(systemName: badge).font(.caption.bold()).padding(2).background(Circle().fill(.background))
+                        Image(systemName: badge).font(.caption.bold()).padding(DS.Inset.badgeCompact).background(Circle().fill(.background))
                     }
                 }.frame(width: 36)
                 VStack(alignment: .leading, spacing: 4) {

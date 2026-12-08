@@ -20,17 +20,57 @@ extension BatteryModel {
 
 // MARK: - Design system
 
-/// The app's visual vocabulary in one place: an 4-pt spacing scale, two corner radii, a small
-/// type scale and the surface colours. Every card, page header and row reads from here so the
-/// dashboard, the settings pages and the popover look like one product in light and dark.
+/// The app's visual vocabulary in one place: a 4-pt spacing scale with a 2-pt micro-step
+/// reserved for control interiors, two corner radii, a small type scale and the surface colours.
+/// Every card, page header and row reads from here so the dashboard, the settings pages and the
+/// popover look like one product in light and dark.
 enum DS {
     enum Space {
+        static let none: CGFloat = 0
+        /// Micro-step for the inside of compact chips and tightly ruled rows, not page layout.
+        static let xxs: CGFloat = 2
         static let xs: CGFloat = 4
         static let s: CGFloat = 8
         static let m: CGFloat = 12
         static let l: CGFloat = 16
         static let xl: CGFloat = 24
         static let xxl: CGFloat = 32
+    }
+    /// Semantic control and card insets. They are composed from `Space` so compact controls keep
+    /// their density without each view inventing a nearby number.
+    enum Inset {
+        static let rowVertical = Space.xs + Space.xxs
+        static let rowVerticalTight = Space.xs
+        static let controlHorizontal = Space.m
+        static let controlHorizontalCompact = Space.s + Space.xxs
+        static let controlVertical = Space.xs + Space.xxs
+        static let controlVerticalCompact = Space.xs
+        static let chipHorizontal = Space.s + Space.xxs
+        static let chipVertical = Space.xs
+        static let miniChipHorizontal = Space.xs + Space.xxs
+        static let miniChipVertical = Space.xxs
+        static let badge = Space.xs
+        static let badgeCompact = Space.xxs
+        static let tileVertical = Space.s + Space.xxs
+        static let callout = Space.m + Space.xxs
+    }
+    /// App chrome measurements shared by the main window, sheets and sidebar. Keeping these
+    /// distinct from control insets makes it clear which values shape the window itself.
+    enum Layout {
+        static let pageHorizontal = Space.xl + Space.xs
+        static let pageTop = Space.xl
+        static let pageBottom = Space.xl + Space.xs
+        static let sidebarBrandHorizontal = Space.m + Space.xxs
+        static let sidebarBrandTop = Space.l
+        static let sidebarBrandBottom = Space.m
+        static let sidebarContentHorizontal = Space.s + Space.xxs
+        static let sidebarRowHorizontal = Space.s
+        static let sidebarRowVertical = Space.xs + Space.xxs
+        static let footerHorizontal = Space.l + Space.xs
+        static let footerTop = Space.xxs
+        static let footerBottom = Space.s + Space.xxs
+        static let sheetPadding = Space.xl
+        static let onboardingPadding = Space.xl + Space.xs
     }
     enum Radius {
         static let card: CGFloat = 14
@@ -71,39 +111,54 @@ enum DS {
         static let batteryValueSize: CGFloat = 11
         static let batteryBadgeCompactSize: CGFloat = 9
         static let batteryBadgeSize: CGFloat = 10
+        static let heroSize: CGFloat = 46
+        static let chartHeadlineSize: CGFloat = 32
+        static let chartCaptionSize: CGFloat = 15
+        static let gaugeValueSize: CGFloat = 24
+        static let heroStatusSize: CGFloat = 28
+        static let flowTileSize: CGFloat = 11
+        static let flowLabelSize: CGFloat = 10
+        static let flowValueSize: CGFloat = 13
+        static let flowBadgeSize: CGFloat = 9
+        static let presetBadgeSize: CGFloat = 10
+        static let diagnosticsSize: CGFloat = 10
+        static let sessionBadgeSize: CGFloat = 9
+        static let snapshotLabelSize: CGFloat = 8
+        static let emptyBadgeSymbolSize: CGFloat = 13
+        static let statBadgeSymbolSize: CGFloat = 10
 
         static let pageTitle = SwiftUI.Font.system(size: pageTitleSize, weight: .bold)
         static let pageSubtitle = SwiftUI.Font.system(size: pageSubtitleSize)
         static let cardTitle = SwiftUI.Font.system(size: cardTitleSize, weight: .semibold)
         static let compactCardTitle = SwiftUI.Font.system(size: compactCardTitleSize, weight: .semibold)
-        static let hero = SwiftUI.Font.system(size: 46, weight: .bold, design: .rounded).monospacedDigit()
+        static let hero = SwiftUI.Font.system(size: heroSize, weight: .bold, design: .rounded).monospacedDigit()
         static let statValue = SwiftUI.Font.system(size: statValueSize, weight: .bold, design: .rounded).monospacedDigit()
         static let statLabel = SwiftUI.Font.system(size: statLabelSize, weight: .medium)
         static let sectionLabel = SwiftUI.Font.system(size: sectionLabelSize, weight: .semibold)
         static let cardHeadline = SwiftUI.Font.system(size: cardHeadlineSize, weight: .semibold)
         static let rowDetail = SwiftUI.Font.system(size: rowDetailSize)
         static let sidebarRowSize: CGFloat = 13
-        static let chartHeadline = SwiftUI.Font.system(size: 32, weight: .bold, design: .rounded)
-        static let chartCaption = SwiftUI.Font.system(size: 15, weight: .medium, design: .rounded)
+        static let chartHeadline = SwiftUI.Font.system(size: chartHeadlineSize, weight: .bold, design: .rounded)
+        static let chartCaption = SwiftUI.Font.system(size: chartCaptionSize, weight: .medium, design: .rounded)
         static let popoverValue = SwiftUI.Font.system(size: popoverValueSize, weight: .bold, design: .rounded).monospacedDigit()
         static let popoverRow = SwiftUI.Font.system(size: popoverRowSize, weight: .semibold)
-        static let gaugeValue = SwiftUI.Font.system(size: 24, weight: .bold)
-        static let heroStatus = SwiftUI.Font.system(size: 28, weight: .bold, design: .rounded)
-        static let flowTile = SwiftUI.Font.system(size: 11, weight: .bold)
-        static let flowLabel = SwiftUI.Font.system(size: 10, weight: .medium)
-        static let flowValue = SwiftUI.Font.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit()
-        static let flowBadge = SwiftUI.Font.system(size: 9, weight: .heavy)
-        static let presetBadge = SwiftUI.Font.system(size: 10, weight: .bold)
-        static let diagnostics = SwiftUI.Font.system(size: 10, design: .monospaced)
+        static let gaugeValue = SwiftUI.Font.system(size: gaugeValueSize, weight: .bold)
+        static let heroStatus = SwiftUI.Font.system(size: heroStatusSize, weight: .bold, design: .rounded)
+        static let flowTile = SwiftUI.Font.system(size: flowTileSize, weight: .bold)
+        static let flowLabel = SwiftUI.Font.system(size: flowLabelSize, weight: .medium)
+        static let flowValue = SwiftUI.Font.system(size: flowValueSize, weight: .semibold, design: .rounded).monospacedDigit()
+        static let flowBadge = SwiftUI.Font.system(size: flowBadgeSize, weight: .heavy)
+        static let presetBadge = SwiftUI.Font.system(size: presetBadgeSize, weight: .bold)
+        static let diagnostics = SwiftUI.Font.system(size: diagnosticsSize, design: .monospaced)
         /// Compact battery-bar typography; the size steps are one visual family, not ad hoc values.
         static func batteryIcon(compact: Bool) -> SwiftUI.Font { SwiftUI.Font.system(size: compact ? batteryIconCompactSize : batteryIconSize, weight: .bold) }
         static func batteryValue(compact: Bool) -> SwiftUI.Font { SwiftUI.Font.system(size: compact ? batteryValueCompactSize : batteryValueSize, weight: .semibold, design: .rounded).monospacedDigit() }
         static func batteryBadge(compact: Bool) -> SwiftUI.Font { SwiftUI.Font.system(size: compact ? batteryBadgeCompactSize : batteryBadgeSize, weight: .medium).monospacedDigit() }
-        static let sessionBadge = SwiftUI.Font.system(size: 9, weight: .bold)
-        static let snapshotLabel = SwiftUI.Font.system(size: 8)
+        static let sessionBadge = SwiftUI.Font.system(size: sessionBadgeSize, weight: .bold)
+        static let snapshotLabel = SwiftUI.Font.system(size: snapshotLabelSize)
         static let codeCaption = SwiftUI.Font.system(.caption, design: .monospaced)
-        static let emptyBadgeSymbol = SwiftUI.Font.system(size: 13, weight: .semibold)
-        static let statBadgeSymbol = SwiftUI.Font.system(size: 10, weight: .bold)
+        static let emptyBadgeSymbol = SwiftUI.Font.system(size: emptyBadgeSymbolSize, weight: .semibold)
+        static let statBadgeSymbol = SwiftUI.Font.system(size: statBadgeSymbolSize, weight: .bold)
         static func actionLabel(small: Bool) -> SwiftUI.Font { SwiftUI.Font.system(size: small ? actionLabelSmallSize : actionLabelSize, weight: .semibold) }
         static func symbolGlyph(tileSize: CGFloat) -> SwiftUI.Font { SwiftUI.Font.system(size: tileSize * 0.5, weight: .semibold) }
 
@@ -395,7 +450,7 @@ struct CareCard<Content: View>: View {
     var body: some View {
         let compact = density == .compact
         let color = hue ?? Hue.of(title: title, symbol: symbol)
-        VStack(alignment: .leading, spacing: compact ? DS.Space.s + 2 : DS.Space.m) {
+        VStack(alignment: .leading, spacing: compact ? DS.Inset.rowVertical : DS.Space.m) {
             HStack(spacing: DS.Space.s) {
                 SymbolTile(symbol: symbol, size: compact ? 20 : 24, color: color)
                 Text(title)
@@ -458,7 +513,7 @@ struct SpecRows: View {
                         .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 }
                 .dsFont(size: DS.Font.captionSize)
-                .padding(.vertical, 6)
+                .padding(.vertical, DS.Inset.rowVertical)
                 if index < rows.count - 1 {
                     Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1)
                 }
@@ -518,8 +573,8 @@ struct PillButtonStyle: ButtonStyle {
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, small ? 10 : 12)
-            .padding(.vertical, small ? 5 : 6)
+            .padding(.horizontal, small ? DS.Inset.controlHorizontalCompact : DS.Inset.controlHorizontal)
+            .padding(.vertical, small ? DS.Inset.controlVerticalCompact : DS.Inset.controlVertical)
             .frame(minHeight: small ? 24 : 26)
             .foregroundStyle(prominent ? solid.ink.color : ink.color)
             .background {
@@ -556,7 +611,7 @@ private struct SettingsSwitchRow: View {
                 .accessibilityHidden(true)
             SettingsSwitch(configuration: configuration)
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, DS.Inset.rowVerticalTight)
         .overlay(alignment: .bottom) {
             Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1).offset(y: 4).accessibilityHidden(true)
         }
@@ -615,7 +670,7 @@ struct StatTile: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, DS.Space.m)
-        .padding(.vertical, DS.Space.s + 2)
+        .padding(.vertical, DS.Inset.tileVertical)
         .background(LinearGradient(colors: [color.opacity(dark ? Contrast.tileAlpha.dark : Contrast.tileAlpha.light), color.opacity(dark ? 0.10 : 0.06)], startPoint: .topLeading, endPoint: .bottomTrailing),
                     in: RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous).strokeBorder(DS.hairline(dark: dark), lineWidth: 1))

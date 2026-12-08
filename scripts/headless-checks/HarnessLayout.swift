@@ -149,6 +149,13 @@ func collectingProgressProperties() {
 func popoverLayoutProperties() {
     expect(PopoverLayout.horizontalPadding == DS.Space.m, "popover: horizontal padding uses the shared medium space token")
     expect(PopoverLayout.sectionSpacing == DS.Space.s && PopoverLayout.rowSpacing == DS.Space.s, "popover: section and row gaps use the shared small space token")
+    let spaces: [CGFloat] = [DS.Space.none, DS.Space.xxs, DS.Space.xs, DS.Space.s, DS.Space.m, DS.Space.l, DS.Space.xl, DS.Space.xxl]
+    expect(zip(spaces, spaces.dropFirst()).allSatisfy { $0 < $1 }, "spacing tokens strictly increase (\(spaces))")
+    expect(DS.Inset.rowVertical == DS.Space.xs + DS.Space.xxs, "row inset is composed from the spacing scale")
+    expect(DS.Inset.controlHorizontal == DS.Space.m && DS.Inset.controlVertical == DS.Space.xs + DS.Space.xxs,
+           "regular control insets stay on the spacing scale")
+    expect(DS.Inset.chipHorizontal == DS.Space.s + DS.Space.xxs && DS.Inset.chipVertical == DS.Space.xs,
+           "chip insets stay on the spacing scale")
     for value in [PopoverLayout.controlRowHeight, PopoverLayout.meterRowHeight, PopoverLayout.editRowHeight] {
         expect(value > 0 && value.isFinite && value.truncatingRemainder(dividingBy: 4) == 0, "popover: row heights stay on the 4 pt grid (\(value))")
     }
@@ -167,6 +174,59 @@ func popoverLayoutProperties() {
     expect(!BatteryBarLayout.inlineTextFits(typeScale: DS.Font.typeScale(.accessibility1), compact: true), "battery bar: redundant compact text steps out at accessibility sizes")
     expect(BatteryBarLayout.inlineTextFits(typeScale: DS.Font.typeScale(.accessibility2), compact: false), "battery bar: regular text still fits at accessibility2")
     expect(!BatteryBarLayout.inlineTextFits(typeScale: DS.Font.typeScale(.accessibility3), compact: false), "battery bar: regular text steps out before accessibility3 clips it")
+}
+
+/// Extracts balanced `.padding(...)` argument lists from one source line. A plain regex cannot
+/// tell a numeric padding value apart from a later `frame(width:)` or `offset(x:)` on the same line.
+func paddingArguments(in source: String) -> [String] {
+    var arguments: [String] = []
+    var searchStart = source.startIndex
+    while let token = source.range(of: ".padding(", range: searchStart..<source.endIndex) {
+        var depth = 1
+        var close = token.upperBound
+        while close < source.endIndex && depth > 0 {
+            if source[close] == "(" { depth += 1 }
+            if source[close] == ")" { depth -= 1 }
+            if depth == 0 { break }
+            close = source.index(after: close)
+        }
+        guard depth == 0 else { break }
+        arguments.append(String(source[token.upperBound..<close]))
+        searchStart = source.index(after: close)
+    }
+    return arguments
+}
+
+/// Source-level guard for the design-token pass: view files should choose a semantic DS inset or
+/// layout measurement instead of reintroducing nearby magic numbers. Literal font sizes belong in
+/// the `DS.Font` token table in ChargeGarden.swift. Component geometry (frames, offsets, canvas
+/// coordinates) is intentionally outside this audit; padding is not, because padding is a design
+/// choice everywhere in these views.
+func designTokenSourceAudit() {
+    let appDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("NativeApp")
+    let names = ((try? FileManager.default.contentsOfDirectory(atPath: appDirectory.path)) ?? []).sorted()
+    expect(!names.isEmpty, "design token audit: NativeApp sources are readable")
+    var paddingOffenders: [String] = []
+    var fontOffenders: [String] = []
+    for name in names where name.hasSuffix(".swift") && !name.hasPrefix("Checks") && name != "ParityChecks.swift" {
+        let url = appDirectory.appendingPathComponent(name)
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else {
+            expect(false, "design token audit: cannot read \(name)")
+            continue
+        }
+        for (index, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            let source = String(line)
+            let padded = paddingArguments(in: source).contains { $0.range(of: #"\d"#, options: .regularExpression) != nil }
+            if padded {
+                paddingOffenders.append("\(name):\(index + 1)")
+            }
+            if name != "ChargeGarden.swift", source.range(of: #"system\(size:\s*\d"#, options: .regularExpression) != nil {
+                fontOffenders.append("\(name):\(index + 1)")
+            }
+        }
+    }
+    expect(paddingOffenders.isEmpty, "design token audit: numeric padding remains at \(paddingOffenders.prefix(20).joined(separator: ", "))")
+    expect(fontOffenders.isEmpty, "design token audit: literal font sizes remain at \(fontOffenders.prefix(20).joined(separator: ", "))")
 }
 
 @MainActor func accessibleText() {

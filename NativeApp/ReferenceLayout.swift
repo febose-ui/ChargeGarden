@@ -63,7 +63,7 @@ struct ReferenceAppView: View {
                     Divider()
                     VStack(spacing: 0) {
                         ScrollView {
-                            page.padding(.horizontal, 28).padding(.top, 24).padding(.bottom, 28)
+                            page.padding(.horizontal, DS.Layout.pageHorizontal).padding(.top, DS.Layout.pageTop).padding(.bottom, DS.Layout.pageBottom)
                                 .frame(maxWidth: 1120, alignment: .topLeading)
                                 .frame(maxWidth: .infinity, alignment: .top)
                         }
@@ -92,13 +92,13 @@ struct ReferenceAppView: View {
     var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
             SidebarBrand(model: model)
-                .padding(.horizontal, 14).padding(.top, 16).padding(.bottom, 12)
+                .padding(.horizontal, DS.Layout.sidebarBrandHorizontal).padding(.top, DS.Layout.sidebarBrandTop).padding(.bottom, DS.Layout.sidebarBrandBottom)
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(NavSection.all) { section in nav(section) }
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
+                .padding(.horizontal, DS.Layout.sidebarContentHorizontal)
+                .padding(.vertical, DS.Space.xs)
             }
             Spacer(minLength: 0)
             Divider().opacity(0.6)
@@ -106,12 +106,12 @@ struct ReferenceAppView: View {
                 Label("Quit ChargeGarden", systemImage: "power")
                     .font(DS.Font.rowDetail)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 10).padding(.vertical, 8)
+                    .padding(.horizontal, DS.Layout.sidebarContentHorizontal).padding(.vertical, DS.Space.s)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 10).padding(.vertical, 8)
+            .padding(.horizontal, DS.Layout.sidebarContentHorizontal).padding(.vertical, DS.Space.s)
         }
         .background(model.state.preferences.reduceTransparency ? Color(nsColor: .windowBackgroundColor) : Color.primary.opacity(0.03))
     }
@@ -125,8 +125,8 @@ struct ReferenceAppView: View {
                     .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.85))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
+            .padding(.horizontal, DS.Layout.sidebarRowHorizontal)
+            .padding(.vertical, DS.Layout.sidebarRowVertical)
             .background {
                 if selected {
                     RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
@@ -187,7 +187,7 @@ struct ReferenceAppView: View {
             Divider().opacity(0.6)
             if model.competingController {
                 Label("AlDente is also running. Quit it so ChargeGarden can control charging reliably.", systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption).foregroundStyle(.orange).padding(.horizontal, 20)
+                    .font(.caption).foregroundStyle(.orange).padding(.horizontal, DS.Layout.footerHorizontal)
             }
             HStack(alignment: .center, spacing: 8) {
                 Circle()
@@ -198,7 +198,7 @@ struct ReferenceAppView: View {
                 Spacer()
                 if model.busy { ProgressView().controlSize(.small) }
                 if !model.helperCurrent { Button(model.ready ? "Update helper…" : "Install helper…") { confirmingHelperUpdate = true }.controlSize(.small).disabled(model.busy || !model.battery.available) }
-            }.padding(.horizontal, 20).padding(.bottom, 10).padding(.top, 2)
+            }.padding(.horizontal, DS.Layout.footerHorizontal).padding(.bottom, DS.Layout.footerBottom).padding(.top, DS.Layout.footerTop)
             .alert("Install or Update Charging Helper?", isPresented: $confirmingHelperUpdate) {
                 Button("Cancel", role: .cancel) {}
                 Button("Install / Update") { Task { await model.install() } }
@@ -344,7 +344,7 @@ struct AdvancedSleepSettings: View {
                     Text("While the Mac is shut down, no software can limit charging. On Apple silicon the firmware resets the limit, so the battery can charge to 100%; ChargeGarden reapplies your saved limit once macOS boots. Intel Macs can keep the limit in hardware while off. This is an Apple firmware limitation the helper cannot change.").font(.caption).foregroundStyle(.secondary)
                     Toggle("Discharge with Lid Closed", isOn: Binding(get: { model.care?.keepAwakeDuringDischarge ?? false }, set: { value in Task { await model.changeCare(["keepAwakeDuringDischarge": value]) } })).disabled(!model.gardenReady || !model.capabilities.adapterControl || model.busy)
                     Text("Keeps the Mac awake during Discharge so it continues with the lid closed. In clamshell mode (external display) ChargeGarden does this automatically.").font(.caption).foregroundStyle(.secondary)
-                }.padding(.top, 6)
+                }.padding(.top, DS.Inset.rowVertical)
             }
         }
     }
@@ -414,7 +414,7 @@ struct MenuBarSettings: View {
                     }.buttonStyle(.plain).help(id == "percentage" ? "The percentage sits next to the main icon" : iconHidden ? "Show icon" : "Hide icon")
                     Spacer()
                     Button { model.customize { $0.menuItems.removeAll { $0 == id } } } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless).accessibilityLabel("Remove \(metric?.title ?? id)")
-                }.font(.caption).padding(.vertical, 3).draggable(id).dropDestination(for: String.self) { items, _ in
+                }.font(.caption).padding(.vertical, DS.Inset.rowVerticalTight).draggable(id).dropDestination(for: String.self) { items, _ in
                     guard let source = items.first, source != id, let from = model.state.preferences.menuItems.firstIndex(of: source) else { return false }
                     model.customize { $0.menuItems.remove(at: from); $0.menuItems.insert(source, at: $0.menuItems.firstIndex(of: id) ?? 0) }; return true
                 }
@@ -429,10 +429,10 @@ struct MenuBarSettings: View {
             Text(model.state.preferences.separateMenuItems
                  ? "Each value is its own menu bar item, left of the icon: ⌘-drag it anywhere and it stays there after a relaunch. Changing the list here lines them up in list order again. The percentage stays with the icon."
                  : "All values share the icon's menu bar item, which redraws the least.").font(.caption).foregroundStyle(.secondary)
-            Slider(value: model.preference(\.menuSpacing), in: 0...20, step: 1) { Text("Menu Bar Item Spacing").padding(.trailing, 10) }
+            Slider(value: model.preference(\.menuSpacing), in: 0...20, step: 1) { Text("Menu Bar Item Spacing").padding(.trailing, DS.Inset.chipHorizontal) }
                 .disabled(model.state.preferences.separateMenuItems)
             Text(model.state.preferences.separateMenuItems ? "macOS spaces separate items itself." : "Gap between items: \(Int(model.state.preferences.menuSpacing)) pt (needs at least two items)").font(.caption)
-            Slider(value: model.preference(\.updateInterval), in: 2...20, step: 1) { Text("Menu Bar Update Interval").padding(.trailing, 10) }
+            Slider(value: model.preference(\.updateInterval), in: 2...20, step: 1) { Text("Menu Bar Update Interval").padding(.trailing, DS.Inset.chipHorizontal) }
             Text("Values refresh every \(Int(model.state.preferences.updateInterval)) s (5–10 s recommended). State changes update the menu bar immediately.").font(.caption)
             Picker("Menu Bar Right-Click", selection: model.preference(\.rightClickAction)) {
                 Text("Do Nothing").tag("none"); Text("Start/Stop Charging").tag("toggleCharging")

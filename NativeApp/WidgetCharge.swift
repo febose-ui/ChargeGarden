@@ -227,8 +227,8 @@ struct ChargeWidget: View {
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 4)
+            .padding(.horizontal, DS.Inset.miniChipHorizontal)
+            .padding(.vertical, DS.Inset.rowVerticalTight)
             .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: DS.Radius.chip))
             .overlay {
                 RoundedRectangle(cornerRadius: DS.Radius.chip)

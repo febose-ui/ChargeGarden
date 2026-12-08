@@ -62,7 +62,7 @@ struct WidgetEditRow: View {
         let next = index.flatMap { $0 + 1 < order.count ? order[$0 + 1] : nil }
         HStack(spacing: 8) {
             Image(systemName: "line.3.horizontal")
-                .padding(4)
+                .padding(DS.Inset.badge)
                 .contentShape(Rectangle())
                 .draggable(id)
                 .help("Drag to reorder")
@@ -86,8 +86,8 @@ struct WidgetEditRow: View {
         .buttonStyle(.borderless)
         .controlSize(density == .compact ? .small : .regular)
         .foregroundStyle(.secondary)
-        .padding(.horizontal, density == .compact ? DS.Space.s : 0)
-        .padding(.vertical, density == .compact ? 3 : 2)
+        .padding(.horizontal, density == .compact ? DS.Space.s : DS.Space.none)
+        .padding(.vertical, density == .compact ? DS.Space.xs : DS.Inset.badgeCompact)
         .frame(minHeight: density == .compact ? PopoverLayout.editRowHeight : 0)
         .background {
             if density == .compact {

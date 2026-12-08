@@ -37,7 +37,7 @@ struct AutomationSettings: View {
                             Label(task.catchUpSummary, systemImage: task.catchUp ? "clock.arrow.circlepath" : "clock")
                         }.font(.caption2).foregroundStyle(.secondary)
                         if task.enabled { Text("Next: " + task.nextRun.formatted(date: .abbreviated, time: .shortened)).font(.caption2).foregroundStyle(model.accentColor) }
-                    }.padding(.vertical, 6)
+                    }.padding(.vertical, DS.Inset.rowVertical)
                     if index < model.state.schedules.count - 1 {
                         Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1)
                     }
@@ -64,8 +64,8 @@ struct AutomationSettings: View {
             Text(link)
                 .font(DS.Font.codeCaption)
                 .textSelection(.enabled)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
+                .padding(.horizontal, DS.Inset.chipHorizontal)
+                .padding(.vertical, DS.Inset.rowVertical)
                 .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: DS.Radius.control))
             Button {
                 NSPasteboard.general.clearContents()
@@ -129,6 +129,6 @@ struct ScheduleEditor: View {
                 Toggle("Enabled", isOn: $task.enabled)
             }.formStyle(.grouped)
             HStack { Spacer(); Button("Cancel") { dismiss() }; Button("Save task") { if task.name.trimmingCharacters(in: .whitespaces).isEmpty { task.name = task.action.title }; save(task); dismiss() }.buttonStyle(.borderedProminent) }
-        }.padding(24).frame(width: 520)
+        }.padding(DS.Layout.sheetPadding).frame(width: 520)
     }
 }

@@ -28,6 +28,7 @@ import AppKit
         collectingProgressProperties()
         accessibleText()
         popoverLayoutProperties()
+        designTokenSourceAudit()
         contentStateSelection()
         chartAccessibilitySummaryChecks()
         contrastProperties()
