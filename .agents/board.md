@@ -1,7 +1,7 @@
 # Claims
 | Agent | Files | Since |
 |---|---|---|
-| relay1 (T3 thread, this worktree only) | NativeApp/*.swift, scripts/headless-checks/*, NativeApp/Backend/**, docs/**, FEATURES.md, AGENTS.md, README.md — big polish pass on branch relay1/chargegarden-polish-dec08 | 2026-12-08 17:24 |
+| relay1b (T3 resume thread, this worktree only) | NativeApp/*.swift, scripts/headless-checks/*, NativeApp/Backend/**, docs/**, FEATURES.md, AGENTS.md, README.md — big polish pass continuation on branch relay1b/chargegarden-polish-dec08 | 2026-12-08 19:50 |
 
 # Handoff log
 - Codex: Added `index.html`, 85 vendored assets, dependency-free `server.mjs`, package scripts and README. Reference: AlDente pricing page.

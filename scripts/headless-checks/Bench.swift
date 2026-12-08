@@ -27,8 +27,30 @@ func measure(_ name: String, iterations: Int, _ body: () -> Void) -> Double {
     return milliseconds
 }
 
+@discardableResult
+func measureAsync(_ name: String, iterations: Int, _ body: () async -> Void) async -> Double {
+    await body() // warm up
+    let start = DispatchTime.now().uptimeNanoseconds
+    for _ in 0..<iterations { await body() }
+    let elapsed = Double(DispatchTime.now().uptimeNanoseconds - start)
+    let milliseconds = elapsed / Double(iterations) / 1_000_000
+    print(String(format: "%-62@ %10.4f ms", name as NSString, milliseconds))
+    return milliseconds
+}
+
+/// Counts real read-only battery provider calls made by the readout benchmark. The provider itself
+/// stays the production IOKit/IOPS path; the counter only makes duplicate reads visible.
+final class BenchBatteryReadCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private(set) var count = 0
+    func read() -> BatterySnapshot {
+        lock.lock(); count += 1; lock.unlock()
+        return BatterySnapshot.read()
+    }
+}
+
 @main struct Bench {
-    @MainActor static func main() {
+    @MainActor static func main() async {
         var rng = BenchRNG(state: 0xBEEF)
         let base = Date(timeIntervalSinceReferenceDate: 700_000_000)
         func point(_ time: Date, health: Double?, cycles: Int?, percent: Double) -> TelemetryPoint {
@@ -148,6 +170,27 @@ func measure(_ name: String, iterations: Int, _ body: () -> Void) -> Double {
         measure("TelemetryHistory.firstIndex(atOrAfter)", iterations: 100_000) {
             _ = history.firstIndex(atOrAfter: base.addingTimeInterval(43_200))
         }
+
+        // Visible-only auxiliary samplers: their per-entry cost is small but not free, so the
+        // model throttles their entry rate instead of calling them on every UI timer tick.
+        let socBenchSampler = SoCPowerSampler()
+        measure("SoCPowerSampler sample entry", iterations: 100) {
+            _ = socBenchSampler.sample()
+        }
+        measure("AlDente process-table scan", iterations: 100) {
+            _ = BatteryModel.aldenteRunning()
+        }
+
+        // Automatic triggers can arrive from the model timer, the menu-metric timer, a visibility
+        // transition and an IOKit notification within the same second. This uses the production
+        // read-only provider and counts how often it is really entered across a burst.
+        let readCounter = BenchBatteryReadCounter()
+        let readoutBenchModel = BatteryModel(store: StateStore(url: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("bench-readout-state.json")),
+                                             startPolling: false, batteryReader: { readCounter.read() })
+        await measureAsync("Battery readout burst, 40 automatic triggers", iterations: 40) {
+            _ = await readoutBenchModel.refreshBatteryReadout(background: true)
+        }
+        print("battery provider entries during burst: \(readCounter.count)")
 
         // Full chart derivation (window scan + thinning + note) as performed per body evaluation,
         // versus a cache hit once the series is memoized.

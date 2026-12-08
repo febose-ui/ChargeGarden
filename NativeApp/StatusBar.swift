@@ -187,6 +187,16 @@ enum PopoverClickPolicy {
     }
 }
 
+/// Decides whether live menu-bar metrics need their own battery-read timer. While any app UI is
+/// visible the model already reads at the user's update interval; while every status item is hidden
+/// there is nothing to draw. In those cases a separate timer would only duplicate IOKit reads.
+enum MenuMetricRefreshPolicy {
+    static let liveMetrics: Set<String> = ["temperature", "power", "voltage", "current", "system", "adapterPower", "adapterVoltage", "adapterCurrent", "remaining", "hardware"]
+    static func separateTimerNeeded(menuItems: [String], statusItemVisible: Bool, uiVisible: Bool) -> Bool {
+        statusItemVisible && !uiVisible && menuItems.contains(where: liveMetrics.contains)
+    }
+}
+
 @MainActor final class StatusBarController: NSObject, NSPopoverDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var activePopover: NSPopover?
@@ -215,7 +225,7 @@ enum PopoverClickPolicy {
     private var itemWasPresent: [String: Bool] = [:]
     /// Whether the main item's content (icon or text) was present on the previous update.
     private var mainWasPresent: Bool?
-    static let liveMetrics: Set<String> = ["temperature", "power", "voltage", "current", "system", "adapterPower", "adapterVoltage", "adapterCurrent", "remaining", "hardware"]
+    static let liveMetrics = MenuMetricRefreshPolicy.liveMetrics
     init(model: BatteryModel) {
         self.model = model; super.init()
         if let button = item.button { button.target = self; button.action = #selector(clicked(_:)) }
@@ -255,13 +265,24 @@ enum PopoverClickPolicy {
     var statusItemVisible: Bool { item.isVisible || valueItems.values.contains { $0.isVisible } }
     private func scheduleMetricTimer() {
         let preferences = model.state.preferences
-        let needed = preferences.menuItems.contains(where: Self.liveMetrics.contains)
+        let needed = MenuMetricRefreshPolicy.separateTimerNeeded(menuItems: preferences.menuItems, statusItemVisible: statusItemVisible, uiVisible: model.uiVisible)
         let interval = max(2, min(20, preferences.updateInterval))
         if !needed { metricTimer?.invalidate(); metricTimer = nil; return }
         if let metricTimer, metricTimer.isValid, metricTimer.timeInterval == interval { return }
         metricTimer?.invalidate()
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
-            Task { @MainActor in guard let self else { return }; await self.model.refreshBatteryReadout() }
+            Task { @MainActor in
+                guard let self else { return }
+                // A status item can be dragged out without any model publication. Discover that on
+                // the next tick, cancel this timer and never keep sampling for an invisible value.
+                guard MenuMetricRefreshPolicy.separateTimerNeeded(menuItems: self.model.state.preferences.menuItems,
+                                                                  statusItemVisible: self.statusItemVisible,
+                                                                  uiVisible: self.model.uiVisible) else {
+                    self.scheduleMetricTimer()
+                    return
+                }
+                await self.model.refreshBatteryReadout()
+            }
         }
         timer.tolerance = interval * 0.2
         RunLoop.main.add(timer, forMode: .common)

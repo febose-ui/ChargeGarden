@@ -22,6 +22,15 @@ import ServiceManagement
     let batteryReader: @Sendable () async -> BatterySnapshot
     /// Injectable wall clock for deterministic ordering checks and for dating a read when it began.
     let now: () -> Date
+    /// Monotonic clock used only for throttling duplicate reads. Wall-clock freshness and display
+    /// timestamps deliberately stay on `now`; a wall-clock correction must not stretch or compress
+    /// the provider throttle.
+    let monotonicNow: () -> TimeInterval
+    /// The maximum age of an automatic successful read reused by another automatic trigger. Two
+    /// seconds never exceeds the fastest user-selectable update interval, so it only collapses
+    /// truly duplicate timer/notification bursts rather than lowering the requested sample rate.
+    static let automaticReadoutReuseWindow: TimeInterval = 2
+    private var lastReusableRead: (uptime: TimeInterval, snapshot: BatterySnapshot)?
     /// One read shared by every overlapping trigger (menu timer, popover retry, visibility refresh).
     /// It runs off the main actor so a slow provider cannot freeze either surface. `generation` is
     /// the transition generation at the moment the read began: a read that started before a wake
@@ -119,6 +128,7 @@ import ServiceManagement
     @Published var socPower: SoCPower?
     let socSampler = SoCPowerSampler()
     private var socSampling = false
+    private var lastSoCPowerSampleUptime: TimeInterval?
     /// The cap macOS itself enforces (Charge Limit / Optimized Battery Charging), if any.
     @Published var macOSPolicy: MacOSChargePolicy?
     /// "Charged above the limit" notice, evaluated once shortly after launch.
@@ -205,6 +215,9 @@ import ServiceManagement
     /// as delayed rather than treating them as a new power state.
     func noteReadoutEvent(_ kind: BatteryReadoutEvent.Kind, at time: Date? = nil) {
         readout.note(kind, at: time ?? now())
+        // A pre-transition successful read is never reusable after wake or a power-source change,
+        // even when it is still inside the short duplicate-read window.
+        lastReusableRead = nil
         invalidateVisibleReadout()
         readoutDidChange?()
     }
@@ -227,9 +240,22 @@ import ServiceManagement
         return reading
     }
 
+    /// Completes one shared provider flight and records whether its result may be reused by a
+    /// duplicate automatic trigger. Failed and pre-transition reads deliberately clear the reusable
+    /// value: they never masquerade as a fresh successful post-transition snapshot.
+    private func completeReadoutFlight(_ flight: BatteryReadFlight, reading: BatterySnapshot, background: Bool) {
+        recordBatterySnapshot(reading, at: flight.startedAt, generation: flight.generation, background: background)
+        let postTransition = flight.generation >= readout.generation
+        lastReusableRead = reading.available && postTransition ? (monotonicNow(), reading) : nil
+        finishRead(flight)
+    }
+
     /// Reads the battery through the injected source and records it in the shared readout.
     /// Overlapping triggers await one in-flight provider call instead of issuing another, and the
     /// read runs off the main actor so a held or slow provider cannot block either surface.
+    /// Automatic triggers within `automaticReadoutReuseWindow` reuse the successful read they
+    /// already share; wake and power-source transitions invalidate it immediately, and explicit
+    /// retries pass `allowReuse: false` so a user click always means a real provider read.
     /// A caller that joins a read begun before the latest transition waits for exactly one fresh
     /// follow-up read, so neither surface can be released while it still shows pre-event values as
     /// current. At most one follow-up is started per call; if the provider keeps failing or events
@@ -237,17 +263,20 @@ import ServiceManagement
     /// This is intentionally battery-only: it never invokes the privileged helper, never sends
     /// a helper command, and never writes charging or power state.
     @discardableResult
-    func refreshBatteryReadout(background: Bool = true) async -> BatterySnapshot {
+    func refreshBatteryReadout(background: Bool = true, allowReuse: Bool = true) async -> BatterySnapshot {
         var readsStarted = 0
         var lastReading = readout.snapshot
         while true {
             if let flight = inFlightRead {
                 let reading = await flight.task.value
                 lastReading = reading
-                recordBatterySnapshot(reading, at: flight.startedAt, generation: flight.generation, background: background)
-                finishRead(flight)
+                completeReadoutFlight(flight, reading: reading, background: background)
                 if flight.generation >= readout.generation { return reading }
                 continue
+            }
+            if allowReuse, let reusable = lastReusableRead {
+                let age = monotonicNow() - reusable.uptime
+                if age >= 0 && age <= Self.automaticReadoutReuseWindow { return reusable.snapshot }
             }
             guard readsStarted < 2 else { return lastReading }
             let flight = BatteryReadFlight(generation: readout.generation, startedAt: now(), reader: batteryReader)
@@ -256,8 +285,7 @@ import ServiceManagement
             readsStarted += 1
             let reading = await flight.task.value
             lastReading = reading
-            recordBatterySnapshot(reading, at: flight.startedAt, generation: flight.generation, background: background)
-            finishRead(flight)
+            completeReadoutFlight(flight, reading: reading, background: background)
             if flight.generation >= readout.generation { return reading }
         }
     }
@@ -287,7 +315,7 @@ import ServiceManagement
     /// performs no helper RPC at all, so it cannot change charge limits or hardware state.
     @discardableResult
     func retryBatteryRead() async -> BatterySnapshot {
-        await refreshBatteryReadout(background: false)
+        await refreshBatteryReadout(background: false, allowReuse: false)
     }
 
     func readoutStatus(now: Date? = nil) -> BatteryReadoutStatus {
@@ -383,8 +411,8 @@ import ServiceManagement
     var statusIsPowerSource: Bool { statusReadout.isPowerSource }
     var temperatureText: String { temperatureText(battery.temperature) }
     func temperatureText(_ celsius: Double?) -> String { TemperatureFormat.text(celsius, fahrenheit: state.preferences.temperatureFahrenheit) }
-    init(backend: ChargingBackend = LiveBackend(), store: StateStore = .standard, startPolling: Bool = true, expectedHelperRelease: String? = nil, batteryReader: @escaping @Sendable () async -> BatterySnapshot = { BatterySnapshot.read() }, now: @escaping () -> Date = { Date() }, dailyStats: DailyStatsStore? = nil) {
-        self.backend = backend; self.store = store; self.batteryReader = batteryReader; self.now = now
+    init(backend: ChargingBackend = LiveBackend(), store: StateStore = .standard, startPolling: Bool = true, expectedHelperRelease: String? = nil, batteryReader: @escaping @Sendable () async -> BatterySnapshot = { BatterySnapshot.read() }, now: @escaping () -> Date = { Date() }, dailyStats: DailyStatsStore? = nil, monotonicNow: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+        self.backend = backend; self.store = store; self.batteryReader = batteryReader; self.now = now; self.monotonicNow = monotonicNow
         self.dailyStats = dailyStats ?? DailyStatsStore()
         self.expectedHelperRelease = expectedHelperRelease ?? Bundle.main.url(forResource: "chargegarden-helper-version", withExtension: "txt")
             .flatMap { try? String(contentsOf: $0, encoding: .utf8) }?
@@ -529,8 +557,10 @@ import ServiceManagement
         }
     }
     private func sampleSoCPower() {
-        guard !socSampling else { return }
+        let uptime = monotonicNow()
+        guard !socSampling, SoCPowerSampling.due(lastUptime: lastSoCPowerSampleUptime, now: uptime, requestedInterval: pollInterval) else { return }
         socSampling = true
+        lastSoCPowerSampleUptime = uptime
         let sampler = socSampler
         Task { [weak self] in
             let reading = await Task.detached(priority: .utility) { sampler.sample() }.value

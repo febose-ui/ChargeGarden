@@ -1,5 +1,16 @@
 import Foundation
 
+/// Rate-limit policy for the IOReport sampler.
+enum SoCPowerSampling {
+    /// IOReport entries cost real work even when the delta is too small to use. The Power Flow
+    /// card is a trend display, not a control loop, so it samples at most every four seconds even
+    /// when the user picked the fastest battery-read interval; slower preferences keep their rate.
+    static func due(lastUptime: TimeInterval?, now: TimeInterval, requestedInterval: TimeInterval) -> Bool {
+        guard let lastUptime else { return true }
+        return now - lastUptime >= max(4, requestedInterval)
+    }
+}
+
 /// Average power drawn by parts of the Apple silicon chip between two samples.
 struct SoCPower: Equatable {
     var cpu = 0.0

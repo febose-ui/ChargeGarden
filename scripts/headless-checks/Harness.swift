@@ -29,6 +29,7 @@ import AppKit
         contrastProperties()
         levelGapRegression()
         chartSeriesCacheRegression()
+        await idleCostRegression()
         visibilityInvalidationRegression()
         helperMissingRegression()
         if failures == 0 { print("All harness checks passed (\(checks) checks).") } else { print("\(failures) of \(checks) harness check(s) failed."); exit(1) }
