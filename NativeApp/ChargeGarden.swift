@@ -352,3 +352,50 @@ struct StatTile: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+/// Cards of different heights packed into columns: each card goes under the shortest column,
+/// so a short card never leaves a hole beside a tall one the way a row-aligned grid does.
+/// Placement is greedy in the given order, so the reading order stays left-to-right, top-down,
+/// and VoiceOver follows the widget order unchanged.
+struct MasonryLayout: Layout {
+    var columns = 2
+    var spacing: CGFloat = DS.Space.l
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = Self.width(proposal)
+        return CGSize(width: width, height: arrange(width: width, subviews: subviews).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let arrangement = arrange(width: bounds.width, subviews: subviews)
+        for (index, frame) in arrangement.frames.enumerated() {
+            subviews[index].place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), anchor: .topLeading,
+                                  proposal: ProposedViewSize(width: frame.width, height: frame.height))
+        }
+    }
+
+    private static func width(_ proposal: ProposedViewSize) -> CGFloat {
+        guard let width = proposal.width, width.isFinite else { return 720 }
+        return max(0, width)
+    }
+
+    /// Frames for every subview and the total height. Ties go to the leftmost column.
+    func arrange(width: CGFloat, subviews: Subviews) -> (frames: [CGRect], height: CGFloat) {
+        let count = max(1, columns)
+        let columnWidth = max(0, (width - spacing * CGFloat(count - 1)) / CGFloat(count))
+        var bottoms = Array(repeating: CGFloat(0), count: count)
+        var used = Array(repeating: false, count: count)
+        var frames: [CGRect] = []
+        frames.reserveCapacity(subviews.count)
+        for subview in subviews {
+            let height = subview.sizeThatFits(ProposedViewSize(width: columnWidth, height: nil)).height
+            var column = 0
+            for candidate in 1..<count where bottoms[candidate] < bottoms[column] { column = candidate }
+            let y = used[column] ? bottoms[column] + spacing : 0
+            frames.append(CGRect(x: CGFloat(column) * (columnWidth + spacing), y: y, width: columnWidth, height: height))
+            bottoms[column] = y + height
+            used[column] = true
+        }
+        return (frames, bottoms.max() ?? 0)
+    }
+}

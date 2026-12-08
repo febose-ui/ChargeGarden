@@ -119,14 +119,14 @@ struct WidgetDashboard: View {
             ChargeWidget(model: model, hero: true)
             PowerFlowBar(model: model)
             if !shown.isEmpty {
-                Text("Widgets").font(DS.Font.sectionLabel).foregroundStyle(.secondary).padding(.top, DS.Space.xs)
+                HeroSectionLabel(title: "Widgets").padding(.top, DS.Space.xs)
             }
             if shown.isEmpty {
                 CareCard(title: "Your dashboard is empty", symbol: "square.grid.2x2") {
                     Text("Use Add Widget to choose what to show.").foregroundStyle(.secondary)
                 }
             }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: DS.Space.l, alignment: .top), GridItem(.flexible(), alignment: .top)], alignment: .leading, spacing: DS.Space.l) {
+            MasonryLayout(columns: 2, spacing: DS.Space.l) {
                 ForEach(shown, id: \.self) { id in
                     VStack(alignment: .leading, spacing: 5) {
                         if editing && id != "calibration" {
@@ -255,6 +255,13 @@ struct ChargeWidget: View {
         return VStack(alignment: .leading, spacing: DS.Space.l) {
             HStack(alignment: .center, spacing: DS.Space.xl) {
                 ChargeRing(model: model, size: 116, tint: model.stateHue)
+                    .background {
+                        Circle()
+                            .fill(RadialGradient(colors: [model.stateHue.opacity(0.30), model.stateHue.opacity(0)], center: .center, startRadius: 30, endRadius: 92))
+                            .frame(width: 184, height: 184)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
                 VStack(alignment: .leading, spacing: 6) {
                     ActiveModesStrip(model: model)
                     Text(status.title)
@@ -273,18 +280,18 @@ struct ChargeWidget: View {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: DS.Space.xl) {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Charge limit").font(DS.Font.sectionLabel).foregroundStyle(.secondary)
+                        HeroSectionLabel(title: "Charge limit")
                         HStack(spacing: 10) { limitSlider; targetControls }
                     }
                     .frame(minWidth: 300)
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Presets").font(DS.Font.sectionLabel).foregroundStyle(.secondary)
+                        HeroSectionLabel(title: "Presets")
                         ChargePresetBar(model: model, apply: applyLimit)
                     }
                     .frame(minWidth: 260)
                 }
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Charge limit").font(DS.Font.sectionLabel).foregroundStyle(.secondary)
+                    HeroSectionLabel(title: "Charge limit")
                     HStack(spacing: 10) { limitSlider; targetControls }
                     ChargePresetBar(model: model, apply: applyLimit)
                 }
@@ -525,6 +532,14 @@ struct HeroBackdrop: View {
 
 /// The hero's headline numbers. Every value comes from the same readouts the menu bar uses, so
 /// an unknown value is a dash, never a zero, and a retained time estimate is not shown as live.
+/// Small-caps label over a group of hero controls; VoiceOver reads the plain title.
+struct HeroSectionLabel: View {
+    var title: String
+    var body: some View {
+        Text(title.uppercased()).font(DS.Font.sectionLabel).kerning(0.6).foregroundStyle(.secondary)
+            .accessibilityLabel(title).accessibilityAddTraits(.isHeader)
+    }
+}
 struct DashboardStats: View {
     @ObservedObject var model: BatteryModel
     var body: some View {
