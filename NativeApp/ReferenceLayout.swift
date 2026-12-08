@@ -220,9 +220,9 @@ struct SidebarBrand: View {
         HStack(spacing: 10) {
             Image(systemName: "leaf.fill")
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Contrast.tile(model.stateHue).ink)
                 .frame(width: 32, height: 32)
-                .background(LinearGradient(colors: [model.stateHue, Hue.deep(model.stateHue)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                .background(LinearGradient(colors: [Contrast.tile(model.stateHue).top, Contrast.tile(model.stateHue).bottom], startPoint: .topLeading, endPoint: .bottomTrailing),
                             in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {

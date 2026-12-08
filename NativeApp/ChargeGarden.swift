@@ -100,6 +100,113 @@ enum Hue {
         ]
         return rules.first { symbol.hasPrefix($0.0) || symbol.contains($0.0) }?.1 ?? settings
     }
+
+    /// Every palette colour, for the contrast checks.
+    static let all: [Color] = [charge, time, health, heat, power, cycles, insights, adapter, sleep, automation, settings, help, appearance]
+}
+
+/// WCAG 2 contrast maths in sRGB, shared by the views and the headless contrast checks, so a
+/// colour that is drawn is the colour that was checked. Text needs 4.5:1 against what is
+/// behind it; symbols and other meaningful graphics need 3:1.
+enum Contrast {
+    static let text = 4.5
+    static let graphic = 3.0
+
+    struct RGB: Equatable {
+        var r: Double, g: Double, b: Double
+        static let white = RGB(r: 1, g: 1, b: 1)
+        static let black = RGB(r: 0, g: 0, b: 0)
+        init(r: Double, g: Double, b: Double) {
+            func unit(_ x: Double) -> Double { x.isFinite ? min(1, max(0, x)) : 0 }
+            self.r = unit(r); self.g = unit(g); self.b = unit(b)
+        }
+        init(white: Double) { self.init(r: white, g: white, b: white) }
+        init(_ color: Color) {
+            let ns = NSColor(color).usingColorSpace(.sRGB) ?? .gray
+            self.init(r: Double(ns.redComponent), g: Double(ns.greenComponent), b: Double(ns.blueComponent))
+        }
+        var color: Color { Color(.sRGB, red: r, green: g, blue: b) }
+        /// `self` moved toward `other` by `t` (0 keeps self, 1 is other).
+        func mixed(with other: RGB, _ t: Double) -> RGB {
+            RGB(r: r + (other.r - r) * t, g: g + (other.g - g) * t, b: b + (other.b - b) * t)
+        }
+        /// `self` drawn at `alpha` over `bottom`.
+        func over(_ bottom: RGB, alpha: Double) -> RGB { bottom.mixed(with: self, alpha) }
+        var luminance: Double {
+            func linear(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+            return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+        }
+    }
+
+    static func ratio(_ a: RGB, _ b: RGB) -> Double {
+        let (l1, l2) = (max(a.luminance, b.luminance), min(a.luminance, b.luminance))
+        return (l1 + 0.05) / (l2 + 0.05)
+    }
+
+    /// `foreground` moved toward black (light mode) or white (dark mode) in small steps until it
+    /// reaches `minimum` against `background`. A colour that already passes is returned unchanged.
+    static func readable(_ foreground: RGB, on background: RGB, minimum: Double, dark: Bool) -> RGB {
+        let target: RGB = dark ? .white : .black
+        for step in 0...40 {
+            let candidate = foreground.mixed(with: target, Double(step) / 40)
+            if ratio(candidate, background) >= minimum { return candidate }
+        }
+        // Neither direction can fail both: the far end always exceeds 4.5:1 against a mid tone.
+        return ratio(.white, background) > ratio(.black, background) ? .white : .black
+    }
+
+    /// A solid fill and the ink to draw on it (white where it can be, else near-black), with the
+    /// fill darkened only as far as needed. `maxDarken` caps how far the hue may move before
+    /// switching to dark ink, so amber stays amber instead of turning brown.
+    static func solid(_ color: RGB, minimum: Double, maxDarken: Double = 0.36) -> (fill: RGB, ink: RGB) {
+        for step in 0...36 {
+            let t = Double(step) / 100
+            guard t <= maxDarken else { break }
+            let fill = color.mixed(with: .black, t)
+            if ratio(.white, fill) >= minimum { return (fill, .white) }
+        }
+        let ink = RGB(white: 0.08)
+        if ratio(ink, color) >= minimum { return (color, ink) }
+        return (color.mixed(with: .black, 0.6), .white)
+    }
+
+    /// The top and bottom of a solid gradient tile and the symbol colour on it, at 3:1.
+    static func tile(_ color: Color) -> (top: Color, bottom: Color, ink: Color) {
+        let solid = solid(RGB(color), minimum: graphic)
+        return (solid.fill.color, Hue.deep(solid.fill.color), solid.ink.color)
+    }
+
+    // MARK: Surfaces the app draws on
+
+    static func window(dark: Bool) -> RGB { RGB(white: dark ? 0.115 : 0.958) }
+    static func card(dark: Bool) -> RGB { RGB(white: dark ? 0.165 : 1) }
+    /// The darkest/most saturated point of a card tinted with `hue`: the hero's top-left wash is
+    /// the strongest tint any card uses, so text that passes here passes on every card.
+    static func cardBackground(hue: Color?, dark: Bool) -> RGB {
+        guard let hue else { return card(dark: dark) }
+        return RGB(hue).over(card(dark: dark), alpha: dark ? 0.30 : 0.20)
+    }
+    /// A tinted chip, tile or pill drawn at `alpha` of its own colour on that card.
+    static func tinted(_ color: Color, alpha: (dark: Double, light: Double), context: Color?, dark: Bool) -> RGB {
+        RGB(color).over(cardBackground(hue: context ?? color, dark: dark), alpha: dark ? alpha.dark : alpha.light)
+    }
+
+    // MARK: Text and symbol colours used by the views
+
+    /// Coloured text on a tinted pill, tile or node: the hue itself in dark mode, its deeper
+    /// partner in light mode, moved further only if the pair would fall below 4.5:1.
+    static func ink(_ color: Color, on background: RGB, dark: Bool) -> RGB {
+        readable(dark ? RGB(color) : RGB(Hue.deep(color)), on: background, minimum: text, dark: dark)
+    }
+    /// Secondary text (small-caps labels, tile details) that still reaches 4.5:1.
+    static func muted(on background: RGB, dark: Bool) -> RGB {
+        readable(RGB(white: dark ? 0.66 : 0.42), on: background, minimum: text, dark: dark)
+    }
+    /// Background of the dashboard's power-flow strip at its strongest (hovered) tint.
+    static func flowStrip(dark: Bool) -> RGB { RGB(Hue.power).over(window(dark: dark), alpha: 0.20) }
+
+    static let pillAlpha = (dark: 0.20, light: 0.14)
+    static let tileAlpha = (dark: 0.24, light: 0.16)
 }
 
 private struct CardHueKey: EnvironmentKey { static let defaultValue: Color? = nil }
@@ -161,13 +268,12 @@ struct SymbolTile: View {
     var color: Color? = nil
     @Environment(\.cardAccent) private var cardAccent
     var body: some View {
-        let hue = color ?? cardAccent
+        let solid = Contrast.solid(Contrast.RGB(color ?? cardAccent), minimum: Contrast.graphic)
         Image(systemName: symbol)
             .font(.system(size: size * 0.5, weight: .semibold))
-            .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.18), radius: 0.5, y: 0.5)
+            .foregroundStyle(solid.ink.color)
             .frame(width: size, height: size)
-            .background(LinearGradient(colors: [hue, Hue.deep(hue)], startPoint: .top, endPoint: .bottom),
+            .background(LinearGradient(colors: [solid.fill.color, Hue.deep(solid.fill.color)], startPoint: .top, endPoint: .bottom),
                         in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
             .accessibilityHidden(true)
@@ -262,6 +368,8 @@ struct PillButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let dark = colorScheme == .dark
         let color = configuration.role == .destructive ? Hue.automation : (self.color ?? cardHue ?? Hue.settings)
+        let solid = Contrast.solid(Contrast.RGB(color), minimum: Contrast.text)
+        let ink = Contrast.ink(color, on: Contrast.tinted(color, alpha: Contrast.pillAlpha, context: cardHue, dark: dark), dark: dark)
         // Small controls (the popover) drop the icon so three actions still fit on one row.
         let small = controlSize == .small || controlSize == .mini
         Group {
@@ -271,12 +379,12 @@ struct PillButtonStyle: ButtonStyle {
             .lineLimit(1)
             .padding(.horizontal, small ? 10 : 12)
             .padding(.vertical, small ? 5 : 6)
-            .foregroundStyle(prominent ? Color.white : (dark ? color : Hue.deep(color)))
+            .foregroundStyle(prominent ? solid.ink.color : ink.color)
             .background {
                 if prominent {
-                    Capsule().fill(LinearGradient(colors: [color, Hue.deep(color)], startPoint: .top, endPoint: .bottom))
+                    Capsule().fill(LinearGradient(colors: [solid.fill.color, Hue.deep(solid.fill.color)], startPoint: .top, endPoint: .bottom))
                 } else {
-                    Capsule().fill(color.opacity(dark ? 0.20 : 0.14))
+                    Capsule().fill(color.opacity(dark ? Contrast.pillAlpha.dark : Contrast.pillAlpha.light))
                 }
             }
             .overlay(Capsule().strokeBorder(color.opacity(prominent ? 0 : 0.35), lineWidth: 1))
@@ -334,20 +442,24 @@ struct StatTile: View {
     var symbol: String
     var color: Color = Hue.settings
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.cardHue) private var cardHue
     var body: some View {
         let dark = colorScheme == .dark
+        let background = Contrast.tinted(color, alpha: Contrast.tileAlpha, context: cardHue, dark: dark)
+        let disc = Contrast.solid(Contrast.RGB(color), minimum: Contrast.graphic)
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Image(systemName: symbol)
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(disc.ink.color)
                     .frame(width: 18, height: 18)
-                    .background(LinearGradient(colors: [color, Hue.deep(color)], startPoint: .top, endPoint: .bottom), in: Circle())
+                    .background(LinearGradient(colors: [disc.fill.color, Hue.deep(disc.fill.color)], startPoint: .top, endPoint: .bottom), in: Circle())
                     .accessibilityHidden(true)
                 Text(label)
                     .font(DS.Font.statLabel)
-                    .foregroundStyle(dark ? color : Hue.deep(color))
+                    .foregroundStyle(Contrast.ink(color, on: background, dark: dark).color)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             Text(value)
                 .font(DS.Font.statValue)
@@ -356,26 +468,36 @@ struct StatTile: View {
                 .minimumScaleFactor(0.7)
                 .contentTransition(.numericText())
             if let detail {
-                Text(detail).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                Text(detail).font(.caption2).foregroundStyle(Contrast.muted(on: background, dark: dark).color).lineLimit(1).minimumScaleFactor(0.8)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, DS.Space.m)
         .padding(.vertical, 10)
-        .background(LinearGradient(colors: [color.opacity(dark ? 0.24 : 0.16), color.opacity(dark ? 0.10 : 0.06)], startPoint: .topLeading, endPoint: .bottomTrailing),
+        .background(LinearGradient(colors: [color.opacity(dark ? Contrast.tileAlpha.dark : Contrast.tileAlpha.light), color.opacity(dark ? 0.10 : 0.06)], startPoint: .topLeading, endPoint: .bottomTrailing),
                     in: RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous).strokeBorder(color.opacity(dark ? 0.30 : 0.22), lineWidth: 1))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(Self.spokenValue(value: value, detail: detail))
+    }
+    /// "2.0 h" reads as "2.0 hours"; a dash reads as "not available"; the detail follows.
+    static func spokenValue(value: String, detail: String?) -> String {
+        let spoken = value == "—" || value.isEmpty ? "not available" : value.replacingOccurrences(of: " h", with: " hours")
+        return [spoken, detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
 
 /// Cards of different heights packed into columns: each card goes under the shortest column,
 /// so a short card never leaves a hole beside a tall one the way a row-aligned grid does.
-/// Placement is greedy in the given order, so the reading order stays left-to-right, top-down,
-/// and VoiceOver follows the widget order unchanged.
+/// Placement is greedy in the given order, so card tops never move up as the order advances:
+/// the visual reading order stays the saved widget order, and VoiceOver (which follows the
+/// subview order) reads the same sequence. Below two comfortable columns it falls back to one.
 struct MasonryLayout: Layout {
     var columns = 2
     var spacing: CGFloat = DS.Space.l
+    /// Narrower than this per column and the layout uses fewer columns.
+    var minColumnWidth: CGFloat = 300
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = Self.width(proposal)
@@ -395,48 +517,89 @@ struct MasonryLayout: Layout {
         return max(0, width)
     }
 
-    /// Frames for every subview and the total height. Ties go to the leftmost column.
-    func arrange(width: CGFloat, subviews: Subviews) -> (frames: [CGRect], height: CGFloat) {
+    private func arrange(width: CGFloat, subviews: Subviews) -> (frames: [CGRect], height: CGFloat) {
+        let count = Self.columnCount(width: width, maximum: columns, minColumnWidth: minColumnWidth, spacing: spacing)
+        let columnWidth = Self.columnWidth(width: width, columns: count, spacing: spacing)
+        let heights = subviews.map { $0.sizeThatFits(ProposedViewSize(width: columnWidth, height: nil)).height }
+        return Self.frames(heights: heights, width: width, columns: count, spacing: spacing)
+    }
+
+    /// How many columns fit at `minColumnWidth` each, between 1 and `maximum`.
+    static func columnCount(width: CGFloat, maximum: Int, minColumnWidth: CGFloat, spacing: CGFloat) -> Int {
+        let maximum = max(1, maximum)
+        guard width.isFinite, width > 0, minColumnWidth > 0 else { return 1 }
+        let fitting = Int(((width + spacing) / (minColumnWidth + spacing)).rounded(.down))
+        return min(maximum, max(1, fitting))
+    }
+
+    static func columnWidth(width: CGFloat, columns: Int, spacing: CGFloat) -> CGFloat {
         let count = max(1, columns)
-        let columnWidth = max(0, (width - spacing * CGFloat(count - 1)) / CGFloat(count))
+        guard width.isFinite else { return 0 }
+        return max(0, (width - spacing * CGFloat(count - 1)) / CGFloat(count))
+    }
+
+    /// Frames for cards of the given heights, in order, and the total height. Each card goes
+    /// where the next card can start highest up (an empty column starts at 0, a used one a gap
+    /// below its last card); ties go to the leftmost column. That start only ever moves down,
+    /// so tops follow the order even with zero-height cards. Negative or non-finite heights
+    /// are treated as zero.
+    static func frames(heights: [CGFloat], width: CGFloat, columns: Int, spacing: CGFloat) -> (frames: [CGRect], height: CGFloat) {
+        let count = max(1, columns)
+        let gap = spacing.isFinite ? max(0, spacing) : 0
+        let columnWidth = columnWidth(width: width, columns: count, spacing: gap)
         var bottoms = Array(repeating: CGFloat(0), count: count)
-        var used = Array(repeating: false, count: count)
+        // Where the next card in each column would start.
+        var starts = Array(repeating: CGFloat(0), count: count)
         var frames: [CGRect] = []
-        frames.reserveCapacity(subviews.count)
-        for subview in subviews {
-            let height = subview.sizeThatFits(ProposedViewSize(width: columnWidth, height: nil)).height
+        frames.reserveCapacity(heights.count)
+        for raw in heights {
+            let height = raw.isFinite ? max(0, raw) : 0
             var column = 0
-            for candidate in 1..<count where bottoms[candidate] < bottoms[column] { column = candidate }
-            let y = used[column] ? bottoms[column] + spacing : 0
-            frames.append(CGRect(x: CGFloat(column) * (columnWidth + spacing), y: y, width: columnWidth, height: height))
+            for candidate in 1..<count where starts[candidate] < starts[column] { column = candidate }
+            let y = starts[column]
+            frames.append(CGRect(x: CGFloat(column) * (columnWidth + gap), y: y, width: columnWidth, height: height))
             bottoms[column] = y + height
-            used[column] = true
+            starts[column] = y + height + gap
         }
         return (frames, bottoms.max() ?? 0)
     }
 }
 
 /// A labelled progress bar toward a fixed count, for things that are still being collected.
+/// The count is shown as text too, so the bar's colour and length are never the only signal.
 struct CollectingProgress: View {
     var label: String
     var done: Int
     var total: Int
     var color: Color
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.cardHue) private var cardHue
+
+    /// Clamped numbers for display: `shown` is within 0...total and `fraction` within 0...1.
+    static func counts(done: Int, total: Int) -> (shown: Int, total: Int, fraction: Double) {
+        let total = max(0, total)
+        let shown = min(max(0, done), total)
+        return (shown, total, total > 0 ? Double(shown) / Double(total) : 0)
+    }
+
     var body: some View {
-        let fraction = total > 0 ? min(1, max(0, Double(done) / Double(total))) : 0
+        let dark = colorScheme == .dark
+        let counts = Self.counts(done: done, total: total)
+        let background = Contrast.cardBackground(hue: cardHue, dark: dark)
+        let fill = Contrast.readable(Contrast.RGB(color), on: background, minimum: Contrast.graphic, dark: dark)
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline) {
                 Text(label).font(.caption.weight(.medium))
                 Spacer(minLength: DS.Space.s)
-                Text("\(min(done, total)) of \(total) days").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Text("\(counts.shown) of \(counts.total) days").font(.caption.monospacedDigit())
+                    .foregroundStyle(Contrast.muted(on: background, dark: dark).color)
             }
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(DS.insetFill(dark: colorScheme == .dark))
+                    Capsule().fill(DS.insetFill(dark: dark))
                     Capsule()
-                        .fill(LinearGradient(colors: [color, Hue.deep(color)], startPoint: .leading, endPoint: .trailing))
-                        .frame(width: fraction > 0 ? max(6, proxy.size.width * fraction) : 0)
+                        .fill(fill.color)
+                        .frame(width: counts.fraction > 0 ? min(proxy.size.width, max(6, proxy.size.width * counts.fraction)) : 0)
                 }
             }
             .frame(height: 6)
@@ -444,6 +607,6 @@ struct CollectingProgress: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
-        .accessibilityValue("\(min(done, total)) of \(total) days collected")
+        .accessibilityValue("\(counts.shown) of \(counts.total) days collected")
     }
 }

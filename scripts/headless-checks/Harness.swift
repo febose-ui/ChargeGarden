@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 // Headless verification harness: links the app sources but never creates an
 // NSApplication, window, status item or view host, and only writes to temp files.
@@ -1083,6 +1084,210 @@ struct ReadoutSurfaces {
     expect(helper.calls.isEmpty, "the readout checks never reach the helper (calls: \(helper.calls))")
 }
 
+
+// MARK: - Layout polish (pass 3): masonry, split bar, progress, contrast
+
+/// Reference greedy placement, written independently of `MasonryLayout.frames`.
+func referenceMasonry(_ heights: [CGFloat], columns: Int, columnWidth: CGFloat, gap: CGFloat) -> [CGRect] {
+    var bottoms = [CGFloat?](repeating: nil, count: columns)
+    func start(_ column: Int) -> CGFloat { bottoms[column].map { $0 + gap } ?? 0 }
+    return heights.map { raw in
+        let h = raw.isFinite ? max(0, raw) : 0
+        let column = bottoms.indices.min { (start($0), $0) < (start($1), $1) }!
+        let y = start(column)
+        bottoms[column] = y + h
+        return CGRect(x: CGFloat(column) * (columnWidth + gap), y: y, width: columnWidth, height: h)
+    }
+}
+
+func masonryProperties() {
+    let gap: CGFloat = 16
+    // Column count: two comfortable columns need 2 × 300 + 16 = 616 pt.
+    expect(MasonryLayout.columnCount(width: 615, maximum: 2, minColumnWidth: 300, spacing: gap) == 1, "masonry: 615 pt is one column")
+    expect(MasonryLayout.columnCount(width: 616, maximum: 2, minColumnWidth: 300, spacing: gap) == 2, "masonry: 616 pt is two columns")
+    expect(MasonryLayout.columnCount(width: 5000, maximum: 2, minColumnWidth: 300, spacing: gap) == 2, "masonry: never more than the maximum")
+    for bad in [CGFloat(0), -40, .nan, .infinity] {
+        expect(MasonryLayout.columnCount(width: bad, maximum: 2, minColumnWidth: 300, spacing: gap) == 1, "masonry: width \(bad) falls back to one column")
+        expect(MasonryLayout.columnWidth(width: bad, columns: 2, spacing: gap) >= 0, "masonry: column width never negative for \(bad)")
+    }
+    // 0, 1 and 2 widgets.
+    let none = MasonryLayout.frames(heights: [], width: 720, columns: 2, spacing: gap)
+    expect(none.frames.isEmpty && none.height == 0, "masonry: no widgets is empty and zero height")
+    let one = MasonryLayout.frames(heights: [120], width: 720, columns: 2, spacing: gap)
+    expect(one.frames == [CGRect(x: 0, y: 0, width: 352, height: 120)] && one.height == 120, "masonry: one widget sits top-left (\(one.frames))")
+    let two = MasonryLayout.frames(heights: [300, 80], width: 720, columns: 2, spacing: gap)
+    expect(two.frames.map(\.minX) == [0, 368] && two.frames.map(\.minY) == [0, 0] && two.height == 300, "masonry: two widgets share the top row")
+    // Equal heights alternate left, right, left, right.
+    let equal = MasonryLayout.frames(heights: Array(repeating: 100, count: 6), width: 720, columns: 2, spacing: gap)
+    expect(equal.frames.map(\.minX) == [0, 368, 0, 368, 0, 368], "masonry: equal heights alternate columns")
+    expect(equal.height == 3 * 100 + 2 * gap, "masonry: equal heights stack with one gap between rows")
+    // Very different heights: the short card is followed by the next card in the same column,
+    // which is the hole a row-aligned grid would leave.
+    let mixed = MasonryLayout.frames(heights: [600, 100, 100, 100], width: 720, columns: 2, spacing: gap)
+    expect(mixed.frames.map(\.minX) == [0, 368, 368, 368] && mixed.frames[3].minY == 2 * (100 + gap), "masonry: short cards fill the shorter column (\(mixed.frames))")
+    // One column below the threshold stacks in order.
+    let narrow = MasonryLayout.frames(heights: [50, 70, 30], width: 400, columns: 1, spacing: gap)
+    expect(narrow.frames.map(\.minY) == [0, 66, 152] && narrow.frames.allSatisfy { $0.minX == 0 && $0.width == 400 }, "masonry: one column stacks in order")
+
+    var rng = SplitMix64(state: 0xA5_0A_51)
+    for trial in 0..<3000 {
+        let count = rng.int(0..<40)
+        let columns = rng.int(1..<4)
+        let width = CGFloat(rng.int(0..<1600))
+        let heights: [CGFloat] = (0..<count).map { _ in
+            switch rng.int(0..<12) {
+            case 0: return .nan
+            case 1: return -CGFloat(rng.int(1..<500))
+            case 2: return .infinity
+            case 3: return 0
+            case 4: return 100
+            default: return CGFloat(rng.double() * 900)
+            }
+        }
+        let result = MasonryLayout.frames(heights: heights, width: width, columns: columns, spacing: gap)
+        let columnWidth = MasonryLayout.columnWidth(width: width, columns: columns, spacing: gap)
+        // Order is preserved one-to-one, so subview (VoiceOver) order is the saved widget order.
+        expect(result.frames.count == count, "masonry \(trial): one frame per widget")
+        expect(result.frames == referenceMasonry(heights, columns: columns, columnWidth: columnWidth, gap: gap), "masonry \(trial): matches the reference placement")
+        // Reading order: card tops never move up as the order advances.
+        expect(zip(result.frames, result.frames.dropFirst()).allSatisfy { $0.minY <= $1.minY }, "masonry \(trial): tops follow the saved order")
+        expect(result.frames.allSatisfy { $0.minX.isFinite && $0.minY.isFinite && $0.height.isFinite && $0.height >= 0 && $0.minX >= 0 }, "masonry \(trial): frames are finite")
+        expect(width < gap * CGFloat(columns - 1) || result.frames.allSatisfy { $0.maxX <= width + 0.001 }, "masonry \(trial): frames stay inside the width")
+        // No two cards in a column overlap, and each pair is a gap apart.
+        for x in Set(result.frames.map(\.minX)) {
+            let column = result.frames.filter { $0.minX == x }
+            expect(zip(column, column.dropFirst()).allSatisfy { abs($1.minY - ($0.maxY + gap)) < 0.001 }, "masonry \(trial): cards in a column are one gap apart")
+        }
+        expect(abs(result.height - (result.frames.map(\.maxY).max() ?? 0)) < 0.001, "masonry \(trial): height is the tallest column")
+    }
+}
+
+func splitBarProperties() {
+    let full = ExposureSplitBar.segments(plugged: 2, battery: 0, high: 0.1, width: 600)
+    expect(full.plugged == 600 && full.battery == 0 && full.gap == 0 && abs(full.high - 30) < 0.001, "split bar: plugged only fills the bar, no gap (\(full))")
+    let onlyBattery = ExposureSplitBar.segments(plugged: 0, battery: 3, high: 2, width: 600)
+    expect(onlyBattery.plugged == 0 && onlyBattery.high == 0 && onlyBattery.battery == 600 && onlyBattery.gap == 0, "split bar: battery only, and above-limit time needs plugged time (\(onlyBattery))")
+    let empty = ExposureSplitBar.segments(plugged: 0, battery: 0, high: 0, width: 600)
+    expect(empty == .init(plugged: 0, high: 0, gap: 0, battery: 0), "split bar: zero total draws nothing")
+    let over = ExposureSplitBar.segments(plugged: 1, battery: 1, high: 5, width: 202)
+    expect(over.plugged == 100 && over.high == 100 && over.battery == 100 && over.gap == 2, "split bar: above-limit time is capped at plugged time (\(over))")
+    expect(ExposureSplitBar.hours(.nan) == "—" && ExposureSplitBar.hours(-1) == "—" && ExposureSplitBar.hours(2.04) == "2.0 h", "split bar: hours text")
+    expect(ExposureSplitBar.percent(.nan) == "—" && ExposureSplitBar.percent(140) == "100%" && ExposureSplitBar.percent(-3) == "0%" && ExposureSplitBar.percent(74.4) == "74%", "split bar: percent text is 0–100")
+    expect(ExposureSplitBar.spoken(.infinity) == "not recorded" && ExposureSplitBar.spoken(1.25) == "1.2 hours" || ExposureSplitBar.spoken(1.25) == "1.3 hours", "split bar: spoken hours")
+
+    var rng = SplitMix64(state: 0x5_B1_7B)
+    func value() -> Double {
+        switch rng.int(0..<10) {
+        case 0: return .nan
+        case 1: return .infinity
+        case 2: return -rng.double() * 10
+        case 3: return 0
+        case 4: return rng.double() * 1e12
+        case 5: return 1e-12
+        default: return rng.double() * 24
+        }
+    }
+    for trial in 0..<20000 {
+        let (p, b, h) = (value(), value(), value())
+        let width: CGFloat = [CGFloat.nan, 0, 1, 3, 37.5, 600, 1000.25][rng.int(0..<7)]
+        let s = ExposureSplitBar.segments(plugged: p, battery: b, high: h, width: width)
+        let parts = [s.plugged, s.high, s.gap, s.battery]
+        expect(parts.allSatisfy { $0.isFinite && $0 >= 0 }, "split bar \(trial): parts finite and non-negative \(s)")
+        expect(s.high <= s.plugged + 1e-9, "split bar \(trial): above-limit within plugged \(s)")
+        let bar = width.isFinite ? width : 0
+        expect(s.plugged + s.gap + s.battery <= bar + 1e-6, "split bar \(trial): parts never exceed the bar \(s) width \(width)")
+        let cleanTotal = (p.isFinite && p > 0 ? p : 0) + (b.isFinite && b > 0 ? b : 0)
+        if cleanTotal > 0 && cleanTotal.isFinite && bar > 0 {
+            expect(abs(s.plugged + s.gap + s.battery - bar) < 1e-6, "split bar \(trial): parts fill the bar \(s) width \(width)")
+        }
+        expect(s.gap == 0 || (s.plugged > 0 && s.battery > 0), "split bar \(trial): a gap only between two drawn sides \(s)")
+    }
+}
+
+func collectingProgressProperties() {
+    expect(InsightsPage.collecting("Collecting — 0 of 21 measured days.")! == (0, 21), "progress: parses capacity reason")
+    expect(InsightsPage.collecting("Collecting — 13 of 14 measured days.")! == (13, 14), "progress: parses cycle reason")
+    expect(InsightsPage.collecting("Capacity has not declined in the recorded window.") == nil, "progress: other reasons stay sentences")
+    // The reasons it parses are the real ones the trend maths produce.
+    expect(InsightsPage.collecting(InsightsMath.capacityTrend([], now: Date()).reason ?? "")! == (0, 21), "progress: capacity trend reason parses")
+    expect(InsightsPage.collecting(InsightsMath.cycleTrend([], now: Date()).reason ?? "")! == (0, 14), "progress: cycle trend reason parses")
+    var rng = SplitMix64(state: 0xC0_11EC7)
+    for trial in 0..<5000 {
+        let done = rng.int(-50..<80), total = rng.int(-5..<40)
+        let c = CollectingProgress.counts(done: done, total: total)
+        expect(c.total >= 0 && c.shown >= 0 && c.shown <= c.total, "progress \(trial): shown within 0...total (\(done)/\(total) → \(c))")
+        expect(c.fraction.isFinite && c.fraction >= 0 && c.fraction <= 1, "progress \(trial): fraction within 0...1")
+        expect(total <= 0 ? c.fraction == 0 : true, "progress \(trial): no total is empty")
+    }
+    expect(CollectingProgress.counts(done: 30, total: 21) == (21, 21, 1), "progress: over the total is full, never more")
+}
+
+@MainActor func accessibleText() {
+    expect(StatTile.spokenValue(value: "2.0 h", detail: nil) == "2.0 hours", "tile: hours spoken in words")
+    expect(StatTile.spokenValue(value: "—", detail: "676 cycles") == "not available, 676 cycles", "tile: a dash is spoken as not available")
+    expect(FlowNode.spokenValue(value: "25.6 W", active: true) == "25.6 watts", "flow node: watts spoken in words")
+    expect(FlowNode.spokenValue(value: "+0.0 W", active: false) == "+0.0 watts, idle", "flow node: idle is said, not only greyed")
+    expect(FlowNode.spokenValue(value: "—", active: false) == "not measured, idle", "flow node: no reading is not measured")
+}
+
+func contrastProperties() {
+    typealias RGB = Contrast.RGB
+    let accents: [Color] = [.cyan, .orange, .purple, Color(red: 0.54, green: 0.85, blue: 0.61)]
+    let colors = Hue.all + accents
+    let contexts: [Color?] = [nil] + Hue.all
+    var worst: [String: Double] = [:]
+    func check(_ what: String, _ a: RGB, _ b: RGB, _ minimum: Double) {
+        let ratio = Contrast.ratio(a, b)
+        worst[what] = min(worst[what] ?? .infinity, ratio)
+        if ratio < minimum - 0.005 { expect(false, String(format: "contrast: %@ is %.2f:1, needs %.1f:1", what, ratio, minimum)) }
+    }
+    for dark in [false, true] {
+        let mode = dark ? "dark" : "light"
+        for (index, color) in colors.enumerated() {
+            let tile = Contrast.tile(color)
+            check("\(mode) symbol tile top", RGB(tile.ink), RGB(tile.top), Contrast.graphic)
+            check("\(mode) symbol tile bottom", RGB(tile.ink), RGB(tile.bottom), Contrast.graphic)
+            let solid = Contrast.solid(RGB(color), minimum: Contrast.text)
+            check("\(mode) prominent pill / chip top", solid.ink, solid.fill, Contrast.text)
+            check("\(mode) prominent pill / chip bottom", solid.ink, RGB(Hue.deep(solid.fill.color)), Contrast.text)
+            for context in contexts {
+                let pill = Contrast.tinted(color, alpha: Contrast.pillAlpha, context: context, dark: dark)
+                check("\(mode) tinted pill text", Contrast.ink(color, on: pill, dark: dark), pill, Contrast.text)
+                let tileBackground = Contrast.tinted(color, alpha: Contrast.tileAlpha, context: context, dark: dark)
+                check("\(mode) stat tile label", Contrast.ink(color, on: tileBackground, dark: dark), tileBackground, Contrast.text)
+                check("\(mode) stat tile detail", Contrast.muted(on: tileBackground, dark: dark), tileBackground, Contrast.text)
+            }
+            let card = Contrast.cardBackground(hue: index < Hue.all.count ? color : nil, dark: dark)
+            check("\(mode) section label on card", Contrast.muted(on: card, dark: dark), card, Contrast.text)
+            check("\(mode) bar or progress fill on card", Contrast.readable(RGB(color), on: card, minimum: Contrast.graphic, dark: dark), card, Contrast.graphic)
+        }
+        let window = Contrast.window(dark: dark)
+        check("\(mode) section label on window", Contrast.muted(on: window, dark: dark), window, Contrast.text)
+        // The flow strip is a power-to-adapter gradient over the window; check both ends.
+        for strip in [Contrast.flowStrip(dark: dark), RGB(Hue.adapter).over(window, alpha: 0.08)] {
+            for node in [Hue.adapter, Hue.charge, Hue.heat, Hue.time] {
+                check("\(mode) flow node title", Contrast.ink(node, on: Contrast.flowStrip(dark: dark), dark: dark), strip, Contrast.text)
+            }
+            check("\(mode) flow node idle text", Contrast.muted(on: Contrast.flowStrip(dark: dark), dark: dark), strip, Contrast.text)
+        }
+    }
+    // Any colour at all: the helpers always reach their target.
+    var rng = SplitMix64(state: 0xC0_47_2A57)
+    for trial in 0..<4000 {
+        let color = RGB(r: rng.double(), g: rng.double(), b: rng.double())
+        let background = RGB(r: rng.double(), g: rng.double(), b: rng.double())
+        let dark = background.luminance < 0.18
+        let solid = Contrast.solid(color, minimum: Contrast.text)
+        expect(Contrast.ratio(solid.ink, solid.fill) >= Contrast.text - 0.005, "contrast fuzz \(trial): solid fill and ink")
+        let readable = Contrast.readable(color, on: background, minimum: Contrast.text, dark: dark)
+        let reachable = max(Contrast.ratio(.white, background), Contrast.ratio(.black, background)) >= Contrast.text
+        expect(!reachable || Contrast.ratio(readable, background) >= Contrast.text - 0.005 || Contrast.ratio(dark ? .white : .black, background) < Contrast.text,
+               "contrast fuzz \(trial): readable text reaches 4.5:1 when the background allows it")
+    }
+    let summary = worst.sorted { $0.key < $1.key }.map { String(format: "%@ %.2f", $0.key, $0.value) }.joined(separator: "; ")
+    print("Contrast minimums: " + summary)
+}
+
 @main struct Harness {
     @MainActor static func main() async {
         await readoutCrossSurfaceRegression()
@@ -1099,6 +1304,11 @@ struct ReadoutSurfaces {
         parserRobustness()
         do { try settingsMigration() } catch { expect(false, "settings migration threw: \(error)") }
         insightsRegression()
+        masonryProperties()
+        splitBarProperties()
+        collectingProgressProperties()
+        accessibleText()
+        contrastProperties()
         if failures == 0 { print("All harness checks passed.") } else { print("\(failures) harness check(s) failed."); exit(1) }
     }
 }

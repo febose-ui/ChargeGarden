@@ -419,7 +419,9 @@ struct PowerFlowBar: View {
                                     Text(String(format: "SoC %.1f W", soc)).font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
                                 }
                             }
-                            compactSummary(flow: flow, batColor: batColor)
+                            compactSummary(flow: flow, batColor: batColor, spacing: 14, showSoC: true)
+                            compactSummary(flow: flow, batColor: batColor, spacing: 8, showSoC: false)
+                            compactSummary(flow: flow, batColor: batColor, spacing: 5, showSoC: false).font(.caption.monospacedDigit())
                         }
                     }
                     Spacer(minLength: 0)
@@ -460,24 +462,30 @@ struct PowerFlowBar: View {
         watts > 0.5 ? "battery.100percent.bolt" : model.battery.percent >= 63 ? "battery.75percent" : model.battery.percent >= 38 ? "battery.50percent" : "battery.25percent"
     }
 
-    @ViewBuilder private func compactSummary(flow: PowerFlowModel, batColor: Color) -> some View {
-        HStack(spacing: 14) {
+    /// The one-line summary. Every reading keeps its full width (no "25…"): `ViewThatFits`
+    /// tries this with less spacing, without the SoC reading, then in a smaller size.
+    @ViewBuilder private func compactSummary(flow: PowerFlowModel, batColor: Color, spacing: CGFloat, showSoC: Bool) -> some View {
+        HStack(spacing: spacing) {
             Label(flow.adapterWattsText, systemImage: model.battery.plugged ? "powerplug.fill" : "powerplug")
                 .foregroundStyle(model.battery.plugged ? .primary : .secondary)
+                .fixedSize()
             Image(systemName: "arrow.right")
                 .foregroundStyle(adapterFlows ? model.accentColor : .secondary)
             Label(flow.batteryWattsText, systemImage: "battery.75percent")
                 .foregroundStyle(batColor)
+                .fixedSize()
             Image(systemName: "arrow.right")
                 .foregroundStyle(batColor.opacity(0.85))
             Label(flow.macWattsText, systemImage: "laptopcomputer")
-            if let soc = flow.socWatts { Text(String(format: "SoC %.1f W", soc)).foregroundStyle(.secondary) }
+                .fixedSize()
+            if showSoC, let soc = flow.socWatts { Text(String(format: "SoC %.1f W", soc)).foregroundStyle(.secondary).fixedSize() }
         }
     }
 }
 
 /// One end of the power-flow strip: a coloured symbol disc, a small title and the reading.
-private struct FlowNode: View {
+/// The title names the state ("Charging", "Discharging"), so colour is never the only cue.
+struct FlowNode: View {
     var symbol: String
     var title: String
     var value: String
@@ -485,36 +493,48 @@ private struct FlowNode: View {
     var active: Bool
     @Environment(\.colorScheme) private var colorScheme
     var body: some View {
+        let dark = colorScheme == .dark
+        let disc = Contrast.solid(Contrast.RGB(color), minimum: Contrast.graphic)
+        let strip = Contrast.flowStrip(dark: dark)
         HStack(spacing: 7) {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(disc.ink.color)
                 .frame(width: 26, height: 26)
-                .background(LinearGradient(colors: [color, Hue.deep(color)], startPoint: .top, endPoint: .bottom), in: Circle())
+                .background(LinearGradient(colors: [disc.fill.color, Hue.deep(disc.fill.color)], startPoint: .top, endPoint: .bottom), in: Circle())
                 .saturation(active ? 1 : 0.2)
                 .opacity(active ? 1 : 0.6)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 Text(title).font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(active ? (colorScheme == .dark ? color : Hue.deep(color)) : Color.secondary)
+                    .foregroundStyle(active ? Contrast.ink(color, on: strip, dark: dark).color : Contrast.muted(on: strip, dark: dark).color)
                 Text(value).font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(active ? Color.primary : Color.secondary)
+                    .foregroundStyle(active ? Color.primary : Contrast.muted(on: strip, dark: dark).color)
                     .contentTransition(.numericText())
             }
             .fixedSize()
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(Self.spokenValue(value: value, active: active))
+    }
+    static func spokenValue(value: String, active: Bool) -> String {
+        let spoken = value == "—" || value.isEmpty ? "not measured" : value.replacingOccurrences(of: " W", with: " watts")
+        return active ? spoken : spoken + ", idle"
     }
 }
 
-/// The line between two nodes; solid and coloured while power flows along it.
-private struct FlowConnector: View {
+/// The line between two nodes. While power flows it is solid and coloured; when idle it is a
+/// grey dashed line, so the difference does not depend on colour. It never animates.
+struct FlowConnector: View {
     var color: Color
     var active: Bool
     var body: some View {
         HStack(spacing: 2) {
-            Capsule()
-                .fill(active ? AnyShapeStyle(LinearGradient(colors: [color.opacity(0.25), color], startPoint: .leading, endPoint: .trailing))
-                             : AnyShapeStyle(Color.secondary.opacity(0.25)))
+            ConnectorLine()
+                .stroke(active ? AnyShapeStyle(LinearGradient(colors: [color.opacity(0.35), color], startPoint: .leading, endPoint: .trailing))
+                               : AnyShapeStyle(Color.secondary.opacity(0.45)),
+                        style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: active ? [] : [3, 3]))
                 .frame(height: 2)
             Image(systemName: "chevron.right")
                 .font(.system(size: 9, weight: .heavy))
@@ -522,5 +542,14 @@ private struct FlowConnector: View {
         }
         .frame(minWidth: 22, idealWidth: 44, maxWidth: 64)
         .accessibilityHidden(true)
+    }
+}
+
+private struct ConnectorLine: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        return path
     }
 }

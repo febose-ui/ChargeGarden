@@ -63,10 +63,10 @@ struct PopoverHeader: View {
         HStack(alignment: .center, spacing: 10) {
             Image(systemName: headerSymbol)
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Contrast.tile(model.stateHue).ink)
                 .symbolEffect(.pulse, options: .repeating, isActive: livePulse)
                 .frame(width: 34, height: 34)
-                .background(LinearGradient(colors: [model.stateHue, Hue.deep(model.stateHue)], startPoint: .top, endPoint: .bottom),
+                .background(LinearGradient(colors: [Contrast.tile(model.stateHue).top, Contrast.tile(model.stateHue).bottom], startPoint: .top, endPoint: .bottom),
                             in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .shadow(color: model.stateHue.opacity(0.35), radius: 4, y: 2)
                 .accessibilityHidden(true)

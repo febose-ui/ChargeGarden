@@ -686,13 +686,13 @@ struct ActiveModesStrip: View {
         if !keys.isEmpty {
             HStack(spacing: 8) {
                 ForEach(keys, id: \.self) { key in
-                    let color = ActiveModes.color(key, accent: model.accentColor)
+                    let chip = Contrast.solid(Contrast.RGB(ActiveModes.color(key, accent: model.accentColor)), minimum: Contrast.text)
                     Label(ActiveModes.title(key), systemImage: ActiveModes.symbol(key))
                         .font(.caption.weight(.bold))
                         .padding(.horizontal, 10).padding(.vertical, 5)
-                        .foregroundStyle(.white)
-                        .background(LinearGradient(colors: [color, Hue.deep(color)], startPoint: .top, endPoint: .bottom), in: Capsule())
-                        .shadow(color: color.opacity(0.3), radius: 3, y: 1)
+                        .foregroundStyle(chip.ink.color)
+                        .background(LinearGradient(colors: [chip.fill.color, Hue.deep(chip.fill.color)], startPoint: .top, endPoint: .bottom), in: Capsule())
+                        .shadow(color: chip.fill.color.opacity(0.3), radius: 3, y: 1)
                         .transition(reduce ? AnyTransition.opacity : .scale.combined(with: .opacity))
                 }
             }

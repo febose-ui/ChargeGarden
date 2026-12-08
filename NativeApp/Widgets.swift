@@ -119,7 +119,7 @@ struct WidgetDashboard: View {
             ChargeWidget(model: model, hero: true)
             PowerFlowBar(model: model)
             if !shown.isEmpty {
-                HeroSectionLabel(title: "Widgets").padding(.top, DS.Space.xs)
+                HeroSectionLabel(title: "Widgets", onWindow: true).padding(.top, DS.Space.xs)
             }
             if shown.isEmpty {
                 CareCard(title: "Your dashboard is empty", symbol: "square.grid.2x2") {
@@ -186,6 +186,7 @@ struct ChargeWidget: View {
     @State private var confirmingDischarge = false
     @State private var dischargeTarget = 0
     @FocusState private var targetFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var levelReadout: ChargeLevelReadout { model.chargeLevelReadout }
     var body: some View {
@@ -299,11 +300,12 @@ struct ChargeWidget: View {
             actions
             modeNotes
         }
+        .environment(\.cardHue, model.stateHue)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(DS.Space.xl - 2)
         .background { HeroBackdrop(hue: model.stateHue) }
         .cardSurface(hue: model.stateHue)
-        .animation(Motion.gentle, value: model.liveState)
+        .animation(reduceMotion ? nil : Motion.gentle, value: model.liveState)
     }
 
     private var chargeSummary: some View {
@@ -530,16 +532,23 @@ struct HeroBackdrop: View {
     }
 }
 
-/// The hero's headline numbers. Every value comes from the same readouts the menu bar uses, so
-/// an unknown value is a dash, never a zero, and a retained time estimate is not shown as live.
-/// Small-caps label over a group of hero controls; VoiceOver reads the plain title.
+/// Small-caps label over a group of controls; VoiceOver reads the plain title. Its grey is
+/// chosen against the surface it sits on (the card's tint, or the window) to reach 4.5:1.
 struct HeroSectionLabel: View {
     var title: String
+    var onWindow = false
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.cardHue) private var cardHue
     var body: some View {
-        Text(title.uppercased()).font(DS.Font.sectionLabel).kerning(0.6).foregroundStyle(.secondary)
+        let dark = colorScheme == .dark
+        let background = onWindow ? Contrast.window(dark: dark) : Contrast.cardBackground(hue: cardHue, dark: dark)
+        Text(title.uppercased()).font(DS.Font.sectionLabel).kerning(0.6)
+            .foregroundStyle(Contrast.muted(on: background, dark: dark).color)
             .accessibilityLabel(title).accessibilityAddTraits(.isHeader)
     }
 }
+/// The hero's headline numbers. Every value comes from the same readouts the menu bar uses, so
+/// an unknown value is a dash, never a zero, and a retained time estimate is not shown as live.
 struct DashboardStats: View {
     @ObservedObject var model: BatteryModel
     var body: some View {
