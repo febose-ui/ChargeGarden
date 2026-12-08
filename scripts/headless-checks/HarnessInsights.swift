@@ -1,0 +1,97 @@
+import Foundation
+import SwiftUI
+import AppKit
+
+// Headless verification harness: links the app sources but never creates an
+// NSApplication, window, status item or view host, and only writes to temp files.
+// Run through scripts/check-headless.sh.
+@MainActor func insightsRegression() {
+    let now = Date(timeIntervalSinceReferenceDate: 760_000_000)
+    func point(_ minutesAgo: Double, percent: Double, watts: Double, plugged: Bool?) -> TelemetryPoint {
+        TelemetryPoint(time: now.addingTimeInterval(-minutesAgo * 60), percent: percent, temperature: 30, batteryWatts: watts, systemWatts: nil, health: 90, cycles: 669, plugged: plugged)
+    }
+
+    let exposure = InsightsMath.exposure([point(40, percent: 85, watts: 20, plugged: true), point(30, percent: 85, watts: 0, plugged: true), point(20, percent: 60, watts: -8, plugged: false), point(10, percent: 60, watts: -8, plugged: false), point(0, percent: 60, watts: -8, plugged: false)], limit: 80, now: now)
+    expect(exposure.map { abs($0.hoursPlugged - 1.0 / 3) < 0.01 && abs($0.hoursOnBattery - 1.0 / 3) < 0.01 && abs($0.hoursAtOrAboveLimit - 1.0 / 3) < 0.01 } == true, "exposure splits plugged/battery/high-charge time")
+    expect(InsightsMath.exposure([point(120, percent: 80, watts: 20, plugged: true), point(16, percent: 80, watts: 20, plugged: true), point(1, percent: 80, watts: 20, plugged: true), point(0, percent: 80, watts: 20, plugged: true)], limit: 80, now: now).map { abs($0.hoursPlugged - 16.0 / 60) < 0.01 } == true, "exposure excludes a recording gap")
+    expect(InsightsMath.exposure([point(10, percent: 80, watts: 20, plugged: true)], limit: 80, now: now) == nil, "exposure needs two samples")
+    let straddled = InsightsMath.exposure([point(20, percent: 80, watts: 20, plugged: true), point(10, percent: 80, watts: 20, plugged: true), point(0, percent: 80, watts: 20, plugged: true), point(-10, percent: 80, watts: 20, plugged: true)], limit: 80, now: now)
+    expect(straddled.map { abs($0.hoursPlugged - 20.0 / 60) < 0.01 && abs($0.recordedHours - 20.0 / 60) < 0.01 } == true, "exposure counts only the elapsed part past now")
+    expect(InsightsMath.exposure([point(-5, percent: 80, watts: 20, plugged: true), point(-10, percent: 80, watts: 20, plugged: true)], limit: 80, now: now) == nil, "future rows earn no exposure")
+
+    let found = InsightsMath.sessions([point(100, percent: 40, watts: -5, plugged: false), point(90, percent: 40, watts: 30, plugged: true), point(80, percent: 55, watts: 28, plugged: true), point(70, percent: 60, watts: 0, plugged: true), point(60, percent: 55, watts: -6, plugged: false), point(10, percent: 50, watts: 25, plugged: true), point(0.5, percent: 62, watts: 26, plugged: true)])
+    expect(found.count == 2 && found[0].end == nil && found[0].startPercent == 50 && (found[0].gainedPercent ?? 0) == 12 && abs((found[0].averageChargeWatts ?? 0) - 25.5) < 0.01, "sessions newest first, in-progress open, gain and average")
+    expect(found[1].end != nil && (found[1].gainedPercent ?? 0) == 20 && abs((found[1].averageChargeWatts ?? 0) - 29) < 0.01, "sessions closed keeps end, gain, average")
+    let gapSplit = InsightsMath.sessions([point(120, percent: 40, watts: 30, plugged: true), point(50, percent: 80, watts: 30, plugged: true), point(40, percent: 80, watts: 0, plugged: false)])
+    expect(gapSplit.count == 2 && gapSplit[1].end != nil && gapSplit[1].startPercent == 40 && gapSplit[0].startPercent == 80, "a long gap splits a plug event")
+    let futureSession = InsightsMath.sessions([point(10, percent: 50, watts: 25, plugged: true), point(5, percent: 55, watts: 25, plugged: true), point(-5, percent: 90, watts: 25, plugged: true)], now: now)
+    expect(futureSession.count == 1 && futureSession[0].end == nil && futureSession[0].endPercent == 55, "sessions stop at now")
+
+    var ratePoints: [TelemetryPoint] = []
+    for index in 0..<8 { ratePoints.append(TelemetryPoint(time: now.addingTimeInterval(-Double(50 - index * 5) * 60), percent: 50, temperature: 30, batteryWatts: 44.4, systemWatts: nil, health: 90, cycles: 669, plugged: true)) }
+    let rate = InsightsMath.measuredChargeRate(ratePoints, capacity: 3700, voltage: 12, window: 3600, now: now)
+    expect(rate != nil && abs(rate! - 100) < 0.5, "measured charge rate converts watts to %/hour")
+    var futureRatePoints = ratePoints
+    futureRatePoints.append(TelemetryPoint(time: now.addingTimeInterval(600), percent: 50, temperature: 30, batteryWatts: 400, systemWatts: nil, health: 90, cycles: 669, plugged: true))
+    let futureRate = InsightsMath.measuredChargeRate(futureRatePoints, capacity: 3700, voltage: 12, window: 3600, now: now)
+    expect(futureRate != nil && rate != nil && abs(futureRate! - rate!) < 0.01, "a future sample cannot raise the measured rate")
+
+    let plan = InsightsMath.chargePlan(currentPercent: 40, target: 100, by: now.addingTimeInterval(3 * 3600), ratePercentPerHour: 100, safety: 1200, now: now)
+    expect(plan != nil && plan!.meetsDeadline && abs(plan!.start.timeIntervalSince(now) - (3 * 3600 - 1200 - 2160)) < 1, "feasible plan start")
+    let late = InsightsMath.chargePlan(currentPercent: 40, target: 100, by: now.addingTimeInterval(1800), ratePercentPerHour: 100, safety: 1200, now: now)
+    expect(late != nil && !late!.meetsDeadline && abs(late!.start.timeIntervalSince(now)) < 1, "late plan starts immediately")
+    expect(InsightsMath.chargePlan(currentPercent: 40, target: 100, by: now.addingTimeInterval(7200), ratePercentPerHour: nil, safety: 1200, now: now) == nil, "no rate means no plan")
+
+    var rows: [DailyStat] = []
+    for day in 1...21 { rows.append(DailyStat(day: String(format: "2026-10-%02d", day), health: 90, capacity: 3700 - (day - 1) * 4, cycles: 600, designCapacity: 4000)) }
+    let trend = InsightsMath.capacityTrend(rows, now: now)
+    expect(trend.reason == nil && abs(trend.mAhPerDay - 4) < 0.01 && trend.dateAt80Percent != nil, "capacity trend projects from 3 weeks of decline")
+    expect(InsightsMath.capacityTrend(Array(rows.dropLast(5)), now: now).reason?.hasPrefix("Collecting") == true, "capacity trend refuses a short record")
+    var cycleRows: [DailyStat] = []
+    for day in 1...14 { cycleRows.append(DailyStat(day: String(format: "2026-10-%02d", day), health: 90, capacity: 3700, cycles: 600 + day, designCapacity: 4000)) }
+    let cycles = InsightsMath.cycleTrend(cycleRows, now: now)
+    expect(cycles.reason == nil && abs(cycles.cyclesPerDay - 1) < 0.001 && cycles.dateNextHundred != nil, "cycle trend projects the next milestone")
+
+    let csv = InsightsMath.telemetryCSV([TelemetryPoint(time: now, percent: 50, temperature: 30.5, batteryWatts: 44.4, systemWatts: 10, health: 90, cycles: 669, plugged: true)])
+    expect(csv.hasPrefix("time,percent,") && csv.contains(",1,90,669\n") && csv.contains("50.0,30.5"), "telemetry CSV rows")
+    let dailyCSV = InsightsMath.dailyCSV([DailyStat(day: "2026-11-19", health: 90, capacity: 3700, cycles: 669, designCapacity: 4629)])
+    expect(dailyCSV.hasPrefix("day,health_percent,") && dailyCSV.contains("2026-11-19,90,3700,669,4629"), "daily CSV rows")
+
+    let temp = FileManager.default.temporaryDirectory.appendingPathComponent("cg-harness-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: temp) }
+    let dailyFile = temp.appendingPathComponent("daily-stats.json")
+    let store = DailyStatsStore(url: dailyFile)
+    var recorded = BatterySnapshot(); recorded.available = true; recorded.design = 4629; recorded.rawMaximumCapacity = 3700; recorded.capacity = 3700; recorded.cycles = 669; recorded.cycleCountAvailable = true
+    store.record(recorded, now: now)
+    store.record(recorded, now: now)
+    expect(store.entries.count == 1 && store.entries.first?.capacity == 3700 && store.entries.first?.health == 80, "daily store keeps one row per day")
+    store.record(recorded, now: now.addingTimeInterval(86400))
+    expect(store.entries.count == 2 && store.entries.last!.day != store.entries.first!.day, "a new day appends")
+    expect(DailyStatsStore(url: dailyFile).entries.count == 2, "daily rows persist")
+
+    let clockFile = temp.appendingPathComponent("clock.json")
+    let clock = DailyStatsStore(url: clockFile)
+    clock.record(recorded, now: now)
+    clock.record(recorded, now: now.addingTimeInterval(86400))
+    var dayAgain = recorded; dayAgain.cycles = 700
+    clock.record(dayAgain, now: now)
+    expect(clock.entries.count == 2 && clock.entries.first!.cycles == 700 && clock.entries.last!.day == DailyStatsStore.dayKey(now.addingTimeInterval(86400)), "an older day updates in place without duplicating")
+    clock.record(dayAgain, now: now.addingTimeInterval(-86400))
+    expect(clock.entries.count == 3 && clock.entries.first!.day == DailyStatsStore.dayKey(now.addingTimeInterval(-86400)) && clock.entries.last!.day == DailyStatsStore.dayKey(now.addingTimeInterval(86400)), "a backwards clock stays calendar-ordered")
+
+    let retentionFile = temp.appendingPathComponent("retention.json")
+    let retentionDate = Calendar.current.startOfDay(for: now).addingTimeInterval(43200)
+    let newestRows = (0..<730).reversed().map { days in
+        DailyStat(day: DailyStatsStore.dayKey(retentionDate.addingTimeInterval(-Double(days) * 86400)), health: 80, capacity: 3700, cycles: 669, designCapacity: 4629)
+    }
+    try? JSONEncoder().encode(newestRows).write(to: retentionFile)
+    let retention = DailyStatsStore(url: retentionFile)
+    retention.record(recorded, now: retentionDate.addingTimeInterval(-731 * 86400))
+    expect(retention.entries == newestRows, "a day outside retention cannot evict an in-window row")
+
+    // Battery-only runtime estimate over a temp history (never the user's file).
+    let historyFile = temp.appendingPathComponent("telemetry.json")
+    let history = TelemetryHistory(file: historyFile)
+    expect(history.runtimeEstimate(snapshot: BatterySnapshot(), averagingMinutes: 0).unavailable == .noBatteryReading, "runtime estimate needs a reading")
+}

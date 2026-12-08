@@ -14,7 +14,13 @@ for file in NativeApp/*.swift; do
     *) SOURCES+=("$file") ;;
   esac
 done
-swiftc -parse-as-library -swift-version 5 -D SELF_TEST "${SOURCES[@]}" scripts/headless-checks/Harness.swift \
+for file in scripts/headless-checks/*.swift; do
+  case "$file" in
+    scripts/headless-checks/Bench.swift) ;;
+    *) SOURCES+=("$file") ;;
+  esac
+done
+swiftc -parse-as-library -swift-version 5 -D SELF_TEST "${SOURCES[@]}" \
   -o build/headless-checks \
   -framework SwiftUI -framework AppKit -framework IOKit -framework ServiceManagement \
   -framework AppIntents -framework Charts -framework CoreAudio
