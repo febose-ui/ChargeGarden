@@ -1,0 +1,158 @@
+import SwiftUI
+import AppKit
+
+// Offscreen renderer for docs snapshots and layout review. Run through
+// scripts/render-offscreen.sh. It uses a fixed synthetic battery reading, a fixed clock (so
+// nothing "ages" while rendering and no surface reads as out of date), a read-only fake helper
+// (canned GET responses, every write refused and counted) and temporary state files. It never
+// talks to the installed helper or writes charging settings. The process has no Dock icon and
+// never activates; every window is borderless, placed far off-screen and ordered out after use.
+//
+// CG_FAKE_HELPER selects the fake helper: "current" (default), "outdated" (reports an old
+// release) or "missing" (every request fails, as when the helper is not installed).
+
+final class ReadOnlyHelper: ChargingBackend {
+    private(set) var writes: [String] = []
+    let mode = ProcessInfo.processInfo.environment["CG_FAKE_HELPER"] ?? "current"
+    let bundled = String((try? String(contentsOfFile: "NativeApp/Resources/chargegarden-helper-version.txt", encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    var release: String { bundled }
+    struct Refused: Error {}
+    struct Unreachable: Error {}
+    func request(_ endpoint: String, payload: [String: Any]?) async throws -> Data {
+        if payload != nil { writes.append(endpoint); throw Refused() }
+        if mode == "missing" { throw Unreachable() }
+        switch endpoint {
+        case "/config": return Data(#"{"limit":80,"lowerLimitDelta":5,"preventIdleSleep":true,"preventSystemSleep":false,"disableChargingPreSleep":true,"controlMagSafeLED":"enabled"}"#.utf8)
+        case "/version": return try JSONEncoder().encode(mode == "outdated" ? "v0.3.0" : bundled)
+        case "/compatibility": return Data(#"{"chargingControl":true,"chargeControlMode":"legacy","sleepHooks":true,"magSafeLED":true,"adapterControl":true,"calibration":true}"#.utf8)
+        case "/garden": return Data(#"{"version":4,"heatEnabled":true,"maxTemperature":35,"automaticDischarge":false,"dischargeTarget":0,"topUp":false,"restoreLimit":80,"paused":false,"heatHeld":false,"ownsAdapter":false,"keepAwakeDuringDischarge":false,"blinkDuringDischarge":false,"magSafeOffDuringSleep":false,"status":"Maintaining charge limit","lastError":""}"#.utf8)
+        case "/garden/power": return Data(#"{"battery":"automatic","adapter":"low","lowSupported":true,"highSupported":false}"#.utf8)
+        default:
+            if endpoint.hasPrefix("/telemetry") { return Data(#"{"calibration":{"phase":"Idle"}}"#.utf8) }
+            return Data("{}".utf8)
+        }
+    }
+    func cli(_ arguments: [String]) async throws -> String { writes.append(arguments.joined(separator: " ")); throw Refused() }
+}
+
+@main struct OffscreenRender {
+    @MainActor static func main() async {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+        let out = URL(fileURLWithPath: CommandLine.arguments[1])
+        let only = CommandLine.arguments.count > 2 && !CommandLine.arguments[2].isEmpty ? Set(CommandLine.arguments[2].split(separator: ",").map(String.init)) : nil
+        try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("cg-uishots-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let now = Date()
+        var reading = BatterySnapshot()
+        reading.available = true; reading.percent = 77; reading.hardwarePercent = 76.6; reading.plugged = true; reading.sourceKnown = true
+        reading.physicalAdapter = true; reading.charging = false; reading.chargingKnown = true; reading.cycles = 676; reading.cycleCountAvailable = true
+        reading.health = 79; reading.temperature = 29.7; reading.watts = 0; reading.adapterWatts = 25.6; reading.systemWatts = 16.2
+        reading.adapterName = "35W USB-C Power Adapter"; reading.voltage = 12.23; reading.capacity = 3805; reading.design = 4629; reading.rawMaximumCapacity = 3678
+        reading.condition = "Check Battery"; reading.adapterVoltage = 20; reading.adapterCurrent = 1.74; reading.adapterMaxWatts = 35; reading.adapterManufacturer = "Apple Inc."; reading.adapterFirmware = "01070076"
+        let fixed = reading
+        let helper = ReadOnlyHelper()
+        let model = BatteryModel(backend: helper, store: StateStore(url: temp.appendingPathComponent("state.json")), startPolling: false, expectedHelperRelease: helper.bundled,
+                                 batteryReader: { fixed }, now: { now }, dailyStats: DailyStatsStore(url: temp.appendingPathComponent("daily.json")))
+        model.state.preferences.onboardingCompleted = true
+        model.state.preferences.restoreWindowLayout = false
+        await model.refresh()
+        // Two sessions of synthetic history, ending at `now`.
+        var points: [TelemetryPoint] = []
+        for i in 0..<120 {
+            let t = now.addingTimeInterval(Double(i - 120) * 60)
+            let pct = i < 60 ? 62 + Double(i) * 0.25 : min(80, 77 + Double(i - 60) * 0.05)
+            let watts = 9 + 6 * sin(Double(i) / 4) + Double(i % 7)
+            points.append(TelemetryPoint(time: t, percent: pct, temperature: 28 + sin(Double(i) / 12) * 2, batteryWatts: i < 60 ? 12 : 0.2,
+                                         systemWatts: watts, health: 79, cycles: 676, healthAvailable: true, cyclesAvailable: true, plugged: true))
+        }
+        model.telemetry.points = points
+        model.state.preferences.graphMinutes = 60
+        model.popoverShown = true
+        try? await Task.sleep(nanoseconds: 400_000_000)
+
+        // Narrowest supported widths, normal and largest text: the window at its 920 pt minimum,
+        // the power-flow strip at the 328/408 pt widths the native checks use, the popover.
+        if only == ["narrow"] {
+            for theme in ["light", "dark"] {
+                model.state.preferences.theme = theme
+                let dark = theme == "dark"
+                for (suffix, size) in [("", DynamicTypeSize.large), ("-xxxl", DynamicTypeSize.accessibility5)] {
+                    for page in ["dashboard", "insights", "general", "charge", "sleep"] {
+                        model.selectedTab = page
+                        await write(ReferenceAppView(model: model).dynamicTypeSize(size), size: CGSize(width: 920, height: page == "dashboard" ? 1100 : 900), dark: dark,
+                                    to: out.appendingPathComponent("\(theme)-\(page)-920\(suffix).png"))
+                    }
+                    for width in [CGFloat(328), 408] {
+                        await write(Snapshots.Themed(theme: theme, accent: model.accentColor) { PowerFlowBar(model: model, tracksVisibility: false).padding(8) }.dynamicTypeSize(size),
+                                    size: CGSize(width: width + 16, height: 72), dark: dark, to: out.appendingPathComponent("\(theme)-flowbar-\(Int(width))\(suffix).png"))
+                    }
+                    await write(PopoverRoot(model: model).dynamicTypeSize(size), size: PopoverLayout.preferredSize, dark: dark, to: out.appendingPathComponent("\(theme)-popover\(suffix).png"))
+                }
+            }
+            print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
+            exit(0)
+        }
+
+        // Same file names and sizes as `ChargeGarden --snapshots`, but from synthetic data.
+        if only == ["docs"] {
+            for theme in ["light", "dark"] {
+                model.state.preferences.theme = theme
+                let dark = theme == "dark"
+                for page in Snapshots.pages {
+                    model.selectedTab = page
+                    await write(ReferenceAppView(model: model), size: CGSize(width: 1000, height: 1500), dark: dark, to: out.appendingPathComponent("\(theme)-page-\(page).png"))
+                }
+                await write(PopoverRoot(model: model), size: PopoverLayout.preferredSize, dark: dark, to: out.appendingPathComponent("\(theme)-popover.png"))
+                model.popoverEditing = true
+                await write(PopoverRoot(model: model), size: PopoverLayout.preferredSize, dark: dark, to: out.appendingPathComponent("\(theme)-popover-editing.png"))
+                model.popoverEditing = false
+                await write(Snapshots.Themed(theme: theme, accent: model.accentColor) { OnboardingView(model: model) }, size: CGSize(width: 560, height: 470), dark: dark,
+                            to: out.appendingPathComponent("\(theme)-onboarding.png"))
+            }
+            await write(Snapshots.IconSheet(), size: CGSize(width: 520, height: 150), dark: false, to: out.appendingPathComponent("status-icons.png"))
+            print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
+            exit(0)
+        }
+
+        for theme in ["light", "dark"] {
+            model.state.preferences.theme = theme
+            let dark = theme == "dark"
+            for page in ["dashboard", "insights", "charge", "energy", "sleep", "schedule", "shortcuts", "general", "appearance", "menubar", "popover", "magsafe", "features", "help"] {
+                guard only == nil || only!.contains(page) else { continue }
+                model.selectedTab = page
+                await write(ReferenceAppView(model: model), size: CGSize(width: 1000, height: page == "dashboard" ? 1300 : 900), dark: dark,
+                            to: out.appendingPathComponent("\(theme)-\(page).png"))
+            }
+            if only == nil || only!.contains("window") {
+                model.selectedTab = "dashboard"
+                await write(ReferenceAppView(model: model), size: CGSize(width: 1000, height: 810), dark: dark, to: out.appendingPathComponent("\(theme)-window.png"))
+            }
+            if only == nil || only!.contains("popover") {
+                await write(PopoverRoot(model: model), size: PopoverLayout.preferredSize, dark: dark, to: out.appendingPathComponent("\(theme)-popover-view.png"))
+                await write(PopoverRoot(model: model, size: CGSize(width: PopoverLayout.preferredSize.width, height: 620)), size: CGSize(width: PopoverLayout.preferredSize.width, height: 620), dark: dark, to: out.appendingPathComponent("\(theme)-popover-tall.png"))
+            }
+        }
+        print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
+        exit(0)
+    }
+
+    @MainActor static func write<V: View>(_ view: V, size: CGSize, dark: Bool, to url: URL) async {
+        let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
+        host.frame = CGRect(origin: .zero, size: size)
+        let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: size.width, height: size.height), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        window.contentView = host; window.orderBack(nil)
+        host.layoutSubtreeIfNeeded()
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        host.layoutSubtreeIfNeeded()
+        if let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height), bitsPerSample: 8, samplesPerPixel: 4,
+                                      hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) {
+            host.cacheDisplay(in: host.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: url)
+        }
+        window.orderOut(nil)
+    }
+}
