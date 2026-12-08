@@ -66,6 +66,7 @@ enum DS {
         static let popoverValue = SwiftUI.Font.system(size: 24, weight: .bold, design: .rounded).monospacedDigit()
         static let popoverRow = SwiftUI.Font.system(size: 11.5, weight: .semibold)
         static let gaugeValue = SwiftUI.Font.system(size: 24, weight: .bold)
+        static let heroStatus = SwiftUI.Font.system(size: 28, weight: .bold, design: .rounded)
         static let flowTile = SwiftUI.Font.system(size: 11, weight: .bold)
         static let flowLabel = SwiftUI.Font.system(size: 10, weight: .medium)
         static let flowValue = SwiftUI.Font.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit()
@@ -243,7 +244,7 @@ enum Contrast {
     static func flowStrip(dark: Bool) -> RGB { RGB(Hue.power).over(window(dark: dark), alpha: 0.20) }
 
     static let pillAlpha = (dark: 0.20, light: 0.14)
-    static let tileAlpha = (dark: 0.24, light: 0.16)
+    static let tileAlpha = (dark: 0.17, light: 0.105)
 }
 
 private struct CardHueKey: EnvironmentKey { static let defaultValue: Color? = nil }
@@ -518,12 +519,12 @@ struct StatTile: View {
         let dark = colorScheme == .dark
         let background = Contrast.tinted(color, alpha: Contrast.tileAlpha, context: cardHue, dark: dark)
         let disc = Contrast.solid(Contrast.RGB(color), minimum: Contrast.graphic)
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: DS.Space.xs) {
+            HStack(spacing: DS.Space.s) {
                 Image(systemName: symbol)
                     .font(DS.Font.statBadgeSymbol)
                     .foregroundStyle(disc.ink.color)
-                    .frame(width: 18, height: 18)
+                    .frame(width: 20, height: 20)
                     .background(LinearGradient(colors: [disc.fill.color, Hue.deep(disc.fill.color)], startPoint: .top, endPoint: .bottom), in: Circle())
                     .accessibilityHidden(true)
                 Text(label)
@@ -544,10 +545,10 @@ struct StatTile: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, DS.Space.m)
-        .padding(.vertical, 10)
+        .padding(.vertical, DS.Space.s + 2)
         .background(LinearGradient(colors: [color.opacity(dark ? Contrast.tileAlpha.dark : Contrast.tileAlpha.light), color.opacity(dark ? 0.10 : 0.06)], startPoint: .topLeading, endPoint: .bottomTrailing),
                     in: RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous).strokeBorder(color.opacity(dark ? 0.30 : 0.22), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous).strokeBorder(DS.hairline(dark: dark), lineWidth: 1))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(Self.spokenValue(value: value, detail: detail))

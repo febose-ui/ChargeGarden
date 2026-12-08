@@ -92,7 +92,7 @@ struct ChargeWidget: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ActiveModesStrip(model: model)
                     Text(status.title)
-                        .font(DS.Font.gaugeValue)
+                        .font(DS.Font.heroStatus)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(status.explanation)
                         .font(.callout)
@@ -128,7 +128,7 @@ struct ChargeWidget: View {
         }
         .environment(\.cardHue, model.stateHue)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(DS.Space.xl - 2)
+        .padding(DS.Space.xl)
         .background { HeroBackdrop(hue: model.stateHue) }
         .cardSurface(hue: model.stateHue)
         .animation(reduceMotion ? nil : Motion.gentle, value: model.liveState)
