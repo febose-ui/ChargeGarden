@@ -21,6 +21,11 @@ p = sys.argv[1]; s = open(p).read()
 a = 'let telemetry = TelemetryHistory()'
 assert a in s, "Model.swift no longer creates TelemetryHistory() as expected"
 s = s.replace(a, 'let telemetry = TelemetryHistory(file: FileManager.default.temporaryDirectory.appendingPathComponent("cg-offscreen-telemetry-\\(UUID().uuidString).json"))', 1)
+# Pin the macOS charging-policy caption: the host's live powerd plist changes outside the
+# fixture's control, so the charge page otherwise flips between "is" and "isn't limiting".
+b = 'update(\\.macOSPolicy, MacOSChargePolicy.read())'
+assert b in s, "Model.swift no longer refreshes macOSPolicy as expected"
+s = s.replace(b, 'update(\\.macOSPolicy, nil)', 1)
 open(p, 'w').write(s)
 PY
 swiftc -parse-as-library -swift-version 5 -D SELF_TEST "$SRC"/*.swift scripts/offscreen-render/Render.swift -o build/offscreen-render \
