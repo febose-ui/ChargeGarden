@@ -67,7 +67,7 @@ struct PopoverHeader: View {
                 .symbolEffect(.pulse, options: .repeating, isActive: livePulse)
                 .frame(width: 34, height: 34)
                 .background(LinearGradient(colors: [Contrast.tile(model.stateHue).top, Contrast.tile(model.stateHue).bottom], startPoint: .top, endPoint: .bottom),
-                            in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            in: RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous))
                 .shadow(color: model.stateHue.opacity(0.35), radius: 4, y: 2)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
@@ -191,7 +191,7 @@ struct PopoverView: View {
                             .transition(reduce ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                     }
                 }
-                .padding(.horizontal, 12).padding(.bottom, 8)
+                .padding(.horizontal, DS.Space.m).padding(.bottom, DS.Space.s)
                 .environment(\.cardDensity, .compact)
                 .animation(reduce ? nil : Motion.tab, value: editing)
                 .animation(reduce ? nil : Motion.tab, value: list)
@@ -202,7 +202,7 @@ struct PopoverView: View {
                 Capsule()
                     .fill(holdProgress ? model.accentColor : Color.secondary.opacity(0.35))
                     .frame(width: holdProgress ? 60 : 36, height: 4)
-                    .animation(reduce ? nil : .snappy(duration: 0.25), value: holdProgress)
+                    .animation(reduce ? nil : Motion.handle, value: holdProgress)
             }
             .frame(height: 12).contentShape(Rectangle())
             .onLongPressGesture(minimumDuration: 0.6, perform: { Motion.run(reduce) { model.popoverEditing = true } }, onPressingChanged: { holdProgress = $0 })

@@ -106,7 +106,7 @@ import AppKit
                         if let image = StatusIcon.image(base: symbols.base, badge: item.2 ?? symbols.badge, description: item.0) {
                             Image(nsImage: image).renderingMode(.template).foregroundStyle(dark ? Color.white : Color.black)
                         }
-                        Text(item.0).font(.system(size: 8)).foregroundStyle(dark ? Color.white : Color.black)
+                        Text(item.0).font(DS.Font.snapshotLabel).foregroundStyle(dark ? Color.white : Color.black)
                     }.frame(width: 58)
                 }
             }.frame(width: 520, height: 75).background(dark ? Color(white: 0.15) : Color(white: 0.92))

@@ -121,7 +121,7 @@ struct InsightsPage: View {
                     ForEach(Array(list.enumerated()), id: \.element.id) { index, session in
                         HStack {
                             Image(systemName: session.end == nil ? "bolt.fill" : "bolt")
-                                .font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                                .font(DS.Font.sessionBadge).foregroundStyle(.white)
                                 .frame(width: 18, height: 18)
                                 .background(LinearGradient(colors: [Hue.charge, Hue.deep(Hue.charge)], startPoint: .top, endPoint: .bottom), in: Circle())
                                 .opacity(session.end == nil ? 1 : 0.7)
@@ -371,8 +371,8 @@ struct ExposureSplitBar: View {
     }
     private func legend(_ title: String, _ color: Color, striped: Bool, text: Color) -> some View {
         HStack(spacing: 4) {
-            RoundedRectangle(cornerRadius: 2).fill(color)
-                .overlay { if striped { Stripes().stroke(Color.white.opacity(0.6), lineWidth: 1).clipShape(RoundedRectangle(cornerRadius: 2)) } }
+            RoundedRectangle(cornerRadius: DS.Radius.micro).fill(color)
+                .overlay { if striped { Stripes().stroke(Color.white.opacity(0.6), lineWidth: 1).clipShape(RoundedRectangle(cornerRadius: DS.Radius.micro)) } }
                 .frame(width: 10, height: 8)
             Text(title).font(.caption2).foregroundStyle(text)
         }

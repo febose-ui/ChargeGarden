@@ -57,7 +57,7 @@ struct AutomationSettings: View {
             if shortcutAction.needsTarget { Stepper("Target: \(shortcutTarget)%", value: $shortcutTarget, in: 20...100) }
             let link = AutomationRequest(action: shortcutAction, target: shortcutTarget).url.absoluteString
             Text(link)
-                .font(.system(.caption, design: .monospaced))
+                .font(DS.Font.codeCaption)
                 .textSelection(.enabled)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)

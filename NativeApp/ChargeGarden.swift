@@ -42,6 +42,12 @@ enum DS {
         static let chip: CGFloat = 6
         /// Segmented picker rows that sit between a tile and a card.
         static let picker: CGFloat = 12
+        /// Legend keys and other tiny decorative swatches.
+        static let micro: CGFloat = 2
+        /// The battery terminal nub and similarly small silhouette details.
+        static let terminal: CGFloat = 1.5
+        /// One-point canvas details whose rounding is purely geometric.
+        static let hairline: CGFloat = 1
     }
     enum Font {
         static let pageTitle = SwiftUI.Font.system(size: 22, weight: .bold)
@@ -66,6 +72,17 @@ enum DS {
         static let flowBadge = SwiftUI.Font.system(size: 9, weight: .heavy)
         static let presetBadge = SwiftUI.Font.system(size: 10, weight: .bold)
         static let diagnostics = SwiftUI.Font.system(size: 10, design: .monospaced)
+        /// Compact battery-bar typography; the size steps are one visual family, not ad hoc values.
+        static func batteryIcon(compact: Bool) -> SwiftUI.Font { SwiftUI.Font.system(size: compact ? 8.5 : 9.5, weight: .bold) }
+        static func batteryValue(compact: Bool) -> SwiftUI.Font { SwiftUI.Font.system(size: compact ? 10 : 11, weight: .semibold, design: .rounded).monospacedDigit() }
+        static func batteryBadge(compact: Bool) -> SwiftUI.Font { SwiftUI.Font.system(size: compact ? 9 : 10, weight: .medium).monospacedDigit() }
+        static let sessionBadge = SwiftUI.Font.system(size: 9, weight: .bold)
+        static let snapshotLabel = SwiftUI.Font.system(size: 8)
+        static let codeCaption = SwiftUI.Font.system(.caption, design: .monospaced)
+        static let emptyBadgeSymbol = SwiftUI.Font.system(size: 13, weight: .semibold)
+        static let statBadgeSymbol = SwiftUI.Font.system(size: 10, weight: .bold)
+        static func actionLabel(small: Bool) -> SwiftUI.Font { SwiftUI.Font.system(size: small ? 11.5 : 12, weight: .semibold) }
+        static func symbolGlyph(tileSize: CGFloat) -> SwiftUI.Font { SwiftUI.Font.system(size: tileSize * 0.5, weight: .semibold) }
     }
     /// Window and card backgrounds. Cards sit one step above the window in both themes, so
     /// elevation reads from contrast rather than heavy shadows.
@@ -290,7 +307,7 @@ struct SymbolTile: View {
     var body: some View {
         let solid = Contrast.solid(Contrast.RGB(color ?? cardAccent), minimum: Contrast.graphic)
         Image(systemName: symbol)
-            .font(.system(size: size * 0.5, weight: .semibold))
+            .font(DS.Font.symbolGlyph(tileSize: size))
             .foregroundStyle(solid.ink.color)
             .frame(width: size, height: size)
             .background(LinearGradient(colors: [solid.fill.color, Hue.deep(solid.fill.color)], startPoint: .top, endPoint: .bottom),
@@ -343,7 +360,7 @@ struct EmptyState: View {
         let badge = Contrast.tinted(hue, alpha: Contrast.tileAlpha, context: cardHue, dark: dark)
         HStack(alignment: .center, spacing: DS.Space.m) {
             Image(systemName: symbol)
-                .font(.system(size: 13, weight: .semibold))
+                .font(DS.Font.emptyBadgeSymbol)
                 .foregroundStyle(Contrast.ink(hue, on: badge, dark: dark).color)
                 .frame(width: 30, height: 30)
                 .background(badge.color, in: Circle())
@@ -429,7 +446,7 @@ struct PillButtonStyle: ButtonStyle {
         Group {
             if small { configuration.label.labelStyle(.titleOnly) } else { configuration.label.labelStyle(.titleAndIcon) }
         }
-            .font(.system(size: small ? 11.5 : 12, weight: .semibold))
+            .font(DS.Font.actionLabel(small: small))
             .lineLimit(1)
             .padding(.horizontal, small ? 10 : 12)
             .padding(.vertical, small ? 5 : 6)
@@ -445,7 +462,7 @@ struct PillButtonStyle: ButtonStyle {
             .contentShape(Capsule())
             .opacity(isEnabled ? (configuration.isPressed ? 0.78 : 1) : 0.4)
             .scaleEffect(configuration.isPressed && !reduce ? 0.97 : 1)
-            .animation(reduce ? nil : .snappy(duration: 0.14), value: configuration.isPressed)
+            .animation(reduce ? nil : Motion.press, value: configuration.isPressed)
     }
 }
 
@@ -504,7 +521,7 @@ struct StatTile: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Image(systemName: symbol)
-                    .font(.system(size: 10, weight: .bold))
+                    .font(DS.Font.statBadgeSymbol)
                     .foregroundStyle(disc.ink.color)
                     .frame(width: 18, height: 18)
                     .background(LinearGradient(colors: [disc.fill.color, Hue.deep(disc.fill.color)], startPoint: .top, endPoint: .bottom), in: Circle())

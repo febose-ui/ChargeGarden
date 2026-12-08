@@ -15,6 +15,8 @@ enum Motion {
     static var gentle: Animation { reduced ? .linear(duration: 0) : .easeInOut(duration: 0.22) }
     static var gauge: Animation { reduced ? .linear(duration: 0) : .spring(response: 0.45, dampingFraction: 0.8) }
     static var banner: Animation { reduced ? .linear(duration: 0) : .snappy(duration: 0.3) }
+    static var handle: Animation { reduced ? .linear(duration: 0) : .snappy(duration: 0.25) }
+    static var press: Animation { reduced ? .linear(duration: 0) : .snappy(duration: 0.14) }
 
     enum Transition {
         static var banner: AnyTransition {
@@ -43,7 +45,7 @@ struct SpringButtonStyle: ButtonStyle {
         configuration.label
             .opacity(configuration.isPressed ? 0.72 : 1)
             .scaleEffect(configuration.isPressed && !reduce ? 0.97 : 1)
-            .animation(reduce ? nil : .snappy(duration: 0.14), value: configuration.isPressed)
+            .animation(reduce ? nil : Motion.press, value: configuration.isPressed)
     }
 }
 
@@ -257,7 +259,7 @@ private struct AnimatedBatteryCanvas: View, Animatable {
                 let targetX = max(insetRect.minX + 1, min(insetRect.maxX - 1, w * CGFloat(limitFraction)))
                 let pinGlow = liveAnimate && mode == .holding ? 0.62 + 0.34 * (0.5 + 0.5 * sin(t * 2.5)) : 0.90
                 let pinRect = CGRect(x: targetX - 1, y: 1, width: 2, height: h - 2)
-                context.fill(RoundedRectangle(cornerRadius: 1).path(in: pinRect), with: .color(.primary.opacity(pinGlow)))
+                context.fill(RoundedRectangle(cornerRadius: DS.Radius.hairline).path(in: pinRect), with: .color(.primary.opacity(pinGlow)))
 
                 // Crisp outer border (soft accent pulse while actively charging)
                 let borderPulse = (liveAnimate && mode == .charging) ? (0.35 + 0.25 * (0.5 + 0.5 * sin(t * 3.2))) : 0.24
@@ -308,10 +310,10 @@ struct AnimatedBatteryBar: View {
                 HStack(spacing: 4) {
                     HStack(spacing: 3.5) {
                         Image(systemName: available && powerSourceKnown ? (mode == .charging ? "bolt.fill" : mode == .holding ? "pause.fill" : "arrow.down.right") : "battery.50percent")
-                            .font(.system(size: compact ? 8.5 : 9.5, weight: .bold))
+                            .font(DS.Font.batteryIcon(compact: compact))
                             .symbolEffect(.pulse, options: .repeating, isActive: liveAnimate && mode == .charging)
                         Text(BatteryReadoutCopy.percentageText(percent: clamped, available: available))
-                            .font(.system(size: compact ? 10 : 11, weight: .semibold, design: .rounded).monospacedDigit())
+                            .font(DS.Font.batteryValue(compact: compact))
                             .contentTransition(.numericText())
                     }
                     .foregroundStyle(fillFraction > 0.12 ? .white : .primary)
@@ -323,14 +325,14 @@ struct AnimatedBatteryBar: View {
                     Spacer()
                     if !compact {
                         Text("Limit \(Int(limit.rounded()))%")
-                            .font(.system(size: 10, weight: .medium).monospacedDigit())
+                            .font(DS.Font.batteryBadge(compact: false))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
                             .background(Color.primary.opacity(0.06), in: Capsule())
                     } else {
                         Text(sailingLower.map { "\(Int($0.rounded()))–\(Int(limit.rounded()))%" } ?? "Limit \(Int(limit.rounded()))%")
-                            .font(.system(size: 9, weight: .medium).monospacedDigit())
+                            .font(DS.Font.batteryBadge(compact: true))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 1)
@@ -343,7 +345,7 @@ struct AnimatedBatteryBar: View {
             .animation(reduce ? nil : Motion.gauge, value: key)
 
             // Battery positive terminal nub
-            RoundedRectangle(cornerRadius: 1.5)
+            RoundedRectangle(cornerRadius: DS.Radius.terminal)
                 .fill(Color.primary.opacity(0.28))
                 .frame(width: 3, height: max(6, height * 0.44))
         }
