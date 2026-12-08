@@ -375,7 +375,7 @@ func contrastProperties() {
     expect(shape(first) == shape(second), "cache hit returns the identical series")
     expect(TelemetryGraph.derivedCache.count == 1, "one memo entry per key")
 
-    history.points.append(TelemetryPoint(time: base.addingTimeInterval(600 * 60 + 30), percent: 80, temperature: 30, batteryWatts: -8, systemWatts: nil, health: 90, cycles: 100, plugged: false))
+    history.points.append(TelemetryPoint(time: base.addingTimeInterval(600 * 60), percent: 80, temperature: 30, batteryWatts: -8, systemWatts: nil, health: 90, cycles: 100, plugged: false))
     let grown = derive(key())
     expect(grown.points.count != first.points.count || grown.window.points.last?.time != first.window.points.last?.time,
            "appending a sample invalidates the memo")
