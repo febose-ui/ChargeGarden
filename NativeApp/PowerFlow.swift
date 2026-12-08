@@ -405,18 +405,24 @@ struct PowerFlowBar: View {
                     if flow.isNeutral {
                         Label(flow.neutralTitle, systemImage: flow.neutralSymbol).foregroundStyle(.secondary)
                     } else {
-                        Label(flow.adapterWattsText, systemImage: model.battery.plugged ? "powerplug.fill" : "powerplug")
-                            .foregroundStyle(model.battery.plugged ? .primary : .secondary)
-                        Image(systemName: "arrow.right")
-                            .foregroundStyle(flow.adapterToMac + flow.adapterToBattery >= PowerFlowModel.threshold ? model.accentColor : .secondary)
-                        Label(flow.batteryWattsText, systemImage: "battery.75percent")
-                            .foregroundStyle(batColor)
-                        Image(systemName: "arrow.right")
-                            .foregroundStyle(batColor.opacity(0.85))
-                        Label(flow.macWattsText, systemImage: "laptopcomputer")
-                        if let soc = flow.socWatts { Text(String(format: "SoC %.1f W", soc)).foregroundStyle(.secondary) }
+                        // Wide: three coloured nodes joined by connectors. Narrow: the plain one-line summary.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 10) {
+                                FlowNode(symbol: model.battery.plugged ? "powerplug.fill" : "powerplug", title: "Adapter", value: flow.adapterWattsText,
+                                         color: Hue.adapter, active: model.battery.plugged)
+                                FlowConnector(color: Hue.adapter, active: adapterFlows)
+                                FlowNode(symbol: batterySymbol(watts), title: watts > 0.5 ? "Charging" : watts < -0.5 ? "Discharging" : "Battery",
+                                         value: flow.batteryWattsText, color: nodeBatteryColor(watts), active: abs(watts) > 0.5 || model.battery.available)
+                                FlowConnector(color: nodeBatteryColor(watts), active: abs(watts) > 0.5 || adapterFlows)
+                                FlowNode(symbol: "laptopcomputer", title: "Mac", value: flow.macWattsText, color: Hue.time, active: true)
+                                if let soc = flow.socWatts {
+                                    Text(String(format: "SoC %.1f W", soc)).font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                                }
+                            }
+                            compactSummary(flow: flow, batColor: batColor)
+                        }
                     }
-                    Spacer()
+                    Spacer(minLength: 0)
                     Image(systemName: "chevron.down")
                         .rotationEffect(.degrees(expanded ? 180 : 0))
                         .foregroundStyle(.secondary)
@@ -443,5 +449,78 @@ struct PowerFlowBar: View {
         .onHover { hovered = $0 }
         .animation(reduce ? nil : Motion.gentle, value: hovered)
         .onAppear { if tracksVisibility { model.widgetAppeared("flow") } }.onDisappear { if tracksVisibility { model.widgetDisappeared("flow") } }
+    }
+
+    private var adapterFlows: Bool {
+        let flow = model.powerFlow
+        return flow.adapterToMac + flow.adapterToBattery >= PowerFlowModel.threshold
+    }
+    private func nodeBatteryColor(_ watts: Double) -> Color { watts < -0.5 ? Hue.heat : Hue.charge }
+    private func batterySymbol(_ watts: Double) -> String {
+        watts > 0.5 ? "battery.100percent.bolt" : model.battery.percent >= 63 ? "battery.75percent" : model.battery.percent >= 38 ? "battery.50percent" : "battery.25percent"
+    }
+
+    @ViewBuilder private func compactSummary(flow: PowerFlowModel, batColor: Color) -> some View {
+        HStack(spacing: 14) {
+            Label(flow.adapterWattsText, systemImage: model.battery.plugged ? "powerplug.fill" : "powerplug")
+                .foregroundStyle(model.battery.plugged ? .primary : .secondary)
+            Image(systemName: "arrow.right")
+                .foregroundStyle(adapterFlows ? model.accentColor : .secondary)
+            Label(flow.batteryWattsText, systemImage: "battery.75percent")
+                .foregroundStyle(batColor)
+            Image(systemName: "arrow.right")
+                .foregroundStyle(batColor.opacity(0.85))
+            Label(flow.macWattsText, systemImage: "laptopcomputer")
+            if let soc = flow.socWatts { Text(String(format: "SoC %.1f W", soc)).foregroundStyle(.secondary) }
+        }
+    }
+}
+
+/// One end of the power-flow strip: a coloured symbol disc, a small title and the reading.
+private struct FlowNode: View {
+    var symbol: String
+    var title: String
+    var value: String
+    var color: Color
+    var active: Bool
+    @Environment(\.colorScheme) private var colorScheme
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 26, height: 26)
+                .background(LinearGradient(colors: [color, Hue.deep(color)], startPoint: .top, endPoint: .bottom), in: Circle())
+                .saturation(active ? 1 : 0.2)
+                .opacity(active ? 1 : 0.6)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(active ? (colorScheme == .dark ? color : Hue.deep(color)) : Color.secondary)
+                Text(value).font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(active ? Color.primary : Color.secondary)
+                    .contentTransition(.numericText())
+            }
+            .fixedSize()
+        }
+    }
+}
+
+/// The line between two nodes; solid and coloured while power flows along it.
+private struct FlowConnector: View {
+    var color: Color
+    var active: Bool
+    var body: some View {
+        HStack(spacing: 2) {
+            Capsule()
+                .fill(active ? AnyShapeStyle(LinearGradient(colors: [color.opacity(0.25), color], startPoint: .leading, endPoint: .trailing))
+                             : AnyShapeStyle(Color.secondary.opacity(0.25)))
+                .frame(height: 2)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 9, weight: .heavy))
+                .foregroundStyle(active ? color : Color.secondary.opacity(0.5))
+        }
+        .frame(minWidth: 22, idealWidth: 44, maxWidth: 64)
+        .accessibilityHidden(true)
     }
 }
