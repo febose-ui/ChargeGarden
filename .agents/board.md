@@ -1,7 +1,6 @@
 # Claims
 | Agent | Files | Since |
 |---|---|---|
-| Claude | branch ui/layout-polish-dec08: NativeApp/*.swift, scripts/headless-checks/*, NativeApp/Backend/pkg/daemon/*, docs, AGENTS.md | 2026-12-08 12:11 |
 
 # Handoff log
 - Codex: Added `index.html`, 85 vendored assets, dependency-free `server.mjs`, package scripts and README. Reference: AlDente pricing page.
@@ -364,3 +363,7 @@
 - Claude (2026-12-08 11:32): UI polish pass 3, uncommitted. `MasonryLayout` + `CollectingProgress` + ruled `SettingsSwitchRow` + card-tinted `PillButtonStyle()` (colour optional; destructive = red) in `ChargeGarden.swift`; dashboard grid → masonry, ring glow, `HeroSectionLabel` in `Widgets.swift`; node-style `PowerFlowBar` (`FlowNode`/`FlowConnector`, narrow falls back to old row) in `PowerFlow.swift`; Charging Today tiles + `ExposureSplitBar`, Health Trend progress bars in `Insights.swift`; settings pages get `.buttonStyle(PillButtonStyle())` in `ReferenceLayout.swift`. FEATURES/README updated, 35 snapshots refreshed.
 - Verified, nothing on screen: `build-app.sh` built; `check-headless.sh` "All harness checks passed"; all 14 pages + popover rendered offscreen in both themes from synthetic data, fake helper 0 writes. **`check-native.sh` NOT run** (user asked for nothing on screen); last native pass predates all three UI passes.
 - Open: run `scripts/check-native.sh` when the user is away; commit when asked.
+
+- Devin (2026-12-08 13:52): Completed product and verification work on `ui/layout-polish-dec08` through `4e447f3390d9edfa0d2a6771521db2f263d7dcb0`; PR https://github.com/febose-ui/ChargeGarden/pull/3 is updated. This board handoff is the only later commit. The branch includes the earlier nine unpushed local-master commits, the three UI passes, masonry/contrast/accessibility hardening, Level chart recording-gap breaks, helper-missing enforcement copy, scheduler carry-over, the visibility invalidation fix, deterministic-check-count documentation, refreshed snapshots, rebuilt helper resources and `docs/perf/2026-12-08-ui-layout-polish.txt`.
+- Verified at final head: full-source typecheck 0 errors; `scripts/check-headless.sh` all 1,098,021 checks passed; `scripts/build-backend.sh` 164 results passed/0 failures; `scripts/build-app.sh` built and signed with App Intents extraction; base/head `scripts/bench-headless.sh` completed with no systematic hot-path regression; `scripts/render-offscreen.sh` docs mode rendered 35 PNGs with 0 fake-helper write attempts. The working tree was clean before this board entry.
+- Open/limits: `scripts/check-native.sh`, `scripts/ui-automation.sh`, `scripts/measure-popover.sh`, `scripts/install-local.sh`, launching the new build, privileged helper installation/update and all hardware-changing paths remain unrun/unverified because the owner is at the Mac. The installed old build was only observed read-only (footprint flat but not a controlled idle baseline). Owner still needs to decide PR #2, the old dot-readout worktree, and when/how to merge PR #3 and reconcile local master.
