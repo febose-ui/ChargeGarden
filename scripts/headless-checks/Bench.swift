@@ -1,0 +1,152 @@
+import Foundation
+
+// Headless microbenchmark for the pure hot paths. Run through scripts/bench-headless.sh.
+// It links the app sources like the check harness does, but only measures: no checks.
+
+struct BenchRNG: RandomNumberGenerator {
+    var state: UInt64
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+    mutating func int(_ range: Range<Int>) -> Int { range.lowerBound + Int(next() % UInt64(range.count)) }
+    mutating func double() -> Double { Double(next() >> 11) / Double(1 << 53) }
+}
+
+@discardableResult
+func measure(_ name: String, iterations: Int, _ body: () -> Void) -> Double {
+    body() // warm up
+    let start = DispatchTime.now().uptimeNanoseconds
+    for _ in 0..<iterations { body() }
+    let elapsed = Double(DispatchTime.now().uptimeNanoseconds - start)
+    let milliseconds = elapsed / Double(iterations) / 1_000_000
+    print(String(format: "%-62@ %10.4f ms", name as NSString, milliseconds))
+    return milliseconds
+}
+
+@main struct Bench {
+    @MainActor static func main() {
+        var rng = BenchRNG(state: 0xBEEF)
+        let base = Date(timeIntervalSinceReferenceDate: 700_000_000)
+        func point(_ time: Date, health: Double?, cycles: Int?, percent: Double) -> TelemetryPoint {
+            TelemetryPoint(time: time, percent: percent, temperature: 20 + rng.double() * 20,
+                           batteryWatts: -20 + rng.double() * 60, systemWatts: nil,
+                           health: health, cycles: cycles, plugged: rng.int(0..<2) == 0)
+        }
+
+        // Production-like day: one point a minute, health reported 90% of the time, occasional gaps.
+        var realistic: [TelemetryPoint] = []
+        var time = base
+        for _ in 0..<1440 {
+            time = time.addingTimeInterval(rng.int(1..<8) == 0 ? 600 : 60)
+            realistic.append(point(time, health: rng.int(0..<10) == 0 ? nil : 90, cycles: rng.int(0..<10) == 0 ? nil : 669, percent: rng.double() * 100))
+        }
+
+        // Worst case: dense history alternating measured/absent, which forces the bounded sampler.
+        var alternating: [TelemetryPoint] = []
+        time = base
+        for index in 0..<8640 {
+            time = time.addingTimeInterval(10)
+            alternating.append(point(time, health: index % 2 == 0 ? 90 : nil, cycles: index % 2 == 0 ? 669 : nil, percent: rng.double() * 100))
+        }
+
+        // Gap-heavy history: a recording gap every ~120 samples.
+        var gappy: [TelemetryPoint] = []
+        time = base
+        for index in 0..<8640 {
+            time = time.addingTimeInterval(index % 120 == 0 ? 900 : 10)
+            gappy.append(point(time, health: rng.int(0..<6) == 0 ? nil : 90, cycles: rng.int(0..<6) == 0 ? nil : 669, percent: rng.double() * 100))
+        }
+
+        let realisticWindow = realistic[...]
+        let alternatingWindow = alternating[...]
+        let gappyWindow = gappy[...]
+        let health: (TelemetryPoint) -> Double? = { $0.health }
+
+        measure("gapStartIndices, 1440 realistic", iterations: 200) {
+            _ = TelemetryGraph.gapStartIndices(in: realisticWindow)
+        }
+        measure("gapStartIndices, 8640 gap-heavy", iterations: 50) {
+            _ = TelemetryGraph.gapStartIndices(in: gappyWindow)
+        }
+        measure("boundedBreakPoints, 1440 realistic", iterations: 200) {
+            _ = TelemetryGraph.boundedBreakPoints(window: realisticWindow, value: health)
+        }
+        measure("boundedBreakPoints, 8640 alternating", iterations: 20) {
+            _ = TelemetryGraph.boundedBreakPoints(window: alternatingWindow, value: health)
+        }
+        let gapOffsets = Set(TelemetryGraph.gapStartIndices(in: gappyWindow).map { $0 - gappyWindow.startIndex })
+        measure("boundedBreakPoints, 8640 gap-heavy + offsets", iterations: 20) {
+            _ = TelemetryGraph.boundedBreakPoints(window: gappyWindow, value: health, gapOffsets: gapOffsets)
+        }
+
+        let sampled = TelemetryGraph.boundedBreakPoints(window: alternatingWindow, value: health)
+        measure("plotSegments, 240 sampled", iterations: 500) {
+            _ = TelemetryGraph.plotSegments(kind: "healthGraph", points: sampled, value: health)
+        }
+        measure("headlineState, 240 sampled", iterations: 2000) {
+            _ = TelemetryGraph.headlineState(kind: "healthGraph", points: sampled, value: health)
+        }
+        let gapStarts = TelemetryGraph.gapStartIndices(in: gappyWindow)
+        measure("chartNote, 8640 gap-heavy window", iterations: 100) {
+            _ = TelemetryGraph.chartNote(kind: "healthGraph", window: TelemetryGraphWindow(points: gappyWindow, gapStarts: gapStarts), value: health)
+        }
+
+        // History persistence: a full raw day.
+        var rawDay: [TelemetryPoint] = []
+        time = base
+        for _ in 0..<8640 {
+            time = time.addingTimeInterval(10)
+            rawDay.append(point(time, health: 90, cycles: 669, percent: rng.double() * 100))
+        }
+        let encoder = JSONEncoder(), decoder = JSONDecoder()
+        let dayData = try! encoder.encode(rawDay)
+        print("one raw day encodes to \(dayData.count / 1024) KiB")
+        measure("JSON decode, 8640 points", iterations: 10) {
+            _ = try! decoder.decode([TelemetryPoint].self, from: dayData)
+        }
+        measure("JSON encode, 8640 points", iterations: 10) {
+            _ = try! encoder.encode(rawDay)
+        }
+
+        // Insights math over the same day.
+        measure("InsightsMath.sessions, 8640", iterations: 50) {
+            _ = InsightsMath.sessions(rawDay)
+        }
+        measure("InsightsMath.exposure, 8640", iterations: 50) {
+            _ = InsightsMath.exposure(rawDay, limit: 80, now: base.addingTimeInterval(86_400))
+        }
+        measure("InsightsMath.measuredChargeRate, 8640", iterations: 50) {
+            _ = InsightsMath.measuredChargeRate(rawDay, capacity: 3700, voltage: 12, window: 3 * 3600, now: base.addingTimeInterval(86_400))
+        }
+
+        // The full chart render path: selected window + thinning, including the honest-gap set.
+        let history = TelemetryHistory(file: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("bench-telemetry.json"))
+        let stateURL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("bench-state.json")
+        let statsURL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("bench-daily.json")
+        let model = BatteryModel(store: StateStore(url: stateURL), startPolling: false, dailyStats: DailyStatsStore(url: statsURL))
+        model.state.preferences.graphMinutes = 1440
+        let graph = TelemetryGraph(model: model, history: history, kind: "healthGraph", endTime: base.addingTimeInterval(86_400))
+        history.points = alternating
+        measure("points(in:), 8640 alternating (window)", iterations: 20) {
+            _ = graph.points(in: TelemetryGraphWindow(points: alternatingWindow, gapStarts: []))
+        }
+        history.points = gappy
+        measure("points(in:), 8640 gap-heavy (window)", iterations: 20) {
+            _ = graph.points(in: TelemetryGraphWindow(points: gappyWindow, gapStarts: gapStarts))
+        }
+        history.points = rawDay
+
+        // History compaction (once a minute in the app).
+        measure("TelemetryHistory.compact, 8640", iterations: 20) {
+            history.points = rawDay
+            history.compact(before: base.addingTimeInterval(86_400 - 3600), spacing: 60)
+        }
+        measure("TelemetryHistory.firstIndex(atOrAfter)", iterations: 100_000) {
+            _ = history.firstIndex(atOrAfter: base.addingTimeInterval(43_200))
+        }
+    }
+}

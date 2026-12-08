@@ -4,13 +4,66 @@ import ServiceManagement
 
 @MainActor final class BatteryModel: ObservableObject {
     static let shared = BatteryModel()
-    @Published var battery = BatterySnapshot.read()
+    @Published var battery = BatterySnapshot()
+    /// Canonical battery-readout state shared by the menu bar and popover. It is deliberately
+    /// not @Published: menu-only reads must not re-layout a hidden dashboard. StatusBarController
+    /// listens through readoutDidChange, while visible SwiftUI surfaces are invalidated through
+    /// `battery` and readoutRevision.
+    private(set) var readout = BatteryReadout()
+    /// Visible-only invalidation for time-only freshness changes and successful-refresh times.
+    /// It increments only while popover/dashboard UI is on screen; hidden SwiftUI windows continue
+    /// to rely on the selective battery publication below instead of redrawing for menu reads.
+    @Published private(set) var readoutRevision = 0
+    /// One invalidation when a window/popover appears or disappears. Continuous decorative
+    /// animation reads `uiVisible`; without this publication a hidden TimelineView could keep
+    /// its last visible `paused: false` schedule alive even though nothing is on screen.
+    @Published private(set) var visibilityRevision = 0
+    var readoutDidChange: (@MainActor () -> Void)?
+    let batteryReader: @Sendable () async -> BatterySnapshot
+    /// Injectable wall clock for deterministic ordering checks and for dating a read when it began.
+    let now: () -> Date
+    /// One read shared by every overlapping trigger (menu timer, popover retry, visibility refresh).
+    /// It runs off the main actor so a slow provider cannot freeze either surface. `generation` is
+    /// the transition generation at the moment the read began: a read that started before a wake
+    /// or unplug event cannot clear that event when it completes.
+    private final class BatteryReadFlight {
+        let generation: Int
+        let startedAt: Date
+        let task: Task<BatterySnapshot, Never>
+        init(generation: Int, startedAt: Date, reader: @escaping @Sendable () async -> BatterySnapshot) {
+            self.generation = generation
+            self.startedAt = startedAt
+            self.task = Task.detached(priority: .utility) { await reader() }
+        }
+    }
+    private var inFlightRead: BatteryReadFlight?
+    /// True while the one shared provider read is pending. Both surfaces read this same value, so
+    /// the popover control and the menu tooltip cannot disagree about whether a click registered.
+    /// It is computed from the flight rather than stored, so overlapping triggers cannot leave a
+    /// stale "refreshing" flag behind.
+    var readoutRefreshing: Bool { inFlightRead != nil }
+#if SELF_TEST
+    /// Counts UI-originated retry requests before the pending-read guard, so the hosted-control
+    /// check can prove a disabled control swallowed a second click instead of merely coalescing it.
+    private(set) var manualRetryRequests = 0
+    /// Marks the hosted readout line as visible so it is invalidated exactly like an open popover,
+    /// without starting the visibility refresh (which would add provider calls to the fixture).
+    private var readoutVisibleForChecks = false
+    func showReadoutForChecks() {
+        readoutVisibleForChecks = true
+        visibleUI = true
+        visibilityRevision += 1
+        readoutRevision += 1
+    }
+#endif
     @Published var state = SavedState()
-    @Published var limit = 80.0
     @Published var ready = false
     @Published var gardenReady = false
     /// The connected helper supports the current protocol and is at least the bundled release.
     @Published var helperCurrent = false
+    /// A request to the helper has failed since the last successful one: it is not installed,
+    /// not running or not answering. Stays false while the first connection is still pending.
+    @Published var helperUnreachable = false
     private static let currentHelperProtocol = 4
     private let expectedHelperRelease: String?
     @Published var competingController = false
@@ -27,7 +80,7 @@ import ServiceManagement
     let telemetry = TelemetryHistory()
     let milestones = BatteryMilestones()
     /// One row per day of health/capacity/cycles — the long-term record behind Insights.
-    let dailyStats = DailyStatsStore()
+    let dailyStats: DailyStatsStore
     private let sleepExtras = SleepExtras()
     private var lastDetailsError: String?
     var details: String {
@@ -74,6 +127,11 @@ import ServiceManagement
     private var launchCheckDone = false
     private var reconnectNotified = false
     private var lastPolicyRead = Date.distantPast
+    private var lastHelperVersionCheckedFor: Int?
+    private var lastHelperCurrent = false
+    private var lastVersionPoll = Date.distantPast
+    private var lastCalibrationPoll = Date.distantPast
+    private var lastBackgroundHelperPoll = Date.distantPast
     var popoverShown = false { didSet { if popoverShown != oldValue { visibilityChanged() } } }
     /// Popover edit mode (Settings → Popover → Open in Edit Mode, or press and hold the bottom edge).
     @Published var popoverEditing = false
@@ -86,14 +144,17 @@ import ServiceManagement
     }
     func widgetDisappeared(_ id: String) { onScreen[id] = max(0, onScreen[id, default: 0] - 1) }
     var uiVisible: Bool {
-        popoverShown || DashboardWindowController.shared.isVisible
+#if SELF_TEST
+        if readoutVisibleForChecks { return true }
+#endif
+        return popoverShown || DashboardWindowController.shared.isVisible
     }
     /// Helper state is re-read at the menu bar update interval while ChargeGarden is on screen and
     /// once a minute otherwise; percentage, plug and charging changes arrive instantly through IOPS
     /// notifications, live menu bar values have their own lightweight timer (StatusBarController)
     /// and lid changes come from an IOKit interest notification.
     private var pollInterval: Double {
-        visibleUI ? max(2, min(20, state.preferences.updateInterval)) : 60
+        visibleUI ? max(2, min(20, state.preferences.updateInterval)) : TelemetryHistory.storedSampleSpacing
     }
     private func update<T: Equatable>(_ keyPath: ReferenceWritableKeyPath<BatteryModel, T>, _ value: T) {
         if self[keyPath: keyPath] != value { self[keyPath: keyPath] = value }
@@ -123,6 +184,147 @@ import ServiceManagement
         careValues = [:]
         powerModes = [:]
         lastConfigData = nil; lastCareData = nil; lastCalibrationData = nil; lastPowerData = nil
+        lastHelperVersionCheckedFor = nil; lastHelperCurrent = false
+        lastVersionPoll = .distantPast; lastCalibrationPoll = .distantPast; lastBackgroundHelperPoll = .distantPast
+    }
+
+    private func invalidateVisibleReadout() {
+        guard uiVisible else { return }
+        readoutRevision += 1
+    }
+
+    /// A read started or the last shared flight finished. Both surfaces describe this one state:
+    /// the menu bar redraws its tooltip and the visible popover invalidates its Retry control.
+    private func readoutRefreshStateChanged() {
+        invalidateVisibleReadout()
+        readoutDidChange?()
+    }
+
+    /// Records a wake or power-source transition before the coalesced refresh runs. Until a
+    /// successful reading post-dates it, both menu bar and popover must describe the old values
+    /// as delayed rather than treating them as a new power state.
+    func noteReadoutEvent(_ kind: BatteryReadoutEvent.Kind, at time: Date? = nil) {
+        readout.note(kind, at: time ?? now())
+        invalidateVisibleReadout()
+        readoutDidChange?()
+    }
+
+    /// Records the latest battery read. The display snapshot is the last *successful* reading:
+    /// an unavailable attempt must not erase honest values, but freshness will degrade and the
+    /// user gets a read-only retry. `time` is when the read began, and `generation` is the
+    /// transition generation at that moment, so a read that completes after a newer wake/unplug
+    /// event is still dated before it. Returns the attempted reading itself for safety-sensitive
+    /// precondition checks, which must not use a stale successful value as if it were live.
+    @discardableResult
+    func recordBatterySnapshot(_ reading: BatterySnapshot, at time: Date? = nil, generation: Int? = nil, background: Bool = true) -> BatterySnapshot {
+        readout.record(reading, at: time ?? now(), generation: generation)
+        let canonical = readout.snapshot
+        if canonical != battery && (!background || uiVisible || canonical.menuFingerprint != battery.menuFingerprint) {
+            battery = canonical
+        }
+        invalidateVisibleReadout()
+        readoutDidChange?()
+        return reading
+    }
+
+    /// Reads the battery through the injected source and records it in the shared readout.
+    /// Overlapping triggers await one in-flight provider call instead of issuing another, and the
+    /// read runs off the main actor so a held or slow provider cannot block either surface.
+    /// A caller that joins a read begun before the latest transition waits for exactly one fresh
+    /// follow-up read, so neither surface can be released while it still shows pre-event values as
+    /// current. At most one follow-up is started per call; if the provider keeps failing or events
+    /// keep arriving, the normal timer retries later rather than spinning.
+    /// This is intentionally battery-only: it never invokes the privileged helper, never sends
+    /// a helper command, and never writes charging or power state.
+    @discardableResult
+    func refreshBatteryReadout(background: Bool = true) async -> BatterySnapshot {
+        var readsStarted = 0
+        var lastReading = readout.snapshot
+        while true {
+            if let flight = inFlightRead {
+                let reading = await flight.task.value
+                lastReading = reading
+                recordBatterySnapshot(reading, at: flight.startedAt, generation: flight.generation, background: background)
+                finishRead(flight)
+                if flight.generation >= readout.generation { return reading }
+                continue
+            }
+            guard readsStarted < 2 else { return lastReading }
+            let flight = BatteryReadFlight(generation: readout.generation, startedAt: now(), reader: batteryReader)
+            inFlightRead = flight
+            readoutRefreshStateChanged()
+            readsStarted += 1
+            let reading = await flight.task.value
+            lastReading = reading
+            recordBatterySnapshot(reading, at: flight.startedAt, generation: flight.generation, background: background)
+            finishRead(flight)
+            if flight.generation >= readout.generation { return reading }
+        }
+    }
+
+    /// Clears only the flight that is still current. A caller that joined a flight and resumes
+    /// after its owner has already cleared it must not clear a newer read or report it finished.
+    private func finishRead(_ flight: BatteryReadFlight) {
+        guard inFlightRead === flight else { return }
+        inFlightRead = nil
+        readoutRefreshStateChanged()
+    }
+
+    /// UI-originated retry. A click while the shared read is pending returns nil and starts
+    /// nothing, so the disabled popover control and the disabled menu item have a matching guard
+    /// even if a platform delivers a duplicate action. Internal callers use retryBatteryRead()
+    /// directly, which still joins the shared flight and performs the one post-transition follow-up.
+    @discardableResult
+    func requestBatteryRetry() -> Task<BatterySnapshot, Never>? {
+#if SELF_TEST
+        manualRetryRequests += 1
+#endif
+        guard !readoutRefreshing else { return nil }
+        return Task { @MainActor in await self.retryBatteryRead() }
+    }
+
+    /// User-visible safe retry. It is the same read-only path used by the menu bar timer and
+    /// performs no helper RPC at all, so it cannot change charge limits or hardware state.
+    @discardableResult
+    func retryBatteryRead() async -> BatterySnapshot {
+        await refreshBatteryReadout(background: false)
+    }
+
+    func readoutStatus(now: Date? = nil) -> BatteryReadoutStatus {
+        readout.status(now: now ?? self.now(), expectedInterval: pollInterval)
+    }
+
+    /// The latest refresh outcome, independent of the retained sample's age.
+    var readoutAttempt: BatteryReadoutAttempt { readout.lastAttempt }
+    var readoutAttemptFailed: Bool { readout.lastAttemptFailed }
+
+    /// Presentation-only power source from the explicit availability/source/charging flags. It
+    /// never feeds liveState, policy inputs or any action condition.
+    var powerSourceReadout: PowerSourceReadout {
+        PowerSourceReadout(available: battery.available, sourceKnown: battery.sourceKnown, charging: battery.charging,
+                           chargingKnown: battery.chargingKnown, plugged: battery.plugged, batteryWatts: battery.watts,
+                           lastKnown: battery.available && readoutAttemptFailed)
+    }
+
+    /// Presentation-only system time estimate from the shared readout. It never reads the battery,
+    /// starts a poll or feeds a policy/action; it only decides whether the retained OS value is
+    /// live, last known, waiting for a post-event read, or unavailable.
+    func systemTimeEstimateReadout(now: Date? = nil) -> BatterySystemTimeEstimateReadout {
+        BatterySystemTimeEstimateReadout(readout: readout, status: readoutStatus(now: now ?? self.now()))
+    }
+    var systemTimeEstimateText: String { systemTimeEstimateReadout().text }
+
+    /// Both surfaces offer the read-only retry for a stale sample or a failed latest attempt.
+    /// A failed attempt does not become current just because the retained sample is recent.
+    func readoutNeedsRetry(now: Date? = nil) -> Bool {
+        readout.needsRetry(now: now ?? self.now(), expectedInterval: pollInterval)
+    }
+
+    /// One exact freshness sentence for every surface. The menu bar puts it in the tooltip;
+    /// the popover displays it verbatim and offers the safe retry whenever the readout needs one.
+    func readoutLine(now: Date? = nil) -> String {
+        let now = now ?? self.now()
+        return BatteryReadout.line(status: readoutStatus(now: now), lastSuccessfulAt: readout.lastSuccessfulAt, event: readout.eventAwaitingRefresh, refreshing: readoutRefreshing, attemptFailed: readout.lastAttemptFailed)
     }
     /// macOS Low Power Mode is available (every Apple silicon MacBook on macOS 12+).
     var lowPowerSupported: Bool { powerModes["lowSupported"] as? Bool ?? true }
@@ -136,32 +338,61 @@ import ServiceManagement
         awake.update(system: false, display: SleepPolicy.holdDisplay(neverSleepDisplay: state.preferences.keepDisplayAwake, sleepPrevented: sleepPreventedByChargeGarden))
     }
     var directControl: Bool { ready && capabilities.chargeControlMode == "legacy" }
+    var canChangeChargeModes: Bool {
+        ready && gardenReady && !busy && !calibrationActive && careValues["systemOverride"] as? Bool != true
+    }
+    var canSetChargeLimit: Bool { canChangeChargeModes && capabilities.chargingControl }
+    var chargeLimitRange: ClosedRange<Int> { (state.preferences.allowBelow80 ? 20 : 80)...100 }
+    /// Top Up temporarily changes the helper's effective limit. Its restore limit is the user's setting.
+    var chargeLimitTarget: Int {
+        if let care, care.topUp, (20...100).contains(care.restoreLimit) { return care.restoreLimit }
+        return currentLimit
+    }
+    var activeSailingBand: ClosedRange<Double>? {
+        guard !calibrationActive, care?.topUp != true else { return nil }
+        return SailingBand.range(upper: Double(currentLimit), delta: config["lowerLimitDelta"] as? Int ?? 0)
+    }
     /// Inputs for the shared rules in Policy.swift, from the latest battery and helper readings.
     var policyInputs: ChargePolicy.Inputs {
         ChargePolicy.Inputs(percent: battery.percent, charging: battery.charging, physicalAdapter: battery.physicalAdapter, externalPower: battery.plugged, batteryWatts: battery.watts,
-                            limit: config["limit"] as? Int ?? state.preferences.target, sailingDelta: config["lowerLimitDelta"] as? Int ?? 0,
+                            limit: currentLimit, sailingDelta: config["lowerLimitDelta"] as? Int ?? 0,
                             topUp: care?.topUp == true, heatHeld: care?.heatHeld == true, paused: care?.paused == true,
-                            discharging: care?.ownsAdapter == true, calibrating: calibrationActive, helperAvailable: ready && gardenReady)
+                            discharging: care?.ownsAdapter == true, calibrating: calibrationActive, helperAvailable: ready && gardenReady,
+                            available: battery.available, sourceKnown: battery.sourceKnown, chargingKnown: battery.chargingKnown,
+                            systemWatts: battery.systemWatts, adapterCapacityWatts: battery.adapterMaxWatts > 0 ? battery.adapterMaxWatts : nil)
     }
     var liveState: ChargePolicy.LiveState { ChargePolicy.liveState(policyInputs) }
     var shortcutState: String { ChargePolicy.shortcutState(policyInputs) }
-    var statusExplanation: String { ChargePolicy.explanation(policyInputs) }
-    var statusTitle: String {
+    /// Presentation-only Status card/tooltip content. The policy sentence is unchanged in meaning
+    /// for explicit modes; this adds the shared readout freshness and the observed source title.
+    var statusReadout: StatusReadout {
+        StatusReadout(inputs: policyInputs, powerSource: powerSourceReadout, modeTitle: modeStatusTitle,
+                      readout: readout, status: readoutStatus())
+    }
+    var statusExplanation: String { statusReadout.explanation }
+    private var modeStatusTitle: String? {
         if calibrationActive { return "Calibration · " + calibrationPhaseTitle }
         if let care, !care.status.isEmpty, (care.topUp || care.paused || care.heatHeld || care.ownsAdapter) { return care.status }
-        return battery.charging ? "Charging" : battery.plugged ? "Holding charge" : "On battery"
+        return nil
     }
+    var statusTitle: String { statusReadout.title }
+    /// Whether the charge limit is actually applied. Only the connected helper applies it; an
+    /// older helper that answers still does. Presentation only: never feeds a charge decision.
+    var limitEnforcement: LimitEnforcement { ready ? .enforced : helperUnreachable ? .notEnforced : .connecting }
+    var statusAccessibilityTitle: String { statusReadout.accessibilityTitle }
+    var statusIsPowerSource: Bool { statusReadout.isPowerSource }
     var temperatureText: String { temperatureText(battery.temperature) }
     func temperatureText(_ celsius: Double?) -> String {
         guard let c = celsius else { return "—" }
         return String(format: state.preferences.temperatureFahrenheit ? "%.1f °F" : "%.1f °C", state.preferences.temperatureFahrenheit ? c * 1.8 + 32 : c)
     }
-    init(backend: ChargingBackend = LiveBackend(), store: StateStore = .standard, startPolling: Bool = true, expectedHelperRelease: String? = nil) {
-        self.backend = backend; self.store = store
+    init(backend: ChargingBackend = LiveBackend(), store: StateStore = .standard, startPolling: Bool = true, expectedHelperRelease: String? = nil, batteryReader: @escaping @Sendable () async -> BatterySnapshot = { BatterySnapshot.read() }, now: @escaping () -> Date = { Date() }, dailyStats: DailyStatsStore? = nil) {
+        self.backend = backend; self.store = store; self.batteryReader = batteryReader; self.now = now
+        self.dailyStats = dailyStats ?? DailyStatsStore()
         self.expectedHelperRelease = expectedHelperRelease ?? Bundle.main.url(forResource: "chargegarden-helper-version", withExtension: "txt")
             .flatMap { try? String(contentsOf: $0, encoding: .utf8) }?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        do { state = try store.load(); limit = Double(state.preferences.target) }
+        do { state = try store.load() }
         catch { message = "Saved settings could not be read: \(error.localizedDescription). The original file has been preserved." }
         guard startPolling else { return }
         polling = true
@@ -173,7 +404,7 @@ import ServiceManagement
         Task { await refresh() }
         restartTimer()
         // Battery percentage, plug and charge-state changes are pushed by IOKit instead of polled.
-        powerSourceMonitor = PowerSourceMonitor { [weak self] in Task { @MainActor in self?.scheduleRefresh() } }
+        powerSourceMonitor = PowerSourceMonitor { [weak self] in Task { @MainActor in self?.noteReadoutEvent(.powerSource); self?.scheduleRefresh() } }
         let workspace = NSWorkspace.shared.notificationCenter
         sleepExtras.configure(model: self)
         observers.append(workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in self?.telemetry.save() } })
@@ -181,14 +412,20 @@ import ServiceManagement
             Task { @MainActor in self?.lastActivityRead = .distantPast; self?.scheduleRefresh() }
         })
         for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification, NSWindow.willCloseNotification, NSWindow.didBecomeKeyNotification] {
-            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                // willClose fires before the window leaves the screen; evaluate on the next turn.
-                DispatchQueue.main.async { Task { @MainActor in self?.visibilityChanged() } }
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let sender = note.object as? NSWindow
+                let isClose = note.name == NSWindow.willCloseNotification
+                DispatchQueue.main.async {
+                    Task { @MainActor in
+                        guard let self, sender === DashboardWindowController.shared.window || (isClose && sender?.title == "ChargeGarden") else { return }
+                        self.visibilityChanged()
+                    }
+                }
             })
         }
         // Displays connecting or disconnecting (clamshell discharge needs to know).
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in await self?.reportExternalDisplayIfNeeded() } })
-        observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in await self?.refresh() } })
+        observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in self?.noteReadoutEvent(.wake); await self?.refresh() } })
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.sessionActive = false }
         })
@@ -260,7 +497,6 @@ import ServiceManagement
         Self.keepAppReachable(&updated.preferences)
         try store.save(updated, explicitlyReplacing: true)
         state = updated
-        limit = Double(updated.preferences.target)
         applyPreferences()
     }
     private func applyPreferences() {
@@ -287,7 +523,8 @@ import ServiceManagement
     nonisolated static func aldenteRunning() -> Bool { processRunning(executableContaining: "/AlDente.app/Contents/MacOS/") }
     private var lastCompetingCheck = Date.distantPast
     private func checkCompetingController() {
-        guard Date().timeIntervalSince(lastCompetingCheck) >= 30 else { return }
+        let interval: TimeInterval = visibleUI ? 30 : 120
+        guard Date().timeIntervalSince(lastCompetingCheck) >= interval else { return }
         lastCompetingCheck = Date()
         Task { [weak self] in
             let running = await Task.detached(priority: .utility) { BatteryModel.aldenteRunning() }.value
@@ -311,9 +548,18 @@ import ServiceManagement
         let visible = uiVisible
         guard visible != visibleUI else { return }
         visibleUI = visible
+        visibilityRevision += 1
         telemetry.publishesChanges = visible
         restartTimer()
-        if visible { lastActivityRead = .distantPast; scheduleRefresh(after: 0.25) }
+        if visible {
+            Task { @MainActor in await self.refreshBatteryReadout(background: false) }
+            lastActivityRead = .distantPast
+            scheduleRefresh(after: 0.25)
+        } else {
+            // Release transient UI-only telemetry when closed so idle background RAM stays minimal.
+            if !energyApps.isEmpty { energyApps = [] }
+            if socPower != nil { socPower = nil }
+        }
     }
     /// Coalesces bursts of notifications into one refresh.
     func scheduleRefresh(after delay: Double = 0.4) {
@@ -333,9 +579,10 @@ import ServiceManagement
     /// change re-lays out the (hidden but alive) dashboard window and its charts.
     func refresh(background: Bool = false) async {
         let visible = uiVisible
-        if visible != visibleUI { visibleUI = visible; telemetry.publishesChanges = visible; restartTimer() }
-        let snapshot = BatterySnapshot.read()
-        if snapshot != battery && (!background || visible || snapshot.menuFingerprint != battery.menuFingerprint) { battery = snapshot }
+        if visible != visibleUI { visibleUI = visible; visibilityRevision += 1; telemetry.publishesChanges = visible; restartTimer() }
+        let previousFingerprint = readout.snapshot.menuFingerprint
+        let snapshot = await refreshBatteryReadout(background: background)
+        let fingerprintChanged = readout.snapshot.menuFingerprint != previousFingerprint
         if visible && onScreen["flow", default: 0] > 0 { sampleSoCPower() }
         if polling {
             milestones.observe(snapshot)
@@ -345,10 +592,16 @@ import ServiceManagement
             if state.preferences.backgroundDashboardUpdates || visible { telemetry.append(snapshot, minimumSpacing: visible ? max(4, pollInterval * 0.9) : 30) }
             sleepExtras.synchronize(model: self)
         }
+        // IOKit power-source notifications fire frequently while charging; skip redundant daemon
+        // socket IPC in background unless visible, state transitioned, or cooldown elapsed.
+        if background && !visible && !fingerprintChanged && ready && Date().timeIntervalSince(lastBackgroundHelperPoll) < 25 {
+            return
+        }
         guard !busy && !refreshing else { return }
         refreshing = true
         defer { refreshing = false }
         do {
+            lastBackgroundHelperPoll = Date()
             let data = try await backend.request("/config", payload: nil)
             if data != lastConfigData { config = (try JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]; lastConfigData = data }
             // Hardware capabilities do not change while the helper runs; re-read them rarely.
@@ -357,6 +610,7 @@ import ServiceManagement
                 lastCompatibilityRead = Date()
             }
             update(\.ready, true)
+            update(\.helperUnreachable, false)
             do {
                 let fetched = try await backend.request("/garden", payload: nil)
                 if fetched != lastCareData {
@@ -364,20 +618,41 @@ import ServiceManagement
                     care = try JSONDecoder().decode(GardenStatus.self, from: fetched)
                     lastCareData = fetched
                 }
-                update(\.gardenReady, (care?.version ?? 0) >= 3)
-                var current = false
-                if (care?.version ?? 0) >= Self.currentHelperProtocol,
-                   let expectedHelperRelease, !expectedHelperRelease.isEmpty,
-                   let data = try? await backend.request("/version", payload: nil),
-                   let release = try? JSONDecoder().decode(String.self, from: data),
-                   release.range(of: #"^\d+\.\d+\.\d+-chargegarden\.\d+\.\d+$"#, options: .regularExpression) != nil {
-                    current = release.compare(expectedHelperRelease, options: .numeric) != .orderedAscending
+                let careVersion = care?.version ?? 0
+                update(\.gardenReady, careVersion >= 3)
+                if careVersion >= Self.currentHelperProtocol,
+                   let expectedHelperRelease, !expectedHelperRelease.isEmpty {
+                    if !background || lastHelperVersionCheckedFor != careVersion || Date().timeIntervalSince(lastVersionPoll) >= 600 {
+                        var current = false
+                        if let data = try? await backend.request("/version", payload: nil),
+                           let release = try? JSONDecoder().decode(String.self, from: data),
+                           release.range(of: #"^\d+\.\d+\.\d+-chargegarden\.\d+\.\d+$"#, options: .regularExpression) != nil {
+                            current = release.compare(expectedHelperRelease, options: .numeric) != .orderedAscending
+                        }
+                        lastHelperVersionCheckedFor = careVersion
+                        lastHelperCurrent = current
+                        lastVersionPoll = Date()
+                    }
+                    update(\.helperCurrent, lastHelperCurrent)
+                } else {
+                    lastHelperVersionCheckedFor = nil
+                    lastHelperCurrent = false
+                    lastVersionPoll = .distantPast
+                    update(\.helperCurrent, false)
                 }
-                update(\.helperCurrent, current)
-            } catch { if care != nil { care = nil }; update(\.gardenReady, false); update(\.helperCurrent, false); lastCareData = nil }
+            } catch {
+                if care != nil { care = nil }
+                if !careValues.isEmpty { careValues = [:] }
+                update(\.gardenReady, false)
+                update(\.helperCurrent, false)
+                lastCareData = nil; lastHelperVersionCheckedFor = nil; lastHelperCurrent = false; lastVersionPoll = .distantPast
+            }
             lastDetailsError = nil
-            if let data = try? await backend.request("/telemetry?power=0", payload: nil), data != lastCalibrationData, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                calibration = object["calibration"] as? [String: Any] ?? [:]; lastCalibrationData = data
+            if visible || calibrationActive || Date().timeIntervalSince(lastCalibrationPoll) >= 120 {
+                lastCalibrationPoll = Date()
+                if let data = try? await backend.request("/telemetry?power=0", payload: nil), data != lastCalibrationData, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                    calibration = object["calibration"] as? [String: Any] ?? [:]; lastCalibrationData = data
+                }
             }
             if let error = care?.lastError, !error.isEmpty { update(\.message, "Helper: " + error) }
             else if message == "Connecting to charging helper…" || message.hasPrefix("Install") || message.hasPrefix("Helper: ") || message.hasPrefix("Charging helper connected") { update(\.message, helperCurrent ? "Charging helper connected" : gardenReady ? "Charging helper connected · an update is available." : "Update the helper to enable the new battery-care features.") }
@@ -391,6 +666,7 @@ import ServiceManagement
             }
         } catch {
             update(\.ready, false); update(\.gardenReady, false); update(\.capabilities, Capabilities())
+            update(\.helperUnreachable, true)
             clearHelperReadings()
             lastCompatibilityRead = .distantPast
             if message == "Connecting to charging helper…" || message.hasPrefix("Charging helper connected") || message.hasPrefix("Helper: ") { message = "Install or reconnect the charging helper to enable controls." }
@@ -435,8 +711,10 @@ import ServiceManagement
         guard !busy else { throw AutomationError.command("Another charging operation is running. Try again shortly.") }
         guard ready else { throw AutomationError.helperUnavailable }
         guard !request.action.needsTarget || (20...100).contains(request.target) else { throw AutomationError.invalidTarget }
-        if request.action.needsTarget && request.target < 80 && !state.preferences.allowBelow80 { throw AutomationError.unsupported("Enable Allow Charge Limits Below 80% in Charge Control first.") }
-        let power = polling ? BatterySnapshot.read() : battery
+        if request.action.needsTarget && !chargeLimitRange.contains(request.target) { throw AutomationError.unsupported("Enable Allow Charge Limits Below 80% in Charge Control first.") }
+        let power = polling ? await refreshBatteryReadout(background: false) : battery
+        guard !busy else { throw AutomationError.command("Another charging operation is running. Try again shortly.") }
+        guard ready else { throw AutomationError.helperUnavailable }
         switch request.action {
         case .topUp:
             if calibrationActive { throw blocked("Top Up Not Possible", "Top Up isn't possible while Calibration Mode is running. Stop Calibration Mode before starting Top Up.") }
@@ -464,7 +742,7 @@ import ServiceManagement
             guard capabilities.chargingControl else { throw AutomationError.unsupported("This firmware does not expose charge control.") }
             try requireGarden()
             _ = try await backend.request("/garden", payload: ["action": "target", "target": request.target])
-            state.preferences.target = request.target; limit = Double(request.target); persist()
+            state.preferences.target = request.target; persist()
         case .topUp:
             try requireGarden(); _ = try await backend.request("/garden", payload: ["action": "topup"])
         case .pause: break // handled above as a limit change
@@ -476,7 +754,7 @@ import ServiceManagement
         case .discharge:
             try requireGarden(); guard capabilities.adapterControl else { throw AutomationError.unsupported("This firmware does not support adapter control.") }
             _ = try await backend.request("/garden", payload: ["action": "target", "target": request.target, "discharge": true])
-            state.preferences.target = request.target; limit = Double(request.target); persist()
+            state.preferences.target = request.target; persist()
         case .calibration:
             guard capabilities.calibration else { throw AutomationError.unsupported("Calibration is unavailable on this hardware.") }
             if gardenReady { _ = try await backend.request("/garden", payload: ["action": "cancel"]) }
@@ -510,16 +788,38 @@ import ServiceManagement
     func requireHelper(version: Int) throws {
         guard ready, (care?.version ?? 0) >= version else { throw AutomationError.unsupported("This needs the updated charging helper. Use Update helper… in the dashboard first.") }
     }
-    func run(_ request: AutomationRequest) async {
-        do { try await perform(request); message = request.action.title + " requested."; log(request.action.title, message, success: true) }
-        catch { message = error.localizedDescription; log(request.action.title, message, success: false) }
+    @discardableResult
+    func run(_ request: AutomationRequest) async -> String? {
+        let failure: String?
+        do {
+            try await perform(request)
+            failure = nil
+            message = request.action.title + " requested."
+        } catch {
+            failure = error.localizedDescription
+            message = error.localizedDescription
+        }
+        log(request.action.title, message, success: failure == nil)
         await refresh()
+        return failure
     }
-    func changeCare(_ values: [String: Any]) async {
-        guard !busy else { return }; busy = true
-        do { try requireGarden(); _ = try await backend.request("/garden", payload: values); message = "Battery-care settings saved." }
-        catch { message = error.localizedDescription }
-        busy = false; await refresh()
+    @discardableResult
+    func changeCare(_ values: [String: Any]) async -> String? {
+        guard !busy else { return "Another charging operation is running. Try again shortly." }
+        busy = true
+        let failure: String?
+        do {
+            try requireGarden()
+            _ = try await backend.request("/garden", payload: values)
+            failure = nil
+            message = "Battery-care settings saved."
+        } catch {
+            failure = error.localizedDescription
+            message = error.localizedDescription
+        }
+        busy = false
+        await refresh()
+        return failure
     }
     func backendSetting(_ arguments: [String]) async {
         guard ready && !busy else { return }; busy = true
@@ -528,13 +828,8 @@ import ServiceManagement
         busy = false; await refresh()
     }
     func setSailing(_ delta: Int) async {
-        await backendSetting(["lower-limit-delta", String(min(max(0, delta), max(0, state.preferences.target - 20)))])
-    }
-    func setLowPower(source: String, enabled: Bool) async {
-        guard gardenReady && !busy else { return }; busy = true
-        do { _ = try await backend.request("/garden/power", payload: ["source": source, "enabled": enabled]); message = "Low Power Mode updated."; lastActivityRead = .distantPast }
-        catch { message = error.localizedDescription }
-        busy = false; await refresh()
+        guard canSetChargeLimit, care?.topUp != true else { return }
+        await backendSetting(["lower-limit-delta", String(min(max(0, delta), max(0, chargeLimitTarget - 20)))])
     }
     func saveSchedule(_ task: ScheduledTask) {
         var task = task; task.nextRun = task.firstRun(now: Date())
@@ -624,9 +919,12 @@ extension BatteryModel {
     }
     func manualSleep(_ enabled: Bool, minutes: Int? = nil) async {
         guard gardenReady && !busy else { return }
-        if enabled && state.preferences.sleepOnUnplug && !BatterySnapshot.read().physicalAdapter {
-            message = blocked("Prevent Sleep isn't available while unplugged", "\"Re-enable Sleep when Unplugged\" is turned on, so sleep can't be prevented manually while the charger is disconnected.").localizedDescription
-            return
+        if enabled && state.preferences.sleepOnUnplug {
+            let reading = await refreshBatteryReadout(background: false)
+            if !reading.physicalAdapter {
+                message = blocked("Prevent Sleep isn't available while unplugged", "\"Re-enable Sleep when Unplugged\" is turned on, so sleep can't be prevented manually while the charger is disconnected.").localizedDescription
+                return
+            }
         }
         busy = true
         do {
@@ -647,41 +945,48 @@ extension BatteryModel {
     /// read snapshot so live values refresh without republishing the whole model.
     func metric(_ key: String, battery b: BatterySnapshot? = nil) -> String {
         let battery = b ?? self.battery
-        var inputs = policyInputs; inputs.percent = battery.percent; inputs.charging = battery.charging
-        inputs.physicalAdapter = battery.physicalAdapter; inputs.externalPower = battery.plugged; inputs.batteryWatts = battery.watts
         switch key {
         case "lastFull": return milestones.lastFullCharge?.formatted(date: .abbreviated, time: .shortened) ?? "Not observed yet"
-        case "percentage": return "\(battery.percent)%"
+        case "percentage": return BatteryReadoutCopy.percentageText(percent: battery.percent, available: battery.available)
         // Spec: whole percent, "--" when the battery management system value can't be read.
         case "hardware": return battery.hardwarePercent.map { String(format: "%.0f%%", $0.rounded(.down)) } ?? "--"
         case "temperature": return temperatureText(battery.temperature)
-        case "power": return String(format: "%+.1f W", battery.watts)
-        case "voltage": return String(format: "%.2f V", battery.voltage)
-        case "current": return String(format: "%+.2f A", battery.voltage > 0 ? battery.watts / battery.voltage : 0)
-        case "cycles": return String(battery.cycles)
-        case "health": return "\(battery.maximumHealth)%"
-        case "capacity": return "\(battery.capacity) mAh"
-        case "condition": return battery.condition
+        case "power": return battery.available ? String(format: "%+.1f W", battery.watts) : "—"
+        case "voltage": return battery.available ? String(format: "%.2f V", battery.voltage) : "—"
+        case "current": return battery.available ? String(format: "%+.2f A", battery.voltage > 0 ? battery.watts / battery.voltage : 0) : "—"
+        case "cycles": return battery.cycleCountReported ? String(battery.cycles) : "—"
+        case "health": return battery.healthAvailable ? "\(battery.maximumHealth)%" : "—"
+        case "capacity": return battery.nominalCapacityAvailable ? "\(battery.capacity) mAh" : "—"
+        case "condition": return battery.conditionReported ? battery.condition : "—"
         case "system": return battery.systemWatts.map { String(format: "%.1f W", $0) } ?? "—"
         case "adapterPower": return battery.adapterWatts.map { String(format: "%.1f W", $0) } ?? "—"
         // Adapter readings are only real while a charger is physically attached; without one
         // the menu bar shows nothing (the item hides) instead of live-looking zeros.
         case "adapterVoltage": return battery.physicalAdapter ? String(format: "%.2f V", battery.adapterVoltage) : ""
         case "adapterCurrent": return battery.physicalAdapter ? String(format: "%.2f A", battery.adapterCurrent) : ""
-        case "remaining": return battery.minutesRemaining.map { "\($0 / 60)h \($0 % 60)m" } ?? "—"
+        // The OS time estimate is directional and only valid for the condition it describes.
+        // A retained value is withheld here (the graph names it last known) so the menu bar
+        // cannot present a pre-wake, pre-unplug or failed-refresh estimate as live.
+        case "remaining": return systemTimeEstimateReadout().menuText
         // Status items appear only while the feature is actually doing something.
         case "calibration": return calibrationActive ? "Calibrating" : ""
         case "heat": return care?.heatHeld == true ? "Cooling" : ""
-        case "sailing": return ChargePolicy.sailingActive(inputs) ? "Sailing" : ""
+        case "sailing":
+            // The only metric that needs the policy inputs; build them here instead of on
+            // every menu-bar update for every item.
+            var inputs = policyInputs; inputs.percent = battery.percent; inputs.charging = battery.charging
+            inputs.physicalAdapter = battery.physicalAdapter; inputs.externalPower = battery.plugged; inputs.batteryWatts = battery.watts
+            return ChargePolicy.sailingActive(inputs) ? "Sailing" : ""
         case "topUp": return care?.topUp == true ? "Top Up" : ""
         default: return "—"
         }
     }
-    func moveWidget(_ source: String, before target: String) {
-        guard source != target, let from = state.preferences.widgetOrder.firstIndex(of: source) else { return }
-        state.preferences.widgetOrder.remove(at: from)
-        let to = state.preferences.widgetOrder.firstIndex(of: target) ?? state.preferences.widgetOrder.endIndex
-        state.preferences.widgetOrder.insert(source, at: to); persist()
+    @discardableResult
+    func moveWidget(_ source: String, relativeTo target: String, placement: WidgetOrder.Placement = .before) -> Bool {
+        guard let order = WidgetOrder.moving(source, relativeTo: target, in: state.preferences.widgetOrder, placement: placement) else { return false }
+        state.preferences.widgetOrder = order
+        persist()
+        return true
     }
     func exportDiagnostics() {
         let panel = NSSavePanel(); panel.nameFieldStringValue = "ChargeGarden-Diagnostics.txt"
@@ -756,10 +1061,5 @@ extension BatteryModel {
         if setting != .alwaysOff, (care?.magSafeOffDuringSleep ?? false) != (setting == .offDuringSleep) {
             await changeCare(["magSafeOffDuringSleep": setting == .offDuringSleep])
         }
-    }
-    func applyMagSafe(_ mode: String) async throws {
-        guard ready else { throw AutomationError.helperUnavailable }
-        guard capabilities.magSafeLED else { throw AutomationError.unsupported("MagSafe control is unavailable on this hardware.") }
-        _ = try await backend.cli(["magsafe-led", mode])
     }
 }

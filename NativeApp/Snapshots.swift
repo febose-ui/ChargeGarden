@@ -11,7 +11,7 @@ import AppKit
         guard let index = CommandLine.arguments.firstIndex(of: "--snapshots"), CommandLine.arguments.count > index + 1 else { return nil }
         return URL(fileURLWithPath: CommandLine.arguments[index + 1], isDirectory: true)
     }
-    static let pages = ["dashboard", "insights", "charge", "features", "sleep", "energy", "schedule", "shortcuts", "popover", "menubar", "other", "general", "help"]
+    static let pages = ["dashboard", "insights", "charge", "features", "sleep", "energy", "schedule", "shortcuts", "popover", "menubar", "appearance", "magsafe", "general", "help"]
 
     static func run(model: BatteryModel, to directory: URL) async {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -33,15 +33,15 @@ import AppKit
                 await write(ReferenceAppView(model: model), size: CGSize(width: 1000, height: 1500), dark: theme == "dark",
                             to: directory.appendingPathComponent("\(prefix)-page-\(page).png"))
             }
-            await write(ReferenceAppView(model: model, menu: true).frame(width: 440, height: 720), size: CGSize(width: 440, height: 720), dark: theme == "dark",
+            await write(PopoverRoot(model: model), size: PopoverLayout.preferredSize, dark: theme == "dark",
                         to: directory.appendingPathComponent("\(prefix)-popover.png"))
             model.popoverEditing = true
-            await write(ReferenceAppView(model: model, menu: true).frame(width: 440, height: 720), size: CGSize(width: 440, height: 720), dark: theme == "dark",
+            await write(PopoverRoot(model: model), size: PopoverLayout.preferredSize, dark: theme == "dark",
                         to: directory.appendingPathComponent("\(prefix)-popover-editing.png"))
             model.popoverEditing = false
             // Onboarding normally appears inside a themed sheet, so give the standalone render the
             // same background and colour scheme the sheet inherits from the main window.
-            await write(Themed(theme: theme) { OnboardingView(model: model) }, size: CGSize(width: 560, height: 470), dark: theme == "dark",
+            await write(Themed(theme: theme, accent: model.accentColor) { OnboardingView(model: model) }, size: CGSize(width: 560, height: 470), dark: theme == "dark",
                         to: directory.appendingPathComponent("\(prefix)-onboarding.png"))
         }
         model.state.preferences.theme = savedTheme
@@ -79,14 +79,15 @@ import AppKit
     /// normally inherit it from a sheet's host window.
     struct Themed<Content: View>: View {
         let theme: String
+        let accent: Color
         @ViewBuilder var content: Content
         var body: some View {
             content
-                .background(theme == "dark" ? Color(white: 0.12) : Color(nsColor: .windowBackgroundColor))
+                .background(DS.windowBackground(dark: theme == "dark"))
                 .preferredColorScheme(theme == "light" ? .light : .dark)
-                .tint(model.accentColor)
+                .tint(accent)
+                .environment(\.cardAccent, accent)
         }
-        var model: BatteryModel { BatteryModel.shared }
     }
 
     /// The live status glyphs as they appear in a light and a dark menu bar.

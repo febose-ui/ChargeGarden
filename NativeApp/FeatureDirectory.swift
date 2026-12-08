@@ -17,10 +17,12 @@ struct FeatureDirectory: View {
         ("Schedules", "Recurring charge, discharge, calibration and power-mode actions with history.", "schedule", "helper"),
         ("Battery Insights", "Charging sessions, plug exposure, health and cycle trends, a charge-before-time planner and CSV export.", "insights", "none"),
         ("Shortcuts", "Individual battery actions and URL automation.", "shortcuts", "helper"),
-        ("MagSafe LED", "Charge-limit indication, always off, discharge blink and sleep options.", "other", "magsafe"),
-        ("Widgets and Graphs", "Enable hidden battery, health, adapter, flow, history and calibration widgets.", "popover", "none"),
+        ("MagSafe LED", "Charge-limit indication, always off, discharge blink and sleep options.", "magsafe", "magsafe"),
+        ("Popover Widgets and Graphs", "Enable hidden battery, health, adapter, flow, history and calibration widgets.", "popover", "none"),
         ("Menu Bar", "Configure ordered metrics, icon styles, spacing and quick actions.", "menubar", "none"),
-        ("Login, Backup and Diagnostics", "Login startup, settings backups, debug reports and helper setup.", "general", "none"),
+        ("Login, Backups and Helper Setup", "Set launch at login, back up settings, and install or update the charging helper.", "general", "none"),
+        ("Appearance and Dashboard Layout", "Change the theme, accent, Dock icon, or dashboard spacing.", "appearance", "none"),
+        ("Diagnostics and Helper Logging", "Export a debug report or enable detailed charging decision logs.", "help", "none"),
         ("Onboarding, Quick Setup Survey and Reset Settings", "Guided setup with recommended settings, or reset everything to defaults.", "general", "none"),
         ("macOS Charge Limit and Optimized Charging Check", "Detects when macOS's own limit stops ChargeGarden charging higher.", "charge", "none"),
         ("Notifications", "Alerts for blocked actions, charging above the limit and reconnecting the cable during macOS calibration.", "general", "none"),
@@ -42,7 +44,7 @@ struct FeatureDirectory: View {
         }
     }
     var body: some View {
-        CareCard(title: "All Features", symbol: "list.bullet.rectangle") {
+        CareCard(title: "Feature Finder", symbol: "list.bullet.rectangle") {
             Text("Open any feature below to find its controls. Hardware support and the charging helper determine which controls can be used.").font(.caption).foregroundStyle(.secondary)
             TextField("Find a feature", text: $search).textFieldStyle(.roundedBorder)
             let matches = features.filter { search.isEmpty || ($0.title + " " + $0.detail).localizedCaseInsensitiveContains(search) }

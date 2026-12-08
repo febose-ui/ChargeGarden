@@ -173,13 +173,16 @@ struct SavedState: Codable {
 struct StateStore {
     let url: URL
     static var standard: Self { Self(url: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ChargeGarden/state.json")) }
+    private static let defaultPreferences: [String: Any] = {
+        guard let data = try? JSONEncoder().encode(Preferences()),
+              let dict = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return [:] }
+        return dict
+    }()
     func load() throws -> SavedState {
         guard FileManager.default.fileExists(atPath: url.path) else { return SavedState() }
         let savedData = try Data(contentsOf: url)
         guard var saved = try JSONSerialization.jsonObject(with: savedData) as? [String: Any] else { throw AutomationError.command("Settings file is not a dictionary.") }
-        let defaultsData = try JSONEncoder().encode(SavedState())
-        let defaults = try JSONSerialization.jsonObject(with: defaultsData) as! [String: Any]
-        var preferences = defaults["preferences"] as! [String: Any]
+        var preferences = Self.defaultPreferences
         for (key, value) in saved["preferences"] as? [String: Any] ?? [:] { preferences[key] = value }
         let oldPreferences = saved["preferences"] as? [String: Any] ?? [:]
         if oldPreferences["menuItems"] == nil {

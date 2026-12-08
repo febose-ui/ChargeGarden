@@ -9,17 +9,117 @@ import UniformTypeIdentifiers
 
 // MARK: - Long-term daily record
 
-/// One row per day: the long-term record behind the health and cycle estimates. The latest
-/// reading of the day wins, so the row always reflects what the battery reported today.
+/// One row per day: the long-term record behind the health and cycle estimates.
+///
+/// Availability is explicit: `measured` lists the fields the battery actually reported that
+/// day. A partial read never writes a zero in place of a missing field and never replaces a
+/// value measured earlier that day. `health`, `capacity`, `cycles` and `designCapacity` stay
+/// non-optional and are always encoded so an older build can decode every row; when a field was
+/// never measured they hold the latest measured value (or 0 only when no measurement exists yet)
+/// and this build never treats them as data. A level-only day with no prior measurements is not
+/// written at all.
+///
+/// Downgrade behavior: an older build ignores `measured` and reads the four legacy keys. Fully
+/// measured days are unchanged. A partial day shows its carried-forward value (or an explicit 0
+/// placeholder) as if measured; it cannot know the day was partial. If the older build saves the
+/// file it drops `measured`; re-upgrading derives availability from plausibility (health,
+/// capacity and design > 0; cycles, including a real 0, are always measured). No row or value is
+/// dropped in either direction. Tests use disposable files; the real history is never touched.
 struct DailyStat: Codable, Equatable, Identifiable {
+    enum Measurement: String, Codable, CaseIterable {
+        case health, capacity, cycles, designCapacity
+    }
     var day: String
     var health: Double
     /// Maximum capacity in mAh — the most granular Apple-reported wear figure (health % is
-    /// whole-percent quantized and moves too slowly to trend over weeks).
+    /// whole-percent quantized and moves too slowly to trend over weeks). Raw maximum capacity is
+    /// used when reported; nominal capacity is the explicit fallback.
     var capacity: Int
     var cycles: Int
     var designCapacity: Int
+    /// Fields actually reported that day. Always written by this build. A file from an older
+    /// build has no key; those values are decoded by plausibility in `init(from:)`.
+    var measured: [Measurement]
     var id: String { day }
+
+    init(day: String, health: Double, capacity: Int, cycles: Int, designCapacity: Int,
+         measured: [Measurement] = Measurement.allCases) {
+        self.day = day
+        self.health = health
+        self.capacity = capacity
+        self.cycles = cycles
+        self.designCapacity = designCapacity
+        self.measured = measured
+    }
+
+    func isMeasured(_ field: Measurement) -> Bool { measured.contains(field) }
+    var measuredHealth: Double? { isMeasured(.health) ? health : nil }
+    var measuredCapacity: Int? { isMeasured(.capacity) ? capacity : nil }
+    var measuredCycles: Int? { isMeasured(.cycles) ? cycles : nil }
+    var measuredDesignCapacity: Int? { isMeasured(.designCapacity) ? designCapacity : nil }
+    var isPartial: Bool { measured.count < Measurement.allCases.count }
+
+    mutating func markMeasured(_ field: Measurement) {
+        guard !measured.contains(field) else { return }
+        measured = Measurement.allCases.filter { $0 == field || measured.contains($0) }
+    }
+
+    private enum CodingKeys: String, CodingKey { case day, health, capacity, cycles, designCapacity, measured }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let decodedDay = try container.decode(String.self, forKey: .day)
+        let decodedHealth = (try? container.decodeIfPresent(Double.self, forKey: .health)) ?? 0
+        let decodedCapacity = (try? container.decodeIfPresent(Int.self, forKey: .capacity)) ?? 0
+        let decodedCycles = (try? container.decodeIfPresent(Int.self, forKey: .cycles)) ?? 0
+        let decodedDesign = (try? container.decodeIfPresent(Int.self, forKey: .designCapacity)) ?? 0
+        day = decodedDay
+        health = decodedHealth
+        capacity = decodedCapacity
+        cycles = decodedCycles
+        designCapacity = decodedDesign
+        if let stored = try? container.decodeIfPresent([String].self, forKey: .measured) {
+            measured = Measurement.allCases.filter { stored.contains($0.rawValue) }
+        } else {
+            // Legacy rows always wrote all four fields, using 0 when IOKit omitted one. A
+            // measured 0% health, 0 mAh capacity or 0 mAh design is not plausible on a working
+            // battery, so those zeros are absence. A real 0-cycle battery is valid, so legacy
+            // cycles 0 stays measured. No value is changed and no row is dropped.
+            measured = Measurement.allCases.filter { field in
+                switch field {
+                case .health: return decodedHealth > 0
+                case .capacity: return decodedCapacity > 0
+                case .cycles: return true
+                case .designCapacity: return decodedDesign > 0
+                }
+            }
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(day, forKey: .day)
+        try container.encode(health, forKey: .health)
+        try container.encode(capacity, forKey: .capacity)
+        try container.encode(cycles, forKey: .cycles)
+        try container.encode(designCapacity, forKey: .designCapacity)
+        try container.encode(measured, forKey: .measured)
+    }
+
+    static let dayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return formatter
+    }()
+    static func date(fromDayKey key: String) -> Date? { dayFormatter.date(from: key) }
+    /// Calendar-day distance, so a trend slope is per real day even when partial days are skipped.
+    static func dayOffset(_ key: String, from first: String) -> Int? {
+        guard let keyDate = date(fromDayKey: key), let firstDate = date(fromDayKey: first) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone.current
+        return calendar.dateComponents([.day], from: firstDate, to: keyDate).day
+    }
 }
 
 @MainActor final class DailyStatsStore: ObservableObject {
@@ -34,32 +134,90 @@ struct DailyStat: Codable, Equatable, Identifiable {
             entries = saved.sorted { $0.day < $1.day }
         }
     }
-    /// Records today's row and retries a pending write after a transient failure.
+    /// Records today's row from the fields the snapshot actually reported. A level-only read
+    /// records nothing: no row is created and a day that already has a measured value is left
+    /// untouched. Fields the read did not report keep the day's earlier value; on a new day they
+    /// are carried forward from the latest measured value so the legacy row shape stays complete
+    /// for an older build, and `measured` keeps them out of this build's chart and CSV.
     func record(_ battery: BatterySnapshot, now: Date = Date()) {
         guard battery.available else { return }
         let key = Self.dayKey(now)
-        let capacity = battery.rawMaximumCapacity > 0 ? battery.rawMaximumCapacity : battery.capacity
-        let row = DailyStat(day: key, health: Double(battery.maximumHealth), capacity: capacity, cycles: battery.cycles, designCapacity: battery.design)
         let existingIndex = entries.lastIndex { $0.day == key }
-        if let existingIndex, entries[existingIndex] == row {
-            if pendingSave && (now < lastSaveAttempt || now.timeIntervalSince(lastSaveAttempt) >= 60) {
-                flush(now: now)
+        var row = existingIndex.map { entries[$0] }
+            ?? DailyStat(day: key, health: 0, capacity: 0, cycles: 0, designCapacity: 0, measured: [])
+
+        if battery.healthAvailable {
+            row.health = Double(battery.maximumHealth)
+            row.markMeasured(.health)
+        }
+        if let capacity = Self.measuredCapacity(battery) {
+            row.capacity = capacity
+            row.markMeasured(.capacity)
+        }
+        if battery.cycleCountReported {
+            row.cycles = battery.cycles
+            row.markMeasured(.cycles)
+        }
+        if battery.designCapacityAvailable {
+            row.designCapacity = battery.design
+            row.markMeasured(.designCapacity)
+        }
+
+        if existingIndex == nil {
+            var complete = true
+            if !row.isMeasured(.health) {
+                if let value = latestMeasured(.health, before: key)?.health { row.health = value } else { complete = false }
             }
-            return
+            if !row.isMeasured(.capacity) {
+                if let value = latestMeasured(.capacity, before: key)?.capacity { row.capacity = value } else { complete = false }
+            }
+            if !row.isMeasured(.cycles) {
+                if let value = latestMeasured(.cycles, before: key)?.cycles { row.cycles = value } else { complete = false }
+            }
+            if !row.isMeasured(.designCapacity) {
+                if let value = latestMeasured(.designCapacity, before: key)?.designCapacity { row.designCapacity = value } else { complete = false }
+            }
+            // A level-only read has no daily measurement. Record a partial day only when every
+            // legacy field can be carried from a real measurement; otherwise there is no complete
+            // legacy row to write and inventing zeros is exactly the bug being fixed.
+            if row.measured.isEmpty && !complete {
+                retryPendingSave(now: now)
+                return
+            }
         }
-        var updated = entries
-        if let index = existingIndex {
-            updated[index] = row
+
+        if let existingIndex {
+            guard entries[existingIndex] != row else {
+                retryPendingSave(now: now)
+                return
+            }
+            // The day key does not change, so replacing one row cannot reorder the record.
+            entries[existingIndex] = row
         } else {
-            updated.append(row)
+            entries.append(row)
+            // Order by calendar day only when the clock moved backwards: the normal
+            // newest-day append is already ordered, so it neither copies nor sorts.
+            if entries.count > 1, entries[entries.count - 2].day > row.day { entries.sort { $0.day < $1.day } }
+            if entries.count > 730 { entries.removeFirst(entries.count - 730) }
         }
-        // Order by calendar day before trimming, even when the clock moves backwards.
-        updated.sort { $0.day < $1.day }
-        if updated.count > 730 { updated.removeFirst(updated.count - 730) }
-        guard updated != entries else { return }
-        entries = updated
         pendingSave = true
         flush(now: now)
+    }
+    private func retryPendingSave(now: Date) {
+        if pendingSave && (now < lastSaveAttempt || now.timeIntervalSince(lastSaveAttempt) >= 60) {
+            flush(now: now)
+        }
+    }
+    private static func measuredCapacity(_ battery: BatterySnapshot) -> Int? {
+        if battery.maximumCapacityAvailable { return battery.rawMaximumCapacity }
+        if battery.nominalCapacityAvailable { return battery.capacity }
+        return nil
+    }
+    /// Latest real measurement for a field, preferring the last day before `key`; a later day is
+    /// used only when the clock moved backwards and no earlier measurement exists.
+    private func latestMeasured(_ field: DailyStat.Measurement, before key: String) -> DailyStat? {
+        entries.last { $0.day < key && $0.isMeasured(field) }
+            ?? entries.first { $0.day > key && $0.isMeasured(field) }
     }
     func flush(now: Date = Date()) {
         guard pendingSave else { return }
@@ -73,14 +231,8 @@ struct DailyStat: Codable, Equatable, Identifiable {
             Self.log.error("Could not save daily battery history: \(error.localizedDescription, privacy: .private)")
         }
     }
-    static func dayKey(_ date: Date) -> String { dayFormatter.string(from: date) }
-    static func date(fromDayKey key: String) -> Date? { dayFormatter.date(from: key) }
-    private static let dayFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        return formatter
-    }()
+    static func dayKey(_ date: Date) -> String { DailyStat.dayFormatter.string(from: date) }
+    static func date(fromDayKey key: String) -> Date? { DailyStat.date(fromDayKey: key) }
 }
 
 // MARK: - Pure analysis
@@ -109,12 +261,16 @@ enum InsightsMath {
     /// Time-weighted charging exposure over the recorded window. Readings more than `gap`
     /// apart mean the app was closed or the Mac asleep — that interval is unknown and
     /// contributes nothing, so `recordedHours` says how much wall-clock the split covers.
+    /// An interval that reaches past `now` (a clock jump left future rows in history) is
+    /// counted only up to `now`; the gap test still uses the raw span between samples.
     static func exposure(_ points: [TelemetryPoint], limit: Double, now: Date, gap: TimeInterval = 900) -> Exposure? {
         guard points.count > 1 else { return nil }
         var result = Exposure(), levelWeight = 0.0, levelSum = 0.0
         for pair in zip(points, points.dropFirst()) {
-            let duration = pair.1.time.timeIntervalSince(pair.0.time)
-            guard duration > 0, duration <= gap else { continue }
+            let raw = pair.1.time.timeIntervalSince(pair.0.time)
+            guard raw > 0, raw <= gap else { continue }
+            let duration = min(raw, now.timeIntervalSince(pair.0.time))
+            guard duration > 0 else { continue }
             levelSum += pair.0.percent * duration; levelWeight += duration
             if pair.0.percent >= limit - 0.5 { result.hoursAtOrAboveLimit += duration }
             guard let state = plugState(pair.0) else { continue }
@@ -142,14 +298,15 @@ enum InsightsMath {
     /// Plug/unplug transitions from the recorded day, newest first. A session still open at the
     /// last sample ends there (charging now). A gap longer than 15 minutes (app closed or
     /// asleep) closes a session at its last seen point, so no session absorbs unknown
-    /// wall-clock as charging time.
-    static func sessions(_ points: [TelemetryPoint], limit: Int = 20) -> [ChargingSession] {
+    /// wall-clock as charging time. Samples after `now` (a clock jump) are ignored.
+    static func sessions(_ points: [TelemetryPoint], limit: Int = 20, now: Date = .distantFuture) -> [ChargingSession] {
         var found: [ChargingSession] = []
         var current: ChargingSession?
         var wattsSum = 0.0, wattsCount = 0
         var last: Bool?
         var lastTime: Date?
         for point in points {
+            guard point.time <= now else { break }
             guard let state = plugState(point) else { continue }
             let gapped = lastTime.map { point.time.timeIntervalSince($0) > 900 } ?? false
             if gapped, var session = current {
@@ -208,17 +365,28 @@ enum InsightsMath {
         /// The honest state shown instead of a number when the record can't support one.
         var reason: String?
     }
-    /// Capacity decline projection. Needs three weeks of rows and an actual decline: a flat or
-    /// rising fit is reported as such, never extrapolated to an invented date.
+    /// Capacity decline projection. Needs three weeks of measured capacity days and an actual
+    /// decline: a flat or rising fit is reported as such, never extrapolated to an invented date.
+    /// Partial rows and carried placeholders never enter the fit.
     static func capacityTrend(_ entries: [DailyStat], now: Date) -> CapacityTrend {
-        guard entries.count >= 21 else { return CapacityTrend(mAhPerDay: 0, dateAt80Percent: nil, reason: "Collecting — \(entries.count) of 21 days recorded.") }
-        let days = entries.enumerated().map { (day: Double($0.offset), value: Double($0.element.capacity)) }
+        let measured = entries.compactMap { entry -> (key: String, value: Double, design: Int?)? in
+            guard let capacity = entry.measuredCapacity else { return nil }
+            return (entry.day, Double(capacity), entry.measuredDesignCapacity)
+        }.sorted { $0.key < $1.key }
+        guard measured.count >= 21 else { return CapacityTrend(mAhPerDay: 0, dateAt80Percent: nil, reason: "Collecting — \(measured.count) of 21 measured days.") }
+        guard let firstKey = measured.first?.key else { return CapacityTrend(reason: "Not enough distinct days yet.") }
+        let days = measured.compactMap { item -> (day: Double, value: Double)? in
+            guard let offset = DailyStat.dayOffset(item.key, from: firstKey) else { return nil }
+            return (Double(offset), item.value)
+        }
         guard let slope = fitSlope(days) else { return CapacityTrend(reason: "Not enough distinct days yet.") }
         guard slope < 0 else { return CapacityTrend(mAhPerDay: 0, dateAt80Percent: nil, reason: "Capacity has not declined in the recorded window.") }
-        let latest = entries.last!
-        guard latest.designCapacity > 0 else { return CapacityTrend(reason: "Design capacity is unavailable.") }
-        let threshold = 0.8 * Double(latest.designCapacity)
-        let remaining = Double(latest.capacity) - threshold
+        guard let latest = measured.last else { return CapacityTrend(reason: "Not enough distinct days yet.") }
+        // Design capacity is a fixed battery property: use the latest measured value, even when
+        // the latest capacity day itself could not report it.
+        guard let design = measured.last(where: { ($0.design ?? 0) > 0 })?.design else { return CapacityTrend(mAhPerDay: -slope, reason: "Design capacity is unavailable.") }
+        let threshold = 0.8 * Double(design)
+        let remaining = latest.value - threshold
         guard remaining > 0 else { return CapacityTrend(mAhPerDay: -slope, dateAt80Percent: nil, reason: "Capacity is already below 80% of design.") }
         let daysLeft = remaining / -slope
         return CapacityTrend(mAhPerDay: -slope, dateAt80Percent: now.addingTimeInterval(daysLeft * 86400), reason: nil)
@@ -231,18 +399,43 @@ enum InsightsMath {
         var reason: String?
     }
     /// Cycle accumulation at the recent rate: the next 100-cycle milestone and 1000 cycles.
+    /// Only days that actually reported CycleCount are counted, so a real 0-cycle day is data
+    /// while a missing field is not, and the rate uses the real calendar span.
     static func cycleTrend(_ entries: [DailyStat], now: Date) -> CycleTrend {
-        guard entries.count >= 14 else { return CycleTrend(reason: "Collecting — \(entries.count) of 14 days recorded.") }
-        guard let first = entries.first, let last = entries.last, last.cycles > first.cycles else {
+        let measured = entries.compactMap { entry -> (key: String, cycles: Int)? in
+            guard let cycles = entry.measuredCycles else { return nil }
+            return (entry.day, cycles)
+        }.sorted { $0.key < $1.key }
+        guard measured.count >= 14 else { return CycleTrend(reason: "Collecting — \(measured.count) of 14 measured days.") }
+        guard let first = measured.first, let last = measured.last, last.cycles > first.cycles else {
             return CycleTrend(reason: "No new cycles in the recorded window.")
         }
-        let span = max(1, Double(entries.count - 1))
+        let span = max(1, Double(DailyStat.dayOffset(last.key, from: first.key) ?? (measured.count - 1)))
         let perDay = Double(last.cycles - first.cycles) / span
-        let nextHundred = (Int(ceil(Double(last.cycles) / 100))) * 100
+        // The milestone after the current count: a 0-cycle battery's next 100-cycle milestone
+        // is 100, not "already there".
+        let nextHundred = (Int(floor(Double(last.cycles) / 100)) + 1) * 100
         return CycleTrend(cyclesPerDay: perDay,
                           dateNextHundred: now.addingTimeInterval(Double(nextHundred - last.cycles) / perDay * 86400),
                           dateAtThousand: last.cycles < 1000 ? now.addingTimeInterval(Double(1000 - last.cycles) / perDay * 86400) : nil,
                           reason: nil)
+    }
+
+    /// Contiguous measured capacity runs for the daily chart. A partial day breaks the run
+    /// instead of connecting the line across a day whose capacity is unknown.
+    static func dailyCapacitySegments(_ entries: [DailyStat]) -> [[ChartSample]] {
+        var segments: [[ChartSample]] = []
+        var current: [ChartSample] = []
+        for entry in entries.sorted(by: { $0.day < $1.day }) {
+            if let capacity = entry.measuredCapacity, let date = DailyStat.date(fromDayKey: entry.day) {
+                current.append(ChartSample(time: date, value: Double(capacity)))
+            } else if !current.isEmpty {
+                segments.append(current)
+                current = []
+            }
+        }
+        if !current.isEmpty { segments.append(current) }
+        return segments
     }
 
     // MARK: Charge-before planner
@@ -254,8 +447,9 @@ enum InsightsMath {
         let cutoff = now.addingTimeInterval(-window)
         // The whole window, not a point cap: at the visible sampling rate a 300-point suffix
         // covers only ~50 minutes of a promised three-hour window. History is compacted, so
-        // this scan stays a few hundred points.
-        let charging = points.filter { $0.time >= cutoff && $0.batteryWatts > 1 }
+        // this scan stays a few hundred points. Rows after `now` (a clock jump) are outside
+        // the window and must not raise the average, matching the runtime estimate.
+        let charging = points.filter { $0.time >= cutoff && $0.time <= now && $0.batteryWatts > 1 }
         guard charging.count >= 6 else { return nil }
         let averageWatts = charging.reduce(0.0) { $0 + $1.batteryWatts } / Double(charging.count)
         // Full-cell energy is capacity(Ah) × voltage(V) watt-hours; percent per hour is
@@ -295,17 +489,187 @@ enum InsightsMath {
             let plugged = point.plugged.map { $0 ? "1" : "0" } ?? ""
             rows.append([formatter.string(from: point.time), String(format: "%.1f", locale: csvLocale, point.percent), point.temperature.map { String(format: "%.1f", locale: csvLocale, $0) } ?? "",
                          String(format: "%.2f", locale: csvLocale, point.batteryWatts), point.systemWatts.map { String(format: "%.2f", locale: csvLocale, $0) } ?? "", plugged,
-                         String(format: "%.0f", locale: csvLocale, point.health), point.cycles.map(String.init) ?? ""].joined(separator: ","))
+                         point.health.map { String(format: "%.0f", locale: csvLocale, $0) } ?? "", point.cycles.map(String.init) ?? ""].joined(separator: ","))
         }
         return rows.joined(separator: "\n") + "\n"
     }
 
+    /// Only measured values are exported; a partial day leaves its missing fields blank and
+    /// names what was measured, so a carried-forward placeholder can never look like data.
     static func dailyCSV(_ entries: [DailyStat]) -> String {
-        var rows = ["day,health_percent,max_capacity_mah,cycles,design_capacity_mah"]
+        var rows = ["day,health_percent,max_capacity_mah,cycles,design_capacity_mah,measured_fields"]
         for entry in entries {
-            rows.append("\(entry.day),\(String(format: "%.0f", locale: csvLocale, entry.health)),\(entry.capacity),\(entry.cycles),\(entry.designCapacity)")
+            let health = entry.measuredHealth.map { String(format: "%.0f", locale: csvLocale, $0) } ?? ""
+            let capacity = entry.measuredCapacity.map(String.init) ?? ""
+            let cycles = entry.measuredCycles.map(String.init) ?? ""
+            let design = entry.measuredDesignCapacity.map(String.init) ?? ""
+            let measured = entry.measured.isEmpty ? "none" : entry.measured.map(csvFieldName).joined(separator: "+")
+            rows.append([entry.day, health, capacity, cycles, design, measured].joined(separator: ","))
         }
         return rows.joined(separator: "\n") + "\n"
+    }
+
+    private static func csvFieldName(_ field: DailyStat.Measurement) -> String {
+        switch field {
+        case .health: return "health"
+        case .capacity: return "capacity"
+        case .cycles: return "cycles"
+        case .designCapacity: return "design_capacity"
+        }
+    }
+
+    // MARK: Timed telemetry export
+
+    /// Binary search: first point at or after `date`. History is time-ordered by its writer.
+    private static func telemetryFirstIndex(atOrAfter date: Date, in points: [TelemetryPoint]) -> Int {
+        var low = 0, high = points.count
+        while low < high { let mid = (low + high) / 2; if points[mid].time < date { low = mid + 1 } else { high = mid } }
+        return low
+    }
+
+    /// Binary search: first point after `date`, so a sample exactly at the captured end stays in.
+    private static func telemetryFirstIndex(after date: Date, in points: [TelemetryPoint]) -> Int {
+        var low = 0, high = points.count
+        while low < high { let mid = (low + high) / 2; if points[mid].time <= date { low = mid + 1 } else { high = mid } }
+        return low
+    }
+
+    /// One bounded history read for an export: `[now - range, now]`, both edges included, future
+    /// and earlier samples excluded. The slice is raw in-memory history — never the chart sampler
+    /// and never interpolated — and nothing is read from the provider or written to history.
+    static func telemetryExportSelection(_ points: [TelemetryPoint], range: TelemetryExportRange, now: Date) -> TelemetryExportSelection {
+        let start = now.addingTimeInterval(-Double(range.minutes) * 60)
+        let lower = telemetryFirstIndex(atOrAfter: start, in: points)
+        let upper = telemetryFirstIndex(after: now, in: points)
+        return TelemetryExportSelection(range: range, start: start, end: now, points: lower < upper ? Array(points[lower..<upper]) : [])
+    }
+}
+
+// MARK: - Timed telemetry export
+
+/// The graph's own windows, reused so a CSV covers the interval the user was looking at.
+enum TelemetryExportRange: Int, CaseIterable, Identifiable {
+    case fifteenMinutes = 15
+    case oneHour = 60
+    case sixHours = 360
+    case day = 1440
+
+    var id: Int { rawValue }
+    var minutes: Int { rawValue }
+    var title: String {
+        switch self {
+        case .fifteenMinutes: return "15 minutes"
+        case .oneHour: return "1 hour"
+        case .sixHours: return "6 hours"
+        case .day: return "24 hours"
+        }
+    }
+    var shortTitle: String {
+        switch self {
+        case .fifteenMinutes: return "15m"
+        case .oneHour: return "1h"
+        case .sixHours: return "6h"
+        case .day: return "24h"
+        }
+    }
+    var fileToken: String { shortTitle }
+}
+
+struct TelemetryExportSelection {
+    var range: TelemetryExportRange
+    var start: Date
+    var end: Date
+    var points: [TelemetryPoint]
+    var isEmpty: Bool { points.isEmpty }
+}
+
+enum TelemetryExportOutcome: Equatable {
+    case cancelled
+    case empty(TelemetryExportRange)
+    case saved(String)
+    case failed(String)
+}
+
+enum TelemetryExportCopy {
+    static let pickerLabel = "Telemetry export range"
+    static let pickerHint = "Chooses how far back the raw telemetry export goes."
+    static let exportHint = "Exports every raw sample in the selected range as CSV. Opens a Save panel."
+    static let dailyHint = "Exports one measured row per day as CSV. Opens a Save panel."
+
+    static func preview(count: Int, range: TelemetryExportRange) -> String {
+        "\(count) raw sample\(count == 1 ? "" : "s") in the last \(range.title) — no chart thinning."
+    }
+    static func empty(range: TelemetryExportRange) -> String {
+        "No recorded samples in the last \(range.title). Nothing will be exported."
+    }
+    static func dailyCount(_ entries: [DailyStat]) -> String {
+        entries.isEmpty ? "No daily rows recorded yet." : "\(entries.count) daily row\(entries.count == 1 ? "" : "s") recorded."
+    }
+}
+
+extension InsightsMath {
+    /// A cancelled Save panel clears any earlier success instead of leaving a file name that was
+    /// never written on screen.
+    static func telemetryExportMessage(_ outcome: TelemetryExportOutcome) -> String {
+        switch outcome {
+        case .cancelled: return ""
+        case .empty(let range): return "No recorded samples in the last \(range.title). Nothing was exported."
+        case .saved(let name): return "Saved " + name
+        case .failed(let reason): return "Could not save: " + reason
+        }
+    }
+}
+
+// MARK: - Export card
+
+struct TelemetryExportCard: View {
+    var points: [TelemetryPoint]
+    var dailyEntries: [DailyStat]
+    @Binding var range: TelemetryExportRange
+    /// Captured once per render for the preview only; the export itself captures its own clock
+    /// when the button is pressed.
+    var previewNow: Date = Date()
+    var message: String = ""
+    var onExportTelemetry: (TelemetryExportRange) -> Void = { _ in }
+    var onExportDaily: () -> Void = {}
+
+    private var preview: TelemetryExportSelection {
+        InsightsMath.telemetryExportSelection(points, range: range, now: previewNow)
+    }
+
+    var body: some View {
+        CareCard(title: "Export", symbol: "square.and.arrow.up") {
+            Text("Your recorded data, as plain CSV.").font(.caption).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Telemetry").font(.subheadline.weight(.semibold))
+                Picker("Telemetry range", selection: $range) {
+                    ForEach(TelemetryExportRange.allCases) { option in
+                        Text(option.shortTitle).tag(option)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityLabel(TelemetryExportCopy.pickerLabel)
+                .accessibilityValue(range.title)
+                .accessibilityHint(TelemetryExportCopy.pickerHint)
+                let preview = preview
+                if preview.isEmpty {
+                    Text(TelemetryExportCopy.empty(range: range)).font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text(TelemetryExportCopy.preview(count: preview.points.count, range: range)).font(.caption).foregroundStyle(.secondary)
+                }
+                Button("Export Telemetry…") { onExportTelemetry(range) }
+                    .accessibilityHint(TelemetryExportCopy.exportHint)
+            }
+            if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.secondary) }
+            Divider()
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Daily history").font(.subheadline.weight(.semibold))
+                Text("One row per day, independent of the telemetry range.").font(.caption).foregroundStyle(.secondary)
+                Text(TelemetryExportCopy.dailyCount(dailyEntries)).font(.caption).foregroundStyle(.secondary)
+                Button("Daily history…") { onExportDaily() }
+                    .accessibilityHint(TelemetryExportCopy.dailyHint)
+            }
+        }
     }
 }
 
@@ -318,8 +682,10 @@ struct InsightsPage: View {
     // when nothing on the model itself changed.
     @ObservedObject private var history: TelemetryHistory
     @ObservedObject private var daily: DailyStatsStore
+    @Environment(\.colorScheme) private var colorScheme
     @State private var deadline = Date().addingTimeInterval(8 * 3600)
-    @State private var exportResult = ""
+    @State private var exportRange: TelemetryExportRange = .day
+    @State private var exportMessage = ""
 
     init(model: BatteryModel) {
         self.model = model
@@ -340,33 +706,55 @@ struct InsightsPage: View {
 
     private var exposureCard: some View {
         CareCard(title: "Charging Today", symbol: "bolt.horizontal") {
-            let exposure = InsightsMath.exposure(history.points, limit: chargeLimit, now: Date())
+            let now = Date()
+            let exposure = InsightsMath.exposure(history.points, limit: chargeLimit, now: now)
             if let exposure {
                 let recorded = exposure.recordedHours
-                Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 6) {
-                    GridRow { Text("Plugged in").foregroundStyle(.secondary); Text(String(format: "%.1f h", exposure.hoursPlugged)) }
-                    GridRow { Text("On battery").foregroundStyle(.secondary); Text(String(format: "%.1f h", exposure.hoursOnBattery)) }
-                    GridRow { Text("At or above \(Int(chargeLimit.rounded()))%").foregroundStyle(.secondary); Text(String(format: "%.1f h", exposure.hoursAtOrAboveLimit)) }
-                    GridRow { Text("Average level").foregroundStyle(.secondary); Text(String(format: "%.0f%%", exposure.averageLevel)) }
-                }.font(.callout)
+                let tiles = [
+                    StatTile(label: "Plugged in", value: ExposureSplitBar.hours(exposure.hoursPlugged), detail: nil, symbol: "powerplug.fill", color: Hue.adapter),
+                    StatTile(label: "On battery", value: ExposureSplitBar.hours(exposure.hoursOnBattery), detail: nil, symbol: "battery.75percent", color: Hue.time),
+                    StatTile(label: "At or above \(Int(chargeLimit.rounded()))%", value: ExposureSplitBar.hours(exposure.hoursAtOrAboveLimit), detail: nil, symbol: "arrow.up.to.line", color: Hue.heat),
+                    StatTile(label: "Average level", value: ExposureSplitBar.percent(exposure.averageLevel), detail: nil, symbol: "percent", color: Hue.charge)
+                ]
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: DS.Space.s) { ForEach(0..<tiles.count, id: \.self) { tiles[$0].frame(minWidth: 130) } }
+                    Grid(horizontalSpacing: DS.Space.s, verticalSpacing: DS.Space.s) {
+                        GridRow { tiles[0]; tiles[1] }
+                        GridRow { tiles[2]; tiles[3] }
+                    }
+                }
+                ExposureSplitBar(plugged: exposure.hoursPlugged, battery: exposure.hoursOnBattery, high: exposure.hoursAtOrAboveLimit)
                 Text("From \(String(format: "%.1f", recorded)) h of recorded readings. Time at high charge — not cycle count — is what ages a battery; the sailing band and a lower limit keep this number down.")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
-                Text("No readings recorded in the last day yet. The insight fills in as ChargeGarden runs.").font(.caption).foregroundStyle(.secondary)
+                EmptyState(symbol: "bolt.horizontal", message: "No readings recorded in the last day yet.", hint: "The insight fills in as ChargeGarden runs.")
             }
             Divider()
             Text("Sessions (last day, newest first)").font(.subheadline.weight(.semibold))
-            let list = Array(InsightsMath.sessions(history.points).prefix(6))
+            let list = Array(InsightsMath.sessions(history.points, now: now).prefix(6))
             if list.isEmpty {
-                Text("No charging session recorded yet.").font(.caption).foregroundStyle(.secondary)
+                EmptyState(symbol: "bolt.horizontal", message: "No charging session recorded yet.")
             } else {
-                ForEach(Array(list)) { session in
-                    HStack {
-                        Text(Self.timeRange(session)).monospacedDigit()
-                        Spacer()
-                        if let gained = session.gainedPercent { Text("+\(Int(gained))%").foregroundStyle(model.accentColor) }
-                        if let watts = session.averageChargeWatts { Text(String(format: "%.0f W", watts)).foregroundStyle(.secondary) }
-                    }.font(.callout)
+                VStack(spacing: 0) {
+                    ForEach(Array(list.enumerated()), id: \.element.id) { index, session in
+                        HStack {
+                            Image(systemName: session.end == nil ? "bolt.fill" : "bolt")
+                                .font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                                .frame(width: 18, height: 18)
+                                .background(LinearGradient(colors: [Hue.charge, Hue.deep(Hue.charge)], startPoint: .top, endPoint: .bottom), in: Circle())
+                                .opacity(session.end == nil ? 1 : 0.7)
+                                .accessibilityHidden(true)
+                            Text(Self.timeRange(session)).monospacedDigit()
+                            Spacer()
+                            if let gained = session.gainedPercent { Text((gained >= 0 ? "+" : "") + "\(Int(gained))%").monospacedDigit().foregroundStyle(model.accentColor) }
+                            if let watts = session.averageChargeWatts { Text(String(format: "%.0f W", watts)).monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 38, alignment: .trailing) }
+                        }
+                        .font(.callout)
+                        .padding(.vertical, 5)
+                        if index < list.count - 1 {
+                            Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1).padding(.leading, 26)
+                        }
+                    }
                 }
             }
         }
@@ -384,30 +772,61 @@ struct InsightsPage: View {
     private var trendCard: some View {
         CareCard(title: "Battery Health Trend", symbol: "chart.line.uptrend.xyaxis") {
             let entries = daily.entries
-            if entries.count >= 2 {
-                let samples = entries.compactMap { entry -> ChartSample? in
-                    guard let day = DailyStatsStore.date(fromDayKey: entry.day) else { return nil }
-                    return ChartSample(time: day, value: Double(entry.capacity))
-                }
-                if samples.count >= 2 {
-                    TelemetryChart(samples: samples, title: "Max capacity (mAh)", color: model.accentColor).equatable()
-                }
-            } else {
+            let segments = InsightsMath.dailyCapacitySegments(entries)
+            let samples = segments.flatMap { $0 }
+            if samples.count >= 2 {
+                TelemetryChart(segments: segments, title: "Max capacity (mAh)", color: model.accentColor).equatable()
+            } else if entries.isEmpty {
                 Text("Recording one row per day — the trend starts after a few days.").font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("Waiting for a second measured capacity day — partial readings are not charted as zero.").font(.caption).foregroundStyle(.secondary)
             }
             let capacity = InsightsMath.capacityTrend(entries, now: Date())
             if let date = capacity.dateAt80Percent {
                 Text(String(format: "Recent decline: %.0f mAh/day. At that rate the battery reaches 80%% of design around %@. A trend from your recent rates, not a guarantee — wear is not linear.", capacity.mAhPerDay, date.formatted(date: .abbreviated, time: .omitted))).font(.caption).foregroundStyle(.secondary)
             } else if let reason = capacity.reason {
-                Text(reason + " Capacity: \(entries.last.map { "\($0.capacity) mAh (\(Int($0.health))%)" } ?? "unavailable").").font(.caption).foregroundStyle(.secondary)
+                if let progress = Self.collecting(reason) {
+                    CollectingProgress(label: "Capacity trend", done: progress.done, total: progress.total, color: Hue.health)
+                    Text(capacityDetail(entries)).font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text(reason + " " + capacityDetail(entries)).font(.caption).foregroundStyle(.secondary)
+                }
             }
             let cycles = InsightsMath.cycleTrend(entries, now: Date())
+            let latestCycles = entries.last(where: { $0.measuredCycles != nil })?.measuredCycles
             if let date = cycles.dateNextHundred {
-                Text(String(format: "Cycles: %d (rate %.2f/day) — the next 100-cycle milestone lands around %@.", entries.last?.cycles ?? 0, cycles.cyclesPerDay, date.formatted(date: .abbreviated, time: .omitted))).font(.caption).foregroundStyle(.secondary)
+                Text(String(format: "Cycles: %d (rate %.2f/day) — the next 100-cycle milestone lands around %@.", latestCycles ?? 0, cycles.cyclesPerDay, date.formatted(date: .abbreviated, time: .omitted))).font(.caption).foregroundStyle(.secondary)
             } else if let reason = cycles.reason {
-                Text(reason + " Cycles: \(entries.last?.cycles ?? model.battery.cycles).").font(.caption).foregroundStyle(.secondary)
+                let liveCycles = model.battery.cycleCountReported ? String(model.battery.cycles) : "not recorded yet"
+                if let progress = Self.collecting(reason) {
+                    CollectingProgress(label: "Cycle trend", done: progress.done, total: progress.total, color: Hue.cycles)
+                    Text("Cycles: " + (latestCycles.map(String.init) ?? liveCycles) + ".").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text(reason + " Cycles: " + (latestCycles.map(String.init) ?? liveCycles) + ".").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            let partial = entries.filter(\.isPartial)
+            if let latest = partial.last {
+                Text("\(partial.count) day\(partial.count == 1 ? "" : "s") have partial readings; missing fields stay blank and are never charted as zero. Latest partial day: \(latest.day).")
+                    .font(.caption2).foregroundStyle(.secondary)
             }
         }
+    }
+
+    /// Reads "Collecting — N of M measured days." back into numbers for a progress bar;
+    /// any other reason stays a sentence.
+    static func collecting(_ reason: String) -> (done: Int, total: Int)? {
+        guard reason.hasPrefix("Collecting") else { return nil }
+        let numbers = reason.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+        guard numbers.count == 2, numbers[1] > 0 else { return nil }
+        return (numbers[0], numbers[1])
+    }
+
+    private func capacityDetail(_ entries: [DailyStat]) -> String {
+        guard let latest = entries.last(where: { $0.measuredCapacity != nil }) else { return "No measured capacity yet." }
+        let value = latest.measuredCapacity.map { "\($0) mAh" } ?? "capacity unavailable"
+        let health = latest.measuredHealth.map { " (\(Int($0))%)" } ?? ""
+        return "Latest measured: \(value)\(health) on \(latest.day)."
     }
 
     private var plannerCard: some View {
@@ -444,22 +863,151 @@ struct InsightsPage: View {
     }
 
     private var exportCard: some View {
-        CareCard(title: "Export", symbol: "square.and.arrow.up") {
-            Text("Your recorded data, as plain CSV.").font(.caption).foregroundStyle(.secondary)
-            HStack {
-                Button("Telemetry (last day)…") { export(csv: InsightsMath.telemetryCSV(history.points), suggested: "chargegarden-telemetry.csv") }
-                Button("Daily history…") { export(csv: InsightsMath.dailyCSV(daily.entries), suggested: "chargegarden-daily.csv") }
-            }
-            if !exportResult.isEmpty { Text(exportResult).font(.caption).foregroundStyle(.secondary) }
-        }
+        TelemetryExportCard(points: history.points, dailyEntries: daily.entries, range: $exportRange,
+                            previewNow: Date(), message: exportMessage,
+                            onExportTelemetry: { exportTelemetry(range: $0) },
+                            onExportDaily: { exportDaily() })
     }
 
-    private func export(csv: String, suggested: String) {
+    /// Capture the clock once, select the raw samples once, and never open the Save panel for an
+    /// empty range. CSV is rendered only after the user confirms a destination.
+    private func exportTelemetry(range: TelemetryExportRange) {
+        let now = Date()
+        let selection = InsightsMath.telemetryExportSelection(history.points, range: range, now: now)
+        guard !selection.isEmpty else {
+            exportMessage = InsightsMath.telemetryExportMessage(.empty(range))
+            return
+        }
+        save(csv: { InsightsMath.telemetryCSV(selection.points) }, suggested: "chargegarden-telemetry-\(range.fileToken).csv")
+    }
+
+    private func exportDaily() {
+        save(csv: { InsightsMath.dailyCSV(daily.entries) }, suggested: "chargegarden-daily.csv")
+    }
+
+    private func save(csv: () -> String, suggested: String) {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = suggested
         panel.allowedContentTypes = [.commaSeparatedText]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try Data(csv.utf8).write(to: url); exportResult = "Saved " + url.lastPathComponent }
-        catch { exportResult = "Could not save: " + error.localizedDescription }
+        guard panel.runModal() == .OK, let url = panel.url else {
+            exportMessage = InsightsMath.telemetryExportMessage(.cancelled)
+            return
+        }
+        do {
+            try Data(csv().utf8).write(to: url)
+            exportMessage = InsightsMath.telemetryExportMessage(.saved(url.lastPathComponent))
+        } catch {
+            exportMessage = InsightsMath.telemetryExportMessage(.failed(error.localizedDescription))
+        }
+    }
+}
+
+/// Plugged-in against on-battery time as one split bar, with the time at or above the limit
+/// marked inside the plugged-in share. Hours that were not recorded are not drawn. The
+/// above-limit share is striped as well as coloured, and the legend names every part.
+struct ExposureSplitBar: View {
+    var plugged: Double
+    var battery: Double
+    var high: Double
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.cardHue) private var cardHue
+    static let gap: CGFloat = 2
+
+    struct Segments: Equatable {
+        var plugged: CGFloat
+        var high: CGFloat
+        var gap: CGFloat
+        var battery: CGFloat
+    }
+    /// Widths of the parts for a bar `width` wide. Negative or non-finite hours count as zero,
+    /// time above the limit never exceeds plugged-in time, and the parts (plus the gap drawn
+    /// between two non-empty sides) never add up to more than the bar.
+    static func segments(plugged: Double, battery: Double, high: Double, width: CGFloat, gap: CGFloat = gap) -> Segments {
+        func clean(_ x: Double) -> Double { x.isFinite && x > 0 ? x : 0 }
+        let plugged = clean(plugged), battery = clean(battery), high = min(clean(high), plugged)
+        let width = width.isFinite ? max(0, width) : 0
+        let total = plugged + battery
+        guard total > 0, total.isFinite, width > 0 else { return Segments(plugged: 0, high: 0, gap: 0, battery: 0) }
+        func split(gap: CGFloat) -> Segments {
+            let available = width - gap
+            let pluggedWidth = min(available, max(0, available * CGFloat(plugged / total)))
+            let batteryWidth = max(0, available - pluggedWidth)
+            let highWidth = plugged > 0 ? min(pluggedWidth, max(0, pluggedWidth * CGFloat(high / plugged))) : 0
+            return Segments(plugged: pluggedWidth, high: highWidth, gap: gap, battery: batteryWidth)
+        }
+        let gap = plugged > 0 && battery > 0 ? min(max(0, gap.isFinite ? gap : 0), width) : 0
+        let parts = split(gap: gap)
+        // A side too small to have any width gets no gap either, so the bar has no stray notch.
+        return gap > 0 && (parts.plugged <= 0 || parts.battery <= 0) ? split(gap: 0) : parts
+    }
+
+    static func hours(_ value: Double) -> String { value.isFinite && value >= 0 ? String(format: "%.1f h", value) : "—" }
+    static func percent(_ value: Double) -> String { value.isFinite ? String(format: "%.0f%%", min(100, max(0, value))) : "—" }
+
+    var body: some View {
+        let dark = colorScheme == .dark
+        let background = Contrast.cardBackground(hue: cardHue, dark: dark)
+        let pluggedColor = Contrast.readable(Contrast.RGB(Hue.adapter), on: background, minimum: Contrast.graphic, dark: dark).color
+        let batteryColor = Contrast.readable(Contrast.RGB(Hue.time), on: background, minimum: Contrast.graphic, dark: dark).color
+        let highColor = Contrast.readable(Contrast.RGB(Hue.heat), on: background, minimum: Contrast.graphic, dark: dark).color
+        let muted = Contrast.muted(on: background, dark: dark).color
+        VStack(alignment: .leading, spacing: 6) {
+            GeometryReader { proxy in
+                let parts = Self.segments(plugged: plugged, battery: battery, high: high, width: proxy.size.width)
+                HStack(spacing: parts.gap) {
+                    if parts.plugged > 0 {
+                        ZStack(alignment: .trailing) {
+                            Rectangle().fill(pluggedColor)
+                            if parts.high > 0 {
+                                Rectangle().fill(highColor).overlay(Stripes().stroke(Color.white.opacity(0.55), lineWidth: 1.5)).clipped()
+                                    .frame(width: parts.high)
+                            }
+                        }
+                        .frame(width: parts.plugged)
+                    }
+                    if parts.battery > 0 { Rectangle().fill(batteryColor).frame(width: parts.battery) }
+                }
+                .frame(width: proxy.size.width, alignment: .leading)
+                .clipShape(Capsule())
+                .background(Capsule().fill(DS.insetFill(dark: dark)))
+            }
+            .frame(height: 8)
+            .accessibilityHidden(true)
+            HStack(spacing: DS.Space.m) {
+                legend("Plugged in", pluggedColor, striped: false, text: muted)
+                legend("At or above limit", highColor, striped: true, text: muted)
+                legend("On battery", batteryColor, striped: false, text: muted)
+            }
+            .accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Time today")
+        .accessibilityValue("Plugged in \(Self.spoken(plugged)), of which \(Self.spoken(min(high, plugged))) at or above the limit; on battery \(Self.spoken(battery))")
+    }
+    static func spoken(_ value: Double) -> String {
+        value.isFinite && value >= 0 ? String(format: "%.1f hours", value) : "not recorded"
+    }
+    private func legend(_ title: String, _ color: Color, striped: Bool, text: Color) -> some View {
+        HStack(spacing: 4) {
+            RoundedRectangle(cornerRadius: 2).fill(color)
+                .overlay { if striped { Stripes().stroke(Color.white.opacity(0.6), lineWidth: 1).clipShape(RoundedRectangle(cornerRadius: 2)) } }
+                .frame(width: 10, height: 8)
+            Text(title).font(.caption2).foregroundStyle(text)
+        }
+    }
+}
+
+/// Diagonal hatching, so a striped part reads differently from a solid one without colour.
+struct Stripes: Shape {
+    var spacing: CGFloat = 4
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        var x = rect.minX - rect.height
+        while x < rect.maxX {
+            path.move(to: CGPoint(x: x, y: rect.maxY))
+            path.addLine(to: CGPoint(x: x + rect.height, y: rect.minY))
+            x += spacing
+        }
+        return path
     }
 }

@@ -3,12 +3,14 @@ import AppKit
 
 struct AutomationSettings: View {
     @ObservedObject var model: BatteryModel
+    @Environment(\.colorScheme) private var colorScheme
     var section = "all"
     @State private var editing: ScheduledTask?
     @State private var shortcutAction = CareAction.setLimit
     @State private var shortcutTarget = 80
     @State private var showAllHistory = false
     @State private var confirmingClear = false
+    @State private var copiedLink = false
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
         if section == "all" || section == "schedule" {
@@ -18,18 +20,23 @@ struct AutomationSettings: View {
                 Spacer()
                 Button("Add task") { editing = ScheduledTask() }
             }
-            if model.state.schedules.isEmpty { Text("No tasks yet. Try a weekday charge target or a monthly calibration.").font(.caption).foregroundStyle(.secondary) }
-            ForEach(model.state.schedules) { task in
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Toggle(task.name, isOn: Binding(get: { model.state.schedules.first(where: { $0.id == task.id })?.enabled ?? false }, set: { value in if let i = model.state.schedules.firstIndex(where: { $0.id == task.id }) { model.state.schedules[i].enabled = value; model.persist() } }))
-                        Spacer()
-                        Button("Edit") { editing = task }
-                        Button(role: .destructive) { model.deleteSchedule(task.id) } label: { Image(systemName: "trash") }
+            if model.state.schedules.isEmpty { EmptyState(symbol: "calendar.badge.clock", message: "No tasks yet.", hint: "Try a weekday charge target or a monthly calibration.") }
+            VStack(spacing: 0) {
+                ForEach(Array(model.state.schedules.enumerated()), id: \.element.id) { index, task in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Toggle(task.name, isOn: Binding(get: { model.state.schedules.first(where: { $0.id == task.id })?.enabled ?? false }, set: { value in if let i = model.state.schedules.firstIndex(where: { $0.id == task.id }) { model.state.schedules[i].enabled = value; model.persist() } }))
+                            Spacer()
+                            Button("Edit") { editing = task }
+                            Button(role: .destructive) { model.deleteSchedule(task.id) } label: { Image(systemName: "trash") }
+                        }
+                        Text(task.action.title + (task.action.needsTarget ? " · \(task.target)%" : "") + " · " + task.repeatRule.title).font(.caption).foregroundStyle(.secondary)
+                        if task.enabled { Text("Next: " + task.nextRun.formatted(date: .abbreviated, time: .shortened)).font(.caption2).foregroundStyle(model.accentColor) }
+                    }.padding(.vertical, 6)
+                    if index < model.state.schedules.count - 1 {
+                        Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1)
                     }
-                    Text(task.action.title + (task.action.needsTarget ? " · \(task.target)%" : "") + " · " + task.repeatRule.title).font(.caption).foregroundStyle(.secondary)
-                    if task.enabled { Text("Next: " + task.nextRun.formatted(date: .abbreviated, time: .shortened)).font(.caption2).foregroundStyle(model.accentColor) }
-                }.padding(.vertical, 6)
+                }
             }
             Divider()
             Button("Add monthly calibration template") {
@@ -49,13 +56,27 @@ struct AutomationSettings: View {
             Picker("Action", selection: $shortcutAction) { ForEach(CareAction.allCases) { Text($0.title).tag($0) } }
             if shortcutAction.needsTarget { Stepper("Target: \(shortcutTarget)%", value: $shortcutTarget, in: 20...100) }
             let link = AutomationRequest(action: shortcutAction, target: shortcutTarget).url.absoluteString
-            Text(link).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-            Button("Copy automation URL") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(link, forType: .string) }
+            Text(link)
+                .font(.system(.caption, design: .monospaced))
+                .textSelection(.enabled)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+            Button {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(link, forType: .string)
+                copiedLink = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copiedLink = false }
+            } label: {
+                Label(copiedLink ? "Copied!" : "Copy automation URL", systemImage: copiedLink ? "checkmark.circle.fill" : "doc.on.doc")
+                    .contentTransition(.numericText())
+            }
+            .animation(Motion.gentle, value: copiedLink)
         }
         }
         if section == "all" || section == "schedule" {
         CareCard(title: "Task history", symbol: "clock.arrow.circlepath") {
-            if model.state.history.isEmpty { Text("Completed actions and errors will appear here.").font(.caption).foregroundStyle(.secondary) }
+            if model.state.history.isEmpty { EmptyState(symbol: "clock.arrow.circlepath", message: "Completed actions and errors will appear here.") }
             ForEach(Array(model.state.history.prefix(showAllHistory ? 100 : 8))) { item in
                 HStack(alignment: .top) {
                     Image(systemName: item.success ? "checkmark.circle" : "exclamationmark.circle").foregroundStyle(item.success ? model.accentColor : .orange)

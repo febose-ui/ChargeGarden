@@ -33,14 +33,37 @@ func execute(_ executable: String, _ arguments: [String], timeout: Double = 15) 
     }
 }
 
+/// The OS's own time estimate, with the direction and the observed fact that made it applicable.
+/// Time-to-full and time-to-empty are different values for different conditions; keeping the
+/// direction in the value prevents a stale `AvgTimeToEmpty` from being presented as time to full
+/// (or the reverse) just because `IsCharging` was false or missing.
+struct BatterySystemTimeEstimate: Equatable {
+    enum Direction: String, Equatable { case toFull, toEmpty }
+    /// Why the OS minutes describe this reading. `charging` and `unplugged` are explicit source
+    /// facts; `signedDischarge` is a confirmed negative cell current, used when the source is
+    /// plugged in or its key is missing. It keeps a time-to-empty valid without asserting that
+    /// the Mac is on battery (the copy only says "while plugged in" when that was observed).
+    enum Basis: String, Equatable { case charging, unplugged, signedDischarge }
+    var direction: Direction
+    var minutes: Int
+    var basis: Basis
+}
+
 struct BatterySnapshot: Equatable {
     var percent = 0
     var hardwarePercent: Double?
     var charging = false
+    /// Whether IOKit actually reported `IsCharging`. A missing key is not "not charging".
+    var chargingKnown = false
     var plugged = false
+    /// Whether IOKit actually reported `ExternalConnected`. A missing key is not "unplugged".
+    var sourceKnown = false
     var physicalAdapter = false
     var full = false
     var cycles = 0
+    /// Whether IOKit actually reported CycleCount. `cycles` remains 0 when the key is absent,
+    /// so presentation must use this flag to tell a real 0-cycle battery from a missing field.
+    var cycleCountAvailable = false
     var health = 0
     var temperature: Double?
     var watts = 0.0
@@ -59,15 +82,72 @@ struct BatterySnapshot: Equatable {
     var adapterMaxWatts = 0.0
     var adapterManufacturer = "—"
     var adapterFirmware: String?
-    var minutesRemaining: Int?
+    /// The OS estimate accepted for this reading, already matched to the observed condition.
+    var systemTimeEstimate: BatterySystemTimeEstimate?
     var rawMaximumCapacity = 0
-    /// The fields that drive the menu bar icon, title and charging logic.
-    var menuFingerprint: [Int] { [percent, charging ? 1 : 0, plugged ? 1 : 0, physicalAdapter ? 1 : 0, full ? 1 : 0, available ? 1 : 0] }
-    var maximumHealth: Int { design > 0 && rawMaximumCapacity > 0 ? min(100, Int((Double(rawMaximumCapacity) / Double(design) * 100).rounded())) : health }
+    /// The fields that drive the menu bar icon, title and charging logic. The watt sign is
+    /// included because a plugged-in Mac running from its battery is a different live state
+    /// even when the plug and charging booleans do not change.
+    var menuFingerprint: [Int] {
+        [percent, charging ? 1 : 0, chargingKnown ? 1 : 0, plugged ? 1 : 0, sourceKnown ? 1 : 0,
+         physicalAdapter ? 1 : 0, full ? 1 : 0, available ? 1 : 0, watts < -0.5 ? 1 : 0]
+    }
+    var maximumHealth: Int { design > 0 && rawMaximumCapacity > 0 ? Self.clampedPercent(Double(rawMaximumCapacity) / Double(design) * 100) : health }
+    /// A ratio as a 0...100 percentage. Corrupt operands can make the ratio non-finite or
+    /// larger than `Int` can hold, and `Int(_:)` traps on both; a missing value is 0 and an
+    /// overflowing one is capped at 100.
+    static func clampedPercent(_ ratio: Double) -> Int {
+        guard ratio.isFinite else { return 0 }
+        return min(100, max(0, Int(exactly: ratio.rounded()) ?? 100))
+    }
+    /// IOKit omits health keys rather than reporting measured zeros, so the model's 0/"Unknown"
+    /// defaults mean "not reported". These gates keep presentation from turning a missing key into
+    /// a real 0 mAh capacity, an Unknown condition, or a 0% health reading.
+    var designCapacityAvailable: Bool { available && design > 0 }
+    var maximumCapacityAvailable: Bool { available && rawMaximumCapacity > 0 }
+    var nominalCapacityAvailable: Bool { available && capacity > 0 }
+    var conditionReported: Bool {
+        guard available else { return false }
+        let text = condition.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !text.isEmpty && text.caseInsensitiveCompare("Unknown") != .orderedSame
+    }
+    var healthAvailable: Bool { available && maximumHealth > 0 }
+    var cycleCountReported: Bool { available && cycleCountAvailable }
     static func temperatureCelsius(raw: Double) -> Double? {
         guard raw > 0 else { return nil }
         let value = raw / 10 - 273.15
         return (-20...100).contains(value) ? value : nil
+    }
+    private static var cachedCondition: (value: String, readAt: Date)?
+    private static let conditionLock = NSLock()
+
+    /// IOKit reports 65535 (and sometimes 0) for "unknown". Reject non-finite values before
+    /// converting to `Int`, which would trap; only a positive, non-sentinel number is a real
+    /// estimate the UI may show.
+    static func validEstimateMinutes(_ raw: Double) -> Int? {
+        guard raw.isFinite, raw > 0, raw < 65535 else { return nil }
+        let minutes = Int(raw)
+        return minutes > 0 ? minutes : nil
+    }
+    /// Match each OS estimate to the condition it describes. `AvgTimeToEmpty` is only meaningful
+    /// when the Mac is actually on battery or is confirmed to be discharging; a plugged, paused
+    /// reading must not borrow it. `AvgTimeToFull` is only meaningful while charging is explicitly
+    /// reported and the source is not explicitly unplugged. A missing source or charging key is
+    /// not evidence for either direction, except that a confirmed negative cell current is real
+    /// signed-discharge evidence on its own.
+    static func systemTimeEstimate(values: [String: Any], charging: Bool, chargingKnown: Bool,
+                                   plugged: Bool, sourceKnown: Bool, watts: Double) -> BatterySystemTimeEstimate? {
+        func n(_ key: String) -> Double { (values[key] as? NSNumber)?.doubleValue ?? 0 }
+        let explicitlyCharging = chargingKnown && charging
+        let explicitlyUnplugged = sourceKnown && !plugged
+        if explicitlyCharging {
+            guard !explicitlyUnplugged, let minutes = validEstimateMinutes(n("AvgTimeToFull")) else { return nil }
+            return .init(direction: .toFull, minutes: minutes, basis: .charging)
+        }
+        guard let minutes = validEstimateMinutes(n("AvgTimeToEmpty")) else { return nil }
+        if explicitlyUnplugged { return .init(direction: .toEmpty, minutes: minutes, basis: .unplugged) }
+        if watts < -0.5 { return .init(direction: .toEmpty, minutes: minutes, basis: .signedDischarge) }
+        return nil
     }
     static func read() -> Self {
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
@@ -76,50 +156,80 @@ struct BatterySnapshot: Equatable {
         guard IORegistryEntryCreateCFProperties(service, &properties, kCFAllocatorDefault, 0) == KERN_SUCCESS,
               let values = properties?.takeRetainedValue() as? [String: Any] else { return Self() }
         var snapshot = parse(values)
+        snapshot.condition = conditionLock.withLock { batteryCondition(fallback: snapshot.condition) }
+        return snapshot
+    }
+
+    private static func batteryCondition(fallback: String) -> String {
+        let now = Date()
+        if let cached = cachedCondition, now.timeIntervalSince(cached.readAt) < 300 {
+            return cached.value
+        }
+        var condition = fallback
         if let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(), let sources = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] {
             for source in sources {
                 if let description = IOPSGetPowerSourceDescription(info, source)?.takeUnretainedValue() as? [String: Any] {
-                    let condition = description["BatteryHealthCondition"] as? String ?? ""
+                    let reportedCondition = description["BatteryHealthCondition"] as? String ?? ""
                     let health = description["BatteryHealth"] as? String ?? ""
-                    if !condition.isEmpty { snapshot.condition = condition }
-                    else if !health.isEmpty { snapshot.condition = health }
+                    if !reportedCondition.isEmpty { condition = reportedCondition }
+                    else if !health.isEmpty { condition = health }
                 }
             }
+            if condition != "Unknown" { cachedCondition = (condition, now) }
         }
-        return snapshot
+        return condition
     }
     static func parse(_ values: [String: Any]) -> Self {
         func n(_ key: String) -> Double { (values[key] as? NSNumber)?.doubleValue ?? 0 }
+        // A corrupt or hostile property dictionary can hold NaN, infinity or a value beyond
+        // Int's range; Int(_:) traps on those. Out-of-range readings are treated as absent (0),
+        // the same way the estimate parser rejects non-finite sentinels.
+        func i(_ key: String) -> Int {
+            let value = n(key)
+            guard value.isFinite else { return 0 }
+            return Int(exactly: value.rounded(.towardZero)) ?? 0
+        }
+        // Non-finite readings would propagate into text ("nan W"), comparisons and the
+        // telemetry encoder; a corrupt value is treated as unmeasured.
+        func finite(_ value: Double) -> Double { value.isFinite ? value : 0 }
         var s = Self(); s.available = true
-        s.percent = min(100, max(0, Int(n("CurrentCapacity"))))
-        s.charging = (values["IsCharging"] as? Bool) ?? false
-        s.plugged = (values["ExternalConnected"] as? Bool) ?? false
+        s.percent = min(100, max(0, i("CurrentCapacity")))
+        let chargingValue = values["IsCharging"] as? Bool
+        s.chargingKnown = chargingValue != nil
+        s.charging = chargingValue ?? false
+        let sourceValue = values["ExternalConnected"] as? Bool
+        s.sourceKnown = sourceValue != nil
+        s.plugged = sourceValue ?? false
         s.physicalAdapter = (values["AppleRawExternalConnected"] as? Bool) ?? s.plugged
         s.full = (values["FullyCharged"] as? Bool) ?? false
-        s.cycles = Int(n("CycleCount")); s.capacity = Int(n("NominalChargeCapacity")); s.design = Int(n("DesignCapacity"))
-        s.health = s.design > 0 ? min(100, Int((Double(s.capacity) / Double(s.design) * 100).rounded())) : 0
+        s.capacity = i("NominalChargeCapacity"); s.design = i("DesignCapacity")
+        if let cycles = values["CycleCount"] as? NSNumber {
+            s.cycles = cycles.intValue
+            s.cycleCountAvailable = true
+        }
+        s.health = s.design > 0 ? Self.clampedPercent(Double(s.capacity) / Double(s.design) * 100) : 0
         let rawMax = n("AppleRawMaxCapacity")
         if rawMax > 0 { s.hardwarePercent = min(100, max(0, n("AppleRawCurrentCapacity") / rawMax * 100)) }
-        s.rawMaximumCapacity = Int(rawMax)
+        s.rawMaximumCapacity = i("AppleRawMaxCapacity")
         s.condition = values["BatteryHealth"] as? String ?? "Unknown"
-        let minutes = Int(s.charging ? n("AvgTimeToFull") : n("AvgTimeToEmpty"))
-        if minutes > 0 && minutes < 65535 { s.minutesRemaining = minutes }
         s.temperature = temperatureCelsius(raw: n("Temperature"))
-        s.voltage = n("Voltage") / 1000
+        s.voltage = finite(n("Voltage") / 1000)
         let amps = (values["Amperage"] as? NSNumber)?.int64Value ?? 0
-        s.watts = Double(amps) * n("Voltage") / 1_000_000
+        s.watts = finite(Double(amps) * n("Voltage") / 1_000_000)
+        s.systemTimeEstimate = systemTimeEstimate(values: values, charging: s.charging, chargingKnown: s.chargingKnown,
+                                                  plugged: s.plugged, sourceKnown: s.sourceKnown, watts: s.watts)
         if let telemetry = values["PowerTelemetryData"] as? [String: Any] {
-            if let mw = telemetry["SystemPowerIn"] as? NSNumber { s.adapterWatts = max(0, mw.doubleValue / 1000) }
-            if let mw = telemetry["SystemLoad"] as? NSNumber { s.systemWatts = max(0, mw.doubleValue / 1000) }
-            if let mw = telemetry["AdapterEfficiencyLoss"] as? NSNumber, s.adapterWatts ?? 0 > 0 { s.adapterLossWatts = max(0, mw.doubleValue / 1000) }
+            if let mw = telemetry["SystemPowerIn"] as? NSNumber { s.adapterWatts = finite(max(0, mw.doubleValue / 1000)) }
+            if let mw = telemetry["SystemLoad"] as? NSNumber { s.systemWatts = finite(max(0, mw.doubleValue / 1000)) }
+            if let mw = telemetry["AdapterEfficiencyLoss"] as? NSNumber, s.adapterWatts ?? 0 > 0 { s.adapterLossWatts = finite(max(0, mw.doubleValue / 1000)) }
         }
         if let adapter = values["AdapterDetails"] as? [String: Any] {
             s.adapterFirmware = adapter["FwVersion"] as? String
             s.adapterName = adapter["Name"] as? String ?? "Power adapter"
             s.adapterManufacturer = adapter["Manufacturer"] as? String ?? "—"
-            s.adapterVoltage = (adapter["AdapterVoltage"] as? NSNumber)?.doubleValue ?? 0; s.adapterVoltage /= 1000
-            s.adapterCurrent = (adapter["Current"] as? NSNumber)?.doubleValue ?? 0; s.adapterCurrent /= 1000
-            s.adapterMaxWatts = (adapter["Watts"] as? NSNumber)?.doubleValue ?? 0
+            s.adapterVoltage = finite(((adapter["AdapterVoltage"] as? NSNumber)?.doubleValue ?? 0) / 1000)
+            s.adapterCurrent = finite(((adapter["Current"] as? NSNumber)?.doubleValue ?? 0) / 1000)
+            s.adapterMaxWatts = finite((adapter["Watts"] as? NSNumber)?.doubleValue ?? 0)
             s.physicalAdapter = s.physicalAdapter || s.adapterMaxWatts > 0
         }
         return s
@@ -198,12 +308,12 @@ enum UnixSocketHTTP {
             }
         }
         var response = Data()
-        var buffer = [UInt8](repeating: 0, count: 16_384)
+        var scratch = [UInt8](repeating: 0, count: 4096)
         while true {
-            let count = recv(fd, &buffer, buffer.count, 0)
+            let count = recv(fd, &scratch, scratch.count, 0)
             if count == 0 { break }
             if count < 0 { if errno == EINTR { continue }; throw failure(errno == EAGAIN ? "timed out" : "read failed") }
-            response.append(buffer, count: count)
+            response.append(scratch, count: count)
             if response.count > 32 << 20 { throw AutomationError.command("Helper response is too large.") }
         }
         return try parse(response)
@@ -272,11 +382,13 @@ func processRunning(executableContaining fragment: String) -> Bool {
     let filled = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
     guard filled > 0 else { return false }
     var buffer = [CChar](repeating: 0, count: 4096)
-    // proc_listallpids returns the number of PIDs written (not a byte count), even though its
-    // buffersize argument is in bytes. Dividing by pid_t size here would scan only a quarter of
-    // the processes and miss the AlDente helper.
-    for pid in pids.prefix(Int(filled)) where pid > 0 {
-        if proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0, String(cString: buffer).contains(fragment) { return true }
+    // Match directly against the C path buffer to avoid ~500 Swift String heap allocations per scan.
+    return fragment.withCString { needle in
+        for pid in pids.prefix(Int(filled)) where pid > 0 {
+            if proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0, strstr(&buffer, needle) != nil {
+                return true
+            }
+        }
+        return false
     }
-    return false
 }

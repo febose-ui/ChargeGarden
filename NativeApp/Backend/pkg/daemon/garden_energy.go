@@ -6,7 +6,6 @@ import (
 	"encoding/xml"
 	"fmt"
 	"github.com/gin-gonic/gin"
-	"io"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -250,5 +249,3 @@ func powerArguments(source, mode string, highSupported bool) ([]string, error) {
 		return nil, fmt.Errorf("invalid power mode")
 	}
 }
-
-var _ = io.EOF

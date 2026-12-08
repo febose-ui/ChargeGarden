@@ -32,6 +32,14 @@ type Scheduler struct {
 	schedule cron.Schedule
 	nextRun  time.Time
 
+	// requested is the latest schedule passed to Schedule while running that its worker has
+	// not applied yet, and requestedSeq identifies it. Commands queued for a generation die
+	// with it, but a schedule replacement must not: if the generation stops before applying
+	// it, the next Start applies it, so Stop+Start never silently restores the old schedule.
+	requested    cron.Schedule
+	requestedSeq uint64
+	scheduleSeq  uint64
+
 	mu      sync.Mutex
 	running bool
 
@@ -72,6 +80,13 @@ type controlMsg struct {
 type controlPostpone struct {
 	occurrence time.Time
 	until      time.Time
+}
+
+// controlSchedule is sent by Schedule while running; seq lets the worker tell whether the
+// schedule it applies is the latest one requested.
+type controlSchedule struct {
+	schedule cron.Schedule
+	seq      uint64
 }
 
 func NewScheduler(task, preCheck TaskFunc, onUpcoming, onError NotifyFunc) *Scheduler {
@@ -127,6 +142,13 @@ func (s *Scheduler) Start() {
 		s.stopCh = make(chan struct{})
 		// A fresh control channel keeps wake and skip commands with their generation.
 		s.controls = newSchedulerControlQueue()
+		// A replacement the stopped generation never applied is still the user's latest
+		// choice; it is not a command for that generation, so it carries over.
+		if s.requested != nil {
+			s.schedule = s.requested
+			s.nextRun = s.requested.Next(time.Now())
+			s.requested = nil
+		}
 	default:
 	}
 	s.running = true
@@ -141,11 +163,16 @@ func (s *Scheduler) Schedule(cronExpr string) error {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.scheduleSeq++
 	if s.running {
-		s.enqueueControlLocked(ctrlRecalculate, sh)
+		s.requested = sh
+		s.requestedSeq = s.scheduleSeq
+		s.enqueueControlLocked(ctrlRecalculate, controlSchedule{schedule: sh, seq: s.scheduleSeq})
 	} else {
+		// Applied now, and newer than any replacement a stopped generation left unapplied.
 		s.schedule = sh
 		s.nextRun = sh.Next(time.Now())
+		s.requested = nil
 	}
 	return nil
 }
@@ -229,7 +256,8 @@ func (s *Scheduler) runScheduled(stopCh <-chan struct{}, controls *schedulerCont
 		attempts := 0
 		var precheckErr error
 
-		schedule, nextRun := s.snapshot()
+		schedule, occurrence := s.snapshot()
+		nextRun := occurrence
 		var timer *time.Timer
 		if schedule == nil || nextRun.IsZero() {
 			timer = time.NewTimer(time.Hour * 10000)
@@ -281,22 +309,23 @@ func (s *Scheduler) runScheduled(stopCh <-chan struct{}, controls *schedulerCont
 						}
 
 						timer.Stop()
-						s.advanceNextRun(stopCh)
+						s.advanceNextRun(stopCh, occurrence)
 						break
 					}
 				}
 
 				timer.Stop()
 
-				go func() {
-					if schedulerStopped(stopCh) {
-						return
-					}
-					if err := s.Task(); err != nil {
-						s.sendError(fmt.Errorf("task failed: %v", err))
-					}
-				}()
-				s.advanceNextRun(stopCh)
+				if s.advanceNextRun(stopCh, occurrence) {
+					go func() {
+						if schedulerStopped(stopCh) {
+							return
+						}
+						if err := s.Task(); err != nil {
+							s.sendError(fmt.Errorf("task failed: %v", err))
+						}
+					}()
+				}
 			case <-stopCh:
 				timer.Stop()
 				return
@@ -314,11 +343,14 @@ func (s *Scheduler) runScheduled(stopCh <-chan struct{}, controls *schedulerCont
 				switch msg.kind {
 				case ctrlRecalculate:
 					timer.Stop()
-					sh := msg.data.(cron.Schedule)
+					cs := msg.data.(controlSchedule)
 					s.mu.Lock()
 					if s.stopCh == stopCh && s.running {
-						s.schedule = sh
-						s.nextRun = sh.Next(time.Now())
+						s.schedule = cs.schedule
+						s.nextRun = cs.schedule.Next(time.Now())
+						if s.requestedSeq == cs.seq {
+							s.requested = nil
+						}
 					}
 					s.mu.Unlock()
 				case ctrlPostpone: // only postpone current run
@@ -386,13 +418,16 @@ func (s *Scheduler) snapshot() (cron.Schedule, time.Time) {
 	return s.schedule, s.nextRun
 }
 
-func (s *Scheduler) advanceNextRun(stopCh <-chan struct{}) {
+// advanceNextRun claims the original cron occurrence under the same lock Skip
+// uses. A postpone can move the timer without changing the cron occurrence.
+func (s *Scheduler) advanceNextRun(stopCh <-chan struct{}, occurrence time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.stopCh != stopCh || !s.running || s.schedule == nil {
-		return
+	if s.stopCh != stopCh || !s.running || s.schedule == nil || !s.nextRun.Equal(occurrence) {
+		return false
 	}
-	s.nextRun = s.schedule.Next(s.nextRun)
+	s.nextRun = s.schedule.Next(occurrence)
+	return true
 }
 
 func (s *Scheduler) sendNotify(runAt time.Time) {
