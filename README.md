@@ -28,9 +28,9 @@ All 12 individual actions in the reference app's Shortcuts definition are implem
 - `NativeApp/Intents.swift`: individual and generic Shortcuts actions.
 - `NativeApp/Backend/`: modified GPL batt helper source.
 
-Run `scripts/build-app.sh` to compile Swift, extract App Intents metadata, bundle source/licenses and sign the application. Run `scripts/check-native.sh` for **196 native checks** and signature verification.
+Run `scripts/build-app.sh` to compile Swift, extract App Intents metadata, bundle source/licenses and sign the application. The app icon is `NativeApp/Resources/ChargeGarden.icns` — regenerate it with `swift scripts/make-icon.swift build/icon-gen/ChargeGarden.iconset build/icon-gen/preview-1024.png` then `iconutil -c icns build/icon-gen/ChargeGarden.iconset -o NativeApp/Resources/ChargeGarden.icns`. Run `scripts/check-native.sh` for **1302 native checks** and signature verification.
 
-Run `scripts/build-backend.sh` with Go 1.24.5+ to run **114 backend cases** and rebuild the helper. Set `CHARGEGARDEN_GO=/absolute/path/to/go` when needed. Rebuild the app after changing helper source, so the bundled executable and source archive agree. Backend JSON test output is in `build/backend-checks.jsonl`; the latest race-test run is in `build/backend-race-v3.1.log`.
+Run `scripts/build-backend.sh` with Go 1.24.5+ to run **158 backend results** (154 tests + 4 package results) and rebuild the helper. Set `CHARGEGARDEN_GO=/absolute/path/to/go` when needed. Rebuild the app after changing helper source, so the bundled executable and source archive agree. Backend JSON test output is in `build/backend-checks.jsonl`; the latest race-test run is in `build/backend-race-v3.1.log`.
 
 Automated checks cover behavior using fake hardware and read-only live telemetry. They do not establish that hardware-changing flows have run. Consult FEATURES.md before claiming live calibration, SMC, lid/reboot, MagSafe, audio or screen-lock integration is verified.
 
@@ -70,7 +70,8 @@ Verified the in-progress performance pass, then audited the whole app and helper
 
 **Readings and estimates (Swift):**
 - `proc_listallpids` returns a PID count, not a byte count; the performance pass's division by `MemoryLayout<pid_t>.size` scanned only a quarter of running processes and could miss the AlDente helper (`NativeApp/Services.swift`).
-- Battery-only runtime estimates and the Power Consumption graph counted charge power as consumption when macOS did not report `SystemLoad`, and an empty averaging window fabricated an estimate from stale data. Both now use one shared `consumptionWatts` rule: measured system load, else discharge power only; untrustworthy rates show `—` (`NativeApp/Telemetry.swift`, `NativeApp/Widgets.swift`).
+- Battery-only runtime estimates and the Power Consumption graph counted charge power as consumption when macOS did not report `SystemLoad`, and an empty averaging window fabricated an estimate from stale data. Both now use one shared `consumptionWatts` rule: measured system load, else discharge power only; untrustworthy rates show `—`. Current uses the latest snapshot's percent/capacity/voltage, while 15-minute/1-hour averages use only samples inside their window and ignore future timestamps (`NativeApp/Telemetry.swift`, `NativeApp/Widgets.swift`).
+- The Level graph's time line and the optional menu metric treated every non-charging reading as time remaining and used the OS `AvgTimeToEmpty` even while plugged and paused, or when source/charging keys were absent. The estimate is now directional (`AvgTimeToFull` only while charging; `AvgTimeToEmpty` only while explicitly unplugged or confirmed discharging), keeps missing facts missing, rejects 65535/0/non-finite sentinels, labels a plugged discharge without implying battery power, and withholds or labels it last-known after wake, source changes and failed reads. Battery-only runtime estimates remain separate (`NativeApp/Services.swift`, `NativeApp/Readout.swift`, `NativeApp/Model.swift`, `NativeApp/Widgets.swift`).
 - Full-charge detection required power within ±0.5 W and missed real saturation during a trickle at 100%; it now follows the helper's `FullyCharged && !IsCharging` signal while still rejecting a rounded 100% while charging or discharging (`NativeApp/BatteryMilestones.swift`).
 - A telemetry write failure cleared its dirty bit before the write succeeded, permanently losing that batch; failed writes now stay dirty and are retried (`NativeApp/Telemetry.swift`).
 
@@ -221,11 +222,11 @@ doesn't, all derived from recorded data:
   computes the one-shot Top Up start time (plus a 20-minute margin), and schedules it through the existing
   one-shot schedule system. Impossible deadlines start immediately and say so; no measured rate asks you to
   plug in first.
-- **Export**: the last day of telemetry and the daily history as plain CSV.
+- **Export**: raw telemetry for the last 15 minutes, 1 hour, 6 hours or 24 hours, plus the daily history, as plain CSV. The telemetry range is captured once when Export is invoked; the CSV contains every raw sample in that interval (no chart thinning), and the card previews the row count or says when the range is empty.
 
 All app-side, no helper update needed, hardware-untouched. 22 new native checks cover the math
 (exposure step-sampling and gap exclusion, session splitting, trend gating, rate conversion, plan start
-times, CSV shape, one-row-per-day persistence) — **236 native checks** total, 131 backend results
+times, CSV shape, one-row-per-day persistence) — **1302 native checks** total, 158 backend results
 (unchanged), race/vet clean, 0 build warnings. Offscreen snapshots of the new page are in `docs/snapshots/`
 (light and dark). The daily record starts collecting the moment the app runs; trend projections appear as
 the record grows.
