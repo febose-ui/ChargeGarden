@@ -27,6 +27,7 @@ final class ReadOnlyHelper: ChargingBackend {
         case "/compatibility": return Data(#"{"chargingControl":true,"chargeControlMode":"legacy","sleepHooks":true,"magSafeLED":true,"adapterControl":true,"calibration":true}"#.utf8)
         case "/garden": return Data(#"{"version":4,"heatEnabled":true,"maxTemperature":35,"automaticDischarge":false,"dischargeTarget":0,"topUp":false,"restoreLimit":80,"paused":false,"heatHeld":false,"ownsAdapter":false,"keepAwakeDuringDischarge":false,"blinkDuringDischarge":false,"magSafeOffDuringSleep":false,"status":"Maintaining charge limit","lastError":""}"#.utf8)
         case "/garden/power": return Data(#"{"battery":"automatic","adapter":"low","lowSupported":true,"highSupported":false}"#.utf8)
+        case "/garden/energy": return Data(#"{"processes":[{"pid":4242,"name":"Render Studio","impact":132},{"pid":4243,"name":"Browser","impact":46},{"pid":4244,"name":"backupd","impact":24}]}"#.utf8)
         default:
             if endpoint.hasPrefix("/telemetry") { return Data(#"{"calibration":{"phase":"Idle"}}"#.utf8) }
             return Data("{}".utf8)
@@ -45,7 +46,10 @@ final class ReadOnlyHelper: ChargingBackend {
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("cg-uishots-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: temp) }
-        let now = Date()
+        // Pinned to a fixed instant (2026-12-08 12:00 UTC) rather than the wall clock, so chart
+        // axis labels, session times, schedule dates and history rows are identical in every render
+        // and a snapshot only changes when the layout or the fixture does.
+        let now = Date(timeIntervalSince1970: 1_796_731_200)
         var reading = BatterySnapshot()
         reading.available = true; reading.percent = 77; reading.hardwarePercent = 76.6; reading.plugged = true; reading.sourceKnown = true
         reading.physicalAdapter = true; reading.charging = false; reading.chargingKnown = true; reading.cycles = 676; reading.cycleCountAvailable = true
@@ -70,6 +74,33 @@ final class ReadOnlyHelper: ChargingBackend {
         }
         model.telemetry.points = points
         model.state.preferences.graphMinutes = 60
+        // Populated rows, so review covers the states people actually live with: real schedule
+        // rows, task history and significant-energy apps rather than only the empty states.
+        var topUpTask = ScheduledTask()
+        topUpTask.name = "Morning top-up"
+        topUpTask.action = .topUp
+        topUpTask.repeatRule = .weekdays
+        topUpTask.start = now.addingTimeInterval(16 * 3600)
+        topUpTask.nextRun = now.addingTimeInterval(16 * 3600)
+        var calibrationTask = ScheduledTask()
+        calibrationTask.name = "Monthly calibration"
+        calibrationTask.action = .calibration
+        calibrationTask.repeatRule = .monthly
+        calibrationTask.start = now.addingTimeInterval(9 * 86_400)
+        calibrationTask.nextRun = now.addingTimeInterval(9 * 86_400)
+        model.state.schedules = [topUpTask, calibrationTask]
+        model.state.history = [
+            TaskHistory(date: now.addingTimeInterval(-4 * 3600), title: "Morning top-up", result: "Charged to 100% and held until unplugged.", success: true),
+            TaskHistory(date: now.addingTimeInterval(-26 * 3600), title: "Monthly calibration", result: "Calibration completed; the gauge is up to date.", success: true),
+            TaskHistory(date: now.addingTimeInterval(-2 * 86_400), title: "Morning top-up", result: "Skipped: the Mac was asleep; caught up on the next run.", success: false),
+        ]
+        model.energyError = ""
+        model.state.preferences.includeBackground = true
+        model.energyApps = [
+            EnergyApp(pid: 4242, name: "Render Studio", impact: 132, regular: true),
+            EnergyApp(pid: 4243, name: "Browser", impact: 46, regular: true),
+            EnergyApp(pid: 4244, name: "backupd", impact: 24, regular: false),
+        ]
         model.popoverShown = true
         try? await Task.sleep(nanoseconds: 400_000_000)
 
