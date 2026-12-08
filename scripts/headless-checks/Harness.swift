@@ -16,6 +16,7 @@ import AppKit
         dailyRecordFuzz()
         scheduleDateFuzz()
         automationURLRoundTrip()
+        scheduleListModel()
         widgetOrderProperties()
         readoutStateMachine()
         parserRobustness()

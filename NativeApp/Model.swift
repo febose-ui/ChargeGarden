@@ -863,6 +863,16 @@ import ServiceManagement
         if let i = state.schedules.firstIndex(where: { $0.id == task.id }) { state.schedules[i] = task } else { state.schedules.append(task) }
         persist()
     }
+    func schedule(id: UUID) -> ScheduledTask? { state.schedules.first { $0.id == id } }
+    /// Toggles a row without a write when the value did not change; returns whether the row existed.
+    @discardableResult
+    func setScheduleEnabled(_ enabled: Bool, id: UUID) -> Bool {
+        guard let index = state.schedules.firstIndex(where: { $0.id == id }) else { return false }
+        guard state.schedules[index].enabled != enabled else { return true }
+        state.schedules[index].enabled = enabled
+        persist()
+        return true
+    }
     func deleteSchedule(_ id: UUID) { state.schedules.removeAll { $0.id == id }; persist() }
     func runDueSchedules(now: Date) async {
         // Another user's session is on screen: their ChargeGarden owns charging (Fast User Switching).

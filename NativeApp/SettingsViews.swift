@@ -25,12 +25,17 @@ struct AutomationSettings: View {
                 ForEach(Array(model.state.schedules.enumerated()), id: \.element.id) { index, task in
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            Toggle(task.name, isOn: Binding(get: { model.state.schedules.first(where: { $0.id == task.id })?.enabled ?? false }, set: { value in if let i = model.state.schedules.firstIndex(where: { $0.id == task.id }) { model.state.schedules[i].enabled = value; model.persist() } }))
+                            Toggle(task.name, isOn: Binding(get: { model.schedule(id: task.id)?.enabled ?? false }, set: { model.setScheduleEnabled($0, id: task.id) }))
                             Spacer()
                             Button("Edit") { editing = task }
                             Button(role: .destructive) { model.deleteSchedule(task.id) } label: { Image(systemName: "trash") }
+                                .accessibilityLabel("Delete \(task.name)")
                         }
-                        Text(task.action.title + (task.action.needsTarget ? " · \(task.target)%" : "") + " · " + task.repeatRule.title).font(.caption).foregroundStyle(.secondary)
+                        Text(task.actionSummary).font(.caption).foregroundStyle(.secondary)
+                        HStack(spacing: 10) {
+                            Label(task.repeatSummary, systemImage: "repeat")
+                            Label(task.catchUpSummary, systemImage: task.catchUp ? "clock.arrow.circlepath" : "clock")
+                        }.font(.caption2).foregroundStyle(.secondary)
                         if task.enabled { Text("Next: " + task.nextRun.formatted(date: .abbreviated, time: .shortened)).font(.caption2).foregroundStyle(model.accentColor) }
                     }.padding(.vertical, 6)
                     if index < model.state.schedules.count - 1 {

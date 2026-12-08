@@ -60,6 +60,20 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
     var weekdays: Set<Int> = []
     var enabled = true
     var catchUp = false
+    /// One compact action line for schedule rows, URL previews and tests.
+    var actionSummary: String {
+        action.title + (action.needsTarget ? " · \(target)%" : "")
+    }
+    /// The repeat rule as a person reads it, including the selected weekdays for a weekly task.
+    var repeatSummary: String {
+        guard repeatRule == .weekly else { return repeatRule.title }
+        let selected = weekdays.isEmpty ? [Calendar.current.component(.weekday, from: start)] : weekdays.sorted()
+        let names = selected.compactMap { day in
+            (1...7).contains(day) ? Calendar.current.shortWeekdaySymbols[day - 1] : nil
+        }
+        return names.isEmpty ? repeatRule.title : "Weekly · " + names.joined(separator: ", ")
+    }
+    var catchUpSummary: String { catchUp ? "Catches up once" : "Skips missed runs" }
     func next(after date: Date, calendar: Calendar = .current) -> Date? {
         let time = calendar.dateComponents([.hour, .minute], from: start)
         switch repeatRule {
