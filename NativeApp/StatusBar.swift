@@ -308,6 +308,7 @@ enum PopoverClickPolicy {
             activePopover = nil
             stopPopoverMonitors()
             model.popoverShown = false
+            clearPopoverAnchor()
         }
         if closed === closingPopover { closingPopover = nil }
         if let content = popoverContent, closed.contentViewController === content, activePopover?.contentViewController !== content {
@@ -488,6 +489,11 @@ enum PopoverClickPolicy {
         togglePopover(from: button)
     }
     var popoverIsShown: Bool { activePopover?.isShown == true }
+    /// The status button the open popover is anchored to. Popover windows are child windows of the
+    /// menu-bar-extra window and never enter the accessibility tree, so the anchor mirrors the
+    /// open state as its expanded attribute — the standard disclosure pattern, readable by
+    /// VoiceOver and automation.
+    private weak var popoverAnchorButton: NSStatusBarButton?
     /// Opens the popover under the item that was clicked; otherwise under the main icon, or under the
     /// first visible value item when the main icon is hidden.
     func togglePopover(from anchor: NSStatusBarButton? = nil) {
@@ -523,6 +529,9 @@ enum PopoverClickPolicy {
         installPopoverMonitors()
         popoverRequested = CFAbsoluteTimeGetCurrent()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: PopoverLayout.preferredEdge(isFlipped: button.isFlipped))
+        popoverAnchorButton?.setAccessibilityExpanded(false)
+        popoverAnchorButton = button
+        button.setAccessibilityExpanded(true)
         let ms = (CFAbsoluteTimeGetCurrent() - popoverRequested) * 1000
         Self.perfLog.info("popover show() returned in \(ms, format: .fixed(precision: 1)) ms")
         if let popoverWindow = popover.contentViewController?.view.window {
@@ -539,7 +548,12 @@ enum PopoverClickPolicy {
         activePopover = nil
         closingPopover = popover
         model.popoverShown = false
+        clearPopoverAnchor()
         popover.performClose(nil)
+    }
+    private func clearPopoverAnchor() {
+        popoverAnchorButton?.setAccessibilityExpanded(false)
+        popoverAnchorButton = nil
     }
     private func installPopoverMonitors() {
         stopPopoverMonitors()

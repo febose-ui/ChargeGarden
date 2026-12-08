@@ -174,28 +174,26 @@ end findCmd
 -- state <key> : machine-readable current UI state.
 --   popoverOpen | quitCount | editMode | order
 -- ---------------------------------------------------------------------------
--- The open check only needs one control's help text. Avoid collecting every
--- property of the menu bar and popover before looking for that control.
+-- The open check reads one attribute of the menu bar items. Avoid collecting
+-- every property of the menu bar before looking at it.
 on popoverState()
 	set permission to probeAX()
 	if permission starts with "BLOCKED" then return permission
+	-- Popover windows are child windows of the menu-bar-extra window and never enter the
+	-- accessibility tree, so the app mirrors the open state as AXExpanded on the anchor
+	-- status item. Reading that attribute is instant and exact.
 	try
-		tell application "System Events"
-			set appElements to entire contents of process APP_NAME
-			repeat with candidate in appElements
-				set uiElement to contents of candidate
-				try
-					if role of uiElement is "AXButton" then
-						set buttonHelp to help of uiElement
-						if buttonHelp is not missing value then
-							if buttonHelp contains "Open Dashboard and Settings" or buttonHelp contains "Press and hold to edit the popover" then return "DATA|true"
-						end if
-					end if
-				end try
+		tell application "System Events" to tell process APP_NAME
+			repeat with mb in menu bars
+				repeat with mi in menu bar items of mb
+					try
+						if (value of attribute "AXExpanded" of mi) is true then return "DATA|true"
+					end try
+				end repeat
 			end repeat
 		end tell
 	on error errMsg number errNum
-		return "PRECOND|Popover controls unavailable (error " & (errNum as text) & "): " & errMsg
+		return "PRECOND|Menu bar items unavailable (error " & (errNum as text) & "): " & errMsg
 	end try
 	return "DATA|false"
 end popoverState
