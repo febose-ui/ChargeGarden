@@ -14,6 +14,10 @@ import ServiceManagement
     /// It increments only while popover/dashboard UI is on screen; hidden SwiftUI windows continue
     /// to rely on the selective battery publication below instead of redrawing for menu reads.
     @Published private(set) var readoutRevision = 0
+    /// One invalidation when a window/popover appears or disappears. Continuous decorative
+    /// animation reads `uiVisible`; without this publication a hidden TimelineView could keep
+    /// its last visible `paused: false` schedule alive even though nothing is on screen.
+    @Published private(set) var visibilityRevision = 0
     var readoutDidChange: (@MainActor () -> Void)?
     let batteryReader: @Sendable () async -> BatterySnapshot
     /// Injectable wall clock for deterministic ordering checks and for dating a read when it began.
@@ -48,6 +52,7 @@ import ServiceManagement
     func showReadoutForChecks() {
         readoutVisibleForChecks = true
         visibleUI = true
+        visibilityRevision += 1
         readoutRevision += 1
     }
 #endif
@@ -543,6 +548,7 @@ import ServiceManagement
         let visible = uiVisible
         guard visible != visibleUI else { return }
         visibleUI = visible
+        visibilityRevision += 1
         telemetry.publishesChanges = visible
         restartTimer()
         if visible {
@@ -573,7 +579,7 @@ import ServiceManagement
     /// change re-lays out the (hidden but alive) dashboard window and its charts.
     func refresh(background: Bool = false) async {
         let visible = uiVisible
-        if visible != visibleUI { visibleUI = visible; telemetry.publishesChanges = visible; restartTimer() }
+        if visible != visibleUI { visibleUI = visible; visibilityRevision += 1; telemetry.publishesChanges = visible; restartTimer() }
         let previousFingerprint = readout.snapshot.menuFingerprint
         let snapshot = await refreshBatteryReadout(background: background)
         let fingerprintChanged = readout.snapshot.menuFingerprint != previousFingerprint

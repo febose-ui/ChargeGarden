@@ -1353,6 +1353,29 @@ func contrastProperties() {
 }
 
 
+/// Decorative continuous animation is gated on `uiVisible`. The visibility transition itself
+/// must publish once even when the window is being hidden; otherwise a TimelineView or symbol
+/// effect can keep running with the last visible inputs because nothing invalidates that view.
+@MainActor func visibilityInvalidationRegression() {
+    let temp = FileManager.default.temporaryDirectory.appendingPathComponent("cg-harness-visibility-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: temp) }
+    var reading = BatterySnapshot(); reading.available = true; reading.percent = 77
+    let fixed = reading
+    let model = BatteryModel(backend: RefusingHelper(), store: StateStore(url: temp.appendingPathComponent("state.json")), startPolling: false,
+                             batteryReader: { fixed }, now: { Date(timeIntervalSinceReferenceDate: 790_000_000) },
+                             dailyStats: DailyStatsStore(url: temp.appendingPathComponent("daily.json")))
+    let initial = model.visibilityRevision
+    model.popoverShown = true
+    expect(model.uiVisible && model.visibilityRevision == initial + 1,
+           "visibility: appearing publishes once so animations may start (revision \(model.visibilityRevision), initial \(initial))")
+    model.popoverShown = false
+    expect(!model.uiVisible && model.visibilityRevision == initial + 2,
+           "visibility: hiding publishes once so continuous animation pauses (revision \(model.visibilityRevision), initial \(initial))")
+    model.popoverShown = false
+    expect(model.visibilityRevision == initial + 2, "visibility: an unchanged state does not redraw hidden windows")
+}
+
 /// Helper missing: every surface must say the limit is not enforced and give one next step;
 /// while the first connection is pending, and with a connected (even older) helper, it must not.
 @MainActor func helperMissingRegression() {
@@ -1417,6 +1440,7 @@ func contrastProperties() {
         accessibleText()
         contrastProperties()
         levelGapRegression()
+        visibilityInvalidationRegression()
         helperMissingRegression()
         if failures == 0 { print("All harness checks passed (\(checks) checks).") } else { print("\(failures) of \(checks) harness check(s) failed."); exit(1) }
     }
