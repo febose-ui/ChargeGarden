@@ -375,7 +375,7 @@ struct MenuBarSettings: View {
         }
         CareCard(title: "Selected Menu Bar Items", symbol: "line.3.horizontal") {
             Text("Drag to reorder. Click an item to hide or show the icon next to its value.").font(.caption).foregroundStyle(.secondary)
-            if model.state.preferences.menuItems.isEmpty { Text("No items selected.").font(.caption).foregroundStyle(.secondary) }
+            if model.state.preferences.menuItems.isEmpty { EmptyState(symbol: "line.3.horizontal", message: "No items selected.") }
             ForEach(model.state.preferences.menuItems, id: \.self) { id in
                 let metric = MenuMetric.catalog.first(where: { $0.id == id })
                 let iconHidden = id == "percentage" || model.state.preferences.hiddenItemIcons.contains(id)

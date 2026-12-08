@@ -1613,7 +1613,7 @@ struct EnergyWidget: View {
         let peak = max(1, rows.first?.impact ?? 1)
         return CareCard(title: "Apps Using Significant Energy", symbol: "waveform.path.ecg") {
             if !model.energyError.isEmpty { Text(model.energyUnavailableMessage).font(.caption).foregroundStyle(.secondary).lineLimit(3) }
-            else if rows.isEmpty { Text("No apps above the selected energy level.").font(.caption).foregroundStyle(.secondary) }
+            else if rows.isEmpty { EmptyState(symbol: "waveform.path.ecg", message: "No apps above the selected energy level.") }
             ForEach(rows) { row in
                 HStack(spacing: 8) {
                     if let icon = row.icon { Image(nsImage: icon).resizable().frame(width: 16, height: 16) } else { Image(systemName: "gearshape").frame(width: 16) }

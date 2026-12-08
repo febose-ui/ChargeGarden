@@ -682,6 +682,7 @@ struct InsightsPage: View {
     // when nothing on the model itself changed.
     @ObservedObject private var history: TelemetryHistory
     @ObservedObject private var daily: DailyStatsStore
+    @Environment(\.colorScheme) private var colorScheme
     @State private var deadline = Date().addingTimeInterval(8 * 3600)
     @State private var exportRange: TelemetryExportRange = .day
     @State private var exportMessage = ""
@@ -726,27 +727,34 @@ struct InsightsPage: View {
                 Text("From \(String(format: "%.1f", recorded)) h of recorded readings. Time at high charge — not cycle count — is what ages a battery; the sailing band and a lower limit keep this number down.")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
-                Text("No readings recorded in the last day yet. The insight fills in as ChargeGarden runs.").font(.caption).foregroundStyle(.secondary)
+                EmptyState(symbol: "bolt.horizontal", message: "No readings recorded in the last day yet.", hint: "The insight fills in as ChargeGarden runs.")
             }
             Divider()
             Text("Sessions (last day, newest first)").font(.subheadline.weight(.semibold))
             let list = Array(InsightsMath.sessions(history.points, now: now).prefix(6))
             if list.isEmpty {
-                Text("No charging session recorded yet.").font(.caption).foregroundStyle(.secondary)
+                EmptyState(symbol: "bolt.horizontal", message: "No charging session recorded yet.")
             } else {
-                ForEach(Array(list)) { session in
-                    HStack {
-                        Image(systemName: session.end == nil ? "bolt.fill" : "bolt")
-                            .font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
-                            .frame(width: 18, height: 18)
-                            .background(LinearGradient(colors: [Hue.charge, Hue.deep(Hue.charge)], startPoint: .top, endPoint: .bottom), in: Circle())
-                            .opacity(session.end == nil ? 1 : 0.7)
-                            .accessibilityHidden(true)
-                        Text(Self.timeRange(session)).monospacedDigit()
-                        Spacer()
-                        if let gained = session.gainedPercent { Text((gained >= 0 ? "+" : "") + "\(Int(gained))%").monospacedDigit().foregroundStyle(model.accentColor) }
-                        if let watts = session.averageChargeWatts { Text(String(format: "%.0f W", watts)).monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 38, alignment: .trailing) }
-                    }.font(.callout)
+                VStack(spacing: 0) {
+                    ForEach(Array(list.enumerated()), id: \.element.id) { index, session in
+                        HStack {
+                            Image(systemName: session.end == nil ? "bolt.fill" : "bolt")
+                                .font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                                .frame(width: 18, height: 18)
+                                .background(LinearGradient(colors: [Hue.charge, Hue.deep(Hue.charge)], startPoint: .top, endPoint: .bottom), in: Circle())
+                                .opacity(session.end == nil ? 1 : 0.7)
+                                .accessibilityHidden(true)
+                            Text(Self.timeRange(session)).monospacedDigit()
+                            Spacer()
+                            if let gained = session.gainedPercent { Text((gained >= 0 ? "+" : "") + "\(Int(gained))%").monospacedDigit().foregroundStyle(model.accentColor) }
+                            if let watts = session.averageChargeWatts { Text(String(format: "%.0f W", watts)).monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 38, alignment: .trailing) }
+                        }
+                        .font(.callout)
+                        .padding(.vertical, 5)
+                        if index < list.count - 1 {
+                            Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1).padding(.leading, 26)
+                        }
+                    }
                 }
             }
         }

@@ -336,9 +336,18 @@ struct OnboardingView: View {
                             height: 22,
                             compact: false
                         )
-                        Label("Hold a custom charge limit with Sailing & Heat Protection", systemImage: "battery.75percent").font(.caption).foregroundStyle(.secondary)
-                        Label("Automate limits, calibration, and Low Power Mode via Schedules & Shortcuts", systemImage: "calendar.badge.clock").font(.caption).foregroundStyle(.secondary)
-                        Label("Keep sleep, MagSafe LED, and live power telemetry under your control", systemImage: "bolt.horizontal").font(.caption).foregroundStyle(.secondary)
+                        HStack(spacing: DS.Space.s) {
+                            SymbolTile(symbol: "battery.75percent", size: 20, color: Hue.charge)
+                            Text("Hold a custom charge limit with Sailing & Heat Protection").font(.caption).foregroundStyle(.secondary)
+                        }
+                        HStack(spacing: DS.Space.s) {
+                            SymbolTile(symbol: "calendar.badge.clock", size: 20, color: Hue.automation)
+                            Text("Automate limits, calibration, and Low Power Mode via Schedules & Shortcuts").font(.caption).foregroundStyle(.secondary)
+                        }
+                        HStack(spacing: DS.Space.s) {
+                            SymbolTile(symbol: "bolt.horizontal", size: 20, color: Hue.power)
+                            Text("Keep sleep, MagSafe LED, and live power telemetry under your control").font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                     .padding(14)
                     .background(Color.accentColor.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))

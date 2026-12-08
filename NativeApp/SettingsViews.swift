@@ -19,7 +19,7 @@ struct AutomationSettings: View {
                 Spacer()
                 Button("Add task") { editing = ScheduledTask() }
             }
-            if model.state.schedules.isEmpty { Text("No tasks yet. Try a weekday charge target or a monthly calibration.").font(.caption).foregroundStyle(.secondary) }
+            if model.state.schedules.isEmpty { EmptyState(symbol: "calendar.badge.clock", message: "No tasks yet.", hint: "Try a weekday charge target or a monthly calibration.") }
             ForEach(model.state.schedules) { task in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
@@ -70,7 +70,7 @@ struct AutomationSettings: View {
         }
         if section == "all" || section == "schedule" {
         CareCard(title: "Task history", symbol: "clock.arrow.circlepath") {
-            if model.state.history.isEmpty { Text("Completed actions and errors will appear here.").font(.caption).foregroundStyle(.secondary) }
+            if model.state.history.isEmpty { EmptyState(symbol: "clock.arrow.circlepath", message: "Completed actions and errors will appear here.") }
             ForEach(Array(model.state.history.prefix(showAllHistory ? 100 : 8))) { item in
                 HStack(alignment: .top) {
                     Image(systemName: item.success ? "checkmark.circle" : "exclamationmark.circle").foregroundStyle(item.success ? model.accentColor : .orange)

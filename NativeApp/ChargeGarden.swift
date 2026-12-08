@@ -306,6 +306,40 @@ struct CareCard<Content: View>: View {
     }
 }
 
+/// What a card or list shows when it has no data yet: the card's symbol as a tinted badge,
+/// the message and an optional hint inside a quiet inset well. First-run and empty screens are
+/// part of the product, not leftover captions, so every "nothing yet" shares one look. The
+/// badge is decorative — the text carries the meaning — and stays out of the accessibility tree.
+struct EmptyState: View {
+    var symbol: String
+    var message: String
+    var hint: String? = nil
+    @Environment(\.cardHue) private var cardHue
+    @Environment(\.cardAccent) private var cardAccent
+    @Environment(\.colorScheme) private var colorScheme
+    var body: some View {
+        let dark = colorScheme == .dark
+        let hue = cardHue ?? cardAccent
+        let badge = Contrast.tinted(hue, alpha: Contrast.tileAlpha, context: cardHue, dark: dark)
+        HStack(alignment: .center, spacing: DS.Space.m) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Contrast.ink(hue, on: badge, dark: dark).color)
+                .frame(width: 30, height: 30)
+                .background(badge.color, in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(message).font(.callout).fixedSize(horizontal: false, vertical: true)
+                if let hint { Text(hint).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(DS.Space.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(DS.insetFill(dark: dark), in: RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous))
+    }
+}
+
 /// Label/value rows with hairline separators: the shared look of every spec table.
 struct SpecRows: View {
     var rows: [(String, String)]
