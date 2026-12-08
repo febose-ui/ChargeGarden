@@ -94,4 +94,22 @@ import AppKit
     let historyFile = temp.appendingPathComponent("telemetry.json")
     let history = TelemetryHistory(file: historyFile)
     expect(history.runtimeEstimate(snapshot: BatterySnapshot(), averagingMinutes: 0).unavailable == .noBatteryReading, "runtime estimate needs a reading")
+
+    // Large histories are bounded to the same compact shape on load, and a truncated tail keeps
+    // complete rows rather than discarding the file. These are pure disposable-file checks.
+    let loadNow = Date()
+    let largeRows = (0..<5000).map { index in
+        TelemetryPoint(time: loadNow.addingTimeInterval(Double(index - 4999) * 60), percent: 50, temperature: nil, batteryWatts: -5, systemWatts: nil, health: nil, cycles: nil, plugged: false)
+    }
+    let largeData = try! JSONEncoder().encode(largeRows)
+    let started = ProcessInfo.processInfo.systemUptime
+    let bounded = TelemetryHistory.savedPoints(from: largeData, now: loadNow)
+    let loadElapsed = ProcessInfo.processInfo.systemUptime - started
+    expect(bounded.count <= 2200 && bounded.count > 1300 && loadElapsed < 0.2, "large telemetry history load stays bounded and fast")
+    var truncated = String(data: largeData, encoding: .utf8)!
+    truncated.removeLast(37)
+    let salvaged = TelemetryHistory.savedPoints(from: Data(truncated.utf8), now: loadNow)
+    expect(!salvaged.isEmpty && salvaged.count >= bounded.count - 1, "truncated telemetry tail salvages complete rows")
+    let corruptMiddle = Data((String(data: largeData, encoding: .utf8)!.replacingOccurrences(of: "\"percent\":50", with: "\"percent\":bad", options: [], range: nil)).utf8)
+    expect(TelemetryHistory.savedPoints(from: corruptMiddle, now: loadNow).isEmpty, "corruption inside telemetry rows is not guessed")
 }
