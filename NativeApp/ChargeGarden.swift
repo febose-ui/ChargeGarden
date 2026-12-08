@@ -399,3 +399,35 @@ struct MasonryLayout: Layout {
         return (frames, bottoms.max() ?? 0)
     }
 }
+
+/// A labelled progress bar toward a fixed count, for things that are still being collected.
+struct CollectingProgress: View {
+    var label: String
+    var done: Int
+    var total: Int
+    var color: Color
+    @Environment(\.colorScheme) private var colorScheme
+    var body: some View {
+        let fraction = total > 0 ? min(1, max(0, Double(done) / Double(total))) : 0
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(label).font(.caption.weight(.medium))
+                Spacer(minLength: DS.Space.s)
+                Text("\(min(done, total)) of \(total) days").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(DS.insetFill(dark: colorScheme == .dark))
+                    Capsule()
+                        .fill(LinearGradient(colors: [color, Hue.deep(color)], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: fraction > 0 ? max(6, proxy.size.width * fraction) : 0)
+                }
+            }
+            .frame(height: 6)
+            .accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue("\(min(done, total)) of \(total) days collected")
+    }
+}

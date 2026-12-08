@@ -709,12 +709,20 @@ struct InsightsPage: View {
             let exposure = InsightsMath.exposure(history.points, limit: chargeLimit, now: now)
             if let exposure {
                 let recorded = exposure.recordedHours
-                Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 6) {
-                    GridRow { Text("Plugged in").foregroundStyle(.secondary); Text(String(format: "%.1f h", exposure.hoursPlugged)).monospacedDigit().contentTransition(.numericText()) }
-                    GridRow { Text("On battery").foregroundStyle(.secondary); Text(String(format: "%.1f h", exposure.hoursOnBattery)).monospacedDigit().contentTransition(.numericText()) }
-                    GridRow { Text("At or above \(Int(chargeLimit.rounded()))%").foregroundStyle(.secondary); Text(String(format: "%.1f h", exposure.hoursAtOrAboveLimit)).monospacedDigit().contentTransition(.numericText()) }
-                    GridRow { Text("Average level").foregroundStyle(.secondary); Text(String(format: "%.0f%%", exposure.averageLevel)).monospacedDigit().contentTransition(.numericText()) }
-                }.font(.callout)
+                let tiles = [
+                    StatTile(label: "Plugged in", value: String(format: "%.1f h", exposure.hoursPlugged), detail: nil, symbol: "powerplug.fill", color: Hue.adapter),
+                    StatTile(label: "On battery", value: String(format: "%.1f h", exposure.hoursOnBattery), detail: nil, symbol: "battery.75percent", color: Hue.time),
+                    StatTile(label: "At or above \(Int(chargeLimit.rounded()))%", value: String(format: "%.1f h", exposure.hoursAtOrAboveLimit), detail: nil, symbol: "arrow.up.to.line", color: Hue.heat),
+                    StatTile(label: "Average level", value: String(format: "%.0f%%", exposure.averageLevel), detail: nil, symbol: "percent", color: Hue.charge)
+                ]
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: DS.Space.s) { ForEach(0..<tiles.count, id: \.self) { tiles[$0].frame(minWidth: 130) } }
+                    Grid(horizontalSpacing: DS.Space.s, verticalSpacing: DS.Space.s) {
+                        GridRow { tiles[0]; tiles[1] }
+                        GridRow { tiles[2]; tiles[3] }
+                    }
+                }
+                ExposureSplitBar(plugged: exposure.hoursPlugged, battery: exposure.hoursOnBattery, high: exposure.hoursAtOrAboveLimit)
                 Text("From \(String(format: "%.1f", recorded)) h of recorded readings. Time at high charge — not cycle count — is what ages a battery; the sailing band and a lower limit keep this number down.")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
@@ -728,6 +736,12 @@ struct InsightsPage: View {
             } else {
                 ForEach(Array(list)) { session in
                     HStack {
+                        Image(systemName: session.end == nil ? "bolt.fill" : "bolt")
+                            .font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                            .frame(width: 18, height: 18)
+                            .background(LinearGradient(colors: [Hue.charge, Hue.deep(Hue.charge)], startPoint: .top, endPoint: .bottom), in: Circle())
+                            .opacity(session.end == nil ? 1 : 0.7)
+                            .accessibilityHidden(true)
                         Text(Self.timeRange(session)).monospacedDigit()
                         Spacer()
                         if let gained = session.gainedPercent { Text((gained >= 0 ? "+" : "") + "\(Int(gained))%").monospacedDigit().foregroundStyle(model.accentColor) }
@@ -763,7 +777,12 @@ struct InsightsPage: View {
             if let date = capacity.dateAt80Percent {
                 Text(String(format: "Recent decline: %.0f mAh/day. At that rate the battery reaches 80%% of design around %@. A trend from your recent rates, not a guarantee — wear is not linear.", capacity.mAhPerDay, date.formatted(date: .abbreviated, time: .omitted))).font(.caption).foregroundStyle(.secondary)
             } else if let reason = capacity.reason {
-                Text(reason + " " + capacityDetail(entries)).font(.caption).foregroundStyle(.secondary)
+                if let progress = Self.collecting(reason) {
+                    CollectingProgress(label: "Capacity trend", done: progress.done, total: progress.total, color: Hue.health)
+                    Text(capacityDetail(entries)).font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text(reason + " " + capacityDetail(entries)).font(.caption).foregroundStyle(.secondary)
+                }
             }
             let cycles = InsightsMath.cycleTrend(entries, now: Date())
             let latestCycles = entries.last(where: { $0.measuredCycles != nil })?.measuredCycles
@@ -771,7 +790,12 @@ struct InsightsPage: View {
                 Text(String(format: "Cycles: %d (rate %.2f/day) — the next 100-cycle milestone lands around %@.", latestCycles ?? 0, cycles.cyclesPerDay, date.formatted(date: .abbreviated, time: .omitted))).font(.caption).foregroundStyle(.secondary)
             } else if let reason = cycles.reason {
                 let liveCycles = model.battery.cycleCountReported ? String(model.battery.cycles) : "not recorded yet"
-                Text(reason + " Cycles: " + (latestCycles.map(String.init) ?? liveCycles) + ".").font(.caption).foregroundStyle(.secondary)
+                if let progress = Self.collecting(reason) {
+                    CollectingProgress(label: "Cycle trend", done: progress.done, total: progress.total, color: Hue.cycles)
+                    Text("Cycles: " + (latestCycles.map(String.init) ?? liveCycles) + ".").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text(reason + " Cycles: " + (latestCycles.map(String.init) ?? liveCycles) + ".").font(.caption).foregroundStyle(.secondary)
+                }
             }
             let partial = entries.filter(\.isPartial)
             if let latest = partial.last {
@@ -779,6 +803,15 @@ struct InsightsPage: View {
                     .font(.caption2).foregroundStyle(.secondary)
             }
         }
+    }
+
+    /// Reads "Collecting — N of M measured days." back into numbers for a progress bar;
+    /// any other reason stays a sentence.
+    static func collecting(_ reason: String) -> (done: Int, total: Int)? {
+        guard reason.hasPrefix("Collecting") else { return nil }
+        let numbers = reason.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+        guard numbers.count == 2, numbers[1] > 0 else { return nil }
+        return (numbers[0], numbers[1])
     }
 
     private func capacityDetail(_ entries: [DailyStat]) -> String {
@@ -857,6 +890,48 @@ struct InsightsPage: View {
             exportMessage = InsightsMath.telemetryExportMessage(.saved(url.lastPathComponent))
         } catch {
             exportMessage = InsightsMath.telemetryExportMessage(.failed(error.localizedDescription))
+        }
+    }
+}
+
+/// Plugged-in against on-battery time as one split bar, with the time at or above the limit
+/// marked inside the plugged-in share. Hours that were not recorded are not drawn.
+struct ExposureSplitBar: View {
+    var plugged: Double
+    var battery: Double
+    var high: Double
+    @Environment(\.colorScheme) private var colorScheme
+    var body: some View {
+        let total = max(plugged + battery, 0.0001)
+        VStack(alignment: .leading, spacing: 6) {
+            GeometryReader { proxy in
+                let width = proxy.size.width
+                let pluggedWidth = width * plugged / total
+                HStack(spacing: plugged > 0 && battery > 0 ? 2 : 0) {
+                    ZStack(alignment: .trailing) {
+                        Rectangle().fill(LinearGradient(colors: [Hue.adapter, Hue.deep(Hue.adapter)], startPoint: .top, endPoint: .bottom))
+                        Rectangle().fill(Hue.heat.opacity(0.85)).frame(width: min(pluggedWidth, width * min(high, plugged) / total))
+                    }
+                    .frame(width: max(0, pluggedWidth - (plugged > 0 && battery > 0 ? 1 : 0)))
+                    Rectangle().fill(LinearGradient(colors: [Hue.time, Hue.deep(Hue.time)], startPoint: .top, endPoint: .bottom))
+                }
+                .clipShape(Capsule())
+                .background(Capsule().fill(DS.insetFill(dark: colorScheme == .dark)))
+            }
+            .frame(height: 8)
+            HStack(spacing: DS.Space.m) {
+                legend("Plugged in", Hue.adapter)
+                legend("At or above limit", Hue.heat)
+                legend("On battery", Hue.time)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(String(format: "Plugged in %.1f hours, of which %.1f at or above the limit; on battery %.1f hours", plugged, high, battery))
+    }
+    private func legend(_ title: String, _ color: Color) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(color).frame(width: 7, height: 7)
+            Text(title).font(.caption2).foregroundStyle(.secondary)
         }
     }
 }
