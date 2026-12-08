@@ -1,6 +1,7 @@
 # Claims
 | Agent | Files | Since |
 |---|---|---|
+| Claude | branch ui/layout-polish-dec08: NativeApp/*.swift, scripts/headless-checks/*, NativeApp/Backend/pkg/daemon/*, docs, AGENTS.md | 2026-12-08 12:11 |
 
 # Handoff log
 - Codex: Added `index.html`, 85 vendored assets, dependency-free `server.mjs`, package scripts and README. Reference: AlDente pricing page.
@@ -360,3 +361,6 @@
 - Claude (2026-12-08 11:20): Finished and committed the colour pass, plus polish. `PillButtonStyle` (coloured capsule actions; icons dropped at small size), coloured 50/80/100 presets (`ChargePreset.symbol/color`), ring tinted by `stateHue` in the hero (`ChargeRing(tint:)`), switches tinted by card colour (`SettingsSwitch` reads `cardHue`), and a section-colour glow behind each page header. Supersedes the 11:07 "uncommitted" entry.
 - Verified, nothing on screen: full-source typecheck clean; `build-app.sh` OK; `check-headless.sh` all passed; 35 `docs/snapshots/` rendered offscreen from synthetic data (fake helper, 0 write attempts). **`check-native.sh` NOT run**: the user asked that nothing run on their screen, and it hosts windows plus a menu-bar item. The last native run, 1302 passed, predates both colour passes.
 - Open: run `scripts/check-native.sh` when the user is away from the Mac. Colours in a key window (switch tint, hover borders) were not checked on screen.
+- Claude (2026-12-08 11:32): UI polish pass 3, uncommitted. `MasonryLayout` + `CollectingProgress` + ruled `SettingsSwitchRow` + card-tinted `PillButtonStyle()` (colour optional; destructive = red) in `ChargeGarden.swift`; dashboard grid → masonry, ring glow, `HeroSectionLabel` in `Widgets.swift`; node-style `PowerFlowBar` (`FlowNode`/`FlowConnector`, narrow falls back to old row) in `PowerFlow.swift`; Charging Today tiles + `ExposureSplitBar`, Health Trend progress bars in `Insights.swift`; settings pages get `.buttonStyle(PillButtonStyle())` in `ReferenceLayout.swift`. FEATURES/README updated, 35 snapshots refreshed.
+- Verified, nothing on screen: `build-app.sh` built; `check-headless.sh` "All harness checks passed"; all 14 pages + popover rendered offscreen in both themes from synthetic data, fake helper 0 writes. **`check-native.sh` NOT run** (user asked for nothing on screen); last native pass predates all three UI passes.
+- Open: run `scripts/check-native.sh` when the user is away; commit when asked.
