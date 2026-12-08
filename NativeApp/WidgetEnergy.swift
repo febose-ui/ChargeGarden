@@ -1,0 +1,92 @@
+import SwiftUI
+import Charts
+import AppKit
+
+struct EnergyWidget: View {
+    @ObservedObject var model: BatteryModel
+    @State private var hovered: Int32?
+    var body: some View {
+        let rows = EnergyUsage.rows(model.energyApps, threshold: model.state.preferences.energyUsageThreshold, includeBackground: model.state.preferences.includeBackground)
+        let peak = max(1, rows.first?.impact ?? 1)
+        return CareCard(title: "Apps Using Significant Energy", symbol: "waveform.path.ecg") {
+            if !model.energyError.isEmpty { Text(model.energyUnavailableMessage).font(.caption).foregroundStyle(.secondary).lineLimit(3) }
+            else if rows.isEmpty { EmptyState(symbol: "waveform.path.ecg", message: "No apps above the selected energy level.") }
+            ForEach(rows) { row in
+                HStack(spacing: 8) {
+                    if let icon = row.icon { Image(nsImage: icon).resizable().frame(width: 16, height: 16) } else { Image(systemName: "gearshape").frame(width: 16) }
+                    Text(row.name).lineLimit(1)
+                    Spacer()
+                    LevelBar(fraction: min(1, row.impact / peak), color: model.accentColor, height: 4,
+                             label: "\(row.name), \(EnergyUsage.label(row.impact)) energy impact")
+                        .frame(width: 56)
+                    if hovered == row.pid && row.canQuit {
+                        Button("Quit") { NSRunningApplication(processIdentifier: row.pid)?.terminate() }.controlSize(.small)
+                    } else { Text(EnergyUsage.label(row.impact)).foregroundStyle(.secondary) }
+                }.font(.caption).frame(height: 20).contentShape(Rectangle())
+                .onHover { inside in hovered = inside ? row.pid : (hovered == row.pid ? nil : hovered) }
+            }
+            Text("Measured energy impact (macOS powermetrics), averaged over recent samples.").font(.caption2).foregroundStyle(.secondary)
+        }.onAppear { model.widgetAppeared("activity") }.onDisappear { model.widgetDisappeared("activity") }
+    }
+}
+
+struct EnergyApp: Equatable, Identifiable {
+    var pid: Int32; var name: String; var impact: Double; var regular: Bool
+    var id: Int32 { pid }
+}
+
+extension BatteryModel {
+    /// The model's initial energy error tells the user to install the helper before it has ever
+    /// sampled. Once a helper is connected that line is misleading, so present an honest message
+    /// here. This is presentation only — it never changes persisted model state.
+    var energyUnavailableMessage: String {
+        guard gardenReady else { return "Install the helper to measure energy usage." }
+        if !helperCurrent { return "Update the helper to measure energy usage." }
+        if energyError.hasPrefix("Energy sampler unavailable") { return energyError }
+        return "Energy measurement isn't available right now."
+    }
+}
+
+
+enum EnergyUsage {
+    /// Energy-impact levels (per second, as powermetrics reports them) for "Show Apps Above".
+    /// Medium is the default and is where macOS's own battery menu starts listing apps.
+    static func threshold(_ level: String) -> Double { level == "low" ? 5 : level == "high" ? 100 : 20 }
+    static func label(_ impact: Double) -> String { impact >= 100 ? "High" : impact >= 20 ? "Medium" : "Low" }
+    struct Row: Identifiable { var pid: Int32; var name: String; var impact: Double; var canQuit: Bool; var icon: NSImage?; var id: Int32 { pid } }
+    private static var iconCache: [Int32: (name: String, icon: NSImage?)] = [:]
+    private static func cachedIcon(pid: Int32, name: String) -> NSImage? {
+        if let entry = iconCache[pid], entry.name == name { return entry.icon }
+        let icon = NSRunningApplication(processIdentifier: pid)?.icon
+        if iconCache.count > 48 { iconCache.removeAll(keepingCapacity: true) }
+        iconCache[pid] = (name, icon)
+        return icon
+    }
+    static func rows(_ apps: [EnergyApp], threshold level: String, includeBackground: Bool) -> [Row] {
+        let minimum = threshold(level)
+        let selfPID = ProcessInfo.processInfo.processIdentifier
+        return apps.filter { $0.impact >= minimum && ($0.regular || includeBackground) }.sorted { $0.impact > $1.impact }.prefix(8).map { app in
+            Row(pid: app.pid, name: app.name, impact: app.impact, canQuit: app.regular && app.pid != selfPID, icon: cachedIcon(pid: app.pid, name: app.name))
+        }
+    }
+    /// Groups per-process samples under the app responsible for them and smooths each app's value
+    /// with the previous reading, so one busy second doesn't make an app jump in and out of the list.
+    static func group(_ processes: [EnergyProcess], previous: [EnergyApp], responsible: (Int32) -> Int32, apps: [Int32: (name: String, regular: Bool)]) -> [EnergyApp] {
+        var totals: [Int32: Double] = [:], names: [Int32: String] = [:]
+        for p in processes {
+            let owner = responsible(p.pid)
+            let key = apps[owner] != nil ? owner : p.pid
+            totals[key, default: 0] += p.impact
+            if names[key] == nil { names[key] = apps[key]?.name ?? (key == p.pid ? p.name : nil) }
+        }
+        let before = Dictionary(previous.map { ($0.pid, $0.impact) }, uniquingKeysWith: { a, _ in a })
+        return totals.map { pid, impact in
+            let smoothed = before[pid].map { ($0 + impact) / 2 } ?? impact
+            return EnergyApp(pid: pid, name: names[pid] ?? "Process \(pid)", impact: smoothed, regular: apps[pid]?.regular ?? false)
+        }
+    }
+    private typealias Responsible = @convention(c) (pid_t) -> pid_t
+    private static let responsibleFunction: Responsible? = dlsym(dlopen(nil, RTLD_NOW), "responsibility_get_pid_responsible_for_pid").map { unsafeBitCast($0, to: Responsible.self) }
+    static func responsiblePID(_ pid: Int32) -> Int32 { let owner = responsibleFunction?(pid) ?? pid; return owner > 0 ? owner : pid }
+}
+/// Sleep Control (spec section 19): prevent sleep on demand for a chosen time.
