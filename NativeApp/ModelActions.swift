@@ -7,38 +7,38 @@ import ServiceManagement
 
 extension BatteryModel {
     func perform(_ request: AutomationRequest) async throws {
-        guard !busy else { throw AutomationError.command("Another charging operation is running. Try again shortly.") }
+        guard !busy else { throw AutomationError.command(AppText.ActionCopy.anotherChargingOperation) }
         guard ready else { throw AutomationError.helperUnavailable }
         guard !request.action.needsTarget || (20...100).contains(request.target) else { throw AutomationError.invalidTarget }
-        if request.action.needsTarget && !chargeLimitRange.contains(request.target) { throw AutomationError.unsupported("Enable Allow Charge Limits Below 80% in Charge Control first.") }
+        if request.action.needsTarget && !chargeLimitRange.contains(request.target) { throw AutomationError.unsupported(AppText.ActionCopy.enableChargeLimitsBelow80First) }
         let power = polling ? await refreshBatteryReadout(background: false) : battery
-        guard !busy else { throw AutomationError.command("Another charging operation is running. Try again shortly.") }
+        guard !busy else { throw AutomationError.command(AppText.ActionCopy.anotherChargingOperation) }
         guard ready else { throw AutomationError.helperUnavailable }
         switch request.action {
         case .topUp:
-            if calibrationActive { throw blocked("Top Up Not Possible", "Top Up isn't possible while Calibration Mode is running. Stop Calibration Mode before starting Top Up.") }
-            if !power.physicalAdapter { throw blocked("Top Up Not Possible", "Top Up is only possible when the power adapter is connected.") }
+            if calibrationActive { throw blocked(AppText.ActionCopy.topUpNotPossible, AppText.ActionCopy.topUpDuringCalibration) }
+            if !power.physicalAdapter { throw blocked(AppText.ActionCopy.topUpNotPossible, AppText.ActionCopy.topUpNeedsAdapter) }
         case .discharge:
             // "Discharge to" a level at or above the current one just sets the limit (the Mac charges toward it).
             if case .setLimit(let target) = ChargePolicy.dischargePlan(target: request.target, percent: power.percent) {
                 return try await perform(.init(action: .setLimit, target: target))
             }
-            if !power.physicalAdapter { throw blocked("Discharge Not Possible", "Discharge is only possible when the power adapter is connected.") }
+            if !power.physicalAdapter { throw blocked(AppText.ActionCopy.dischargeNotPossible, AppText.ActionCopy.dischargeNeedsAdapter) }
         case .pause:
             // Spec: Pause Charging sets the charge limit to the current battery percentage.
             return try await perform(.init(action: .setLimit, target: ChargePolicy.pauseTarget(percent: power.percent)))
         case .calibration:
-            if !power.physicalAdapter { throw blocked("Calibration Not Possible", "Calibration Mode is only available when the power adapter is connected.") }
+            if !power.physicalAdapter { throw blocked(AppText.ActionCopy.calibrationNotPossible, AppText.ActionCopy.calibrationNeedsAdapter) }
         default: break
         }
-        if (request.action == .highPowerOn || request.action == .highPowerOff) && powerModes["highSupported"] as? Bool == false { throw AutomationError.unsupported("High Power Mode isn't available on this Mac.") }
-        if request.action == .lowPowerOn || request.action == .lowPowerOff, !lowPowerSupported { throw AutomationError.unsupported("Low Power Mode isn't available on this Mac.") }
-        if careValues["systemOverride"] as? Bool == true && !request.action.leavesChargingAlone { throw AutomationError.unsupported("macOS automatic calibration currently owns charging.") }
-        if calibrationActive && !request.action.leavesChargingAlone { throw AutomationError.unsupported("Finish or cancel calibration before changing charge modes.") }
+        if (request.action == .highPowerOn || request.action == .highPowerOff) && powerModes["highSupported"] as? Bool == false { throw AutomationError.unsupported(AppText.ActionCopy.highPowerUnavailable) }
+        if request.action == .lowPowerOn || request.action == .lowPowerOff, !lowPowerSupported { throw AutomationError.unsupported(AppText.ActionCopy.lowPowerUnavailable) }
+        if careValues["systemOverride"] as? Bool == true && !request.action.leavesChargingAlone { throw AutomationError.unsupported(AppText.ActionCopy.macOSCalibrationOwnsCharging) }
+        if calibrationActive && !request.action.leavesChargingAlone { throw AutomationError.unsupported(AppText.ActionCopy.finishCalibrationBeforeModes) }
         busy = true; defer { busy = false }
         switch request.action {
         case .setLimit:
-            guard capabilities.chargingControl else { throw AutomationError.unsupported("This firmware does not expose charge control.") }
+            guard capabilities.chargingControl else { throw AutomationError.unsupported(AppText.ActionCopy.firmwareNoChargeControl) }
             try requireGarden()
             _ = try await backend.request("/garden", payload: ["action": "target", "target": request.target])
             state.preferences.target = request.target; persist()
@@ -46,16 +46,16 @@ extension BatteryModel {
             try requireGarden(); _ = try await backend.request("/garden", payload: ["action": "topup"])
         case .pause: break // handled above as a limit change
         case .stopCharging:
-            try requireGarden(); guard directControl else { throw AutomationError.unsupported("Stopping charging directly is unavailable on this firmware.") }
+            try requireGarden(); guard directControl else { throw AutomationError.unsupported(AppText.ActionCopy.firmwareNoDirectStop) }
             _ = try await backend.request("/garden", payload: ["action": "pause"])
         case .resume:
             try requireGarden(); _ = try await backend.request("/garden", payload: ["action": "cancel"])
         case .discharge:
-            try requireGarden(); guard capabilities.adapterControl else { throw AutomationError.unsupported("This firmware does not support adapter control.") }
+            try requireGarden(); guard capabilities.adapterControl else { throw AutomationError.unsupported(AppText.ActionCopy.firmwareNoAdapterControl) }
             _ = try await backend.request("/garden", payload: ["action": "target", "target": request.target, "discharge": true])
             state.preferences.target = request.target; persist()
         case .calibration:
-            guard capabilities.calibration else { throw AutomationError.unsupported("Calibration is unavailable on this hardware.") }
+            guard capabilities.calibration else { throw AutomationError.unsupported(AppText.ActionCopy.calibrationUnavailableHardware) }
             if gardenReady { _ = try await backend.request("/garden", payload: ["action": "cancel"]) }
             _ = try await backend.cli(["calibration", "start"])
         case .lowPowerOn, .lowPowerOff, .highPowerOn, .highPowerOff:
@@ -64,13 +64,13 @@ extension BatteryModel {
             _ = try await backend.request("/garden/power", payload: ["source": "both", "mode": mode])
         case .ledGreen, .ledOrange, .ledBlink, .ledOff, .ledAutomatic:
             try requireHelper(version: 4)
-            guard capabilities.magSafeLED else { throw AutomationError.unsupported("This Mac has no MagSafe LED ChargeGarden can control.") }
+            guard capabilities.magSafeLED else { throw AutomationError.unsupported(AppText.ActionCopy.noControllableMagSafeLED) }
             _ = try await backend.request("/garden", payload: ["ledOverride": request.action.ledColor ?? ""])
         }
     }
     func requireGarden() throws { if !gardenReady { throw AutomationError.helperUnavailable } }
     func requireHelper(version: Int) throws {
-        guard ready, (care?.version ?? 0) >= version else { throw AutomationError.unsupported("This needs the updated charging helper. Use Update helper… in the dashboard first.") }
+        guard ready, (care?.version ?? 0) >= version else { throw AutomationError.unsupported(AppText.ActionCopy.updatedHelperNeeded) }
     }
     @discardableResult
     func run(_ request: AutomationRequest) async -> String? {
@@ -78,7 +78,7 @@ extension BatteryModel {
         do {
             try await perform(request)
             failure = nil
-            message = request.action.title + " requested."
+            message = AppText.ActionCopy.requested(action: request.action.title)
         } catch {
             failure = error.localizedDescription
             message = error.localizedDescription
@@ -89,14 +89,14 @@ extension BatteryModel {
     }
     @discardableResult
     func changeCare(_ values: [String: Any]) async -> String? {
-        guard !busy else { return "Another charging operation is running. Try again shortly." }
+        guard !busy else { return AppText.ActionCopy.anotherChargingOperation }
         busy = true
         let failure: String?
         do {
             try requireGarden()
             _ = try await backend.request("/garden", payload: values)
             failure = nil
-            message = "Battery-care settings saved."
+            message = AppText.ActionCopy.batteryCareSettingsSaved
         } catch {
             failure = error.localizedDescription
             message = error.localizedDescription
@@ -107,7 +107,7 @@ extension BatteryModel {
     }
     func backendSetting(_ arguments: [String]) async {
         guard ready && !busy else { return }; busy = true
-        do { _ = try await backend.cli(arguments); message = "Setting applied." }
+        do { _ = try await backend.cli(arguments); message = AppText.ActionCopy.settingApplied }
         catch { message = error.localizedDescription }
         busy = false; await refresh()
     }
@@ -146,28 +146,28 @@ extension BatteryModel {
             else { state.schedules[index].enabled = false }
             // Advance before execution, so reentrant ticks and restarts cannot run the same occurrence twice.
             persist()
-            if missed && !task.catchUp { log(task.name, "Missed occurrence skipped. Enable catch-up to run missed tasks after waking.", success: false); continue }
-            do { try await perform(.init(action: task.action, target: task.target)); log(task.name, "Completed", success: true) }
+            if missed && !task.catchUp { log(task.name, AppText.ActionCopy.missedOccurrenceSkipped, success: false); continue }
+            do { try await perform(.init(action: task.action, target: task.target)); log(task.name, AppText.ActionCopy.completed, success: true) }
             catch { log(task.name, error.localizedDescription, success: false) }
         }
     }
     func toggleLogin(_ enabled: Bool) {
         do { if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }; loginEnabled = SMAppService.mainApp.status == .enabled }
-        catch { message = "Login item: " + error.localizedDescription }
+        catch { message = AppText.ActionCopy.loginItem(error.localizedDescription) }
     }
     func install() async {
         guard !busy else { return }
         let competing = NSWorkspace.shared.runningApplications.first { $0.bundleURL?.lastPathComponent == "AlDente.app" }
-        if competing != nil { message = "Quit AlDente before installing ChargeGarden's charging helper so the two apps do not compete over charging."; return }
+        if competing != nil { message = AppText.ActionCopy.quitAlDenteBeforeInstall; return }
         let installed = LiveBackend.installed
         let plist = "/Library/LaunchDaemons/cc.chlc.batt.plist"
         if FileManager.default.fileExists(atPath: plist) {
             let data = (try? Data(contentsOf: URL(fileURLWithPath: plist))) ?? Data()
             let object = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any]
             let arguments = object?["ProgramArguments"] as? [String] ?? []
-            guard arguments.first == installed else { message = "An existing batt installation belongs to another app. It was left untouched; remove or configure that installation before setting up ChargeGarden."; return }
+            guard arguments.first == installed else { message = AppText.ActionCopy.foreignBattInstallation; return }
         }
-        guard let source = Bundle.main.path(forResource: "batt", ofType: nil) else { message = "The bundled helper is missing. Rebuild the app."; return }
+        guard let source = Bundle.main.path(forResource: "batt", ofType: nil) else { message = AppText.ActionCopy.bundledHelperMissing; return }
         let freshInstall = !FileManager.default.fileExists(atPath: installed)
         busy = true
         func quote(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
@@ -192,9 +192,9 @@ extension BatteryModel {
                 if helperCurrent { break }
                 try? await Task.sleep(nanoseconds: 250_000_000)
             }
-            if !helperCurrent { message = "Setup ran, but the expected helper did not connect. Check the diagnostic report." }
-            else if freshInstall { await run(.init(action: .setLimit, target: state.preferences.target)); Notifier.post("Helper Installed", "The charging helper was installed and ChargeGarden now manages your \(state.preferences.target)% limit.") }
-            else { message = "Charging helper updated and connected." }
-        } else { message = "Setup did not complete: " + String(result.output.suffix(900)) }
+            if !helperCurrent { message = AppText.ActionCopy.expectedHelperDidNotConnect }
+            else if freshInstall { await run(.init(action: .setLimit, target: state.preferences.target)); Notifier.post(AppText.ActionCopy.helperInstalledTitle, AppText.ActionCopy.helperInstalledBody(target: state.preferences.target)) }
+            else { message = AppText.ActionCopy.helperUpdatedConnected }
+        } else { message = AppText.ActionCopy.setupDidNotComplete(String(result.output.suffix(900))) }
     }
 }

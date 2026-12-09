@@ -75,11 +75,11 @@ enum UnixSocketHTTP {
         }
     }
     private static func failure(_ what: String) -> AutomationError {
-        AutomationError.command("Helper socket \(what): " + String(cString: strerror(errno)))
+        AutomationError.command(AppText.ActionCopy.helperSocket(operation: what, error: String(cString: strerror(errno))))
     }
     private static func perform(socket path: String, method: String, endpoint: String, body: Data?, timeout: Double) throws -> Response {
         let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
-        guard fd >= 0 else { throw failure("unavailable") }
+        guard fd >= 0 else { throw failure(AppText.ActionCopy.helperSocketUnavailable) }
         defer { close(fd) }
         var noSigPipe: Int32 = 1
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
@@ -89,11 +89,11 @@ enum UnixSocketHTTP {
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
         let pathBytes = Array(path.utf8)
-        guard pathBytes.count < MemoryLayout.size(ofValue: address.sun_path) else { throw AutomationError.command("Helper socket path is too long.") }
+        guard pathBytes.count < MemoryLayout.size(ofValue: address.sun_path) else { throw AutomationError.command(AppText.ActionCopy.helperSocketPathTooLong) }
         withUnsafeMutableBytes(of: &address.sun_path) { raw in raw.copyBytes(from: pathBytes); raw[pathBytes.count] = 0 }
         address.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
         let connected = withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } }
-        guard connected == 0 else { throw failure("connection failed") }
+        guard connected == 0 else { throw failure(AppText.ActionCopy.helperSocketConnectionFailed) }
         var request = Data("\(method) \(endpoint) HTTP/1.0\r\nHost: localhost\r\nConnection: close\r\nAccept: application/json\r\n".utf8)
         if let body { request += Data("Content-Type: application/json\r\nContent-Length: \(body.count)\r\n".utf8) }
         request += Data("\r\n".utf8)
@@ -102,7 +102,7 @@ enum UnixSocketHTTP {
             var offset = 0
             while offset < raw.count {
                 let sent = Darwin.send(fd, raw.baseAddress! + offset, raw.count - offset, 0)
-                if sent < 0 { if errno == EINTR { continue }; throw failure("write failed") }
+                if sent < 0 { if errno == EINTR { continue }; throw failure(AppText.ActionCopy.helperSocketWriteFailed) }
                 offset += sent
             }
         }
@@ -111,18 +111,18 @@ enum UnixSocketHTTP {
         while true {
             let count = recv(fd, &scratch, scratch.count, 0)
             if count == 0 { break }
-            if count < 0 { if errno == EINTR { continue }; throw failure(errno == EAGAIN ? "timed out" : "read failed") }
+            if count < 0 { if errno == EINTR { continue }; throw failure(errno == EAGAIN ? AppText.ActionCopy.helperSocketTimedOut : AppText.ActionCopy.helperSocketReadFailed) }
             response.append(scratch, count: count)
-            if response.count > 32 << 20 { throw AutomationError.command("Helper response is too large.") }
+            if response.count > 32 << 20 { throw AutomationError.command(AppText.ActionCopy.helperResponseTooLarge) }
         }
         return try parse(response)
     }
     static func parse(_ response: Data) throws -> Response {
-        guard let split = response.range(of: Data("\r\n\r\n".utf8)) else { throw AutomationError.command("Helper returned an incomplete response.") }
+        guard let split = response.range(of: Data("\r\n\r\n".utf8)) else { throw AutomationError.command(AppText.ActionCopy.helperIncompleteResponse) }
         let head = String(decoding: response[..<split.lowerBound], as: UTF8.self)
         let lines = head.components(separatedBy: "\r\n")
         let statusParts = lines.first?.split(separator: " ") ?? []
-        guard statusParts.count >= 2, let status = Int(statusParts[1]) else { throw AutomationError.command("Helper returned an invalid status line.") }
+        guard statusParts.count >= 2, let status = Int(statusParts[1]) else { throw AutomationError.command(AppText.ActionCopy.helperInvalidStatusLine) }
         var body = Data(response[split.upperBound...])
         if lines.dropFirst().contains(where: { $0.lowercased().hasPrefix("transfer-encoding:") && $0.lowercased().contains("chunked") }) { body = try dechunk(body) }
         return Response(status: status, body: body)
@@ -133,10 +133,10 @@ enum UnixSocketHTTP {
         while index < data.endIndex {
             guard let line = data.range(of: crlf, in: index..<data.endIndex) else { break }
             let sizeText = String(decoding: data[index..<line.lowerBound], as: UTF8.self).split(separator: ";").first.map(String.init) ?? ""
-            guard let size = Int(sizeText.trimmingCharacters(in: .whitespaces), radix: 16) else { throw AutomationError.command("Helper returned an invalid chunked response.") }
+            guard let size = Int(sizeText.trimmingCharacters(in: .whitespaces), radix: 16) else { throw AutomationError.command(AppText.ActionCopy.helperInvalidChunkedResponse) }
             if size == 0 { break }
             let start = line.upperBound, end = start + size
-            guard end <= data.endIndex else { throw AutomationError.command("Helper returned a truncated response.") }
+            guard end <= data.endIndex else { throw AutomationError.command(AppText.ActionCopy.helperTruncatedResponse) }
             output.append(data[start..<end]); index = min(data.endIndex, end + 2)
         }
         return output

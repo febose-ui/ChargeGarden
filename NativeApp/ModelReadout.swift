@@ -24,12 +24,12 @@ enum DiagnosticsReport {
 extension BatteryModel {
     func setPowerMode(_ mode: String, source: String) async {
         guard gardenReady && !busy else { return }; busy = true
-        do { _ = try await backend.request("/garden/power", payload: ["source": source, "mode": mode]); message = "Energy mode updated."; lastActivityRead = .distantPast }
+        do { _ = try await backend.request("/garden/power", payload: ["source": source, "mode": mode]); message = AppText.ActionCopy.energyModeUpdated; lastActivityRead = .distantPast }
         catch { message = error.localizedDescription }
         busy = false; await refresh()
     }
     func setLowPowerPolicy(_ policy: LowPowerPolicy) async {
-        do { try await applyEnergyPolicy(policy.rawValue, high: false); message = "Low Power Mode: " + policy.title + "."; lastActivityRead = .distantPast }
+        do { try await applyEnergyPolicy(policy.rawValue, high: false); message = AppText.ActionCopy.lowPowerPolicy(policy.title); lastActivityRead = .distantPast }
         catch { message = error.localizedDescription }
         await refresh()
     }
@@ -38,14 +38,14 @@ extension BatteryModel {
         if enabled && state.preferences.sleepOnUnplug {
             let reading = await refreshBatteryReadout(background: false)
             if !reading.physicalAdapter {
-                message = blocked("Prevent Sleep isn't available while unplugged", "\"Re-enable Sleep when Unplugged\" is turned on, so sleep can't be prevented manually while the charger is disconnected.").localizedDescription
+                message = blocked(AppText.ActionCopy.preventSleepUnpluggedTitle, AppText.ActionCopy.preventSleepUnpluggedDetail).localizedDescription
                 return
             }
         }
         busy = true
         do {
             _ = try await backend.request("/garden/sleep", payload: ["enabled": enabled, "threshold": state.preferences.sleepBatteryThreshold, "onUnplug": state.preferences.sleepOnUnplug, "minutes": enabled ? (minutes ?? state.preferences.manualSleepDurationMinutes) : 0])
-            message = enabled ? "Manual sleep prevention enabled." : "Normal sleep restored."
+            message = enabled ? AppText.ActionCopy.manualSleepPreventionEnabled : AppText.ActionCopy.normalSleepRestored
         } catch { message = error.localizedDescription }
         busy = false; await refresh()
     }
@@ -92,19 +92,19 @@ extension BatteryModel {
         let panel = NSSavePanel(); panel.nameFieldStringValue = "ChargeGarden-Diagnostics.txt"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let report = DiagnosticsReport.make(osVersion: ProcessInfo.processInfo.operatingSystemVersionString, percent: battery.percent, temperature: temperatureText, details: details)
-        do { try report.write(to: url, atomically: true, encoding: .utf8); message = "Diagnostics saved." } catch { message = error.localizedDescription }
+        do { try report.write(to: url, atomically: true, encoding: .utf8); message = AppText.ActionCopy.diagnosticsSaved } catch { message = error.localizedDescription }
     }
     func backupSettings() {
         let panel = NSSavePanel(); panel.nameFieldStringValue = "ChargeGarden-Settings.json"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try StateStore(url: url).save(state, explicitlyReplacing: true); message = "Settings backup saved." } catch { message = error.localizedDescription }
+        do { try StateStore(url: url).save(state, explicitlyReplacing: true); message = AppText.ActionCopy.settingsBackupSaved } catch { message = error.localizedDescription }
     }
     func restoreSettings() {
         let panel = NSOpenPanel(); panel.canChooseDirectories = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try replaceSettings(StateStore(url: url).load(), backupExtension: "before-restore")
-            message = "Settings restored. Hardware controls are unchanged until applied."
-        } catch { message = "Settings were not restored: " + error.localizedDescription }
+            message = AppText.ActionCopy.settingsRestored
+        } catch { message = AppText.ActionCopy.settingsNotRestored(error.localizedDescription) }
     }
 }

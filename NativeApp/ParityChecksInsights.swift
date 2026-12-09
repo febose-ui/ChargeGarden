@@ -318,7 +318,7 @@ exportMessage = InsightsMath.telemetryExportMessage(.cancelled)
 check(exportMessage.isEmpty, "A cancelled Save panel clears the previous success instead of leaving a stale file name")
 check(InsightsMath.telemetryExportMessage(.failed("disk full")) == "Could not save: disk full", "A failed write keeps its reason")
 check(TelemetryExportCopy.preview(count: 1, range: .oneHour) == "1 raw sample in the last 1 hour — no chart thinning."
-      && TelemetryExportCopy.preview(count: 1440, range: .day) == "1440 raw samples in the last 24 hours — no chart thinning."
+      && TelemetryExportCopy.preview(count: 1440, range: .day) == "1,440 raw samples in the last 24 hours — no chart thinning."
       && TelemetryExportCopy.empty(range: .fifteenMinutes) == "No recorded samples in the last 15 minutes. Nothing will be exported."
       && TelemetryExportCopy.pickerLabel == "Telemetry export range" && TelemetryExportCopy.exportHint.contains("raw sample") && TelemetryExportCopy.exportHint.contains("Save panel"),
       "The card preview, empty state and accessibility labels describe the raw export honestly")

@@ -42,8 +42,8 @@ import SwiftUI
                     typealias LockScreen = @convention(c) () -> Int32
                     _ = unsafeBitCast(pointer, to: LockScreen.self)()
                     model.log("Lock Screen", "Locked because the lid closed while ChargeGarden kept the Mac awake.", success: true)
-                } else { model.message = "Screen lock is unavailable on this macOS version." }
-            } else { model.message = "Screen lock framework is unavailable." }
+                } else { model.message = AppText.ActionCopy.screenLockUnavailableVersion }
+            } else { model.message = AppText.ActionCopy.screenLockFrameworkUnavailable }
         }
         previousLidClosed = closed
     }

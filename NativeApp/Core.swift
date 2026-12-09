@@ -6,22 +6,22 @@ enum CareAction: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .setLimit: return "Set charge limit"
-        case .topUp: return "Top up to 100%"
-        case .pause: return "Pause charging (limit = current %)"
-        case .resume: return "Start charging / cancel Top Up or Discharge"
-        case .stopCharging: return "Stop charging"
-        case .discharge: return "Discharge to"
-        case .calibration: return "Start calibration"
-        case .lowPowerOn: return "Enable Low Power Mode"
-        case .lowPowerOff: return "Disable Low Power Mode"
-        case .highPowerOn: return "Enable High Power Mode"
-        case .highPowerOff: return "Disable High Power Mode"
-        case .ledGreen: return "Set MagSafe LED: Green"
-        case .ledOrange: return "Set MagSafe LED: Orange"
-        case .ledBlink: return "Set MagSafe LED: Orange (blinking)"
-        case .ledOff: return "Set MagSafe LED: Off"
-        case .ledAutomatic: return "Set MagSafe LED: back to automatic"
+        case .setLimit: return CopyText.tr("Set charge limit")
+        case .topUp: return CopyText.tr("Top up to 100%")
+        case .pause: return CopyText.tr("Pause charging (limit = current %)")
+        case .resume: return CopyText.tr("Start charging / cancel Top Up or Discharge")
+        case .stopCharging: return CopyText.tr("Stop charging")
+        case .discharge: return CopyText.tr("Discharge to")
+        case .calibration: return CopyText.tr("Start calibration")
+        case .lowPowerOn: return CopyText.tr("Enable Low Power Mode")
+        case .lowPowerOff: return CopyText.tr("Disable Low Power Mode")
+        case .highPowerOn: return CopyText.tr("Enable High Power Mode")
+        case .highPowerOff: return CopyText.tr("Disable High Power Mode")
+        case .ledGreen: return CopyText.tr("Set MagSafe LED: Green")
+        case .ledOrange: return CopyText.tr("Set MagSafe LED: Orange")
+        case .ledBlink: return CopyText.tr("Set MagSafe LED: Orange (blinking)")
+        case .ledOff: return CopyText.tr("Set MagSafe LED: Off")
+        case .ledAutomatic: return CopyText.tr("Set MagSafe LED: back to automatic")
         }
     }
     var needsTarget: Bool { self == .setLimit || self == .discharge }
@@ -47,11 +47,21 @@ enum CareAction: String, Codable, CaseIterable, Identifiable {
 enum RepeatRule: String, CaseIterable, Codable, Identifiable {
     case once, daily, weekdays, weekly, fortnightly, monthly, yearly
     var id: String { rawValue }
-    var title: String { self == .fortnightly ? "Every 2 weeks" : self == .once ? "Don't repeat" : rawValue.capitalized }
+    var title: String {
+        switch self {
+        case .once: return CopyText.tr("Don't repeat")
+        case .daily: return CopyText.tr("Daily")
+        case .weekdays: return CopyText.tr("Weekdays")
+        case .weekly: return CopyText.tr("Weekly")
+        case .fortnightly: return CopyText.tr("Every 2 weeks")
+        case .monthly: return CopyText.tr("Monthly")
+        case .yearly: return CopyText.tr("Yearly")
+        }
+    }
 }
 struct ScheduledTask: Codable, Identifiable, Equatable {
     var id = UUID()
-    var name = "Charge limit"
+    var name = CopyText.tr("Charge limit")
     var action = CareAction.setLimit
     var target = 80
     var start = Date().addingTimeInterval(3600)
@@ -62,7 +72,7 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
     var catchUp = false
     /// One compact action line for schedule rows, URL previews and tests.
     var actionSummary: String {
-        action.title + (action.needsTarget ? " · \(target)%" : "")
+        action.title + (action.needsTarget ? " · " + DisplayFormat.percent(Double(target)) : "")
     }
     /// The repeat rule as a person reads it, including the selected weekdays for a weekly task.
     var repeatSummary: String {
@@ -71,9 +81,9 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
         let names = selected.compactMap { day in
             (1...7).contains(day) ? Calendar.current.shortWeekdaySymbols[day - 1] : nil
         }
-        return names.isEmpty ? repeatRule.title : "Weekly · " + names.joined(separator: ", ")
+        return names.isEmpty ? repeatRule.title : CopyText.format("Weekly · {days}", values: ["days": names.joined(separator: ", ")])
     }
-    var catchUpSummary: String { catchUp ? "Catches up once" : "Skips missed runs" }
+    var catchUpSummary: String { catchUp ? CopyText.tr("Catches up once") : CopyText.tr("Skips missed runs") }
     func next(after date: Date, calendar: Calendar = .current) -> Date? {
         let time = calendar.dateComponents([.hour, .minute], from: start)
         switch repeatRule {
@@ -185,7 +195,7 @@ struct StateStore {
     func load() throws -> SavedState {
         guard FileManager.default.fileExists(atPath: url.path) else { return SavedState() }
         let savedData = try Data(contentsOf: url)
-        guard var saved = try JSONSerialization.jsonObject(with: savedData) as? [String: Any] else { throw AutomationError.command("Settings file is not a dictionary.") }
+        guard var saved = try JSONSerialization.jsonObject(with: savedData) as? [String: Any] else { throw AutomationError.command(CopyText.tr("Settings file is not a dictionary.")) }
         var preferences = Self.defaultPreferences
         for (key, value) in saved["preferences"] as? [String: Any] ?? [:] { preferences[key] = value }
         let oldPreferences = saved["preferences"] as? [String: Any] ?? [:]
@@ -241,7 +251,7 @@ struct StateStore {
         if !explicitlyReplacing {
             do { _ = try load() }
             catch {
-                throw AutomationError.command("The existing settings file could not be read and was preserved. Restore a backup or reset Settings to replace it.")
+                throw AutomationError.command(CopyText.tr("The existing settings file could not be read and was preserved. Restore a backup or reset Settings to replace it."))
             }
         }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -272,9 +282,9 @@ enum AutomationError: LocalizedError {
     case invalidURL, invalidTarget, helperUnavailable, unsupported(String), command(String)
     var errorDescription: String? {
         switch self {
-        case .invalidURL: return "Invalid ChargeGarden automation URL."
-        case .invalidTarget: return "Charge targets must be between 20 and 100 percent."
-        case .helperUnavailable: return "Install or update the charging helper first."
+        case .invalidURL: return AppText.ActionCopy.invalidAutomationURL
+        case .invalidTarget: return AppText.ActionCopy.invalidTarget
+        case .helperUnavailable: return AppText.ActionCopy.installOrUpdateHelperFirst
         case .unsupported(let value), .command(let value): return value
         }
     }

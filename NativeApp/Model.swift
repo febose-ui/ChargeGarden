@@ -214,7 +214,7 @@ enum HelperConnectionMessage: Equatable {
             .flatMap { try? String(contentsOf: $0, encoding: .utf8) }?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         do { state = try store.load() }
-        catch { message = "Saved settings could not be read: \(error.localizedDescription). The original file has been preserved." }
+        catch { message = AppText.ActionCopy.savedSettingsUnreadable(error.localizedDescription) }
         CopyText.setPreference(state.preferences.copyLanguage)
         guard startPolling else { return }
         polling = true

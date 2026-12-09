@@ -5,7 +5,7 @@ import ServiceManagement
 extension BatteryModel {
     func applyEnergyMode(_ mode: String, source: String) async throws {
         guard gardenReady else { throw AutomationError.helperUnavailable }
-        guard !busy else { throw AutomationError.command("Another operation is running.") }
+        guard !busy else { throw AutomationError.command(AppText.ActionCopy.anotherOperation) }
         busy = true; defer { busy = false }
         _ = try await backend.request("/garden/power", payload: ["source": source, "mode": mode])
     }
@@ -16,7 +16,7 @@ extension BatteryModel {
         }
 
         guard gardenReady else { throw AutomationError.helperUnavailable }
-        guard !busy else { throw AutomationError.command("Another operation is running.") }
+        guard !busy else { throw AutomationError.command(AppText.ActionCopy.anotherOperation) }
         busy = true
         defer { busy = false }
 
@@ -24,7 +24,7 @@ extension BatteryModel {
         guard let modes = try JSONSerialization.jsonObject(with: snapshot) as? [String: Any],
               let batteryMode = modes["battery"] as? String,
               let adapterMode = modes["adapter"] as? String else {
-            throw AutomationError.command("The helper did not report both power modes.")
+            throw AutomationError.command(AppText.ActionCopy.helperDidNotReportPowerModes)
         }
         let changes = [
             (source: "battery", original: batteryMode, mode: policy == "battery" ? enabledMode : "automatic"),
@@ -39,10 +39,12 @@ extension BatteryModel {
             for change in changes {
                 do {
                     _ = try await backend.request("/garden/power", payload: ["source": change.source, "mode": change.original])
-                } catch { failedSources.append(change.source) }
+                } catch { failedSources.append(change.source == "battery" ? AppText.ActionCopy.powerSourceBattery : AppText.ActionCopy.powerSourceAdapter) }
             }
             if !failedSources.isEmpty {
-                throw AutomationError.command(writeError.localizedDescription + " Could not restore the original power mode for " + failedSources.joined(separator: " and ") + ".")
+                let joiner = ListFormatter(); joiner.locale = CopyText.locale
+                let sources = joiner.string(from: failedSources) ?? failedSources.joined(separator: ", ")
+                throw AutomationError.command(writeError.localizedDescription + AppText.ActionCopy.couldNotRestorePowerMode(sources))
             }
             throw writeError
         }

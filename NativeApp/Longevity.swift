@@ -10,9 +10,9 @@ import Foundation
     }
 
     func applyLongevityProfile() async throws {
-        guard !busy else { throw AutomationError.command("Another operation is running.") }
-        guard ready && gardenReady && directControl && capabilities.sleepHooks else { throw AutomationError.unsupported("The longevity profile requires the current helper and direct charging/sleep controls.") }
-        guard !calibrationActive && careValues["systemOverride"] as? Bool != true else { throw AutomationError.command("Finish calibration before applying the longevity profile.") }
+        guard !busy else { throw AutomationError.command(AppText.ActionCopy.anotherOperation) }
+        guard ready && gardenReady && directControl && capabilities.sleepHooks else { throw AutomationError.unsupported(AppText.ActionCopy.longevityRequiresCurrentHelper) }
+        guard !calibrationActive && careValues["systemOverride"] as? Bool != true else { throw AutomationError.command(AppText.ActionCopy.finishCalibrationBeforeLongevity) }
         busy = true
         defer { busy = false }
         func object(_ endpoint: String) async throws -> [String: Any] {
@@ -24,12 +24,12 @@ import Foundation
               ["preventIdleSleep", "preventSystemSleep", "disableChargingPreSleep"].allSatisfy({ oldConfig[$0] is Bool }),
               ["heatEnabled", "automaticDischarge", "keepAwakeDuringDischarge"].allSatisfy({ oldCare[$0] is Bool }),
               oldCare["maxTemperature"] is NSNumber else {
-            throw AutomationError.command("Could not snapshot existing settings; nothing was changed.")
+            throw AutomationError.command(AppText.ActionCopy.couldNotSnapshotSettings)
         }
         guard !(oldCare["topUp"] as? Bool ?? false), !(oldCare["paused"] as? Bool ?? false),
               !(oldCare["ownsAdapter"] as? Bool ?? false), !(oldCare["manualSleep"] as? Bool ?? false),
               (oldCare["dischargeTarget"] as? Int ?? 0) == 0 else {
-            throw AutomationError.command("End the current Top Up, pause, discharge or manual sleep session first.")
+            throw AutomationError.command(AppText.ActionCopy.endCurrentChargingSessionFirst)
         }
         let sleepOptions = [("prevent-idle-sleep", "preventIdleSleep", false), ("prevent-system-sleep", "preventSystemSleep", false), ("disable-charging-pre-sleep", "disableChargingPreSleep", true)]
         let careKeys = ["heatEnabled", "maxTemperature", "automaticDischarge", "keepAwakeDuringDischarge"]
@@ -47,7 +47,7 @@ import Foundation
                   currentCare["automaticDischarge"] as? Bool == false,
                   currentPower["battery"] as? String == "low", currentPower["adapter"] as? String == "low",
                   sleepOptions.allSatisfy({ currentConfig[$0.1] as? Bool == $0.2 }) else {
-                throw AutomationError.command("The helper did not confirm all longevity settings.")
+                throw AutomationError.command(AppText.ActionCopy.helperDidNotConfirmLongevity)
             }
             let verifiedCare = try JSONDecoder().decode(GardenStatus.self, from: JSONSerialization.data(withJSONObject: currentCare))
             var updated = state
@@ -74,12 +74,12 @@ import Foundation
             }
             await restore("battery power mode") { _ = try await self.backend.request("/garden/power", payload: ["source": "battery", "mode": oldBatteryMode]) }
             await restore("adapter power mode") { _ = try await self.backend.request("/garden/power", payload: ["source": "adapter", "mode": oldAdapterMode]) }
-            throw AutomationError.command(failure + (rollbackErrors.isEmpty ? " Previous hardware settings restored." : " Some settings could not be restored: " + rollbackErrors.joined(separator: "; ")))
+            throw AutomationError.command(failure + (rollbackErrors.isEmpty ? AppText.ActionCopy.previousHardwareSettingsRestored : AppText.ActionCopy.someSettingsNotRestored(rollbackErrors.joined(separator: "; "))))
         }
     }
 
     func enableLongevityProfile() async {
-        do { try await applyLongevityProfile(); message = "Longevity profile applied: 50% target, 45–50% sailing, 35 °C heat protection, Low Power Mode."; log("Longevity profile", message, success: true) }
+        do { try await applyLongevityProfile(); message = AppText.ActionCopy.longevityProfileApplied; log("Longevity profile", message, success: true) }
         catch { message = error.localizedDescription; log("Longevity profile", message, success: false) }
         await refresh()
     }

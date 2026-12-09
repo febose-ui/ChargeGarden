@@ -182,7 +182,7 @@ extension Date {
 /// "Indicate Charge Limit" switch and an LED Setting of Normal / Off During Sleep / Always Off.
 enum MagSafeSettings {
     enum LEDSetting: String, CaseIterable { case normal, offDuringSleep, alwaysOff
-        var title: String { self == .normal ? "Normal" : self == .offDuringSleep ? "Off During Sleep" : "Always Off" }
+        var title: String { self == .normal ? CopyText.tr("Normal") : self == .offDuringSleep ? CopyText.tr("Off During Sleep") : CopyText.tr("Always Off") }
     }
     /// The `batt magsafe-led` argument for a combination of the two controls.
     static func helperMode(indicate: Bool, setting: LEDSetting) -> String {
@@ -199,7 +199,14 @@ enum MagSafeSettings {
 /// Low Power Mode on Macs without High Power Mode (spec: one setting with four choices).
 enum LowPowerPolicy: String, CaseIterable {
     case never, always, battery, adapter
-    var title: String { [.never: "Always Off", .always: "Always On", .battery: "Only on Battery", .adapter: "Only on Power Adapter"][self]! }
+    var title: String {
+        switch self {
+        case .never: return CopyText.tr("Always Off")
+        case .always: return CopyText.tr("Always On")
+        case .battery: return CopyText.tr("Only on Battery")
+        case .adapter: return CopyText.tr("Only on Power Adapter")
+        }
+    }
     /// Reads the policy back from the per-source modes macOS stores.
     static func from(battery: String?, adapter: String?) -> LowPowerPolicy {
         switch (battery == "low", adapter == "low") {

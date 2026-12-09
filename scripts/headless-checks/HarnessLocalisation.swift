@@ -36,7 +36,7 @@ import Foundation
             continue
         }
         collectPattern("CopyText\\.(?:tr|format)\\(\"((?:[^\"\\\\]|\\\\.)*)\"", in: text, into: &keys)
-        collectPattern("\"(\\{count\\} days?[^\"\\n]+)\"", in: text, into: &keys)
+        collectPattern("\"(\\{count\\} (?:days?|raw samples?|daily rows?)[^\"\\n]+)\"", in: text, into: &keys)
         collectPattern("(?:titleKey|detailKey): \"((?:[^\"\\\\]|\\\\.)*)\"", in: text, into: &keys)
     }
     expect(keys.count == PortugueseCopy.table.count, "localisation: every referenced key is translated exactly once (referenced \(keys.count), table \(PortugueseCopy.table.count))")
@@ -121,5 +121,11 @@ import Foundation
     expect(PopoverCatalog.title("status") != englishWidget, "live language: popover catalogue copy follows the preference")
     expect(NavSection.all.first { $0.id == "dashboard" }?.title != englishNav, "live language: navigation copy follows the preference")
     expect(LimitEnforcementCopy.detail != englishMissing, "live language: helper-missing copy follows the preference")
+    expect(CareAction.topUp.title == "Carregar até 100%", "live language: automation action titles follow the preference")
+    expect(AutomationError.invalidTarget.errorDescription == "Os destinos de carga devem estar entre 20 e 100 por cento.", "live language: automation errors follow the preference")
+    expect(TelemetryExportCopy.preview(count: 1, range: .oneHour) == "1 amostra em bruto no intervalo de 1 hora — sem redução do gráfico.", "live language: telemetry export previews follow the preference")
+    expect(TelemetryExportCopy.dailyCount([DailyStat(day: "2026-12-09", health: 90, capacity: 3700, cycles: 669, designCapacity: 4629)]) == "1 linha diária registada.", "live language: telemetry daily counts follow the preference")
+    expect(AppText.ActionCopy.lowPowerPolicy(LowPowerPolicy.always.title) == "Modo de baixo consumo: Sempre ligado.", "live language: action result composition localises interpolated policy names")
+    expect(AppText.ActionCopy.helperSocket(operation: AppText.ActionCopy.helperSocketTimedOut, error: "I/O") == "Socket do auxiliar — tempo limite excedido: I/O", "live language: helper transport failures follow the preference")
     CopyText.setPreference("system")
 }

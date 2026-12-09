@@ -16,10 +16,10 @@ enum TelemetryExportRange: Int, CaseIterable, Identifiable {
     var minutes: Int { rawValue }
     var title: String {
         switch self {
-        case .fifteenMinutes: return "15 minutes"
-        case .oneHour: return "1 hour"
-        case .sixHours: return "6 hours"
-        case .day: return "24 hours"
+        case .fifteenMinutes: return CopyText.tr("15 minutes")
+        case .oneHour: return CopyText.tr("1 hour")
+        case .sixHours: return CopyText.tr("6 hours")
+        case .day: return CopyText.tr("24 hours")
         }
     }
     var shortTitle: String {
@@ -49,19 +49,27 @@ enum TelemetryExportOutcome: Equatable {
 }
 
 enum TelemetryExportCopy {
-    static let pickerLabel = "Telemetry export range"
-    static let pickerHint = "Chooses how far back the raw telemetry export goes."
-    static let exportHint = "Exports every raw sample in the selected range as CSV. Opens a Save panel."
-    static let dailyHint = "Exports one measured row per day as CSV. Opens a Save panel."
+    static var pickerLabel: String { CopyText.tr("Telemetry export range") }
+    static var pickerHint: String { CopyText.tr("Chooses how far back the raw telemetry export goes.") }
+    static var exportHint: String { CopyText.tr("Exports every raw sample in the selected range as CSV. Opens a Save panel.") }
+    static var dailyHint: String { CopyText.tr("Exports one measured row per day as CSV. Opens a Save panel.") }
 
     static func preview(count: Int, range: TelemetryExportRange) -> String {
-        "\(count) raw sample\(count == 1 ? "" : "s") in the last \(range.title) — no chart thinning."
+        let template = count == 1
+            ? "{count} raw sample in the last {range} — no chart thinning."
+            : "{count} raw samples in the last {range} — no chart thinning."
+        return CopyText.format(template, values: [
+            "count": DisplayFormat.decimal(Double(count), digits: 0, grouped: true),
+            "range": range.title
+        ])
     }
     static func empty(range: TelemetryExportRange) -> String {
-        "No recorded samples in the last \(range.title). Nothing will be exported."
+        CopyText.format("No recorded samples in the last {range}. Nothing will be exported.", values: ["range": range.title])
     }
     static func dailyCount(_ entries: [DailyStat]) -> String {
-        entries.isEmpty ? "No daily rows recorded yet." : "\(entries.count) daily row\(entries.count == 1 ? "" : "s") recorded."
+        if entries.isEmpty { return CopyText.tr("No daily rows recorded yet.") }
+        let template = entries.count == 1 ? "{count} daily row recorded." : "{count} daily rows recorded."
+        return CopyText.format(template, values: ["count": DisplayFormat.decimal(Double(entries.count), digits: 0, grouped: true)])
     }
 }
 
@@ -71,9 +79,12 @@ extension InsightsMath {
     static func telemetryExportMessage(_ outcome: TelemetryExportOutcome) -> String {
         switch outcome {
         case .cancelled: return ""
-        case .empty(let range): return "No recorded samples in the last \(range.title). Nothing was exported."
-        case .saved(let name): return "Saved " + name
-        case .failed(let reason): return "Could not save: " + reason
+        case .empty(let range):
+            return CopyText.format("No recorded samples in the last {range}. Nothing was exported.", values: ["range": range.title])
+        case .saved(let name):
+            return CopyText.format("Saved {name}", values: ["name": name])
+        case .failed(let reason):
+            return CopyText.format("Could not save: {error}", values: ["error": reason])
         }
     }
 }
