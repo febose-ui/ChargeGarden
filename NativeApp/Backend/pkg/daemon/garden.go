@@ -2,6 +2,7 @@
 package daemon
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"sync"
@@ -80,6 +81,12 @@ func saveGarden() error {
 	data, err := json.MarshalIndent(garden, "", "  ")
 	if err != nil {
 		return err
+	}
+	// Care state changes rarely while the maintain loop runs. Skip the atomic replace when the
+	// file already contains exactly this state; a hand edit or partial write still differs and is
+	// replaced normally. This avoids a filesystem write (and SSD wear) for repeated save calls.
+	if existing, readErr := os.ReadFile(gardenPath); readErr == nil && bytes.Equal(existing, data) {
+		return nil
 	}
 	if err = os.WriteFile(gardenPath+".tmp", data, 0644); err != nil {
 		return err
