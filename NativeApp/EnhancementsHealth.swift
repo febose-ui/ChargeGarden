@@ -24,6 +24,7 @@ enum BatteryHealth {
 struct BatteryHealthGauge: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.colorScheme) private var colorScheme
     @State private var appeared = false
     var body: some View {
         let raw = model.battery.maximumHealth
@@ -69,7 +70,9 @@ struct BatteryHealthGauge: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Label(available ? grade.title : AppText.EnhancementsHealth.noHealthData, systemImage: available ? grade.symbol : "questionmark.circle")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(available ? grade.color : .secondary)
+                        // Coloured small text on the card goes through the contrast-checked ink
+                        // path: the raw "good" green is a light fill colour, illegible on light cards.
+                        .foregroundStyle(available ? Contrast.ink(grade.color, on: Contrast.card(dark: colorScheme == .dark), dark: colorScheme == .dark).color : .secondary)
                     Text(cyclesReported ? AppText.EnhancementsHealth.chargeCycles(cycles) : AppText.EnhancementsHealth.chargeCyclesNotReported).font(.caption).foregroundStyle(.secondary)
                     if conditionReported { Text(AppText.EnhancementsHealth.macOSCondition(model.battery.condition)).font(.caption).foregroundStyle(.secondary) }
                     if let last = model.milestones.lastFullCharge {

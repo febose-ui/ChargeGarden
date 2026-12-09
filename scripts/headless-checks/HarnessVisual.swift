@@ -12,7 +12,10 @@ import AppKit
 
 func contrastProperties() {
     typealias RGB = Contrast.RGB
-    let accents: [Color] = [.cyan, .orange, .purple, Color(red: 0.54, green: 0.85, blue: 0.61)]
+    let accents: [Color] = [.cyan, .orange, .purple, Color(red: 0.54, green: 0.85, blue: 0.61),
+                            // Battery-health grade colours (EnhancementsHealth): the "good" green is
+                            // lighter than any accent and the worst case for coloured card text.
+                            Color(red: 0.55, green: 0.85, blue: 0.45), .green, .red]
     let colors = Hue.all + accents
     let contexts: [Color?] = [nil] + Hue.all
     var worst: [String: Double] = [:]
