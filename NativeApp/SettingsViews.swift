@@ -17,7 +17,7 @@ struct AutomationSettings: View {
         if section == "all" || section == "schedule" {
         CareCard(title: AppText.SettingsViews.schedules, symbol: "calendar.badge.clock") {
             HStack {
-                Text(AppText.SettingsViews.runBatteryActionsAtATimeThat).font(.caption).foregroundStyle(.secondary)
+                Text(AppText.SettingsViews.runBatteryActionsAtATimeThat).dsFont(style: .caption).foregroundStyle(.secondary)
                 Spacer()
                 Button(AppText.SettingsViews.addTask) { editing = ScheduledTask() }
                     .settingsSearchAnchor("schedules")
@@ -33,12 +33,12 @@ struct AutomationSettings: View {
                             Button(role: .destructive) { model.deleteSchedule(task.id) } label: { Image(systemName: "trash") }
                                 .accessibilityLabel(AppText.SettingsViews.deleteTask(task.name))
                         }
-                        Text(task.actionSummary).font(.caption).foregroundStyle(.secondary)
+                        Text(task.actionSummary).dsFont(style: .caption).foregroundStyle(.secondary)
                         HStack(spacing: 10) {
                             Label(task.repeatSummary, systemImage: "repeat")
                             Label(task.catchUpSummary, systemImage: task.catchUp ? "clock.arrow.circlepath" : "clock")
-                        }.font(.caption2).foregroundStyle(.secondary)
-                        if task.enabled { Text(AppText.SettingsViews.next + DisplayFormat.abbreviatedDateTime(task.nextRun)).font(.caption2).foregroundStyle(model.accentColor) }
+                        }.dsFont(style: .caption2).foregroundStyle(.secondary)
+                        if task.enabled { Text(AppText.SettingsViews.next + DisplayFormat.abbreviatedDateTime(task.nextRun)).dsFont(style: .caption2).foregroundStyle(model.accentColor) }
                     }.padding(.vertical, DS.Inset.rowVertical)
                     if index < model.state.schedules.count - 1 {
                         Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1)
@@ -54,12 +54,12 @@ struct AutomationSettings: View {
                 var task = ScheduledTask(); task.name = AppText.SettingsViews.biweeklyCalibration; task.action = .calibration; task.repeatRule = .fortnightly
                 editing = task
             }
-            Text(AppText.SettingsViews.tasksRunWhileTheAppIsOpen).font(.caption).foregroundStyle(.secondary)
+            Text(AppText.SettingsViews.tasksRunWhileTheAppIsOpen).dsFont(style: .caption).foregroundStyle(.secondary)
         }
         }
         if section == "all" || section == "shortcuts" {
         CareCard(title: AppText.SettingsViews.appleShortcutsAndUrlActions, symbol: "command") {
-            Text(AppText.SettingsViews.chargegardenIncludesIndividualBatteryActionsPauseTop).font(.caption).foregroundStyle(.secondary)
+            Text(AppText.SettingsViews.chargegardenIncludesIndividualBatteryActionsPauseTop).dsFont(style: .caption).foregroundStyle(.secondary)
             Picker(AppText.SettingsViews.action, selection: $shortcutAction) { ForEach(CareAction.allCases) { Text($0.title).tag($0) } }
                 .settingsSearchAnchor("shortcuts")
             if shortcutAction.needsTarget { Stepper(AppText.SettingsViews.targetPercent(shortcutTarget), value: $shortcutTarget, in: 20...100) }
@@ -88,7 +88,7 @@ struct AutomationSettings: View {
             ForEach(Array(model.state.history.prefix(showAllHistory ? 100 : 8))) { item in
                 HStack(alignment: .top) {
                     Image(systemName: item.success ? "checkmark.circle" : "exclamationmark.circle").foregroundStyle(item.success ? model.accentColor : .orange).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 3) { Text(item.title).font(.caption.bold()); Text(item.result).font(.caption).foregroundStyle(.secondary); Text(DisplayFormat.abbreviatedDateTime(item.date)).font(.caption2).foregroundStyle(.secondary) }
+                    VStack(alignment: .leading, spacing: 3) { Text(item.title).dsFont(style: .caption, weight: .bold); Text(item.result).dsFont(style: .caption).foregroundStyle(.secondary); Text(DisplayFormat.abbreviatedDateTime(item.date)).dsFont(style: .caption2).foregroundStyle(.secondary) }
                 }
             }
             HStack {
@@ -124,7 +124,7 @@ struct WeekdayToggle: View {
             if on { weekdays.remove(day) } else { weekdays.insert(day) }
         } label: {
             Text(CopyCalendar.current.shortWeekdaySymbols[day - 1])
-                .font(.caption.weight(on ? .semibold : .regular))
+                .dsFont(style: .caption, weight: on ? .semibold : .regular)
                 .foregroundStyle(on ? solid.ink.color : .primary)
                 .padding(.horizontal, DS.Space.s)
                 .padding(.vertical, DS.Inset.badge)
@@ -152,7 +152,7 @@ struct ScheduleEditor: View {
     var save: (ScheduledTask) -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text(AppText.SettingsViews.scheduledBatteryAction).font(.title2.bold())
+            Text(AppText.SettingsViews.scheduledBatteryAction).dsFont(style: .title2, weight: .bold)
             Form {
                 TextField(AppText.SettingsViews.name, text: $task.name)
                 Picker(AppText.SettingsViews.action, selection: $task.action) { ForEach(CareAction.scheduleActions(highPower: highPower) + (CareAction.scheduleActions(highPower: highPower).contains(task.action) ? [] : [task.action]), id: \.self) { Text($0.title).tag($0) } }
@@ -167,7 +167,7 @@ struct ScheduleEditor: View {
                     }
                 }
                 Toggle(AppText.SettingsViews.automaticallyCatchUpIfMissed, isOn: $task.catchUp)
-                Text(AppText.SettingsViews.chargegardenCanTActWhileTheMac).font(.caption).foregroundStyle(.secondary)
+                Text(AppText.SettingsViews.chargegardenCanTActWhileTheMac).dsFont(style: .caption).foregroundStyle(.secondary)
                 Toggle(AppText.SettingsViews.enabled, isOn: $task.enabled)
             }.formStyle(.grouped)
             HStack { Spacer(); Button(AppText.Common.cancel) { dismiss() }; Button(AppText.SettingsViews.saveTask) { if task.name.trimmingCharacters(in: .whitespaces).isEmpty { task.name = task.action.title }; save(task); dismiss() }.buttonStyle(.borderedProminent) }

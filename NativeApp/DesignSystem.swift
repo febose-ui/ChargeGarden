@@ -224,10 +224,69 @@ private struct AccessibilityScaledFont: ViewModifier {
     }
 }
 
+/// Scales a semantic text style manually on macOS. At the default text size it resolves to the
+/// semantic style itself — pixel-identical leading, weight and metrics, so nothing shifts for the
+/// vast majority of users. Only when the user actually changes text size does it switch to the
+/// measured point-size table times the type scale: the size table is NSFont.preferredFont's macOS
+/// metrics (largeTitle 26, title 22, title2 17, title3 15, headline 13 semibold, body 13,
+/// callout 12, subheadline 11, footnote/caption/caption2 10).
+private struct AccessibilityScaledStyleFont: ViewModifier {
+    var style: SwiftUI.Font.TextStyle
+    var weight: SwiftUI.Font.Weight?
+    var design: SwiftUI.Font.Design = .default
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    func body(content: Content) -> some View {
+        let scale = DS.Font.typeScale(dynamicTypeSize)
+        if scale == 1 {
+            return content.font(.system(style, design: design, weight: weight))
+        }
+        let base: CGFloat
+        var inherent: SwiftUI.Font.Weight = .regular
+        switch style {
+        case .largeTitle: base = 26
+        case .title: base = 22
+        case .title2: base = 17
+        case .title3: base = 15
+        case .headline: base = 13; inherent = .semibold
+        case .body: base = 13
+        case .callout: base = 12
+        case .subheadline: base = 11
+        case .footnote, .caption, .caption2: base = 10
+        @unknown default: base = 13
+        }
+        return content.font(DS.Font.scaled(size: base, weight: weight ?? inherent, design: design, dynamicTypeSize: dynamicTypeSize))
+    }
+}
+
 extension View {
     /// A design-token font that still honours an accessibility Dynamic Type size on macOS.
     func dsFont(size: CGFloat, weight: SwiftUI.Font.Weight = .regular, design: SwiftUI.Font.Design = .default) -> some View {
         modifier(AccessibilityScaledFont(size: size, weight: weight, design: design))
+    }
+    /// A semantic text style that still honours an accessibility Dynamic Type size on macOS.
+    /// SwiftUI's `.dsFont(style: .caption)`-family styles never scale in a macOS view — verified in the
+    /// design system above — so text using them stays frozen at the default size for exactly the
+    /// low-vision users the sizes exist for. This maps each style to its measured macOS default
+    /// point size (`NSFont.preferredFont`: largeTitle 26, title 22, title2 17, title3 15,
+    /// headline 13 semibold, body 13, callout 12, subheadline 11, footnote/caption/caption2 10)
+    /// and applies the same manual scale as `dsFont`. At the default `.large` size the result is
+    /// identical to the semantic style; at accessibility sizes it grows.
+    func dsFont(style: SwiftUI.Font.TextStyle, weight: SwiftUI.Font.Weight? = nil, design: SwiftUI.Font.Design = .default) -> some View {
+        let base: CGFloat
+        var inherent: SwiftUI.Font.Weight = .regular
+        switch style {
+        case .largeTitle: base = 26
+        case .title: base = 22
+        case .title2: base = 17
+        case .title3: base = 15
+        case .headline: base = 13; inherent = .semibold
+        case .body: base = 13
+        case .callout: base = 12
+        case .subheadline: base = 11
+        case .footnote, .caption, .caption2: base = 10
+        @unknown default: base = 13
+        }
+        return modifier(AccessibilityScaledFont(size: base, weight: weight ?? inherent, design: design))
     }
 }
 

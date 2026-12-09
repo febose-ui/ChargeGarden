@@ -131,7 +131,7 @@ struct TelemetryChart: View, Equatable {
                     RectangleMark(xStart: .value(AppText.WidgetsChartsTelemetryChart.noSamplesFrom, start), xEnd: .value(AppText.WidgetsChartsTelemetryChart.noSamplesTo, end))
                         .foregroundStyle(Color.primary.opacity(0.08))
                         .annotation(position: .overlay, alignment: .top, spacing: 2) {
-                            Text(AppText.WidgetsChartsTelemetryChart.noSamples).font(.caption2).foregroundStyle(.secondary)
+                            Text(AppText.WidgetsChartsTelemetryChart.noSamples).dsFont(style: .caption2).foregroundStyle(.secondary)
                         }
                 }
                 ForEach([inspectedSpan.start, inspectedSpan.end].compactMap { $0 }, id: \.self) { edge in
@@ -157,7 +157,7 @@ struct TelemetryChart: View, Equatable {
                         .foregroundStyle(Color.primary.opacity(0.4))
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
                         .annotation(position: .overlay, alignment: .top, spacing: 2) {
-                            Text(AppText.WidgetsChartsTelemetryChart.noReading).font(.caption2).foregroundStyle(.secondary)
+                            Text(AppText.WidgetsChartsTelemetryChart.noReading).dsFont(style: .caption2).foregroundStyle(.secondary)
                         }
                 }
             }

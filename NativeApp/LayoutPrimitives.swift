@@ -84,7 +84,7 @@ struct StatTile: View {
                 .minimumScaleFactor(0.7)
                 .contentTransition(.numericTextUnlessReduced(reduce))
             if let detail {
-                Text(detail).font(.caption2).foregroundStyle(Contrast.muted(on: background, dark: dark).color).lineLimit(1).minimumScaleFactor(0.8)
+                Text(detail).dsFont(style: .caption2).foregroundStyle(Contrast.muted(on: background, dark: dark).color).lineLimit(1).minimumScaleFactor(0.8)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -222,9 +222,9 @@ struct CollectingProgress: View {
         let fill = Contrast.readable(Contrast.RGB(color), on: background, minimum: Contrast.graphic, dark: dark)
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline) {
-                Text(label).font(.caption.weight(.medium))
+                Text(label).dsFont(style: .caption, weight: .medium)
                 Spacer(minLength: DS.Space.s)
-                Text(AppText.LayoutPrimitives.daysShown(shown: counts.shown, total: counts.total)).font(.caption.monospacedDigit())
+                Text(AppText.LayoutPrimitives.daysShown(shown: counts.shown, total: counts.total)).dsFont(style: .caption).monospacedDigit()
                     .foregroundStyle(Contrast.muted(on: background, dark: dark).color)
             }
             GeometryReader { proxy in

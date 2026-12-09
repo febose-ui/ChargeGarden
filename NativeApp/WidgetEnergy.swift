@@ -29,10 +29,10 @@ struct EnergyWidget: View {
                     if hovered == row.pid && row.canQuit {
                         Button(AppText.WidgetEnergy.quit) { NSRunningApplication(processIdentifier: row.pid)?.terminate() }.controlSize(.small)
                     } else { Text(EnergyUsage.label(row.impact)).foregroundStyle(.secondary) }
-                }.font(.caption).frame(height: 20).contentShape(Rectangle())
+                }.dsFont(style: .caption).frame(height: 20).contentShape(Rectangle())
                 .onHover { inside in hovered = inside ? row.pid : (hovered == row.pid ? nil : hovered) }
             } }
-            Text(AppText.WidgetEnergy.measuredEnergyImpactMacosPowermetricsAveragedOver).font(.caption2).foregroundStyle(.secondary)
+            Text(AppText.WidgetEnergy.measuredEnergyImpactMacosPowermetricsAveragedOver).dsFont(style: .caption2).foregroundStyle(.secondary)
         }.onAppear { model.widgetAppeared("activity") }.onDisappear { model.widgetDisappeared("activity") }
     }
 }

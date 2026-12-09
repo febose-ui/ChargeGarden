@@ -228,6 +228,7 @@ func designTokenSourceAudit() {
     var spacingOffenders: [String] = []
     var radiusOffenders: [String] = []
     var fontOffenders: [String] = []
+    var semanticFontOffenders: [String] = []
     var nonTokenSpacingCount = 0
     let exactSpacingTokens: Set<String> = ["0", "2", "4", "8", "12", "16", "24", "32"]
     for name in names where name.hasSuffix(".swift") && !name.hasPrefix("Checks") && name != "ParityChecks.swift" {
@@ -255,12 +256,18 @@ func designTokenSourceAudit() {
             if name != "ChargeGarden.swift", source.range(of: #"(?:system|dsFont)\(size:\s*\d"#, options: .regularExpression) != nil {
                 fontOffenders.append("\(name):\(index + 1)")
             }
+            // Semantic `.font(.style)` never scales with Dynamic Type on macOS (A8) — every
+            // user-visible style goes through `dsFont(style:)`, which scales manually.
+            if source.range(of: #"\.font\(\.(largeTitle|title2|title3|title|headline|body|callout|subheadline|footnote|caption2|caption)[).,]"#, options: .regularExpression) != nil {
+                semanticFontOffenders.append("\(name):\(index + 1)")
+            }
         }
     }
     expect(paddingOffenders.isEmpty, "design token audit: numeric padding remains at \(paddingOffenders.prefix(20).joined(separator: ", "))")
     expect(spacingOffenders.isEmpty, "design token audit: raw spacing values that exactly match tokens remain at \(spacingOffenders.prefix(20).joined(separator: ", "))")
     expect(radiusOffenders.isEmpty, "design token audit: numeric corner radii remain at \(radiusOffenders.prefix(20).joined(separator: ", "))")
     expect(fontOffenders.isEmpty, "design token audit: literal font sizes remain at \(fontOffenders.prefix(20).joined(separator: ", "))")
+    expect(semanticFontOffenders.isEmpty, "design token audit: unscalable semantic fonts remain at \(semanticFontOffenders.prefix(20).joined(separator: ", "))")
     // Relay4 migration left 51 component-specific non-scale values (for example 1/3/5/6/7/10/13/14/18/20).
     // This is a ratchet, not an endorsement of new values: exact token matches are always errors above,
     // and the non-scale inventory must not grow without a deliberate design-token decision.

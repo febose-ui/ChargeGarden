@@ -61,7 +61,7 @@ struct FeatureDirectory: View {
     }
     var body: some View {
         CareCard(title: AppText.FeatureDirectory.featureFinder, symbol: "list.bullet.rectangle") {
-            Text(AppText.FeatureDirectory.openAnyFeatureBelowToFindIts).font(.caption).foregroundStyle(.secondary)
+            Text(AppText.FeatureDirectory.openAnyFeatureBelowToFindIts).dsFont(style: .caption).foregroundStyle(.secondary)
             TextField(AppText.FeatureDirectory.findAFeature, text: $search).textFieldStyle(.roundedBorder)
             let matches = FeatureCatalog.matching(search)
             if matches.isEmpty { Text(AppText.FeatureDirectory.noMatchingFeatures).foregroundStyle(.secondary) }
@@ -70,12 +70,12 @@ struct FeatureDirectory: View {
                 let usable = status == AppText.FeatureDirectory.available || status.hasPrefix(AppText.FeatureDirectory.checking) || status.hasPrefix(AppText.FeatureDirectory.requires)
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
-                        Text(feature.title).font(.headline)
+                        Text(feature.title).dsFont(style: .headline)
                         Spacer()
                         Button(AppText.Common.open) { model.selectedTab = feature.page }.disabled(!usable)
                     }
-                    Text(feature.detail).font(.caption).foregroundStyle(.secondary)
-                    Text(status).font(.caption2).foregroundStyle(usable ? model.accentColor : .secondary)
+                    Text(feature.detail).dsFont(style: .caption).foregroundStyle(.secondary)
+                    Text(status).dsFont(style: .caption2).foregroundStyle(usable ? model.accentColor : .secondary)
                 }.padding(.vertical, DS.Space.s)
                 Divider()
             }

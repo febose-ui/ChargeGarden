@@ -23,7 +23,7 @@ struct CalibrationWidget: View {
         let phase = model.calibration["phase"] as? String ?? "Idle"
         let activeStep = CalibrationPhaseProgress.activeStep(for: phase)
         CareCard(title: AppText.WidgetCalibration.calibrationMode, symbol: "slider.vertical.3") {
-            Text(model.calibrationActive ? model.calibrationPhaseTitle : AppText.WidgetCalibration.chargeFullyDischargeTo10ChargeFully).font(.caption).foregroundStyle(.secondary)
+            Text(model.calibrationActive ? model.calibrationPhaseTitle : AppText.WidgetCalibration.chargeFullyDischargeTo10ChargeFully).dsFont(style: .caption).foregroundStyle(.secondary)
             if let activeStep {
                 HStack(spacing: DS.Space.xs) {
                     ForEach(Array(CalibrationPhaseProgress.labels.enumerated()), id: \.offset) { idx, label in
@@ -32,7 +32,7 @@ struct CalibrationWidget: View {
                                 .fill(idx < activeStep ? model.accentColor.opacity(0.65) : idx == activeStep ? model.accentColor : Color.primary.opacity(0.12))
                                 .frame(height: 4)
                             Text(label)
-                                .font(.caption2.weight(idx == activeStep ? .semibold : .regular).monospacedDigit())
+                                .dsFont(style: .caption2, weight: idx == activeStep ? .semibold : .regular).monospacedDigit()
                                 .foregroundStyle(idx <= activeStep ? .primary : .secondary)
                         }
                     }

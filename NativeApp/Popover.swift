@@ -199,7 +199,7 @@ struct PopoverView: View {
                                     .transition(reduce ? .opacity : .move(edge: .top).combined(with: .opacity))
                             }
                             if editing && id == "powerMode" {
-                                Picker(AppText.Common.style, selection: model.preference(\.compactPowerMode)) { Text(AppText.Common.full).tag(false); Text(AppText.Common.compact).tag(true) }.pickerStyle(.segmented).font(.caption)
+                                Picker(AppText.Common.style, selection: model.preference(\.compactPowerMode)) { Text(AppText.Common.full).tag(false); Text(AppText.Common.compact).tag(true) }.pickerStyle(.segmented).dsFont(style: .caption)
                                     .transition(reduce ? .opacity : .move(edge: .top).combined(with: .opacity))
                             }
                         }

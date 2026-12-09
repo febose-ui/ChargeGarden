@@ -275,8 +275,8 @@ struct TelemetryGraph: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            if let detail = headlineDetailText(headline) { Text(detail).font(.caption).foregroundStyle(.secondary) }
-            if let empty = headlineEmptyText(headline) { Text(empty).font(.caption).foregroundStyle(.secondary) }
+            if let detail = headlineDetailText(headline) { Text(detail).dsFont(style: .caption).foregroundStyle(.secondary) }
+            if let empty = headlineEmptyText(headline) { Text(empty).dsFont(style: .caption).foregroundStyle(.secondary) }
             let segments = Self.plotSegments(kind: kind, points: points, value: value)
             // The chart and its inspection row are one focus target. It stays in the hierarchy
             // whether or not inspection is active, so Escape or Done leaves focus on this chart
@@ -316,14 +316,14 @@ struct TelemetryGraph: View {
             }
             .accessibilityHint(window.points.isEmpty ? "" : AppText.WidgetsChartsGraph.leftAndRightArrowStepThroughRecorded)
             if let note {
-                Text(note.text).font(.caption2).foregroundStyle(.secondary)
+                Text(note.text).dsFont(style: .caption2).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel(note.accessibilityText)
             }
-            if kind == "levelGraph" { Text(systemTimeEstimateText).font(.caption).foregroundStyle(.secondary) }
+            if kind == "levelGraph" { Text(systemTimeEstimateText).dsFont(style: .caption).foregroundStyle(.secondary) }
             if kind == "powerGraph" {
-                Picker(AppText.WidgetsChartsGraph.estimate, selection: model.preference(\.remainingAverageMinutes)) { Text(AppText.WidgetsChartsGraph.current).tag(0); Text(AppText.WidgetsChartsGraph.average15M).tag(15); Text(AppText.WidgetsChartsGraph.average1H).tag(60) }.pickerStyle(.menu).font(.caption)
-                Text(runtimeEstimateText).font(.caption).foregroundStyle(.secondary)
+                Picker(AppText.WidgetsChartsGraph.estimate, selection: model.preference(\.remainingAverageMinutes)) { Text(AppText.WidgetsChartsGraph.current).tag(0); Text(AppText.WidgetsChartsGraph.average15M).tag(15); Text(AppText.WidgetsChartsGraph.average1H).tag(60) }.pickerStyle(.menu).dsFont(style: .caption)
+                Text(runtimeEstimateText).dsFont(style: .caption).foregroundStyle(.secondary)
             }
         }
         // A range change is a new window: the old anchor is dropped rather than revalidated into
@@ -333,7 +333,7 @@ struct TelemetryGraph: View {
     /// The opt-in affordance. It adds no marker or readout to the chart until the user asks.
     private func inspectionAffordance(empty: Bool) -> some View {
         Button { beginInspection(); chartFocused = true } label: {
-            Label(AppText.WidgetsChartsGraph.inspectSamples, systemImage: "magnifyingglass").font(.caption)
+            Label(AppText.WidgetsChartsGraph.inspectSamples, systemImage: "magnifyingglass").dsFont(style: .caption)
         }
         .buttonStyle(.borderless)
         .disabled(empty)

@@ -53,8 +53,8 @@ struct ChargePresetBar: View {
                                                  : AnyShapeStyle(preset.color.opacity(0.16)), in: Circle())
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: DS.Space.none) {
-                            Text(preset.title).font(.caption.weight(.bold))
-                            Text(preset.caption).font(.caption2).foregroundStyle(.secondary)
+                            Text(preset.title).dsFont(style: .caption, weight: .bold)
+                            Text(preset.caption).dsFont(style: .caption2).foregroundStyle(.secondary)
                         }
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, DS.Inset.rowVertical)

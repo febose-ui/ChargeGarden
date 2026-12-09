@@ -32,7 +32,7 @@ struct SpecificationsWidget: View {
     var body: some View {
         CareCard(title: type == "health" ? AppText.WidgetSpecifications.batteryHealth : type == "adapter" ? AppText.WidgetSpecifications.powerAdapterSpecs : AppText.WidgetSpecifications.batterySpecs, symbol: type == "health" ? "heart" : type == "adapter" ? "powerplug" : "bolt") {
             SpecRows(rows: fields)
-            if let note = cardNote { Text(note).font(.caption2).foregroundStyle(.secondary) }
+            if let note = cardNote { Text(note).dsFont(style: .caption2).foregroundStyle(.secondary) }
         }
     }
 }

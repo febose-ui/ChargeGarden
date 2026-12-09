@@ -19,8 +19,8 @@ struct PowerModeWidget: View {
                     Picker(AppText.WidgetPowerMode.lowPowerMode, selection: Binding(get: { LowPowerPolicy.from(battery: model.powerModes["battery"] as? String, adapter: model.powerModes["adapter"] as? String) }, set: { policy in Task { await model.setLowPowerPolicy(policy) } })) {
                         ForEach(LowPowerPolicy.allCases, id: \.self) { Text($0.title).tag($0) }
                     }.disabled(!model.gardenReady || model.busy || !model.lowPowerSupported)
-                    if !model.gardenReady { Text(AppText.WidgetPowerMode.installTheHelperToChangeLowPower).font(.caption2).foregroundStyle(.secondary) }
-                    else if !model.lowPowerSupported { Text(AppText.WidgetPowerMode.thisMacDoesnTSupportLowPower).font(.caption2).foregroundStyle(.secondary) }
+                    if !model.gardenReady { Text(AppText.WidgetPowerMode.installTheHelperToChangeLowPower).dsFont(style: .caption2).foregroundStyle(.secondary) }
+                    else if !model.lowPowerSupported { Text(AppText.WidgetPowerMode.thisMacDoesnTSupportLowPower).dsFont(style: .caption2).foregroundStyle(.secondary) }
                 }
             }
         }

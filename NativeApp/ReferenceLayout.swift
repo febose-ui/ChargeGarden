@@ -208,14 +208,14 @@ struct ReferenceAppView: View {
             Divider().opacity(0.6)
             if model.competingController {
                 Label(AppText.ReferenceLayout.aldenteIsAlsoRunningQuitItSo, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption).foregroundStyle(.orange).padding(.horizontal, DS.Layout.footerHorizontal)
+                    .dsFont(style: .caption).foregroundStyle(.orange).padding(.horizontal, DS.Layout.footerHorizontal)
             }
             HStack(alignment: .center, spacing: DS.Space.s) {
                 Circle()
                     .fill(model.ready ? (model.helperCurrent ? Hue.charge : Hue.heat) : Color.secondary)
                     .frame(width: 7, height: 7)
                     .accessibilityHidden(true)
-                Text(model.message).font(.caption).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
+                Text(model.message).dsFont(style: .caption).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
                 Spacer()
                 if model.busy { ProgressView().controlSize(.small) }
                 if !model.helperCurrent { Button(model.ready ? AppText.ReferenceLayout.updateHelper : AppText.ReferenceLayout.installHelper) { confirmingHelperUpdate = true }.controlSize(.small).disabled(model.busy || !model.battery.available) }
@@ -251,7 +251,7 @@ struct SidebarBrand: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(AppText.ReferenceLayout.chargegarden).font(DS.Font.cardTitle)
                 Text(BatteryReadoutCopy.percentageText(percent: model.battery.percent, available: model.battery.available) + " · " + model.statusTitle)
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .dsFont(style: .caption).foregroundStyle(.secondary).lineLimit(1)
                     .contentTransition(.numericTextUnlessReduced(reduce))
             }
         }

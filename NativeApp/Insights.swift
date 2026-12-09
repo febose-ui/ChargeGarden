@@ -57,12 +57,12 @@ struct InsightsPage: View {
                 }
                 ExposureSplitBar(plugged: exposure.hoursPlugged, battery: exposure.hoursOnBattery, high: exposure.hoursAtOrAboveLimit)
                 Text(AppText.Insights.recordedExposure(hours: recorded))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .dsFont(style: .caption).foregroundStyle(.secondary)
             } else {
                 EmptyState(symbol: "bolt.horizontal", message: AppText.Insights.noReadingsRecordedInTheLastDay, hint: AppText.Insights.theInsightFillsInAsChargegardenRuns)
             }
             Divider()
-            Text(AppText.Insights.sessionsLastDayNewestFirst).font(.subheadline.weight(.semibold))
+            Text(AppText.Insights.sessionsLastDayNewestFirst).dsFont(style: .subheadline, weight: .semibold)
             let list = Array(InsightsMath.sessions(history.points, now: now).prefix(6))
             if list.isEmpty {
                 EmptyState(symbol: "bolt.horizontal", message: AppText.Insights.noChargingSessionRecordedYet)
@@ -81,7 +81,7 @@ struct InsightsPage: View {
                             if let gained = session.gainedPercent { Text((gained >= 0 ? "+" : "") + "\(Int(gained))%").monospacedDigit().foregroundStyle(model.accentColor) }
                             if let watts = session.averageChargeWatts { Text(DisplayFormat.watts(watts, digits: 0)).monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 38, alignment: .trailing) }
                         }
-                        .font(.callout)
+                        .dsFont(style: .callout)
                         .padding(.vertical, DS.Inset.rowVertical)
                         if index < list.count - 1 {
                             Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1).padding(.leading, Self.sessionSeparatorLeading)
@@ -108,7 +108,7 @@ struct InsightsPage: View {
             } else {
                 EmptyState(symbol: "chart.line.uptrend.xyaxis", message: AppText.Insights.waitingForASecondMeasuredCapacityDay, hint: AppText.Insights.partialReadingsStayBlankAndAreNever)
             }
-            Text(AppText.Insights.capacityChange).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text(AppText.Insights.capacityChange).dsFont(style: .caption, weight: .semibold).foregroundStyle(.secondary)
             HStack(spacing: DS.Space.s) {
                 ForEach([30, 90, 365], id: \.self) { window in
                     healthWindowTile(entries, window: window)
@@ -116,32 +116,32 @@ struct InsightsPage: View {
             }
             let capacity = InsightsMath.capacityTrend(entries, now: model.now())
             if let date = capacity.dateAt80Percent {
-                Text(AppText.Insights.capacityDecline(mAhPerDay: capacity.mAhPerDay, date: date)).font(.caption).foregroundStyle(.secondary)
+                Text(AppText.Insights.capacityDecline(mAhPerDay: capacity.mAhPerDay, date: date)).dsFont(style: .caption).foregroundStyle(.secondary)
             } else if let reason = capacity.reason {
                 if let progress = Self.collecting(reason) {
                     CollectingProgress(label: AppText.Insights.capacityTrend, done: progress.done, total: progress.total, color: Hue.health)
-                    Text(capacityDetail(entries)).font(.caption).foregroundStyle(.secondary)
+                    Text(capacityDetail(entries)).dsFont(style: .caption).foregroundStyle(.secondary)
                 } else {
-                    Text(reason + " " + capacityDetail(entries)).font(.caption).foregroundStyle(.secondary)
+                    Text(reason + " " + capacityDetail(entries)).dsFont(style: .caption).foregroundStyle(.secondary)
                 }
             }
             let cycles = InsightsMath.cycleTrend(entries, now: model.now())
             let latestCycles = entries.last(where: { $0.measuredCycles != nil })?.measuredCycles
             if let date = cycles.dateNextHundred {
-                Text(AppText.Insights.cyclesMilestone(latestCycles: latestCycles ?? 0, ratePerDay: cycles.cyclesPerDay, date: date)).font(.caption).foregroundStyle(.secondary)
+                Text(AppText.Insights.cyclesMilestone(latestCycles: latestCycles ?? 0, ratePerDay: cycles.cyclesPerDay, date: date)).dsFont(style: .caption).foregroundStyle(.secondary)
             } else if let reason = cycles.reason {
                 let liveCycles = model.battery.cycleCountReported ? String(model.battery.cycles) : AppText.Insights.notRecordedYet
                 if let progress = Self.collecting(reason) {
                     CollectingProgress(label: AppText.Insights.cycleTrend, done: progress.done, total: progress.total, color: Hue.cycles)
-                    Text(AppText.Insights.cycles + (latestCycles.map(String.init) ?? liveCycles) + ".").font(.caption).foregroundStyle(.secondary)
+                    Text(AppText.Insights.cycles + (latestCycles.map(String.init) ?? liveCycles) + ".").dsFont(style: .caption).foregroundStyle(.secondary)
                 } else {
-                    Text(reason + AppText.Insights.cyclesInlinePrefix + (latestCycles.map(String.init) ?? liveCycles) + ".").font(.caption).foregroundStyle(.secondary)
+                    Text(reason + AppText.Insights.cyclesInlinePrefix + (latestCycles.map(String.init) ?? liveCycles) + ".").dsFont(style: .caption).foregroundStyle(.secondary)
                 }
             }
             let partial = entries.filter(\.isPartial)
             if let latest = partial.last {
                 Text(AppText.Insights.partialReadingDays(count: partial.count, latestDay: latest.day))
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .dsFont(style: .caption2).foregroundStyle(.secondary)
             }
         }
     }
@@ -168,13 +168,13 @@ struct InsightsPage: View {
     private func healthWindowTile(_ entries: [DailyStat], window: Int) -> some View {
         let trend = InsightsMath.healthWindowTrend(entries, windowDays: window, now: model.now())
         VStack(alignment: .leading, spacing: DS.Space.xs) {
-            Text(AppText.Insights.daysWindow(window)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text(AppText.Insights.daysWindow(window)).dsFont(style: .caption, weight: .semibold).foregroundStyle(.secondary)
             if let delta = trend.deltaMilliampHours, let percent = trend.deltaPercentOfDesign {
                 Text(AppText.Insights.capacityWindowDelta(mAh: delta, percent: percent)).font(DS.Font.popoverValue)
-                Text(AppText.Insights.measuredDaysConfidence(trend.measuredDays, confidence: confidenceCopy(trend.confidence))).font(.caption2).foregroundStyle(.secondary)
+                Text(AppText.Insights.measuredDaysConfidence(trend.measuredDays, confidence: confidenceCopy(trend.confidence))).dsFont(style: .caption2).foregroundStyle(.secondary)
             } else {
-                Text(AppText.Insights.notEnoughData).font(.caption).foregroundStyle(.secondary)
-                Text(AppText.Insights.measuredDaysConfidence(trend.measuredDays, confidence: confidenceCopy(trend.confidence))).font(.caption2).foregroundStyle(.secondary)
+                Text(AppText.Insights.notEnoughData).dsFont(style: .caption).foregroundStyle(.secondary)
+                Text(AppText.Insights.measuredDaysConfidence(trend.measuredDays, confidence: confidenceCopy(trend.confidence))).dsFont(style: .caption2).foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -200,8 +200,8 @@ struct InsightsPage: View {
                 EmptyState(symbol: "alarm", message: AppText.Insights.noMeasuredChargingRateYet, hint: AppText.Insights.plugInAndChargeForAWhile)
             } else if let rate, let plan {
                 Text(AppText.Insights.chargePlanSummary(rate: rate, neededPercent: 100 - Double(model.battery.percent), hoursNeeded: plan.hoursNeeded, start: plan.start))
-                    .font(.caption).foregroundStyle(.secondary)
-                if !plan.meetsDeadline { Text(AppText.Insights.startingNowStillMissesThatTimeThe).font(.caption).foregroundStyle(.orange) }
+                    .dsFont(style: .caption).foregroundStyle(.secondary)
+                if !plan.meetsDeadline { Text(AppText.Insights.startingNowStillMissesThatTimeThe).dsFont(style: .caption).foregroundStyle(.orange) }
                 Button(AppText.Insights.scheduleOneShotTopUp) {
                     var task = ScheduledTask()
                     task.name = AppText.Insights.topUpBefore + DisplayFormat.abbreviatedDateTime(deadline)
@@ -212,12 +212,12 @@ struct InsightsPage: View {
                     model.message = AppText.Insights.scheduledTopUpAt + DisplayFormat.abbreviatedDateTime(plan.start) + AppText.Insights.itChargesTo100AndHoldsUntil
                     model.selectedTab = "schedule"
                 }.disabled(!model.ready || model.busy || model.calibrationActive)
-                Text(AppText.Insights.topUpReturnsLimit(chargeLimit)).font(.caption2).foregroundStyle(.secondary)
+                Text(AppText.Insights.topUpReturnsLimit(chargeLimit)).dsFont(style: .caption2).foregroundStyle(.secondary)
             } else {
                 // A measured rate exists but no plan could be made — a deadline in the past
                 // (the picker's range clamps new choices, but a page left open across midnight
                 // keeps its old value). Never a silent dead end.
-                Text(AppText.Insights.thatTimeHasAlreadyPassedPickA).font(.caption).foregroundStyle(.secondary)
+                Text(AppText.Insights.thatTimeHasAlreadyPassedPickA).dsFont(style: .caption).foregroundStyle(.secondary)
             }
         }
     }
@@ -352,7 +352,7 @@ struct ExposureSplitBar: View {
             RoundedRectangle(cornerRadius: DS.Radius.micro).fill(color)
                 .overlay { if striped { Stripes().stroke(Color.white.opacity(0.6), lineWidth: 1).clipShape(RoundedRectangle(cornerRadius: DS.Radius.micro)) } }
                 .frame(width: 10, height: 8)
-            Text(title).font(.caption2).foregroundStyle(text)
+            Text(title).dsFont(style: .caption2).foregroundStyle(text)
         }
     }
 }

@@ -248,6 +248,8 @@ final class ReadOnlyHelper: ChargingBackend {
             for theme in ["light", "dark"] {
                 model.state.preferences.theme = theme
                 let dark = theme == "dark"
+                for (langSuffix, lang) in [("", "english"), ("-pt", "portuguese")] {
+                CopyText.setPreference(lang)
                 for (suffix, typeSize, height) in [("", DynamicTypeSize.large, CGFloat(1050)), ("-a11y", DynamicTypeSize.accessibility5, CGFloat(1700))] as [(String, DynamicTypeSize, CGFloat)] {
                     await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
                         VStack(alignment: .leading, spacing: 18) {
@@ -289,8 +291,10 @@ final class ReadOnlyHelper: ChargingBackend {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .dynamicTypeSize(typeSize)
                     }, size: CGSize(width: 600, height: height), dark: dark,
-                                to: out.appendingPathComponent("\(theme)-enhancements\(suffix).png"))
+                                to: out.appendingPathComponent("\(theme)-enhancements\(langSuffix)\(suffix).png"))
                 }
+                }
+                CopyText.setPreference("system")
             }
             print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
             exit(0)

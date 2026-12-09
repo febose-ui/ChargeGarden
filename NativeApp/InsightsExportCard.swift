@@ -20,9 +20,9 @@ struct TelemetryExportCard: View {
 
     var body: some View {
         CareCard(title: AppText.Insights.export, symbol: "square.and.arrow.up") {
-            Text(AppText.Insights.yourRecordedDataAsPlainCsv).font(.caption).foregroundStyle(.secondary)
+            Text(AppText.Insights.yourRecordedDataAsPlainCsv).dsFont(style: .caption).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: DS.Space.s) {
-                Text(AppText.Insights.telemetry).font(.subheadline.weight(.semibold))
+                Text(AppText.Insights.telemetry).dsFont(style: .subheadline, weight: .semibold)
                 Picker(AppText.Insights.telemetryRange, selection: $range) {
                     ForEach(TelemetryExportRange.allCases) { option in
                         Text(option.shortTitle).tag(option)
@@ -34,19 +34,19 @@ struct TelemetryExportCard: View {
                 .accessibilityHint(TelemetryExportCopy.pickerHint)
                 let preview = preview
                 if preview.isEmpty {
-                    Text(TelemetryExportCopy.empty(range: range)).font(.caption).foregroundStyle(.secondary)
+                    Text(TelemetryExportCopy.empty(range: range)).dsFont(style: .caption).foregroundStyle(.secondary)
                 } else {
-                    Text(TelemetryExportCopy.preview(count: preview.points.count, range: range)).font(.caption).foregroundStyle(.secondary)
+                    Text(TelemetryExportCopy.preview(count: preview.points.count, range: range)).dsFont(style: .caption).foregroundStyle(.secondary)
                 }
                 Button(AppText.Insights.exportTelemetry) { onExportTelemetry(range) }
                     .accessibilityHint(TelemetryExportCopy.exportHint)
             }
-            if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.secondary) }
+            if !message.isEmpty { Text(message).dsFont(style: .caption).foregroundStyle(.secondary) }
             Divider()
             VStack(alignment: .leading, spacing: 6) {
-                Text(AppText.Insights.dailyHistory).font(.subheadline.weight(.semibold))
-                Text(AppText.Insights.oneRowPerDayIndependentOfThe).font(.caption).foregroundStyle(.secondary)
-                Text(TelemetryExportCopy.dailyCount(dailyEntries)).font(.caption).foregroundStyle(.secondary)
+                Text(AppText.Insights.dailyHistory).dsFont(style: .subheadline, weight: .semibold)
+                Text(AppText.Insights.oneRowPerDayIndependentOfThe).dsFont(style: .caption).foregroundStyle(.secondary)
+                Text(TelemetryExportCopy.dailyCount(dailyEntries)).dsFont(style: .caption).foregroundStyle(.secondary)
                 Button(AppText.Insights.exportDailyHistory) { onExportDaily() }
                     .accessibilityHint(TelemetryExportCopy.dailyHint)
             }

@@ -116,7 +116,7 @@ struct ChargeWidget: View {
                         .font(DS.Font.heroStatus)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(status.explanation)
-                        .font(.callout)
+                        .dsFont(style: .callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -160,11 +160,11 @@ struct ChargeWidget: View {
             ChargeRing(model: model)
             VStack(alignment: .leading, spacing: DS.Space.xs) {
                 Text(model.statusTitle)
-                    .font(.subheadline.weight(.semibold))
+                    .dsFont(style: .subheadline, weight: .semibold)
                     .fixedSize(horizontal: false, vertical: true)
                 if let sailingLower {
                     Text(AppText.WidgetCharge.sailingRange(lower: Int(sailingLower), upper: model.currentLimit))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .dsFont(style: .caption).foregroundStyle(.secondary)
                 }
             }
         }
@@ -330,17 +330,17 @@ struct ChargeWidget: View {
     @ViewBuilder private var modeNotes: some View {
         if enteredLimit != nil && parsedTarget == nil {
             Text(AppText.WidgetCharge.wholeNumberRange(lower: model.chargeLimitRange.lowerBound, upper: model.chargeLimitRange.upperBound))
-                .font(.caption).foregroundStyle(.secondary)
+                .dsFont(style: .caption).foregroundStyle(.secondary)
         } else if let commandError {
             Label(commandError, systemImage: "exclamationmark.circle")
-                .font(.caption).foregroundStyle(.orange)
+                .dsFont(style: .caption).foregroundStyle(.orange)
                 .fixedSize(horizontal: false, vertical: true)
         }
         if enteredLimit == nil && !model.chargeLimitRange.contains(model.chargeLimitTarget) {
-            Text(AppText.WidgetCharge.newChargeLimitsMustBe80Or).font(.caption).foregroundStyle(.secondary)
+            Text(AppText.WidgetCharge.newChargeLimitsMustBe80Or).dsFont(style: .caption).foregroundStyle(.secondary)
         }
-        if model.care?.topUp == true { Text(AppText.WidgetCharge.limitReturnsAfterUnplug(target: model.chargeLimitTarget)).font(.caption).foregroundStyle(.secondary) }
-        if model.careValues["systemOverride"] as? Bool == true { Label(AppText.WidgetCharge.macOSIsRunningABatteryCalibration, systemImage: "apple.logo").font(.caption).foregroundStyle(.orange) }
+        if model.care?.topUp == true { Text(AppText.WidgetCharge.limitReturnsAfterUnplug(target: model.chargeLimitTarget)).dsFont(style: .caption).foregroundStyle(.secondary) }
+        if model.careValues["systemOverride"] as? Bool == true { Label(AppText.WidgetCharge.macOSIsRunningABatteryCalibration, systemImage: "apple.logo").dsFont(style: .caption).foregroundStyle(.orange) }
     }
 }
 

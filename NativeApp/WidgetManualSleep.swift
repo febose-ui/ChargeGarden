@@ -15,11 +15,11 @@ struct ManualSleepWidget: View {
         CareCard(title: AppText.WidgetManualSleep.sleepControl, symbol: active ? "cup.and.saucer.fill" : "moon") {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: DS.Space.xxs) {
-                    Text(active ? AppText.WidgetManualSleep.preventingSleep : AppText.WidgetManualSleep.sleep).font(.title3.weight(.semibold))
+                    Text(active ? AppText.WidgetManualSleep.preventingSleep : AppText.WidgetManualSleep.sleep).dsFont(style: .title3, weight: .semibold)
                     if active {
-                        if let until { AppText.WidgetManualSleep.timeLeft(until: until).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
-                        else { Text(AppText.WidgetManualSleep.untilYouStopIt).font(.caption).foregroundStyle(.secondary) }
-                    } else { Text(AppText.WidgetManualSleep.yourMacSleepsNormally).font(.caption).foregroundStyle(.secondary) }
+                        if let until { AppText.WidgetManualSleep.timeLeft(until: until).dsFont(style: .caption).monospacedDigit().foregroundStyle(.secondary) }
+                        else { Text(AppText.WidgetManualSleep.untilYouStopIt).dsFont(style: .caption).foregroundStyle(.secondary) }
+                    } else { Text(AppText.WidgetManualSleep.yourMacSleepsNormally).dsFont(style: .caption).foregroundStyle(.secondary) }
                 }
                 Spacer()
                 if active { Button(AppText.Common.stop) { Task { await model.manualSleep(false) } }.disabled(!model.gardenReady || model.busy) }
@@ -31,11 +31,11 @@ struct ManualSleepWidget: View {
                     }.fixedSize().disabled(!model.gardenReady || model.busy)
                 }
             }
-            Text(AppText.WidgetManualSleep.sleepReturns(at: model.state.preferences.sleepBatteryThreshold, unplug: model.state.preferences.sleepOnUnplug)).font(.caption2).foregroundStyle(.secondary)
+            Text(AppText.WidgetManualSleep.sleepReturns(at: model.state.preferences.sleepBatteryThreshold, unplug: model.state.preferences.sleepOnUnplug)).dsFont(style: .caption2).foregroundStyle(.secondary)
         }
         .popover(isPresented: $choosingCustom) {
             VStack(alignment: .leading, spacing: DS.Space.m) {
-                Text(AppText.WidgetManualSleep.preventSleepFor).font(.headline)
+                Text(AppText.WidgetManualSleep.preventSleepFor).dsFont(style: .headline)
                 Stepper(AppText.WidgetManualSleep.customDuration(minutes: customMinutes), value: $customMinutes, in: 5...1440, step: 5)
                 HStack { Spacer(); Button(AppText.Common.cancel) { choosingCustom = false }; Button(AppText.WidgetManualSleep.start) { choosingCustom = false; start(customMinutes) }.buttonStyle(.borderedProminent) }
             }.padding(DS.Space.l).frame(width: 260)

@@ -62,22 +62,22 @@ struct BatteryHealthGauge: View {
                     }
                     VStack(spacing: DS.Space.none) {
                         Text(available ? "\(health)%" : "—")
-                            .font(.title2.weight(.semibold)).monospacedDigit()
+                            .dsFont(style: .title2, weight: .semibold).monospacedDigit()
                             .contentTransition(.numericTextUnlessReduced(reduce))
-                        Text(AppText.EnhancementsHealth.capacityLabel).font(.caption2).foregroundStyle(.secondary)
+                        Text(AppText.EnhancementsHealth.capacityLabel).dsFont(style: .caption2).foregroundStyle(.secondary)
                     }
                 }.frame(width: 86, height: 86)
                 VStack(alignment: .leading, spacing: 5) {
                     Label(available ? grade.title : AppText.EnhancementsHealth.noHealthData, systemImage: available ? grade.symbol : "questionmark.circle")
-                        .font(.subheadline.weight(.semibold))
+                        .dsFont(style: .subheadline, weight: .semibold)
                         // Coloured small text on the card goes through the contrast-checked ink
                         // path: the raw "good" green is a light fill colour, illegible on light cards.
                         .foregroundStyle(available ? Contrast.ink(grade.color, on: Contrast.card(dark: colorScheme == .dark), dark: colorScheme == .dark).color : .secondary)
-                    Text(cyclesReported ? AppText.EnhancementsHealth.chargeCycles(cycles) : AppText.EnhancementsHealth.chargeCyclesNotReported).font(.caption).foregroundStyle(.secondary)
-                    if conditionReported { Text(AppText.EnhancementsHealth.macOSCondition(model.battery.condition)).font(.caption).foregroundStyle(.secondary) }
+                    Text(cyclesReported ? AppText.EnhancementsHealth.chargeCycles(cycles) : AppText.EnhancementsHealth.chargeCyclesNotReported).dsFont(style: .caption).foregroundStyle(.secondary)
+                    if conditionReported { Text(AppText.EnhancementsHealth.macOSCondition(model.battery.condition)).dsFont(style: .caption).foregroundStyle(.secondary) }
                     if let last = model.milestones.lastFullCharge {
                         Text(AppText.EnhancementsHealth.fullCharge(last))
-                            .font(.caption2).foregroundStyle(.secondary)
+                            .dsFont(style: .caption2).foregroundStyle(.secondary)
                     }
                 }
                 Spacer(minLength: 0)

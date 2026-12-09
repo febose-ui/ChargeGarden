@@ -100,14 +100,14 @@ struct SettingsSearchField: View {
                 .onSubmit { open(results.first) }
             if !query.isEmpty {
                 if results.isEmpty {
-                    Text(AppText.ReferenceLayout.noMatchingSettings).font(.caption).foregroundStyle(.secondary)
+                    Text(AppText.ReferenceLayout.noMatchingSettings).dsFont(style: .caption).foregroundStyle(.secondary)
                         .padding(.horizontal, DS.Space.xs)
                 } else {
                     ForEach(results) { result in
                         Button { open(result) } label: {
                             VStack(alignment: .leading, spacing: DS.Space.xxs) {
-                                Text(result.title).font(.caption.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading)
-                                Text(result.detail).font(.caption2).foregroundStyle(.secondary).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                                Text(result.title).dsFont(style: .caption, weight: .semibold).frame(maxWidth: .infinity, alignment: .leading)
+                                Text(result.detail).dsFont(style: .caption2).foregroundStyle(.secondary).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .padding(.horizontal, DS.Space.s)
                             .padding(.vertical, DS.Space.xs)

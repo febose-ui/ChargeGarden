@@ -39,14 +39,14 @@ struct ChartInspectionBar: View {
                 .help(AppText.WidgetsChartsInspection.nextSampleRightArrowWhileTheChart)
                 .accessibilityLabel(AppText.WidgetsChartsInspection.nextSample)
             Image(systemName: glyph)
-                .font(.caption)
+                .dsFont(style: .caption)
                 .foregroundStyle(state == .measured ? AnyShapeStyle(accent) : AnyShapeStyle(.secondary))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: DS.Space.xxs) {
                 Text(valueText).font(state == .measured ? .caption.weight(.semibold) : .caption.italic())
                     .foregroundStyle(state == .measured ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                     .lineLimit(2)
-                Text(detailText).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                Text(detailText).dsFont(style: .caption2).monospacedDigit().foregroundStyle(.secondary)
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .ignore)

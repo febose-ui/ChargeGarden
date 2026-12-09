@@ -98,17 +98,17 @@ struct StatusWidget: View {
                                 .frame(width: 32, height: 32)
                         }
                         Image(systemName: symbols.base)
-                            .font(.title)
+                            .dsFont(style: .title)
                             .foregroundStyle(model.accentColor)
                             .symbolEffect(.pulse, options: .repeating, isActive: activePulse)
                     }
                     if let badge = StatusIcon.badge(heat: model.care?.heatHeld == true, topUp: model.care?.topUp == true, calibrating: model.calibrationActive, freshness: model.readoutStatus(), attemptFailed: model.readoutAttemptFailed, hasSample: model.battery.available) ?? symbols.badge {
-                        Image(systemName: badge).font(.caption.bold()).padding(DS.Inset.badgeCompact).background(Circle().fill(.background))
+                        Image(systemName: badge).dsFont(style: .caption, weight: .bold).padding(DS.Inset.badgeCompact).background(Circle().fill(.background))
                     }
                 }.frame(width: 36)
                 VStack(alignment: .leading, spacing: DS.Space.xs) {
-                    Text(status.title).font(.headline)
-                    Text(status.explanation).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(status.title).dsFont(style: .headline)
+                    Text(status.explanation).dsFont(style: .caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
