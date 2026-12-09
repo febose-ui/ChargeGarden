@@ -32,6 +32,7 @@ struct CardSurface: ViewModifier {
     @Environment(\.cardAccent) private var cardAccent
     func body(content: Content) -> some View {
         let dark = colorScheme == .dark
+        let increasedContrast = DS.increaseContrast
         content
             .background {
                 RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
@@ -42,7 +43,7 @@ struct CardSurface: ViewModifier {
                 }
                 RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
                     .strokeBorder(
-                        hovered && !reduceMotion ? (hue ?? cardAccent).opacity(0.5) : (hue.map { $0.opacity(dark ? 0.22 : 0.18) } ?? DS.hairline(dark: dark)),
+                        hovered && !reduceMotion ? (hue ?? cardAccent).opacity(0.5) : (hue.map { $0.opacity(DS.strokeOpacity(dark ? 0.22 : 0.18, increaseContrast: increasedContrast)) } ?? DS.hairline(dark: dark, increaseContrast: increasedContrast)),
                         lineWidth: 1)
             }
             .shadow(color: Color.black.opacity(dark ? 0.18 : 0.045), radius: dark ? 3 : 2, x: 0, y: 1)
@@ -67,7 +68,7 @@ struct SymbolTile: View {
             .frame(width: size, height: size)
             .background(LinearGradient(colors: [solid.fill.color, Hue.deep(solid.fill.color)], startPoint: .top, endPoint: .bottom),
                         in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
+            .overlay(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).strokeBorder(.white.opacity(DS.strokeOpacity(0.18, increaseContrast: DS.increaseContrast)), lineWidth: 0.5))
             .accessibilityHidden(true)
     }
 }

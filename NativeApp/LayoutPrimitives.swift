@@ -51,6 +51,7 @@ extension PageHeader where Accessory == EmptyView {
 
 /// One headline number with a label, used in the dashboard hero.
 struct StatTile: View {
+    @Environment(\.accessibilityReduceMotion) private var reduce
     var label: String
     var value: String
     var detail: String?
@@ -81,7 +82,7 @@ struct StatTile: View {
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-                .contentTransition(.numericText())
+                .contentTransition(.numericTextUnlessReduced(reduce))
             if let detail {
                 Text(detail).font(.caption2).foregroundStyle(Contrast.muted(on: background, dark: dark).color).lineLimit(1).minimumScaleFactor(0.8)
             }

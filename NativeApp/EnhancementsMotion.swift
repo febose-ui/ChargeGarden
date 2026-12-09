@@ -7,6 +7,15 @@ import AppKit
 /// to a user action or a value changing, so an idle app still costs nothing. The presets are
 /// computed so the system Reduce Motion setting is honoured even at call sites that do not inject
 /// the SwiftUI environment value (for example static transition definitions).
+extension ContentTransition {
+    /// Numeric digit roll that collapses to identity when Reduce Motion is on.
+    /// SwiftUI does not suppress content transitions automatically on macOS,
+    /// so every numeric readout routes through this helper.
+    static func numericTextUnlessReduced(_ reduce: Bool) -> ContentTransition {
+        reduce ? .identity : .numericText()
+    }
+}
+
 enum Motion {
     /// True when the user asked macOS to reduce motion. Read lazily so the current setting is used.
     static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }

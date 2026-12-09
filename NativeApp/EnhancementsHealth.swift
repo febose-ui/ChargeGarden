@@ -63,7 +63,7 @@ struct BatteryHealthGauge: View {
                     VStack(spacing: DS.Space.none) {
                         Text(available ? "\(health)%" : "—")
                             .font(.title2.weight(.semibold)).monospacedDigit()
-                            .contentTransition(.numericText())
+                            .contentTransition(.numericTextUnlessReduced(reduce))
                         Text(AppText.EnhancementsHealth.capacityLabel).font(.caption2).foregroundStyle(.secondary)
                     }
                 }.frame(width: 86, height: 86)

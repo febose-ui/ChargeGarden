@@ -188,7 +188,29 @@ enum DS {
     /// elevation reads from contrast rather than heavy shadows.
     static func windowBackground(dark: Bool) -> Color { dark ? Color(white: 0.115) : Color(red: 0.955, green: 0.958, blue: 0.962) }
     static func cardFill(dark: Bool) -> Color { dark ? Color(white: 0.165) : .white }
-    static func hairline(dark: Bool) -> Color { dark ? Color.white.opacity(0.08) : Color.black.opacity(0.075) }
+    static func hairline(dark: Bool, increaseContrast: Bool = false) -> Color {
+        let base = dark ? 0.08 : 0.075
+        return (dark ? Color.white : Color.black).opacity(strokeOpacity(base, increaseContrast: increaseContrast))
+    }
+    /// The system Increase Contrast display setting. Views strengthen hairlines,
+    /// tracks and borders through `strokeOpacity` when it is on.
+    static var increaseContrast: Bool {
+        #if SELF_TEST
+        if let overrideIncreaseContrast { return overrideIncreaseContrast }
+        #endif
+        return NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+    }
+    #if SELF_TEST
+    /// Test/render seam: simulates the system Increase Contrast setting, which SwiftUI
+    /// environment keys cannot inject (they are read-only). Nil follows the real system.
+    static var overrideIncreaseContrast: Bool? = nil
+    #endif
+    /// Strengthened alpha for hairlines and borders under Increase Contrast:
+    /// faint 0.07–0.18 decoration becomes a legible 0.45+ boundary while already
+    /// strong strokes (0.5+) stay unchanged.
+    static func strokeOpacity(_ base: Double, increaseContrast: Bool) -> Double {
+        increaseContrast ? min(1, max(base, 0.5)) : base
+    }
     static func insetFill(dark: Bool) -> Color { dark ? Color.white.opacity(0.055) : Color.black.opacity(0.035) }
 }
 

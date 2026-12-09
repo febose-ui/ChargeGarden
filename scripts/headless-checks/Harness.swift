@@ -34,6 +34,7 @@ import AppKit
         chartAccessibilitySummaryChecks()
         contrastProperties()
         enhancementContrastChecks()
+        accessibilityPass4Checks()
         levelGapRegression()
         chartPeakSamplingRegression()
         chartSeriesCacheRegression()

@@ -10,6 +10,81 @@ import AppKit
     expect(FlowNode.spokenValue(value: "—", active: false) == "not measured, idle", "flow node: no reading is not measured")
 }
 
+
+/// Fourth accessibility pass (item 17). SwiftUI does not suppress `.contentTransition` or honor
+/// Increase Contrast automatically on macOS, so both are enforced here as permanent ratchets:
+/// every numeric readout must route through `numericTextUnlessReduced`, hairlines strengthen
+/// through `DS.strokeOpacity`/`DS.hairline(dark:increaseContrast:)`, and every action must be a
+/// real control (Button/Toggle/Slider/Picker/TextField) so keyboard focus and VoiceOver activation
+/// come by construction — an action-bearing `.onTapGesture` is invisible to both.
+func accessibilityPass4Checks() {
+    // Pure stroke strengthening logic used by CardSurface, SymbolTile and hairlines.
+    expect(DS.strokeOpacity(0.075, increaseContrast: false) == 0.075, "increase contrast: off leaves hairline alpha unchanged")
+    expect(DS.strokeOpacity(0.075, increaseContrast: true) >= 0.5, "increase contrast: faint hairline strengthens to a legible boundary")
+    expect(DS.strokeOpacity(0.18, increaseContrast: true) >= 0.5, "increase contrast: tile overlay strengthens")
+    expect(DS.strokeOpacity(0.5, increaseContrast: true) == 0.5, "increase contrast: already-legible strokes are not exaggerated")
+    expect(DS.strokeOpacity(0.9, increaseContrast: true) == 0.9, "increase contrast: strong strokes unchanged, never exceeding 1")
+    expect(DS.strokeOpacity(1.2, increaseContrast: true) == 1, "increase contrast: result is capped at full opacity")
+
+    let appDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("NativeApp")
+    let names = ((try? FileManager.default.contentsOfDirectory(atPath: appDirectory.path)) ?? []).sorted()
+    expect(!names.isEmpty, "accessibility pass 4: NativeApp sources are readable")
+    var rawTransitions: [String] = []
+    var tapGestures: [String] = []
+    var unlabeledIconButtons: [String] = []
+    var gatedTransitions = 0
+    var labelCount = 0
+    var materialCount = 0
+    for name in names where name.hasSuffix(".swift") && !name.hasPrefix("Checks") && name != "ParityChecks.swift" {
+        guard let text = try? String(contentsOf: appDirectory.appendingPathComponent(name), encoding: .utf8) else {
+            expect(false, "accessibility pass 4: cannot read \(name)")
+            continue
+        }
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        for (index, line) in lines.enumerated() {
+            if line.contains(".contentTransition(.numericText())") {
+                rawTransitions.append("\(name):\(index + 1)")
+            }
+            if line.contains("numericTextUnlessReduced(") && !line.contains("static func numericTextUnlessReduced") {
+                gatedTransitions += 1
+            }
+            if line.contains(".onTapGesture") {
+                tapGestures.append("\(name):\(index + 1)")
+            }
+            if line.contains(".accessibilityLabel") {
+                labelCount += line.components(separatedBy: ".accessibilityLabel").count - 1
+            }
+            if line.range(of: #"(?:^|[^\w])\.(?:thin|regular|thick|ultraThin|ultraThick)Material"#, options: .regularExpression) != nil {
+                materialCount += 1
+            }
+        }
+        // Icon-only button scan: a Button whose label content has no visible Text must carry an
+        // explicit accessibility label within the button's modifier chain. The scan window covers
+        // the label closure plus the trailing modifiers (25 lines), matching how these buttons are
+        // written in this codebase.
+        for (index, line) in lines.enumerated() {
+            guard line.range(of: #"Button\s*(\{|\()"#, options: .regularExpression) != nil else { continue }
+            let window = lines[index..<min(index + 25, lines.count)].joined(separator: "\n")
+            guard window.contains("Image(systemName") || window.contains("Label(") else { continue }
+            let labelRegion = window.components(separatedBy: "label:").count > 1 ? window.components(separatedBy: "label:")[1] : window
+            // `Label(title, systemImage:)` always carries a visible text title, so only
+            // a bare `Image(systemName:` label without any Text or Label title is icon-only.
+            let hasVisibleText = labelRegion.range(of: #"Text\("#, options: .regularExpression) != nil
+                || labelRegion.range(of: #"Label\("#, options: .regularExpression) != nil
+                || line.range(of: #"Button\(""#, options: .regularExpression) != nil
+            if !hasVisibleText && !window.contains(".accessibilityLabel") {
+                unlabeledIconButtons.append("\(name):\(index + 1)")
+            }
+        }
+    }
+    expect(rawTransitions.isEmpty, "accessibility pass 4: raw numericText transitions bypass reduce-motion gating at \(rawTransitions.prefix(10).joined(separator: ", "))")
+    expect(gatedTransitions >= 11, "accessibility pass 4: only \(gatedTransitions) gated numeric transitions, expected at least the audited 11")
+    expect(tapGestures.isEmpty, "accessibility pass 4: action-bearing tap gestures are keyboard/VoiceOver-invisible at \(tapGestures.prefix(10).joined(separator: ", "))")
+    expect(unlabeledIconButtons.isEmpty, "accessibility pass 4: icon-only buttons without labels at \(unlabeledIconButtons.prefix(10).joined(separator: ", "))")
+    expect(labelCount >= 43, "accessibility pass 4: accessibility label coverage regressed to \(labelCount) (audited 43)")
+    expect(materialCount == 0, "accessibility pass 4: \(materialCount) Material uses appeared — translucency must degrade deliberately under Reduce Transparency")
+}
+
 func contrastProperties() {
     typealias RGB = Contrast.RGB
     let accents: [Color] = [.cyan, .orange, .purple, Color(red: 0.54, green: 0.85, blue: 0.61),

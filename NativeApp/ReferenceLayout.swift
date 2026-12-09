@@ -237,6 +237,7 @@ struct ThemedBackdrop: View {
 
 /// App identity and the live state at the top of the sidebar, so every page shows the battery.
 struct SidebarBrand: View {
+    @Environment(\.accessibilityReduceMotion) private var reduce
     @ObservedObject var model: BatteryModel
     var body: some View {
         HStack(spacing: 10) {
@@ -251,7 +252,7 @@ struct SidebarBrand: View {
                 Text(AppText.ReferenceLayout.chargegarden).font(DS.Font.cardTitle)
                 Text(BatteryReadoutCopy.percentageText(percent: model.battery.percent, available: model.battery.available) + " · " + model.statusTitle)
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    .contentTransition(.numericText())
+                    .contentTransition(.numericTextUnlessReduced(reduce))
             }
         }
         .accessibilityElement(children: .combine)

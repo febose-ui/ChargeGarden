@@ -140,6 +140,35 @@ final class ReadOnlyHelper: ChargingBackend {
         }
 
 
+        // Display-accessibility evidence (item 17): the system Increase Contrast and the app's
+        // Reduce Transparency states. SwiftUI's accessibility environment keys are read-only, so
+        // Increase Contrast renders drive the same production stroke-strengthening path through
+        // the SELF_TEST-only `DS.overrideIncreaseContrast` seam; Reduce Transparency is a real
+        // model preference and is toggled directly.
+        if only == ["displayaccessibility"] {
+            for theme in ["light", "dark"] {
+                model.state.preferences.theme = theme
+                let dark = theme == "dark"
+                DS.overrideIncreaseContrast = true
+                await write(PopoverRoot(model: model), size: PopoverLayout.preferredSize, dark: dark,
+                            to: out.appendingPathComponent("\(theme)-popover-increase-contrast.png"))
+                model.selectedTab = "dashboard"
+                await write(ReferenceAppView(model: model), size: CGSize(width: 920, height: 1100), dark: dark,
+                            to: out.appendingPathComponent("\(theme)-dashboard-increase-contrast.png"))
+                model.selectedTab = "general"
+                await write(ReferenceAppView(model: model), size: CGSize(width: 920, height: 900), dark: dark,
+                            to: out.appendingPathComponent("\(theme)-general-increase-contrast.png"))
+                DS.overrideIncreaseContrast = false
+                model.state.preferences.reduceTransparency = true
+                await write(ReferenceAppView(model: model), size: CGSize(width: 920, height: 900), dark: dark,
+                            to: out.appendingPathComponent("\(theme)-general-reduce-transparency.png"))
+                model.state.preferences.reduceTransparency = false
+            }
+            DS.overrideIncreaseContrast = nil
+            print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
+            exit(0)
+        }
+
         // Focused before/after evidence for the Enhancements consistency and accessibility pass.
         // One contact sheet per theme/type-size: preset buttons, battery bars in every mode,
         // level bars, charge rings, the health gauge and the active-mode chips, all drawn from

@@ -121,7 +121,7 @@ struct ChargeRing: View {
             VStack(spacing: DS.Space.none) {
                 Text(readout.percentageText)
                     .font(size > 100 ? .system(size: size * 0.24, weight: .bold, design: .rounded).monospacedDigit() : .title3.weight(.semibold).monospacedDigit())
-                    .contentTransition(.numericText())
+                    .contentTransition(.numericTextUnlessReduced(reduce))
                 Text(readout.ringTargetText).font(size > 100 ? .caption : .caption2).foregroundStyle(.secondary)
             }
         }

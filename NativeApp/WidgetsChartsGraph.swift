@@ -26,6 +26,7 @@ struct TelemetryChartNote: Equatable {
 }
 
 struct TelemetryGraph: View {
+    @Environment(\.accessibilityReduceMotion) private var reduce
     @ObservedObject var model: BatteryModel
     @ObservedObject var history: TelemetryHistory
     var kind: String
@@ -267,7 +268,7 @@ struct TelemetryGraph: View {
                         .font(DS.Font.chartHeadline)
                         .foregroundStyle(LinearGradient(colors: [Self.hue(kind), Hue.deep(Self.hue(kind))], startPoint: .top, endPoint: .bottom))
                         .monospacedDigit()
-                        .contentTransition(.numericText())
+                        .contentTransition(.numericTextUnlessReduced(reduce))
                     Text(unit)
                         .font(DS.Font.chartCaption)
                         .foregroundStyle(.secondary)

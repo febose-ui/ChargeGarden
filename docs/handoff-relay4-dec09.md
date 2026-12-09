@@ -61,7 +61,8 @@ Worktree: `relay4-chargegarden-dec-32cea71502ab5c33`, branch `relay4/chargegarde
 - `086cda5` Calm helper-unavailable and charge-state popover design
 - `d99c8b5` Migrate exact layout spacing values to design tokens
 - `e832c8b` Verify and compact menu-bar variants
-- enhancements item commit following this file (item 12 gate: 1,104,315 checks, 0 failures)
+- `735c22b` Fix Enhancements contrast consistency and accessibility (item 12 gate: 1,104,315 checks, 0 failures)
+- accessibility item commit following this file (item 17 gate: 1,104,328 checks, 0 failures)
 
 ## Owner follow-up / next relay priorities
 

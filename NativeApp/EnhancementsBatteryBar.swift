@@ -293,7 +293,7 @@ struct AnimatedBatteryBar: View {
                             Text(BatteryReadoutCopy.percentageText(percent: clamped, available: available))
                                 .dsFont(size: compact ? DS.Font.batteryValueCompactSize : DS.Font.batteryValueSize, weight: .semibold, design: .rounded)
                                 .monospacedDigit()
-                                .contentTransition(.numericText())
+                                .contentTransition(.numericTextUnlessReduced(reduce))
                         }
                         .foregroundStyle(fillFraction > BatteryBarLayout.inlinePillFillThreshold ? .white : .primary)
                         .padding(.horizontal, fillFraction > BatteryBarLayout.inlinePillFillThreshold ? BatteryBarLayout.inlineFilledHorizontalInset : BatteryBarLayout.inlineEmptyHorizontalInset)

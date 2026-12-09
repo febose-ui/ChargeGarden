@@ -209,7 +209,7 @@ struct PowerFlowBar: View {
                         .foregroundStyle(.secondary)
                 }
                 .font(.callout.monospacedDigit())
-                .contentTransition(.numericText())
+                .contentTransition(.numericTextUnlessReduced(reduce))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -265,6 +265,7 @@ struct PowerFlowBar: View {
 /// One end of the power-flow strip: a coloured symbol disc, a small title and the reading.
 /// The title names the state ("Charging", "Discharging"), so colour is never the only cue.
 struct FlowNode: View {
+    @Environment(\.accessibilityReduceMotion) private var reduce
     var symbol: String
     var title: String
     var value: String
@@ -289,7 +290,7 @@ struct FlowNode: View {
                     .foregroundStyle(active ? Contrast.ink(color, on: strip, dark: dark).color : Contrast.muted(on: strip, dark: dark).color)
                 Text(value).font(DS.Font.flowValue)
                     .foregroundStyle(active ? Color.primary : Contrast.muted(on: strip, dark: dark).color)
-                    .contentTransition(.numericText())
+                    .contentTransition(.numericTextUnlessReduced(reduce))
             }
             .fixedSize()
         }

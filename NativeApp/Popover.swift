@@ -83,7 +83,7 @@ struct PopoverHeader: View {
                             .monospacedDigit()
                             .lineLimit(1)
                             .fixedSize()
-                            .contentTransition(.numericText())
+                            .contentTransition(.numericTextUnlessReduced(reduce))
                             .accessibilityLabel(percentageAccessibility)
                     } else {
                         statusText
@@ -98,7 +98,7 @@ struct PopoverHeader: View {
                             .padding(.horizontal, DS.Inset.miniChipHorizontal)
                             .padding(.vertical, DS.Inset.miniChipVertical)
                             .background(Contrast.tinted(watts > 0 ? model.accentColor : .orange, alpha: Contrast.pillAlpha, context: nil, dark: colorScheme == .dark).color, in: Capsule())
-                            .contentTransition(.numericText())
+                            .contentTransition(.numericTextUnlessReduced(reduce))
                     }
                 }
                 if showPercentage {

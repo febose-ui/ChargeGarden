@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 
 struct AutomationSettings: View {
+    @Environment(\.accessibilityReduceMotion) private var reduce
     @ObservedObject var model: BatteryModel
     @Environment(\.colorScheme) private var colorScheme
     var section = "all"
@@ -76,7 +77,7 @@ struct AutomationSettings: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copiedLink = false }
             } label: {
                 Label(copiedLink ? AppText.SettingsViews.copied : AppText.SettingsViews.copyAutomationUrl, systemImage: copiedLink ? "checkmark.circle.fill" : "doc.on.doc")
-                    .contentTransition(.numericText())
+                    .contentTransition(.numericTextUnlessReduced(reduce))
             }
             .animation(Motion.gentle, value: copiedLink)
         }
