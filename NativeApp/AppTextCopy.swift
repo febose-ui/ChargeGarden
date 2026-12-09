@@ -572,7 +572,6 @@ extension AppText {
 extension AppText {
     enum WidgetCalibration {
         static let limit = "Limit"
-        static let idle = "Idle"
         static let calibrationMode = "Calibration Mode"
         static let chargeFullyDischargeTo10ChargeFully = "Charge fully → discharge to 10% → charge fully → return to limit"
         static let resume = "Resume"
