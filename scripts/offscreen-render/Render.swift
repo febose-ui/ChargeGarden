@@ -140,6 +140,43 @@ final class ReadOnlyHelper: ChargingBackend {
         }
 
 
+        // Menu-bar variant review. These are not full-screen or real status-item captures: the
+        // sheet uses the same images, font, spacing and attributed-title assembly as the live item,
+        // then clips that content inside simulated trailing widths. That makes narrow-menu and
+        // notch-adjacent crowding reviewable without putting anything in the user's menu bar.
+        if only == ["menubar"] {
+            var menuReading = fixed
+            menuReading.percent = 72
+            menuReading.hardwarePercent = 71.8
+            menuReading.plugged = false
+            menuReading.physicalAdapter = false
+            menuReading.charging = false
+            menuReading.watts = -12.5
+            menuReading.systemTimeEstimate = BatterySystemTimeEstimate(direction: .toEmpty, minutes: 125, basis: .unplugged)
+            let percent = MetricFormatting.text("percentage", battery: menuReading, fahrenheit: false) ?? "—"
+            let remaining = BatterySystemTimeEstimateCopy.menuText(menuReading.systemTimeEstimate!)
+            let power = MetricFormatting.text("power", battery: menuReading, fahrenheit: false) ?? "—"
+            let variants: [(name: String, values: [(key: String, value: String)], spacing: Double, hidden: [String], mainIcon: Bool)] = [
+                ("icon only", [], 5, [], true),
+                ("percent", [("percentage", percent)], 5, [], true),
+                ("time remaining", [("remaining", remaining)], 5, [], true),
+                ("compact", [("percentage", percent), ("remaining", remaining), ("power", power)], 5, ["remaining", "power"], false),
+            ]
+            for theme in ["light", "dark"] {
+                let dark = theme == "dark"
+                let ink: NSColor = dark ? .white : NSColor(calibratedWhite: 0.04, alpha: 1)
+                let base = StatusIcon.image(base: "leaf", badge: nil, description: "ChargeGarden menu bar fixture")
+                let icon = base.map { StatusIcon.tinted($0, color: ink, key: "menubar-review|\(theme)") }
+                let rows = variants.map { variant -> MenuBarReviewRow in
+                    let title = MenuBarLayout.attributedTitle(values: variant.values, menuSpacing: variant.spacing, hiddenIcons: variant.hidden, color: ink, tintKey: theme)
+                    return MenuBarReviewRow(name: variant.name, icon: variant.mainIcon ? icon : nil, title: title)
+                }
+                writeMenuBarReview(rows: rows, dark: dark, to: out.appendingPathComponent("\(theme)-menubar-variants.png"))
+            }
+            print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
+            exit(0)
+        }
+
         // Focused chart evidence: enough one-minute samples to force the bounded sampler, with
         // narrow one-sample spikes/troughs that plain striding could erase. The five cards also
         // make each metric's non-colour stroke rhythm reviewable in one image.
@@ -341,6 +378,77 @@ final class ReadOnlyHelper: ChargingBackend {
         }
         print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
         exit(0)
+    }
+
+    struct MenuBarReviewRow {
+        let name: String
+        let icon: NSImage?
+        let title: NSAttributedString
+    }
+
+    /// Draw the exact menu-bar content into three clipping boxes. The notch column shows the
+    /// camera housing at the left edge of the available trailing strip; it is an explicit layout
+    /// simulation, not a claim about undocumented menu-bar internals.
+    static func writeMenuBarReview(rows: [MenuBarReviewRow], dark: Bool, to url: URL) {
+        let size = CGSize(width: 980, height: 88 + rows.count * 62)
+        let image = NSImage(size: size, flipped: true) { rect in
+            (dark ? NSColor(calibratedWhite: 0.09, alpha: 1) : NSColor(calibratedWhite: 0.94, alpha: 1)).setFill()
+            rect.fill()
+            let ink: NSColor = dark ? .white : NSColor(calibratedWhite: 0.04, alpha: 1)
+            let secondary: NSColor = dark ? NSColor(calibratedWhite: 0.72, alpha: 1) : NSColor(calibratedWhite: 0.34, alpha: 1)
+            let labelFont = NSFont.systemFont(ofSize: 11, weight: .medium)
+            let headerFont = NSFont.systemFont(ofSize: 12, weight: .semibold)
+            func text(_ value: String, at point: NSPoint, color: NSColor = secondary, font: NSFont = labelFont) {
+                NSAttributedString(string: value, attributes: [.font: font, .foregroundColor: color]).draw(at: point)
+            }
+            text("Menu-bar variants clipped to simulated trailing widths — exact ChargeGarden glyphs, font and spacing", at: NSPoint(x: 18, y: 14), color: ink, font: headerFont)
+            let columns: [(name: String, width: CGFloat, notch: Bool)] = [
+                ("narrow · 160 pt", 160, false),
+                ("notch side · 220 pt", 220, true),
+                ("wide · 360 pt", 360, false),
+            ]
+            var xPositions: [CGFloat] = []
+            var x: CGFloat = 150
+            for column in columns {
+                xPositions.append(x)
+                text(column.name, at: NSPoint(x: x, y: 38), color: ink, font: headerFont)
+                x += column.width + 25
+            }
+            for (rowIndex, row) in rows.enumerated() {
+                let y = 64 + CGFloat(rowIndex) * 62
+                text(row.name, at: NSPoint(x: 18, y: y + 8), color: ink, font: headerFont)
+                for (columnIndex, column) in columns.enumerated() {
+                    let cell = NSRect(x: xPositions[columnIndex], y: y, width: column.width, height: 26)
+                    (dark ? NSColor(calibratedWhite: 0.18, alpha: 1) : NSColor(calibratedWhite: 0.86, alpha: 1)).setFill()
+                    NSBezierPath(roundedRect: cell, xRadius: 4, yRadius: 4).fill()
+                    if column.notch {
+                        NSColor.black.setFill()
+                        NSBezierPath(roundedRect: NSRect(x: cell.minX, y: cell.minY, width: 28, height: 26), xRadius: 6, yRadius: 6).fill()
+                    }
+                    NSGraphicsContext.saveGraphicsState()
+                    NSBezierPath(rect: cell).addClip()
+                    let iconSize = row.icon?.size ?? .zero
+                    let titleSize = row.title.size()
+                    let gap: CGFloat = iconSize.width > 0 && titleSize.width > 0 ? MenuBarLayout.imageTitleGap : 0
+                    let contentWidth = MenuBarLayout.horizontalPadding + iconSize.width + gap + titleSize.width
+                    var cursor = cell.maxX - contentWidth + MenuBarLayout.horizontalPadding / 2
+                    if let icon = row.icon {
+                        let iconHeight = min(iconSize.height, 18)
+                        icon.draw(in: NSRect(x: cursor, y: cell.midY - iconHeight / 2, width: iconSize.width, height: iconHeight))
+                        cursor += iconSize.width + gap
+                    }
+                    row.title.draw(at: NSPoint(x: cursor, y: cell.midY - titleSize.height / 2))
+                    NSGraphicsContext.restoreGraphicsState()
+                    (contentWidth <= column.width ? secondary : NSColor.systemRed).setStroke()
+                    NSBezierPath(roundedRect: cell, xRadius: 4, yRadius: 4).stroke()
+                    text(String(format: "content %.0f pt", contentWidth), at: NSPoint(x: cell.minX, y: cell.maxY + 7), color: contentWidth <= column.width ? secondary : .systemRed)
+                }
+            }
+            return true
+        }
+        if let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) {
+            try? rep.representation(using: .png, properties: [:])?.write(to: url)
+        }
     }
 
     @MainActor static func write<V: View>(_ view: V, size: CGSize, dark: Bool, to url: URL) async {

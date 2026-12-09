@@ -67,9 +67,9 @@ extension NativeCheckContext {
               && BatterySystemTimeEstimateCopy.liveText(etaUnplugged.systemTimeEstimate!) == "Time Remaining: 2h 05m"
               && BatterySystemTimeEstimateCopy.liveText(etaPluggedDischarge.systemTimeEstimate!, pluggedIn: true) == "Time to Empty: 4h 00m (discharging while plugged in)"
               && BatterySystemTimeEstimateCopy.liveText(etaSignedOnly.systemTimeEstimate!) == "Time to Empty: 4h 00m"
-              && BatterySystemTimeEstimateCopy.menuText(etaCharging.systemTimeEstimate!) == "1h 35m to full"
-              && BatterySystemTimeEstimateCopy.menuText(etaUnplugged.systemTimeEstimate!) == "2h 05m remaining"
-              && BatterySystemTimeEstimateCopy.menuText(etaPluggedDischarge.systemTimeEstimate!) == "4h 00m to empty",
+              && BatterySystemTimeEstimateCopy.menuText(etaCharging.systemTimeEstimate!) == "↑1h35"
+              && BatterySystemTimeEstimateCopy.menuText(etaUnplugged.systemTimeEstimate!) == "↓2h05"
+              && BatterySystemTimeEstimateCopy.menuText(etaPluggedDischarge.systemTimeEstimate!) == "↓4h00",
               "The live copy names the direction and does not claim a plugged discharge is on battery")
         func etaText(_ snapshot: BatterySnapshot) -> String {
             var readout = BatteryReadout(); readout.record(snapshot, at: readoutStart)
@@ -111,7 +111,7 @@ extension NativeCheckContext {
         await etaModel.refreshBatteryReadout(background: false)
         let etaFirstCalls = await etaReader.callCount()
         check(etaFirstCalls == 1 && etaModel.systemTimeEstimateReadout(now: etaClock.now).text == "Time to Full: 1h 35m"
-              && etaModel.metric("remaining") == "1h 35m to full",
+              && etaModel.metric("remaining") == "↑1h35",
               "A successful charging read presents its own direction in the card and optional menu metric")
         etaModel.noteReadoutEvent(.powerSource)
         let etaPowerPause = etaModel.systemTimeEstimateReadout(now: etaClock.now)
@@ -122,7 +122,7 @@ extension NativeCheckContext {
         etaClock.advance(1)
         await etaModel.refreshBatteryReadout(background: false)
         check(etaModel.systemTimeEstimateReadout(now: etaClock.now).text == "Time Remaining: 2h 05m"
-              && etaModel.metric("remaining") == "2h 05m remaining",
+              && etaModel.metric("remaining") == "↓2h05",
               "The post-event unplugged read switches direction to time remaining")
         etaClock.advance(1)
         await etaModel.refreshBatteryReadout(background: false)
@@ -173,12 +173,12 @@ extension NativeCheckContext {
         etaClock.advance(1)
         await etaModel.refreshBatteryReadout(background: false)
         check(!etaModel.readoutAttemptFailed && etaModel.systemTimeEstimateReadout(now: etaClock.now).text == "Time Remaining: 2h 05m"
-              && etaModel.metric("remaining") == "2h 05m remaining",
+              && etaModel.metric("remaining") == "↓2h05",
               "A post-wake read clears the pause and the failed attempt")
         etaClock.advance(1)
         await etaModel.refreshBatteryReadout(background: false)
         check(etaModel.systemTimeEstimateReadout(now: etaClock.now).text == "Time to Full: 1h 35m"
-              && etaModel.metric("remaining") == "1h 35m to full",
+              && etaModel.metric("remaining") == "↑1h35",
               "A later charging read switches the same surfaces back to time to full")
         let etaGraph = TelemetryGraph(model: etaModel, history: etaHistory, kind: "levelGraph", endTime: etaClock.now)
         let etaNormal = etaLayout(etaGraph, width: 408)

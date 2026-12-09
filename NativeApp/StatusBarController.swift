@@ -187,14 +187,7 @@ import os
         let textKey = MenuBarLayout.textKey(colorKey: colorKey, menuSpacing: preferences.menuSpacing, hiddenIcons: preferences.hiddenItemIcons, values: values)
         if textKey != lastTextKey {
             lastTextKey = textKey
-            let text = NSMutableAttributedString()
-            for (key, value) in values {
-                if text.length > 0 {
-                    // Exact gap between items: a space whose advance is the chosen spacing (0–20 pt).
-                    text.append(NSAttributedString(string: "\u{200A}", attributes: [.font: MenuBarLayout.font, .kern: max(0, preferences.menuSpacing) - 1]))
-                }
-                text.append(MenuBarLayout.text(key: key, value: value, showIcon: !hiddenIcons.contains(key), color: color, tintKey: colorKey))
-            }
+            let text = MenuBarLayout.attributedTitle(values: values, menuSpacing: preferences.menuSpacing, hiddenIcons: preferences.hiddenItemIcons, color: color, tintKey: colorKey)
             button.attributedTitle = text
             button.imagePosition = text.length == 0 ? .imageOnly : .imageLeading
         }

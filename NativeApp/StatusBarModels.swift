@@ -176,6 +176,33 @@ enum MenuBarLayout {
         text.append(NSAttributedString(string: value, attributes: [.font: font, .foregroundColor: color]))
         return text
     }
+
+    /// Exact title assembly shared by the live controller, the width audit and the offscreen
+    /// contact sheet. Keeping this here prevents a review render from drifting away from the real
+    /// spacing and icon rules.
+    static func attributedTitle(values: [(key: String, value: String)], menuSpacing: Double, hiddenIcons: [String], color: NSColor, tintKey: String) -> NSMutableAttributedString {
+        let text = NSMutableAttributedString()
+        let hidden = Set(hiddenIcons)
+        for (key, value) in values {
+            if text.length > 0 {
+                // Exact gap between items: a space whose advance is the chosen spacing (0–20 pt).
+                text.append(NSAttributedString(string: "\u{200A}", attributes: [.font: font, .kern: max(0, menuSpacing) - 1]))
+            }
+            text.append(Self.text(key: key, value: value, showIcon: !hidden.contains(key), color: color, tintKey: tintKey))
+        }
+        return text
+    }
+
+    static let horizontalPadding: CGFloat = 12
+    static let imageTitleGap: CGFloat = 4
+
+    /// Conservative width of one shared status item. AppKit owns the final cell metrics, but this
+    /// uses the real attributed title and image width; the fixed padding/gap are deliberately
+    /// generous enough for the narrow-width audit to catch crowding before the system clips it.
+    static func width(iconWidth: CGFloat, values: [(key: String, value: String)], menuSpacing: Double, hiddenIcons: [String], color: NSColor = .labelColor) -> CGFloat {
+        let titleWidth = attributedTitle(values: values, menuSpacing: menuSpacing, hiddenIcons: hiddenIcons, color: color, tintKey: "width").size().width
+        return horizontalPadding + iconWidth + (iconWidth > 0 && titleWidth > 0 ? imageTitleGap : 0) + titleWidth
+    }
 }
 
 /// Pure click and toggle decisions for menu bar status items, separated from AppKit event monitors for testing.

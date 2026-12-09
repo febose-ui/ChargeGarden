@@ -106,11 +106,22 @@ enum BatterySystemTimeEstimateCopy {
             return CopyText.format("Time Remaining: {duration}", values: ["duration": value])
         }
     }
+    /// Menu-bar space is scarce, especially in the trailing strip beside a notch. The arrow keeps
+    /// the direction visible without a sentence; the full direction remains in the tooltip and in
+    /// the graph/specification copy.
     static func menuText(_ estimate: BatterySystemTimeEstimate) -> String {
-        let value = duration(estimate.minutes)
+        let value: String
+        if estimate.minutes >= 60 {
+            // `2h05` is a familiar compact duration shape: keep aligned minutes, drop only the
+            // trailing unit letter. Under an hour the minute unit is needed because there is no
+            // leading hour to establish the shape.
+            value = String(duration(estimate.minutes).replacingOccurrences(of: "h ", with: "h").dropLast())
+        } else {
+            value = DisplayFormat.decimal(Double(estimate.minutes), digits: 0) + "m"
+        }
         switch estimate.direction {
-        case .toFull: return CopyText.format("{duration} to full", values: ["duration": value])
-        case .toEmpty: return value + (estimate.basis == .signedDischarge ? CopyText.tr(" to empty") : CopyText.tr(" remaining"))
+        case .toFull: return "↑" + value
+        case .toEmpty: return "↓" + value
         }
     }
 }

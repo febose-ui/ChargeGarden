@@ -87,6 +87,9 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
         measure("MenuBarLayout textKey, three live values", iterations: 200_000) {
             _ = MenuBarLayout.textKey(colorKey: "dark|plain", menuSpacing: 5, hiddenIcons: ["power"], values: menuValues)
         }
+        measure("MenuBarLayout attributedTitle, three live values", iterations: 50_000) {
+            _ = MenuBarLayout.attributedTitle(values: menuValues, menuSpacing: 5, hiddenIcons: ["power"], color: .labelColor, tintKey: "bench")
+        }
 
         let realisticWindow = realistic[...]
         let alternatingWindow = alternating[...]
