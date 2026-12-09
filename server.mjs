@@ -14,8 +14,8 @@ export async function createSiteServer(directory = process.cwd()) {
   return http.createServer(async (request, response) => {
     try {
       const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
-      const route = pathname === '/' ? '/index.html' : pathname;
-      if (route !== '/index.html' && !/^\/assets\/[a-f0-9]+\.[a-z0-9]+$/.test(route)) {
+      const route = pathname === '/' ? '/index.html' : pathname === '/pt' ? '/pt.html' : pathname;
+      if (!['/index.html', '/pt.html'].includes(route) && !/^\/assets\/[a-f0-9]+\.[a-z0-9]+$/.test(route)) {
         throw new Error('Non-public route');
       }
       const file = path.join(root, route);

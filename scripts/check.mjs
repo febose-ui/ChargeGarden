@@ -1,12 +1,27 @@
 import {readFile,access} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const html=await readFile('index.html','utf8');
+const pt=await readFile('pt.html','utf8');
 const assets=[...new Set(html.match(/\/assets\/[a-f0-9]+\.[a-z0-9]+/g))];
 for(const asset of assets) await access('.'+asset);
 assert(html.includes('Calm battery care'));
 assert(html.includes('Charge limiter'));
 assert(html.includes('Honest by design'));
 assert(!/[Aa]l[ -]?[Dd]ente/.test(html),'the page must not reference other battery apps');
-console.log(`Passed 4 content checks and ${assets.length} local asset checks.`);
+assert(!/[Aa]l[ -]?[Dd]ente/.test(pt),'the Portuguese page must not reference other battery apps');
+assert(pt.includes('lang="pt-PT"'),'Portuguese page declares pt-PT');
+assert(pt.includes('Cuidado sereno da bateria'),'Portuguese hero copy');
+assert(pt.includes('Limite de carga'),'Portuguese feature copy');
+assert(html.includes('hreflang="pt-PT"') && pt.includes('hreflang="en"'),'language alternates');
+assert(html.includes('og:image') && pt.includes('og:image'),'social-card metadata');
+assert(html.includes('name="description"') && pt.includes('name="description"'),'meta descriptions');
+assert((html.match(/<h1>/g)||[]).length===1 && (pt.match(/<h1>/g)||[]).length===1,'exactly one h1 per page');
+assert(html.includes('alt="The ChargeGarden icon') && pt.includes('alt="O ícone do ChargeGarden'),'meaningful image alt text');
+const social=await readFile('assets/fa7804fed92f.png');
+assert(social.length>20000,'social card asset exists and is substantive');
+const pageWeight=html.length+(await readFile('assets/722ed9b8fba5ef75.png')).length+(await readFile('assets/af984bb088b55de0.webp')).length;
+const ptWeight=pt.length+(await readFile('assets/722ed9b8fba5ef75.png')).length+(await readFile('assets/af984bb088b55de0.webp')).length;
+assert(pageWeight<70_000 && ptWeight<70_000,`localized page weight stays low (${pageWeight}/${ptWeight} bytes)`);
+console.log(`Passed 14 content/localisation/accessibility checks and ${assets.length} local asset checks; page weights ${pageWeight}/${ptWeight} bytes.`);
 
 await import('./check-server.mjs');
