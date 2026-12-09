@@ -21,19 +21,14 @@ func setPreventSystemSleep(c *gin.Context) {
 		return
 	}
 	var p bool
-	if err := c.BindJSON(&p); err != nil {
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+	if !bindJSON(c, &p) {
 		return
 	}
 
 	maintainLoopInnerLock.Lock()
 	defer maintainLoopInnerLock.Unlock()
 	conf.SetPreventSystemSleep(p)
-	if err := conf.Save(); err != nil {
-		logrus.Errorf("saveConfig failed: %v", err)
-		c.IndentedJSON(http.StatusInternalServerError, err.Error())
-		_ = c.AbortWithError(http.StatusInternalServerError, err)
+	if !saveConfig(c) {
 		return
 	}
 
@@ -53,9 +48,7 @@ func setAdapter(c *gin.Context) {
 		return
 	}
 	var d bool
-	if err := c.BindJSON(&d); err != nil {
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+	if !bindJSON(c, &d) {
 		return
 	}
 
@@ -64,24 +57,21 @@ func setAdapter(c *gin.Context) {
 
 	if calibrationOwnsChargeLimit() {
 		err := ErrCalibrationControlsAdapter
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		abortWithStatus(c, http.StatusBadRequest, err)
 		return
 	}
 
 	if d {
 		if err := smcEnableAdapter(); err != nil {
 			logrus.Errorf("enablePowerAdapter failed: %v", err)
-			c.IndentedJSON(http.StatusInternalServerError, err.Error())
-			_ = c.AbortWithError(http.StatusInternalServerError, err)
+			abortWithStatus(c, http.StatusInternalServerError, err)
 			return
 		}
 		logrus.Infof("enabled power adapter")
 	} else {
 		if err := smcDisableAdapter(); err != nil {
 			logrus.Errorf("disablePowerAdapter failed: %v", err)
-			c.IndentedJSON(http.StatusInternalServerError, err.Error())
-			_ = c.AbortWithError(http.StatusInternalServerError, err)
+			abortWithStatus(c, http.StatusInternalServerError, err)
 			return
 		}
 		logrus.Infof("disabled power adapter")
@@ -89,10 +79,7 @@ func setAdapter(c *gin.Context) {
 
 	// An explicit adapter change overrides any pending scheduled enable.
 	conf.ClearAdapterDisableTimer()
-	if err := conf.Save(); err != nil {
-		logrus.Errorf("saveConfig failed: %v", err)
-		c.IndentedJSON(http.StatusInternalServerError, err.Error())
-		_ = c.AbortWithError(http.StatusInternalServerError, err)
+	if !saveConfig(c) {
 		return
 	}
 
@@ -104,22 +91,18 @@ func setAdapterDisableFor(c *gin.Context) {
 		return
 	}
 	var raw string
-	if err := c.ShouldBindJSON(&raw); err != nil {
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+	if !shouldBindJSON(c, &raw) {
 		return
 	}
 
 	d, err := time.ParseDuration(raw)
 	if err != nil {
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		abortWithStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	if d <= 0 {
 		err := fmt.Errorf("duration must be positive, got %s", d)
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		badRequest(c, err)
 		return
 	}
 
@@ -128,8 +111,7 @@ func setAdapterDisableFor(c *gin.Context) {
 
 	if calibrationOwnsChargeLimit() {
 		err := ErrCalibrationControlsAdapter
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		abortWithStatus(c, http.StatusBadRequest, err)
 		return
 	}
 
@@ -140,8 +122,7 @@ func setAdapterDisableFor(c *gin.Context) {
 	if err := conf.Save(); err != nil {
 		conf.ClearAdapterDisableTimer()
 		logrus.Errorf("saveConfig failed: %v", err)
-		c.IndentedJSON(http.StatusInternalServerError, err.Error())
-		_ = c.AbortWithError(http.StatusInternalServerError, err)
+		abortWithStatus(c, http.StatusInternalServerError, err)
 		return
 	}
 	if err := smcDisableAdapter(); err != nil {
@@ -150,8 +131,7 @@ func setAdapterDisableFor(c *gin.Context) {
 			logrus.Errorf("failed to clear adapter disable timer after SMC error: %v", saveErr)
 		}
 		logrus.Errorf("disablePowerAdapter failed: %v", err)
-		c.IndentedJSON(http.StatusInternalServerError, err.Error())
-		_ = c.AbortWithError(http.StatusInternalServerError, err)
+		abortWithStatus(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -166,8 +146,7 @@ func getAdapter(c *gin.Context) {
 	enabled, err := smcIsAdapterEnabled()
 	if err != nil {
 		logrus.Errorf("getAdapter failed: %v", err)
-		c.IndentedJSON(http.StatusInternalServerError, err.Error())
-		_ = c.AbortWithError(http.StatusInternalServerError, err)
+		abortWithStatus(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -177,15 +156,13 @@ func getAdapter(c *gin.Context) {
 func getCharging(c *gin.Context) {
 	if capabilities.ChargeControlMode != compatibility.ChargeControlLegacy {
 		err := fmt.Errorf("direct charging state is not available in %s charge-control mode", capabilities.ChargeControlMode)
-		c.IndentedJSON(http.StatusConflict, err.Error())
-		_ = c.AbortWithError(http.StatusConflict, err)
+		abortWithStatus(c, http.StatusConflict, err)
 		return
 	}
 	charging, err := smcConn.IsChargingEnabled()
 	if err != nil {
 		logrus.Errorf("getCharging failed: %v", err)
-		c.IndentedJSON(http.StatusInternalServerError, err.Error())
-		_ = c.AbortWithError(http.StatusInternalServerError, err)
+		abortWithStatus(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -200,8 +177,7 @@ func getBatteryInfo(c *gin.Context) {
 			err = errors.New("no IOKit data available")
 		}
 		logrus.Errorf("getBatteryInfo failed: %v", err)
-		c.IndentedJSON(http.StatusInternalServerError, err.Error())
-		_ = c.AbortWithError(http.StatusInternalServerError, err)
+		abortWithStatus(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -236,31 +212,24 @@ func setLowerLimitDelta(c *gin.Context) {
 		return
 	}
 	var d int
-	if err := c.BindJSON(&d); err != nil {
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+	if !bindJSON(c, &d) {
 		return
 	}
 
 	if d < 0 {
 		err := fmt.Errorf("lower limit delta must be positive, got %d", d)
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		badRequest(c, err)
 		return
 	}
 
 	if conf.UpperLimit()-d < 10 {
 		err := fmt.Errorf("lower limit delta must be less than limit - 10, got %d", d)
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		badRequest(c, err)
 		return
 	}
 
 	conf.SetLowerLimit(conf.UpperLimit() - d)
-	if err := conf.Save(); err != nil {
-		logrus.Errorf("saveConfig failed: %v", err)
-		c.IndentedJSON(http.StatusInternalServerError, err.Error())
-		_ = c.AbortWithError(http.StatusInternalServerError, err)
+	if !saveConfig(c) {
 		return
 	}
 
@@ -279,29 +248,23 @@ func setControlMagSafeLED(c *gin.Context) {
 	if !smcConn.CheckMagSafeExistence() {
 		logrus.Errorf("setControlMagSafeLED called but there is no MasSafe LED on this device")
 		err := fmt.Errorf("there is no MasSafe on this device. You can only enable this setting on a compatible device, e.g. MacBook Pro 14-inch 2021")
-		c.IndentedJSON(http.StatusInternalServerError, err.Error())
-		_ = c.AbortWithError(http.StatusInternalServerError, err)
+		abortWithStatus(c, http.StatusInternalServerError, err)
 		return
 	}
 
 	body, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		abortWithStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	mode, err := config.ParseControlMagSafeMode(bytes.TrimSpace(body))
 	if err != nil {
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		abortWithStatus(c, http.StatusBadRequest, err)
 		return
 	}
 
 	conf.SetControlMagSafeLED(mode)
-	if err := conf.Save(); err != nil {
-		logrus.Errorf("saveConfig failed: %v", err)
-		c.IndentedJSON(http.StatusInternalServerError, err.Error())
-		_ = c.AbortWithError(http.StatusInternalServerError, err)
+	if !saveConfig(c) {
 		return
 	}
 

@@ -112,8 +112,7 @@ func requireCapability(c *gin.Context, feature compatibility.Feature) bool {
 		return true
 	}
 	err := fmt.Errorf("%s is not supported on this Mac", feature)
-	c.IndentedJSON(http.StatusConflict, err.Error())
-	_ = c.AbortWithError(http.StatusConflict, err)
+	abortWithStatus(c, http.StatusConflict, err)
 	return false
 }
 

@@ -19,8 +19,7 @@ func getCurrentCharge(c *gin.Context) {
 	charge, err := smcConn.GetBatteryCharge()
 	if err != nil {
 		logrus.Errorf("getCurrentCharge failed: %v", err)
-		c.IndentedJSON(http.StatusInternalServerError, err.Error())
-		_ = c.AbortWithError(http.StatusInternalServerError, err)
+		abortWithStatus(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -31,8 +30,7 @@ func getPluggedIn(c *gin.Context) {
 	pluggedIn, err := smcConn.IsPluggedIn()
 	if err != nil {
 		logrus.Errorf("getCurrentCharge failed: %v", err)
-		c.IndentedJSON(http.StatusInternalServerError, err.Error())
-		_ = c.AbortWithError(http.StatusInternalServerError, err)
+		abortWithStatus(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -177,8 +175,7 @@ func postStartCalibration(c *gin.Context) {
 	threshold := conf.CalibrationDischargeThreshold()
 	hold := conf.CalibrationHoldDurationMinutes()
 	if err := startCalibration(threshold, hold); err != nil {
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		abortWithStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.IndentedJSON(http.StatusCreated, gin.H{"ok": true})
@@ -189,8 +186,7 @@ func postPauseCalibration(c *gin.Context) {
 		return
 	}
 	if err := pauseCalibration(); err != nil {
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		abortWithStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.IndentedJSON(http.StatusOK, gin.H{"ok": true})
@@ -201,8 +197,7 @@ func postResumeCalibration(c *gin.Context) {
 		return
 	}
 	if err := resumeCalibration(); err != nil {
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		abortWithStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.IndentedJSON(http.StatusOK, gin.H{"ok": true})
@@ -213,8 +208,7 @@ func postCancelCalibration(c *gin.Context) {
 		return
 	}
 	if err := cancelCalibration(); err != nil {
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		abortWithStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.IndentedJSON(http.StatusOK, gin.H{"ok": true})
@@ -225,16 +219,13 @@ func setSchedule(c *gin.Context) {
 		return
 	}
 	var cronExpr string
-	if err := c.BindJSON(&cronExpr); err != nil {
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+	if !bindJSON(c, &cronExpr) {
 		return
 	}
 
 	nextRuns, err := schedule(cronExpr)
 	if err != nil {
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		abortWithStatus(c, http.StatusBadRequest, err)
 		return
 	}
 
@@ -273,8 +264,7 @@ func skipSchedule(c *gin.Context) {
 		return
 	}
 	if err := skipNextSchedule(); err != nil {
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		abortWithStatus(c, http.StatusBadRequest, err)
 		return
 	}
 
@@ -286,9 +276,7 @@ func postponeSchedule(c *gin.Context) {
 		return
 	}
 	var raw string
-	if err := c.ShouldBindJSON(&raw); err != nil {
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+	if !shouldBindJSON(c, &raw) {
 		return
 	}
 
@@ -299,14 +287,12 @@ func postponeSchedule(c *gin.Context) {
 
 	d, err := time.ParseDuration(raw)
 	if err != nil {
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		abortWithStatus(c, http.StatusBadRequest, err)
 		return
 	}
 
 	if err := postpone(d); err != nil {
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		abortWithStatus(c, http.StatusBadRequest, err)
 		return
 	}
 
@@ -318,24 +304,18 @@ func setCalibrationDischargeThreshold(c *gin.Context) {
 		return
 	}
 	var threshold int
-	if err := c.BindJSON(&threshold); err != nil {
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+	if !bindJSON(c, &threshold) {
 		return
 	}
 
 	if threshold < 10 || threshold > 50 {
 		err := fmt.Errorf("calibration discharge threshold must be between 10 and 50, got %d", threshold)
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		badRequest(c, err)
 		return
 	}
 
 	conf.SetCalibrationDischargeThreshold(threshold)
-	if err := conf.Save(); err != nil {
-		logrus.Errorf("saveConfig failed: %v", err)
-		c.IndentedJSON(http.StatusInternalServerError, err.Error())
-		_ = c.AbortWithError(http.StatusInternalServerError, err)
+	if !saveConfig(c) {
 		return
 	}
 
@@ -356,24 +336,18 @@ func setCalibrationHoldDurationMinutes(c *gin.Context) {
 		return
 	}
 	var minutes int
-	if err := c.BindJSON(&minutes); err != nil {
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+	if !bindJSON(c, &minutes) {
 		return
 	}
 
 	if minutes < 10 || minutes > 24*60 {
 		err := fmt.Errorf("calibration hold duration must be between 10 and 1440 minutes (24 hours), got %d", minutes)
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		badRequest(c, err)
 		return
 	}
 
 	conf.SetCalibrationHoldDurationMinutes(minutes)
-	if err := conf.Save(); err != nil {
-		logrus.Errorf("saveConfig failed: %v", err)
-		c.IndentedJSON(http.StatusInternalServerError, err.Error())
-		_ = c.AbortWithError(http.StatusInternalServerError, err)
+	if !saveConfig(c) {
 		return
 	}
 

@@ -32,16 +32,13 @@ func setLimit(c *gin.Context) {
 		return
 	}
 	var l int
-	if err := c.BindJSON(&l); err != nil {
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+	if !bindJSON(c, &l) {
 		return
 	}
 
 	if l < 10 || l > 100 {
 		err := fmt.Errorf("limit must be between 10 and 100, got %d", l)
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		badRequest(c, err)
 		return
 	}
 
@@ -50,25 +47,20 @@ func setLimit(c *gin.Context) {
 
 	if calibrationOwnsChargeLimit() {
 		err := ErrCalibrationControlsChargeLimit
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		abortWithStatus(c, http.StatusBadRequest, err)
 		return
 	}
 
 	if delta := conf.UpperLimit() - conf.LowerLimit(); l-delta <= 10 {
 		err := fmt.Errorf("upper limit must be greater than lower limit + 10, got %d", l-delta)
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		badRequest(c, err)
 		return
 	}
 
 	conf.SetUpperLimit(l)
 	// An explicit limit change overrides any pending scheduled re-enabling.
 	conf.ClearDisableTimer()
-	if err := conf.Save(); err != nil {
-		logrus.Errorf("saveConfig failed: %v", err)
-		c.IndentedJSON(http.StatusInternalServerError, err.Error())
-		_ = c.AbortWithError(http.StatusInternalServerError, err)
+	if !saveConfig(c) {
 		return
 	}
 
@@ -124,23 +116,19 @@ func setDisableFor(c *gin.Context) {
 		return
 	}
 	var raw string
-	if err := c.ShouldBindJSON(&raw); err != nil {
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+	if !shouldBindJSON(c, &raw) {
 		return
 	}
 
 	d, err := time.ParseDuration(raw)
 	if err != nil {
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		abortWithStatus(c, http.StatusBadRequest, err)
 		return
 	}
 
 	if d <= 0 {
 		err := fmt.Errorf("duration must be positive, got %s", d)
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		badRequest(c, err)
 		return
 	}
 
@@ -149,26 +137,21 @@ func setDisableFor(c *gin.Context) {
 
 	if calibrationOwnsChargeLimit() {
 		err := ErrCalibrationControlsChargeLimit
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		abortWithStatus(c, http.StatusBadRequest, err)
 		return
 	}
 
 	prevLimit, ok := resolveDisableLimit(conf)
 	if !ok {
 		err := fmt.Errorf("batt is already disabled and no previous charge limit is recorded, nothing to restore. Set a limit first with 'batt limit <percentage>'")
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+		badRequest(c, err)
 		return
 	}
 
 	until := time.Now().Add(d).Truncate(time.Second)
 	conf.SetUpperLimit(100)
 	conf.SetDisableTimer(until, prevLimit)
-	if err := conf.Save(); err != nil {
-		logrus.Errorf("saveConfig failed: %v", err)
-		c.IndentedJSON(http.StatusInternalServerError, err.Error())
-		_ = c.AbortWithError(http.StatusInternalServerError, err)
+	if !saveConfig(c) {
 		return
 	}
 
@@ -187,17 +170,12 @@ func setPreventIdleSleep(c *gin.Context) {
 		return
 	}
 	var p bool
-	if err := c.BindJSON(&p); err != nil {
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+	if !bindJSON(c, &p) {
 		return
 	}
 
 	conf.SetPreventIdleSleep(p)
-	if err := conf.Save(); err != nil {
-		logrus.Errorf("saveConfig failed: %v", err)
-		c.IndentedJSON(http.StatusInternalServerError, err.Error())
-		_ = c.AbortWithError(http.StatusInternalServerError, err)
+	if !saveConfig(c) {
 		return
 	}
 
@@ -211,17 +189,12 @@ func setDisableChargingPreSleep(c *gin.Context) {
 		return
 	}
 	var d bool
-	if err := c.BindJSON(&d); err != nil {
-		c.IndentedJSON(http.StatusBadRequest, err.Error())
-		_ = c.AbortWithError(http.StatusBadRequest, err)
+	if !bindJSON(c, &d) {
 		return
 	}
 
 	conf.SetDisableChargingPreSleep(d)
-	if err := conf.Save(); err != nil {
-		logrus.Errorf("saveConfig failed: %v", err)
-		c.IndentedJSON(http.StatusInternalServerError, err.Error())
-		_ = c.AbortWithError(http.StatusInternalServerError, err)
+	if !saveConfig(c) {
 		return
 	}
 
