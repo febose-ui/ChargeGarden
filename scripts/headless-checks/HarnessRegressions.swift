@@ -396,3 +396,17 @@ struct ReadoutSurfaces {
            "mode heading, stale: VoiceOver says the 41% is last known (\(shown.menuDescription))")
     expect(helper.calls.isEmpty, "the readout checks never reach the helper (calls: \(helper.calls))")
 }
+
+@MainActor func featureFinderAndDiagnosticsPrivacyChecks() {
+    let pages = Set(FeatureCatalog.entries.map(\.page))
+    let canonicalTabs = Set(NavSection.all.flatMap { $0.tabs.map(\.id) })
+    expect(pages.isSuperset(of: canonicalTabs), "feature finder: every canonical page and sub-page has an entry")
+    expect(NavSection.canonical("care") == "charge" && NavSection.canonical("other") == "appearance" && NavSection.canonical("automation") == "schedule",
+           "feature finder: older tab ids still canonicalise to covered pages")
+    expect(FeatureCatalog.matching("magsafe").contains { $0.page == "magsafe" } && FeatureCatalog.matching("backup").contains { $0.page == "general" },
+           "feature finder: search reaches feature detail text")
+    let privateText = #"{"token":"abc123","note":"log at /Users/alice/Library/Application Support/ChargeGarden/state.json"}"#
+    let redacted = DiagnosticsReport.redact(privateText, homeDirectory: "/Users/alice")
+    expect(!redacted.contains("abc123") && !redacted.contains("/Users/alice") && redacted.contains("<redacted>"),
+           "diagnostics: secrets and private home paths are redacted")
+}

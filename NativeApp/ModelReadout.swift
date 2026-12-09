@@ -2,6 +2,25 @@ import SwiftUI
 import AppKit
 import ServiceManagement
 
+enum DiagnosticsReport {
+    static func make(osVersion: String, percent: Int, temperature: String, details: String, homeDirectory: String = NSHomeDirectory()) -> String {
+        redact("ChargeGarden 3\n" + osVersion + "\nBattery: \(percent)% · \(temperature)\n\n" + details, homeDirectory: homeDirectory)
+    }
+    /// Diagnostics are meant to be shared. They contain helper state, never credentials; this
+    /// second line of defence strips secret-looking JSON values and private home paths anyway.
+    static func redact(_ text: String, homeDirectory: String = NSHomeDirectory()) -> String {
+        var result = text
+        if !homeDirectory.isEmpty { result = result.replacingOccurrences(of: homeDirectory, with: "<home>") }
+        result = replacing(#"/Users/[^/\s"',]+"#, in: result, with: "/Users/<redacted>")
+        result = replacing(#"(?i)("[^"]*(?:password|secret|token|api[-_]?key)[^"]*"\s*:\s*")([^"]*)""#, in: result, with: "$1<redacted>")
+        return result
+    }
+    private static func replacing(_ pattern: String, in text: String, with template: String) -> String {
+        guard let expression = try? NSRegularExpression(pattern: pattern) else { return text }
+        return expression.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: template)
+    }
+}
+
 extension BatteryModel {
     func setPowerMode(_ mode: String, source: String) async {
         guard gardenReady && !busy else { return }; busy = true
@@ -72,7 +91,7 @@ extension BatteryModel {
     func exportDiagnostics() {
         let panel = NSSavePanel(); panel.nameFieldStringValue = "ChargeGarden-Diagnostics.txt"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let report = "ChargeGarden 3\n" + ProcessInfo.processInfo.operatingSystemVersionString + "\nBattery: \(battery.percent)% · \(temperatureText)\n\n" + details
+        let report = DiagnosticsReport.make(osVersion: ProcessInfo.processInfo.operatingSystemVersionString, percent: battery.percent, temperature: temperatureText, details: details)
         do { try report.write(to: url, atomically: true, encoding: .utf8); message = "Diagnostics saved." } catch { message = error.localizedDescription }
     }
     func backupSettings() {
