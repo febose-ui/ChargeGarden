@@ -21,7 +21,7 @@ struct NavSection: Identifiable {
         }
     }
 
-    static let all: [NavSection] = [
+    static var all: [NavSection] { [
         .init(id: "dashboard", title: AppText.Navigation.dashboardTitle, symbol: "square.grid.2x2", subtitle: AppText.Navigation.dashboardSubtitle, tabs: [("dashboard", AppText.Navigation.dashboardTitle)]),
         .init(id: "insights", title: AppText.Navigation.insightsTitle, symbol: "chart.line.uptrend.xyaxis", subtitle: AppText.Navigation.insightsSubtitle, tabs: [("insights", AppText.Navigation.insightsTitle)]),
         .init(id: "charge", title: AppText.Navigation.chargingTitle, symbol: "battery.100percent.bolt", subtitle: AppText.Navigation.chargingSubtitle, tabs: [("charge", AppText.Navigation.chargeControlTab), ("magsafe", AppText.Navigation.magSafeTab)]),
@@ -29,7 +29,7 @@ struct NavSection: Identifiable {
         .init(id: "schedule", title: AppText.Navigation.automationTitle, symbol: "calendar.badge.clock", subtitle: AppText.Navigation.automationSubtitle, tabs: [("schedule", AppText.Navigation.schedulesTab), ("shortcuts", AppText.Navigation.shortcutsTab)]),
         .init(id: "general", title: AppText.Navigation.settingsTitle, symbol: "gearshape", subtitle: AppText.Navigation.settingsSubtitle, tabs: [("general", AppText.Navigation.generalTab), ("appearance", AppText.Navigation.appearanceTab), ("menubar", AppText.Navigation.menuBarTab), ("popover", AppText.Navigation.popoverTab)]),
         .init(id: "help", title: AppText.Navigation.helpTitle, symbol: "questionmark.circle", subtitle: AppText.Navigation.helpSubtitle, tabs: [("features", AppText.Navigation.featureFinderTab), ("help", AppText.Navigation.diagnosticsTab)])
-    ]
+    ] }
 
     /// Older ids that now share a page with a newer one.
     static func canonical(_ tab: String) -> String {
@@ -93,6 +93,7 @@ struct ReferenceAppView: View {
         VStack(alignment: .leading, spacing: 0) {
             SidebarBrand(model: model)
                 .padding(.horizontal, DS.Layout.sidebarBrandHorizontal).padding(.top, DS.Layout.sidebarBrandTop).padding(.bottom, DS.Layout.sidebarBrandBottom)
+            SettingsSearchField(model: model)
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(NavSection.all) { section in nav(section) }

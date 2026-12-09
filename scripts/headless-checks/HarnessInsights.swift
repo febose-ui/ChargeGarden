@@ -52,6 +52,23 @@ import AppKit
     let cycles = InsightsMath.cycleTrend(cycleRows, now: now)
     expect(cycles.reason == nil && abs(cycles.cyclesPerDay - 1) < 0.001 && cycles.dateNextHundred != nil, "cycle trend projects the next milestone")
 
+    func healthRow(_ daysAgo: Int, capacity: Int) -> DailyStat {
+        DailyStat(day: DailyStatsStore.dayKey(now.addingTimeInterval(-Double(daysAgo) * 86400)), health: 90, capacity: capacity, cycles: 600, designCapacity: 4000, measured: [.capacity, .designCapacity])
+    }
+    expect(InsightsMath.healthWindowTrend([], windowDays: 30, now: now).confidence == .insufficient, "health window: empty history is insufficient")
+    let shortHealth = [healthRow(2, capacity: 3800), healthRow(0, capacity: 3790)]
+    let shortTrend = InsightsMath.healthWindowTrend(shortHealth, windowDays: 30, now: now)
+    expect(shortTrend.confidence == .insufficient && shortTrend.deltaMilliampHours == nil, "health window: short history stays honest")
+    let noisyHealth = (0...39).reversed().map { healthRow($0, capacity: 3800 + ($0 % 2 == 0 ? 12 : -12)) }
+    let noisyTrend = InsightsMath.healthWindowTrend(noisyHealth, windowDays: 30, now: now)
+    expect(noisyTrend.deltaMilliampHours != nil && abs(noisyTrend.deltaMilliampHours!) < 30 && noisyTrend.confidence != .insufficient, "health window: noise does not become a dramatic trend")
+    let stepHealth = (0...59).reversed().map { healthRow($0, capacity: $0 >= 30 ? 4000 : 3600) }
+    let stepTrend = InsightsMath.healthWindowTrend(stepHealth, windowDays: 90, now: now)
+    expect(stepTrend.deltaMilliampHours != nil && stepTrend.deltaMilliampHours! < -100 && (stepTrend.deltaPercentOfDesign ?? 0) < -2, "health window: a step change is detected")
+    let longHealth = (0...364).reversed().map { healthRow($0, capacity: 4000 - Int(Double(364 - $0) * 0.4)) }
+    let longTrend = InsightsMath.healthWindowTrend(longHealth, windowDays: 365, now: now)
+    expect(longTrend.confidence == .high && longTrend.deltaMilliampHours != nil && longTrend.deltaMilliampHours! < -120 && longTrend.measuredDays == 365, "health window: a full year has high confidence")
+
     let csv = InsightsMath.telemetryCSV([TelemetryPoint(time: now, percent: 50, temperature: 30.5, batteryWatts: 44.4, systemWatts: 10, health: 90, cycles: 669, plugged: true)])
     expect(csv.hasPrefix("time,percent,") && csv.contains(",1,90,669\n") && csv.contains("50.0,30.5"), "telemetry CSV rows")
     let dailyCSV = InsightsMath.dailyCSV([DailyStat(day: "2026-11-19", health: 90, capacity: 3700, cycles: 669, designCapacity: 4629)])

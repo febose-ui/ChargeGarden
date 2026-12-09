@@ -166,6 +166,12 @@ struct InsightsPage: View {
             } else {
                 EmptyState(symbol: "chart.line.uptrend.xyaxis", message: AppText.Insights.waitingForASecondMeasuredCapacityDay, hint: AppText.Insights.partialReadingsStayBlankAndAreNever)
             }
+            Text(AppText.Insights.capacityChange).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            HStack(spacing: DS.Space.s) {
+                ForEach([30, 90, 365], id: \.self) { window in
+                    healthWindowTile(entries, window: window)
+                }
+            }
             let capacity = InsightsMath.capacityTrend(entries, now: model.now())
             if let date = capacity.dateAt80Percent {
                 Text(AppText.Insights.capacityDecline(mAhPerDay: capacity.mAhPerDay, date: date)).font(.caption).foregroundStyle(.secondary)
@@ -205,6 +211,35 @@ struct InsightsPage: View {
         let numbers = reason.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
         guard numbers.count == 2, numbers[1] > 0 else { return nil }
         return (numbers[0], numbers[1])
+    }
+
+    private func confidenceCopy(_ confidence: InsightsMath.HealthTrendConfidence) -> String {
+        switch confidence {
+        case .high: return AppText.Insights.highConfidence
+        case .medium: return AppText.Insights.mediumConfidence
+        case .low: return AppText.Insights.lowConfidence
+        case .insufficient: return AppText.Insights.notEnoughData
+        }
+    }
+
+    @ViewBuilder
+    private func healthWindowTile(_ entries: [DailyStat], window: Int) -> some View {
+        let trend = InsightsMath.healthWindowTrend(entries, windowDays: window, now: model.now())
+        VStack(alignment: .leading, spacing: 4) {
+            Text(AppText.Insights.daysWindow(window)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            if let delta = trend.deltaMilliampHours, let percent = trend.deltaPercentOfDesign {
+                Text(AppText.Insights.capacityWindowDelta(mAh: delta, percent: percent)).font(DS.Font.popoverValue)
+                Text(AppText.Insights.measuredDaysConfidence(trend.measuredDays, confidence: confidenceCopy(trend.confidence))).font(.caption2).foregroundStyle(.secondary)
+            } else {
+                Text(AppText.Insights.notEnoughData).font(.caption).foregroundStyle(.secondary)
+                Text(AppText.Insights.measuredDaysConfidence(trend.measuredDays, confidence: confidenceCopy(trend.confidence))).font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, DS.Inset.chipHorizontal)
+        .padding(.vertical, DS.Inset.rowVertical)
+        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 
     private func capacityDetail(_ entries: [DailyStat]) -> String {

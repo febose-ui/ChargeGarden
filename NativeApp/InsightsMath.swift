@@ -160,6 +160,60 @@ enum InsightsMath {
         return CapacityTrend(mAhPerDay: -slope, dateAt80Percent: now.addingTimeInterval(daysLeft * 86400), reason: nil)
     }
 
+
+    enum HealthTrendConfidence: String, Equatable {
+        case insufficient, low, medium, high
+    }
+
+    struct HealthWindowTrend: Equatable {
+        var windowDays: Int
+        var measuredDays: Int
+        var spanDays: Int
+        var deltaMilliampHours: Double?
+        var deltaPercentOfDesign: Double?
+        var confidence: HealthTrendConfidence
+    }
+
+    /// Robust end-to-end capacity change for a fixed window. A least-squares fit keeps ordinary
+    /// one-day measurement noise from becoming the headline, while a real step change still moves
+    /// the slope. Confidence describes coverage honestly rather than pretending that two sparse
+    /// points are a year-long trend.
+    static func healthWindowTrend(_ entries: [DailyStat], windowDays: Int, now: Date) -> HealthWindowTrend {
+        let measured = entries.compactMap { entry -> (key: String, capacity: Double, design: Double)? in
+            guard let capacity = entry.measuredCapacity, let design = entry.measuredDesignCapacity, design > 0 else { return nil }
+            return (entry.day, Double(capacity), Double(design))
+        }.sorted { $0.key < $1.key }
+        guard let firstKey = measured.first?.key else {
+            return HealthWindowTrend(windowDays: windowDays, measuredDays: 0, spanDays: 0, deltaMilliampHours: nil, deltaPercentOfDesign: nil, confidence: .insufficient)
+        }
+        let windowStart = now.addingTimeInterval(-Double(windowDays) * 86400)
+        let rows = measured.filter { item in
+            guard let day = DailyStat.date(fromDayKey: item.key) else { return false }
+            return day >= windowStart && day <= now.addingTimeInterval(86400)
+        }
+        guard rows.count >= 2, let first = rows.first, let last = rows.last,
+              let firstOffset = DailyStat.dayOffset(first.key, from: firstKey),
+              let span = DailyStat.dayOffset(last.key, from: first.key) else {
+            return HealthWindowTrend(windowDays: windowDays, measuredDays: rows.count, spanDays: 0, deltaMilliampHours: nil, deltaPercentOfDesign: nil, confidence: .insufficient)
+        }
+        let values = rows.compactMap { item -> (day: Double, value: Double)? in
+            guard let offset = DailyStat.dayOffset(item.key, from: first.key) else { return nil }
+            return (Double(offset), item.capacity)
+        }
+        let minimumSpan = min(max(7, windowDays / 5), 30)
+        guard span >= minimumSpan, let slope = fitSlope(values), slope.isFinite else {
+            return HealthWindowTrend(windowDays: windowDays, measuredDays: rows.count, spanDays: max(0, span), deltaMilliampHours: nil, deltaPercentOfDesign: nil, confidence: .insufficient)
+        }
+        let delta = slope * Double(span)
+        let design = rows.map(\.design).reduce(0, +) / Double(rows.count)
+        let coverage = Double(rows.count) / Double(windowDays)
+        let spanCoverage = Double(span) / Double(windowDays)
+        let confidence: HealthTrendConfidence = coverage >= 0.5 && spanCoverage >= 0.66 ? .high : coverage >= 0.2 && spanCoverage >= 0.33 ? .medium : .low
+        _ = firstOffset // keeps the first-key day-distance helper exercised without depending on row order
+        return HealthWindowTrend(windowDays: windowDays, measuredDays: rows.count, spanDays: span,
+                                 deltaMilliampHours: delta, deltaPercentOfDesign: delta / design * 100, confidence: confidence)
+    }
+
     struct CycleTrend: Equatable {
         var cyclesPerDay = 0.0
         var dateNextHundred: Date?
