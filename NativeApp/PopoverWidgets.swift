@@ -63,7 +63,7 @@ struct StatusWidget: View {
         let symbols = StatusIcon.symbol(for: model.liveState, powerSource: model.powerSourceReadout)
         return HStack(alignment: .top, spacing: DS.Space.m) {
             SymbolTile(symbol: symbols.base, size: 24, color: model.stateHue)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: DS.Space.xxs) {
                 Text(status.title).dsFont(size: DS.Font.compactCardTitleSize, weight: .semibold)
                 Text(status.explanation).dsFont(size: DS.Font.captionSize).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
@@ -82,7 +82,7 @@ struct StatusWidget: View {
         let symbols = StatusIcon.symbol(for: state, powerSource: powerSource)
         let activePulse = model.uiVisible && !reduce && !powerSource.isNeutral && (state == .charging || model.care?.topUp == true || model.calibrationActive)
         CareCard(title: AppText.Popover.status, symbol: "leaf") {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: DS.Space.m) {
                 ZStack(alignment: .bottomTrailing) {
                     ZStack {
                         if activePulse && !ProcessInfo.processInfo.isLowPowerModeEnabled {
@@ -106,7 +106,7 @@ struct StatusWidget: View {
                         Image(systemName: badge).font(.caption.bold()).padding(DS.Inset.badgeCompact).background(Circle().fill(.background))
                     }
                 }.frame(width: 36)
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: DS.Space.xs) {
                     Text(status.title).font(.headline)
                     Text(status.explanation).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }

@@ -42,7 +42,7 @@ struct ChartInspectionBar: View {
                 .font(.caption)
                 .foregroundStyle(state == .measured ? AnyShapeStyle(accent) : AnyShapeStyle(.secondary))
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: DS.Space.xxs) {
                 Text(valueText).font(state == .measured ? .caption.weight(.semibold) : .caption.italic())
                     .foregroundStyle(state == .measured ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                     .lineLimit(2)

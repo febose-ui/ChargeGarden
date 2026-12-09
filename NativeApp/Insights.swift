@@ -67,7 +67,7 @@ struct InsightsPage: View {
             if list.isEmpty {
                 EmptyState(symbol: "bolt.horizontal", message: AppText.Insights.noChargingSessionRecordedYet)
             } else {
-                VStack(spacing: 0) {
+                VStack(spacing: DS.Space.none) {
                     ForEach(Array(list.enumerated()), id: \.element.id) { index, session in
                         HStack {
                             Image(systemName: session.end == nil ? "bolt.fill" : "bolt")
@@ -172,7 +172,7 @@ struct InsightsPage: View {
     @ViewBuilder
     private func healthWindowTile(_ entries: [DailyStat], window: Int) -> some View {
         let trend = InsightsMath.healthWindowTrend(entries, windowDays: window, now: model.now())
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: DS.Space.xs) {
             Text(AppText.Insights.daysWindow(window)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             if let delta = trend.deltaMilliampHours, let percent = trend.deltaPercentOfDesign {
                 Text(AppText.Insights.capacityWindowDelta(mAh: delta, percent: percent)).font(DS.Font.popoverValue)
@@ -353,7 +353,7 @@ struct ExposureSplitBar: View {
         value.isFinite && value >= 0 ? DisplayFormat.decimal(value, digits: 1, locale: locale) + " hours" : AppText.Insights.notRecorded
     }
     private func legend(_ title: String, _ color: Color, striped: Bool, text: Color) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: DS.Space.xs) {
             RoundedRectangle(cornerRadius: DS.Radius.micro).fill(color)
                 .overlay { if striped { Stripes().stroke(Color.white.opacity(0.6), lineWidth: 1).clipShape(RoundedRectangle(cornerRadius: DS.Radius.micro)) } }
                 .frame(width: 10, height: 8)

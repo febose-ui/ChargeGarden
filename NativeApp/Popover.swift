@@ -163,7 +163,7 @@ struct PopoverView: View {
         return model.readoutStatus(now: now) != .current || model.readoutAttemptFailed || model.readoutNeedsRetry(now: now)
     }
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: DS.Space.none) {
             PopoverHeader(model: model, showMain: showMain)
             Rectangle()
                 .fill(DS.hairline(dark: colorScheme == .dark))

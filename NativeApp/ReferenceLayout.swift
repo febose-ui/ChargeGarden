@@ -58,10 +58,10 @@ struct ReferenceAppView: View {
             if menu {
                 PopoverView(model: model)
             } else {
-                HStack(spacing: 0) {
+                HStack(spacing: DS.Space.none) {
                     sidebar.frame(width: 220)
                     Divider()
-                    VStack(spacing: 0) {
+                    VStack(spacing: DS.Space.none) {
                         ScrollViewReader { proxy in
                             ScrollView {
                                 page.padding(.horizontal, DS.Layout.pageHorizontal).padding(.top, DS.Layout.pageTop).padding(.bottom, DS.Layout.pageBottom)
@@ -94,12 +94,12 @@ struct ReferenceAppView: View {
         .environment(\.cardAccent, model.accentColor)
     }
     var sidebar: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: DS.Space.none) {
             SidebarBrand(model: model)
                 .padding(.horizontal, DS.Layout.sidebarBrandHorizontal).padding(.top, DS.Layout.sidebarBrandTop).padding(.bottom, DS.Layout.sidebarBrandBottom)
             SettingsSearchField(model: model)
             ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: DS.Space.xxs) {
                     ForEach(NavSection.all) { section in nav(section) }
                 }
                 .padding(.horizontal, DS.Layout.sidebarContentHorizontal)
@@ -210,7 +210,7 @@ struct ReferenceAppView: View {
                 Label(AppText.ReferenceLayout.aldenteIsAlsoRunningQuitItSo, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption).foregroundStyle(.orange).padding(.horizontal, DS.Layout.footerHorizontal)
             }
-            HStack(alignment: .center, spacing: 8) {
+            HStack(alignment: .center, spacing: DS.Space.s) {
                 Circle()
                     .fill(model.ready ? (model.helperCurrent ? Hue.charge : Hue.heat) : Color.secondary)
                     .frame(width: 7, height: 7)

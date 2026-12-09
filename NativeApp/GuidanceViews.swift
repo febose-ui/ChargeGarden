@@ -31,7 +31,7 @@ private struct HelperAvailabilityFact: View {
                 .foregroundStyle(color)
                 .frame(width: 16, alignment: .center)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: DS.Space.xxs) {
                 Text(title)
                     .dsFont(size: DS.Font.captionSize, weight: .semibold)
                 Text(detail)
@@ -114,7 +114,7 @@ struct NoticeBanners: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
     var body: some View {
         ForEach(model.notices) { notice in
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: DS.Space.s) {
                 // banners slide in when a conflict appears and fade when it clears
                 HStack(alignment: .top) {
                     Label(notice.title, systemImage: notice.kind == .reconnectCable ? "cable.connector" : notice.kind == .macOSLimit ? "apple.logo" : "exclamationmark.triangle.fill").font(.headline).foregroundStyle(.orange)
@@ -242,11 +242,11 @@ struct OnboardingView: View {
         }.padding(DS.Layout.onboardingPadding).frame(width: 560, height: 470)
     }
     func choices(_ items: [(String, String, String)], selection: Binding<String>) -> some View {
-        VStack(spacing: 8) {
+        VStack(spacing: DS.Space.s) {
             ForEach(items, id: \.0) { item in
                 Button { selection.wrappedValue = item.0 } label: {
                     HStack {
-                        VStack(alignment: .leading, spacing: 2) { Text(item.1).font(.headline); Text(item.2).font(.caption).foregroundStyle(.secondary) }
+                        VStack(alignment: .leading, spacing: DS.Space.xxs) { Text(item.1).font(.headline); Text(item.2).font(.caption).foregroundStyle(.secondary) }
                         Spacer()
                         Image(systemName: selection.wrappedValue == item.0 ? "checkmark.circle.fill" : "circle").foregroundStyle(model.accentColor).accessibilityHidden(true)
                     }.padding(DS.Space.m).contentShape(Rectangle())

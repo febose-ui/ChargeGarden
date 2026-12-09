@@ -60,7 +60,7 @@ struct WidgetEditRow: View {
         let index = order.firstIndex(of: id)
         let previous = index.flatMap { $0 > 0 ? order[$0 - 1] : nil }
         let next = index.flatMap { $0 + 1 < order.count ? order[$0 + 1] : nil }
-        HStack(spacing: 8) {
+        HStack(spacing: DS.Space.s) {
             Image(systemName: "line.3.horizontal")
                 .padding(DS.Inset.badge)
                 .contentShape(Rectangle())

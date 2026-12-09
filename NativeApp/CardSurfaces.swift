@@ -121,7 +121,7 @@ struct EmptyState: View {
                 .frame(width: 30, height: 30)
                 .background(badge.color, in: Circle())
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: DS.Space.xxs) {
                 Text(message).dsFont(size: DS.Font.rowDetailSize).fixedSize(horizontal: false, vertical: true)
                 if let hint { Text(hint).dsFont(size: DS.Font.captionSize).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             }

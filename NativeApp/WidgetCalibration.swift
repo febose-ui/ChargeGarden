@@ -25,7 +25,7 @@ struct CalibrationWidget: View {
         CareCard(title: AppText.WidgetCalibration.calibrationMode, symbol: "slider.vertical.3") {
             Text(model.calibrationActive ? model.calibrationPhaseTitle : AppText.WidgetCalibration.chargeFullyDischargeTo10ChargeFully).font(.caption).foregroundStyle(.secondary)
             if let activeStep {
-                HStack(spacing: 4) {
+                HStack(spacing: DS.Space.xs) {
                     ForEach(Array(CalibrationPhaseProgress.labels.enumerated()), id: \.offset) { idx, label in
                         VStack(spacing: 3) {
                             Capsule()

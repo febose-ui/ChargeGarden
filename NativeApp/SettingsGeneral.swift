@@ -102,7 +102,7 @@ struct WidgetSettings: View {
         CareCard(title: AppText.ReferenceLayout.popoverStyles, symbol: "rectangle.on.rectangle") {
             ForEach(PopoverPreset.all) { preset in
                 HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 2) { Text(preset.title).font(.subheadline.weight(.semibold)); Text(preset.detail).font(.caption).foregroundStyle(.secondary) }
+                    VStack(alignment: .leading, spacing: DS.Space.xxs) { Text(preset.title).font(.subheadline.weight(.semibold)); Text(preset.detail).font(.caption).foregroundStyle(.secondary) }
                     Spacer()
                     Button(model.state.preferences.popoverWidgets == preset.widgets ? AppText.ReferenceLayout.inUse : AppText.ReferenceLayout.use) { model.customize { $0.popoverWidgets = preset.widgets } }.disabled(model.state.preferences.popoverWidgets == preset.widgets)
                 }

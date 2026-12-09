@@ -178,7 +178,7 @@ struct PowerFlowBar: View {
         let flow = model.powerFlow
         let watts = flow.batteryWatts ?? 0
         let batColor: Color = watts > 0.5 ? model.accentColor : watts < -0.5 ? .orange : .secondary
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: DS.Space.s) {
             Button { Motion.run(reduce) { expanded.toggle() } } label: {
                 HStack(spacing: 14) {
                     if flow.isNeutral {
@@ -284,7 +284,7 @@ struct FlowNode: View {
                 .saturation(active ? 1 : 0.2)
                 .opacity(active ? 1 : 0.6)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: DS.Space.none) {
                 Text(title).font(DS.Font.flowLabel)
                     .foregroundStyle(active ? Contrast.ink(color, on: strip, dark: dark).color : Contrast.muted(on: strip, dark: dark).color)
                 Text(value).font(DS.Font.flowValue)
@@ -309,7 +309,7 @@ struct FlowConnector: View {
     var color: Color
     var active: Bool
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: DS.Space.xxs) {
             ConnectorLine()
                 .stroke(active ? AnyShapeStyle(LinearGradient(colors: [color.opacity(0.35), color], startPoint: .leading, endPoint: .trailing))
                                : AnyShapeStyle(Color.secondary.opacity(0.45)),

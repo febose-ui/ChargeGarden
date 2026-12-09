@@ -21,7 +21,7 @@ struct ChargePresetBar: View {
     @Namespace private var presetSelection
     var body: some View {
         let current = model.chargeLimitTarget
-        HStack(spacing: 8) {
+        HStack(spacing: DS.Space.s) {
             ForEach(ChargePreset.allCases) { preset in
                 let selected = current == preset.target
                 let gated = !model.chargeLimitRange.contains(preset.target)
@@ -34,7 +34,7 @@ struct ChargePresetBar: View {
                             .background(selected ? AnyShapeStyle(LinearGradient(colors: [preset.color, Hue.deep(preset.color)], startPoint: .top, endPoint: .bottom))
                                                  : AnyShapeStyle(preset.color.opacity(0.16)), in: Circle())
                             .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 0) {
+                        VStack(alignment: .leading, spacing: DS.Space.none) {
                             Text(preset.title).font(.caption.weight(.bold))
                             Text(preset.caption).font(.caption2).foregroundStyle(.secondary)
                         }

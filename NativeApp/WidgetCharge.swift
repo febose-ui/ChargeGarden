@@ -89,7 +89,7 @@ struct ChargeWidget: View {
                     Divider().frame(height: 78)
                     fullTargetControls.frame(minWidth: 330)
                 }
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: DS.Space.m) {
                     chargeSummary
                     fullTargetControls
                 }
@@ -156,9 +156,9 @@ struct ChargeWidget: View {
     }
 
     private var chargeSummary: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: DS.Space.m) {
             ChargeRing(model: model)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: DS.Space.xs) {
                 Text(model.statusTitle)
                     .font(.subheadline.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
@@ -217,7 +217,7 @@ struct ChargeWidget: View {
 
     private var targetControls: some View {
         HStack(spacing: 6) {
-            HStack(spacing: 2) {
+            HStack(spacing: DS.Space.xxs) {
                 TextField(AppText.WidgetCharge.target, text: Binding(
                     get: { targetText },
                     set: {

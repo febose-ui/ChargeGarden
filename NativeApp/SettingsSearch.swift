@@ -105,7 +105,7 @@ struct SettingsSearchField: View {
                 } else {
                     ForEach(results) { result in
                         Button { open(result) } label: {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: DS.Space.xxs) {
                                 Text(result.title).font(.caption.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading)
                                 Text(result.detail).font(.caption2).foregroundStyle(.secondary).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                             }

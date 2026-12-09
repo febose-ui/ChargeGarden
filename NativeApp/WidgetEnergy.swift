@@ -19,7 +19,7 @@ struct EnergyWidget: View {
                 EmptyView()
             }
             if state == .ready { ForEach(rows) { row in
-                HStack(spacing: 8) {
+                HStack(spacing: DS.Space.s) {
                     if let icon = row.icon { Image(nsImage: icon).resizable().frame(width: 16, height: 16).accessibilityHidden(true) } else { Image(systemName: "gearshape").frame(width: 16).accessibilityHidden(true) }
                     Text(row.name).lineLimit(1)
                     Spacer()

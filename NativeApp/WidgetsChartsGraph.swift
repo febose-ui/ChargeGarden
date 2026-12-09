@@ -262,7 +262,7 @@ struct TelemetryGraph: View {
         let canNext = inspectedIndex.map { $0 + 1 < window.points.endIndex } ?? false
         return CareCard(title: definition.title, symbol: definition.symbol, hue: Self.hue(kind)) {
             if let value = headline.value {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: DS.Space.xs) {
                     Text(DisplayFormat.decimal(value, digits: kind == "temperatureGraph" || kind == "powerGraph" ? 1 : 0))
                         .font(DS.Font.chartHeadline)
                         .foregroundStyle(LinearGradient(colors: [Self.hue(kind), Hue.deep(Self.hue(kind))], startPoint: .top, endPoint: .bottom))

@@ -118,7 +118,7 @@ struct ChargeRing: View {
             .rotationEffect(.degrees(Double(limit) * 3.6))
             .animation(reduce ? nil : Motion.gauge, value: key)
 
-            VStack(spacing: 0) {
+            VStack(spacing: DS.Space.none) {
                 Text(readout.percentageText)
                     .font(size > 100 ? .system(size: size * 0.24, weight: .bold, design: .rounded).monospacedDigit() : .title3.weight(.semibold).monospacedDigit())
                     .contentTransition(.numericText())

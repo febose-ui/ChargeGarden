@@ -14,7 +14,7 @@ struct ManualSleepWidget: View {
     var body: some View {
         CareCard(title: AppText.WidgetManualSleep.sleepControl, symbol: active ? "cup.and.saucer.fill" : "moon") {
             HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: DS.Space.xxs) {
                     Text(active ? AppText.WidgetManualSleep.preventingSleep : AppText.WidgetManualSleep.sleep).font(.title3.weight(.semibold))
                     if active {
                         if let until { AppText.WidgetManualSleep.timeLeft(until: until).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
@@ -34,7 +34,7 @@ struct ManualSleepWidget: View {
             Text(AppText.WidgetManualSleep.sleepReturns(at: model.state.preferences.sleepBatteryThreshold, unplug: model.state.preferences.sleepOnUnplug)).font(.caption2).foregroundStyle(.secondary)
         }
         .popover(isPresented: $choosingCustom) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: DS.Space.m) {
                 Text(AppText.WidgetManualSleep.preventSleepFor).font(.headline)
                 Stepper(AppText.WidgetManualSleep.customDuration(minutes: customMinutes), value: $customMinutes, in: 5...1440, step: 5)
                 HStack { Spacer(); Button(AppText.Common.cancel) { choosingCustom = false }; Button(AppText.WidgetManualSleep.start) { choosingCustom = false; start(customMinutes) }.buttonStyle(.borderedProminent) }

@@ -60,7 +60,7 @@ struct BatteryHealthGauge: View {
                     } else {
                         Circle().stroke(Color.secondary.opacity(0.25), style: StrokeStyle(lineWidth: 9, lineCap: .round))
                     }
-                    VStack(spacing: 0) {
+                    VStack(spacing: DS.Space.none) {
                         Text(available ? "\(health)%" : "—")
                             .font(.title2.weight(.semibold)).monospacedDigit()
                             .contentTransition(.numericText())

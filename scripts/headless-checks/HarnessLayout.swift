@@ -200,6 +200,21 @@ func paddingArguments(in source: String) -> [String] {
     return arguments
 }
 
+/// Extracts numeric stack spacing values from one source line. Constructor arguments in this
+/// codebase are single-line at the point where `spacing:` appears; geometric offsets and frame
+/// values are intentionally outside this audit.
+func stackSpacingValues(in source: String) -> [String] {
+    let pattern = #"\b(?:HStack|VStack|ZStack|LazyVStack|LazyHStack|Grid|GridRow)\([^\n)]*spacing:\s*([0-9]+(?:\.[0-9]+)?)"#
+    guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+    let range = NSRange(source.startIndex..<source.endIndex, in: source)
+    return regex.matches(in: source, range: range).compactMap {
+        guard let valueRange = Range($0.range(at: 1), in: source) else { return nil }
+        var value = String(source[valueRange])
+        if value.hasSuffix(".0") { value.removeLast(2) }
+        return value
+    }
+}
+
 /// Source-level guard for the design-token pass: view files should choose a semantic DS inset or
 /// layout measurement instead of reintroducing nearby magic numbers. Literal font sizes belong in
 /// the `DS.Font` token table in ChargeGarden.swift. Component geometry (frames, offsets, canvas
@@ -210,7 +225,11 @@ func designTokenSourceAudit() {
     let names = ((try? FileManager.default.contentsOfDirectory(atPath: appDirectory.path)) ?? []).sorted()
     expect(!names.isEmpty, "design token audit: NativeApp sources are readable")
     var paddingOffenders: [String] = []
+    var spacingOffenders: [String] = []
+    var radiusOffenders: [String] = []
     var fontOffenders: [String] = []
+    var nonTokenSpacingCount = 0
+    let exactSpacingTokens: Set<String> = ["0", "2", "4", "8", "12", "16", "24", "32"]
     for name in names where name.hasSuffix(".swift") && !name.hasPrefix("Checks") && name != "ParityChecks.swift" {
         let url = appDirectory.appendingPathComponent(name)
         guard let text = try? String(contentsOf: url, encoding: .utf8) else {
@@ -223,13 +242,29 @@ func designTokenSourceAudit() {
             if padded {
                 paddingOffenders.append("\(name):\(index + 1)")
             }
-            if name != "ChargeGarden.swift", source.range(of: #"system\(size:\s*\d"#, options: .regularExpression) != nil {
+            for spacing in stackSpacingValues(in: source) {
+                if exactSpacingTokens.contains(spacing) {
+                    spacingOffenders.append("\(name):\(index + 1)")
+                } else {
+                    nonTokenSpacingCount += 1
+                }
+            }
+            if source.range(of: #"(?:RoundedRectangle\(cornerRadius|\.cornerRadius\(|continuousCornerRadius:)\s*[0-9]"#, options: .regularExpression) != nil {
+                radiusOffenders.append("\(name):\(index + 1)")
+            }
+            if name != "ChargeGarden.swift", source.range(of: #"(?:system|dsFont)\(size:\s*\d"#, options: .regularExpression) != nil {
                 fontOffenders.append("\(name):\(index + 1)")
             }
         }
     }
     expect(paddingOffenders.isEmpty, "design token audit: numeric padding remains at \(paddingOffenders.prefix(20).joined(separator: ", "))")
+    expect(spacingOffenders.isEmpty, "design token audit: raw spacing values that exactly match tokens remain at \(spacingOffenders.prefix(20).joined(separator: ", "))")
+    expect(radiusOffenders.isEmpty, "design token audit: numeric corner radii remain at \(radiusOffenders.prefix(20).joined(separator: ", "))")
     expect(fontOffenders.isEmpty, "design token audit: literal font sizes remain at \(fontOffenders.prefix(20).joined(separator: ", "))")
+    // Relay4 migration left 51 component-specific non-scale values (for example 1/3/5/6/7/10/13/14/18/20).
+    // This is a ratchet, not an endorsement of new values: exact token matches are always errors above,
+    // and the non-scale inventory must not grow without a deliberate design-token decision.
+    expect(nonTokenSpacingCount == 51, "design token audit: non-scale stack spacing inventory is \(nonTokenSpacingCount), expected the audited 51")
 }
 
 

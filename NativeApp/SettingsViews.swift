@@ -22,7 +22,7 @@ struct AutomationSettings: View {
                     .settingsSearchAnchor("schedules")
             }
             if model.state.schedules.isEmpty { EmptyState(symbol: "calendar.badge.clock", message: AppText.SettingsViews.noTasksYet, hint: AppText.SettingsViews.tryAWeekdayChargeTargetOrA) }
-            VStack(spacing: 0) {
+            VStack(spacing: DS.Space.none) {
                 ForEach(Array(model.state.schedules.enumerated()), id: \.element.id) { index, task in
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {

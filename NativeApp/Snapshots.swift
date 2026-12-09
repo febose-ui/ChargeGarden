@@ -94,14 +94,14 @@ import AppKit
     struct IconSheet: View {
         let states: [(String, ChargePolicy.LiveState, String?)] = [(AppText.Snapshots.charging, .charging, nil), (AppText.Snapshots.holding, .holding, nil), (AppText.Snapshots.pluggedOnBattery, .pluggedDischarging, nil), (AppText.Snapshots.unplugged, .onBattery, nil), (AppText.Snapshots.heat, .holding, StatusIcon.badge(heat: true, topUp: false, calibrating: false)), (AppText.Snapshots.topUp, .charging, StatusIcon.badge(heat: false, topUp: true, calibrating: false)), (AppText.Snapshots.calibration, .charging, StatusIcon.badge(heat: false, topUp: false, calibrating: true))]
         var body: some View {
-            VStack(spacing: 0) {
+            VStack(spacing: DS.Space.none) {
                 row(dark: false); row(dark: true)
             }
         }
         func row(dark: Bool) -> some View {
             HStack(spacing: 14) {
                 ForEach(states, id: \.0) { item in
-                    VStack(spacing: 4) {
+                    VStack(spacing: DS.Space.xs) {
                         let symbols = StatusIcon.symbol(for: item.1)
                         if let image = StatusIcon.image(base: symbols.base, badge: item.2 ?? symbols.badge, description: item.0) {
                             Image(nsImage: image).renderingMode(.template).foregroundStyle(dark ? Color.white : Color.black)

@@ -6,7 +6,7 @@ struct SpecRows: View {
     var rows: [(String, String)]
     @Environment(\.colorScheme) private var colorScheme
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: DS.Space.none) {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, item in
                 HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
                     Text(item.0).foregroundStyle(.secondary)

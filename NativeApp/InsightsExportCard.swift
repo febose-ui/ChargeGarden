@@ -21,7 +21,7 @@ struct TelemetryExportCard: View {
     var body: some View {
         CareCard(title: AppText.Insights.export, symbol: "square.and.arrow.up") {
             Text(AppText.Insights.yourRecordedDataAsPlainCsv).font(.caption).foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: DS.Space.s) {
                 Text(AppText.Insights.telemetry).font(.subheadline.weight(.semibold))
                 Picker(AppText.Insights.telemetryRange, selection: $range) {
                     ForEach(TelemetryExportRange.allCases) { option in

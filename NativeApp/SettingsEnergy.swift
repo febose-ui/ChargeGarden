@@ -23,7 +23,7 @@ struct AdvancedSleepSettings: View {
         }
         CareCard(title: AppText.ReferenceLayout.advanced, symbol: "slider.horizontal.3") {
             DisclosureGroup(AppText.ReferenceLayout.showAdvancedSettings, isExpanded: $showAdvanced) {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: DS.Space.m) {
                     Text(AppText.ReferenceLayout.theseApplyWheneverChargegardenKeepsYourMac).font(.caption).foregroundStyle(.secondary)
                     Picker(AppText.ReferenceLayout.allowDisplaySleepAndScreenSaver, selection: model.preference(\.keepDisplayAwake)) { Text(AppText.ReferenceLayout.followMacos).tag(false); Text(AppText.ReferenceLayout.never).tag(true) }
                     Toggle(AppText.ReferenceLayout.muteWhenDisplayIsOffAndSleep, isOn: model.preference(\.muteDuringDisplaySleep))

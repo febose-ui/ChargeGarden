@@ -271,7 +271,7 @@ struct AnimatedBatteryBar: View {
         let key = Key(percent: clamped, limit: limit, lower: sailingLower, mode: mode)
         let liveAnimate = animate && !reduce && available && powerSourceKnown
 
-        HStack(spacing: 2) {
+        HStack(spacing: DS.Space.xxs) {
             ZStack(alignment: .leading) {
                 AnimatedBatteryCanvas(
                     fillFraction: fillFraction,
@@ -285,7 +285,7 @@ struct AnimatedBatteryBar: View {
                 // Compact live percentage + icon badge inside the battery bar. At very large
                 // accessibility text sizes these redundant labels step out rather than clipping.
                 if BatteryBarLayout.inlineTextFits(typeScale: DS.Font.typeScale(dynamicTypeSize), compact: compact) {
-                    HStack(spacing: 4) {
+                    HStack(spacing: DS.Space.xs) {
                         HStack(spacing: 3.5) {
                             Image(systemName: available && powerSourceKnown ? (mode == .charging ? "bolt.fill" : mode == .holding ? "pause.fill" : "arrow.down.right") : "battery.50percent")
                                 .dsFont(size: compact ? DS.Font.batteryIconCompactSize : DS.Font.batteryIconSize, weight: .bold)
