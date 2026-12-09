@@ -73,7 +73,7 @@ import Foundation
         var rest = Substring(line)
         while let start = rest.firstIndex(of: "\"") {
             result += rest[..<start]
-            var tail = rest[start...].dropFirst()
+            let tail = rest[start...].dropFirst()
             var endIndex: String.Index?
             var index = tail.startIndex
             while index < tail.endIndex {

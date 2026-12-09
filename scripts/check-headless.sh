@@ -20,8 +20,27 @@ for file in scripts/headless-checks/*.swift; do
     *) SOURCES+=("$file") ;;
   esac
 done
+# Typecheck the production (non-SELF_TEST) compile in parallel: the Checks files compile away
+# unless their accessors are gated exactly right, and only this catches a leak — the harness
+# build cannot, because it defines SELF_TEST. A full -O build is unnecessary; typechecking
+# catches every name/scope error. It runs concurrently with the harness compile, so on a
+# multi-core machine it adds no wall-clock time to the gate.
+swiftc -parse-as-library -target arm64-apple-macosx15.0 -swift-version 5 -typecheck \
+  -module-name ChargeGarden NativeApp/*.swift \
+  -framework SwiftUI -framework AppKit -framework IOKit -framework ServiceManagement \
+  -framework AppIntents -framework Charts -framework CoreAudio \
+  > build/app-typecheck.log 2>&1 &
+TYPECHECK_PID=$!
+
 swiftc -parse-as-library -swift-version 5 -D SELF_TEST "${SOURCES[@]}" \
   -o build/headless-checks \
   -framework SwiftUI -framework AppKit -framework IOKit -framework ServiceManagement \
   -framework AppIntents -framework Charts -framework CoreAudio
 build/headless-checks
+
+if ! wait "$TYPECHECK_PID"; then
+  echo "production compile typecheck failed:" >&2
+  cat build/app-typecheck.log >&2
+  exit 1
+fi
+echo "production compile typecheck passed."
