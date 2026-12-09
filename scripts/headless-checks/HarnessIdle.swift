@@ -98,3 +98,18 @@ final class FakeUptime: @unchecked Sendable {
     calls = await reader.callCount()
     expect(calls == 5, "readout coalescing: explicit Retry always performs a real provider read (calls \(calls))")
 }
+
+@MainActor func menuBarRedrawKeyChecks() {
+    let values: [(key: String, value: String)] = [("percentage", "72%"), ("power", "+12.5 W")]
+    let base = MenuBarLayout.textKey(colorKey: "dark|tinted", menuSpacing: 5, hiddenIcons: ["power", "voltage"], values: values)
+    expect(base == MenuBarLayout.textKey(colorKey: "dark|tinted", menuSpacing: 5, hiddenIcons: ["voltage", "power"], values: values),
+           "menu redraw key: hidden-icon order does not redraw identical content")
+    expect(base == MenuBarLayout.textKey(colorKey: "dark|tinted", menuSpacing: 5, hiddenIcons: ["power", "voltage"], values: values),
+           "menu redraw key: unchanged readout text keeps the same key")
+    expect(base != MenuBarLayout.textKey(colorKey: "dark|tinted", menuSpacing: 5, hiddenIcons: ["power", "voltage"], values: [("percentage", "73%"), ("power", "+12.5 W")]),
+           "menu redraw key: a changed percentage redraws")
+    expect(base != MenuBarLayout.textKey(colorKey: "dark|tinted", menuSpacing: 6, hiddenIcons: ["power", "voltage"], values: values),
+           "menu redraw key: spacing changes redraw")
+    expect(MenuBarLayout.valueTextKey(colorKey: "dark", showIcon: true, value: "29.7 °C") != MenuBarLayout.valueTextKey(colorKey: "dark", showIcon: false, value: "29.7 °C"),
+           "menu redraw key: icon visibility redraws a separate value item")
+}

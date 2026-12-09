@@ -83,6 +83,11 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
             gappy.append(point(time, health: rng.int(0..<6) == 0 ? nil : 90, cycles: rng.int(0..<6) == 0 ? nil : 669, percent: rng.double() * 100))
         }
 
+        let menuValues: [(key: String, value: String)] = [("percentage", "72%"), ("power", "+12.5 W"), ("temperature", "29.7 °C")]
+        measure("MenuBarLayout textKey, three live values", iterations: 200_000) {
+            _ = MenuBarLayout.textKey(colorKey: "dark|plain", menuSpacing: 5, hiddenIcons: ["power"], values: menuValues)
+        }
+
         let realisticWindow = realistic[...]
         let alternatingWindow = alternating[...]
         let gappyWindow = gappy[...]

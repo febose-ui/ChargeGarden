@@ -228,7 +228,7 @@ import os
         let color: NSColor = preferences.iconStyle == "colored" ? (darkMenuBar ? .white : .labelColor) : (tint ?? (darkMenuBar ? .white : .labelColor))
         let colorKey = "\(darkMenuBar)|\(tintedText)"
         let hiddenIcons = Set(preferences.hiddenItemIcons)
-        let textKey = "\(colorKey)|\(preferences.menuSpacing)|\(preferences.hiddenItemIcons.sorted().joined(separator: ","))|" + values.map { "\($0.0)=\($0.1)" }.joined(separator: ";")
+        let textKey = MenuBarLayout.textKey(colorKey: colorKey, menuSpacing: preferences.menuSpacing, hiddenIcons: preferences.hiddenItemIcons, values: values)
         if textKey != lastTextKey {
             lastTextKey = textKey
             let text = NSMutableAttributedString()
@@ -288,7 +288,7 @@ import os
             }
             itemWasPresent[key] = !value.isEmpty
             let showIcon = !hiddenIcons.contains(key)
-            let textKey = "\(colorKey)|\(showIcon)|\(value)"
+            let textKey = MenuBarLayout.valueTextKey(colorKey: colorKey, showIcon: showIcon, value: value)
             guard !value.isEmpty, textKey != valueTextKeys[key] else { continue }
             valueTextKeys[key] = textKey
             button.attributedTitle = MenuBarLayout.text(key: key, value: value, showIcon: showIcon, color: color, tintKey: colorKey)
