@@ -46,7 +46,14 @@ struct ChargeReferenceSettings: View {
             Text(AppText.ReferenceLayout.sailingPausesMicroChargingUntilTheLower).font(.caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.heatProtection, isOn: Binding(get: { model.care?.heatEnabled ?? false }, set: { value in Task { await model.changeCare(["heatEnabled": value, "maxTemperature": maxTemperature]) } })).disabled(!model.gardenReady || !model.directControl || model.busy)
             Text(AppText.ReferenceLayout.pausesChargingWhenTheBatteryReachesYour).font(.caption).foregroundStyle(.secondary)
-            HStack { Stepper(AppText.ReferenceLayout.maximumTemperature(maxTemperature), value: $maxTemperature, in: 25...45); Button(AppText.Common.save) { Task { await model.changeCare(["maxTemperature": maxTemperature]) } }.disabled(!model.gardenReady || model.busy) }
+            HStack {
+                Stepper(AppText.ReferenceLayout.maximumTemperature(maxTemperature), value: $maxTemperature, in: 25...45)
+                // Same commit-a-pending-value interaction as the sailing stepper: same label,
+                // same unchanged-value guard.
+                Button(AppText.Common.apply) { Task { await model.changeCare(["maxTemperature": maxTemperature]) } }
+                    .disabled(maxTemperature == model.care?.maxTemperature)
+            }
+            .disabled(!model.gardenReady || model.busy)
         }
         CalibrationWidget(model: model)
         CareCard(title: AppText.ReferenceLayout.afterMacosCalibration, symbol: "apple.logo") {

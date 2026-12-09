@@ -245,7 +245,7 @@ extension AppText {
         static let plugInAndChargeForAWhile = "Plug in and charge for a while, then come back to plan a timed full charge."
         static let startingNowStillMissesThatTimeThe = "Starting now still misses that time — the plan begins immediately."
         static let scheduleOneShotTopUp = "Schedule One-Shot Top Up"
-        static let topUpBefore = "Top up before "
+        static let topUpBefore = "Top Up before "
         static let scheduledTopUpAt = "Scheduled: Top Up at "
         static let itChargesTo100AndHoldsUntil = ". It charges to 100% and holds until you unplug."
         static let thatTimeHasAlreadyPassedPickA = "That time has already passed — pick a time within the next 48 hours to plan a full charge."
