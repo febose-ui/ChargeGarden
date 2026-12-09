@@ -9,13 +9,15 @@ import AppKit
 /// Pins the pure formatting extracted into Formatting.swift (item 4): every dash,
 /// rounding rule and unit conversion the menu bar can show.
 @MainActor func metricFormattingProperties() {
+    let enUS = Locale(identifier: "en_US")
+    let deDE = Locale(identifier: "de_DE")
     // Temperature: absent reads are dashes, conversion is exact, one decimal always.
     expect(TemperatureFormat.text(nil, fahrenheit: false) == "—", "temperature: missing reads are a dash")
     expect(TemperatureFormat.text(nil, fahrenheit: true) == "—", "temperature: missing reads are a dash in Fahrenheit too")
-    expect(TemperatureFormat.text(30, fahrenheit: false) == "30.0 °C", "temperature: Celsius passthrough")
-    expect(TemperatureFormat.text(30, fahrenheit: true) == "86.0 °F", "temperature: exact Fahrenheit conversion")
-    expect(TemperatureFormat.text(0, fahrenheit: true) == "32.0 °F", "temperature: freezing converts exactly")
-    expect(TemperatureFormat.text(-5.25, fahrenheit: false) == "-5.2 °C", "temperature: negative single decimal")
+    expect(TemperatureFormat.text(30, fahrenheit: false, locale: enUS) == "30.0 °C", "temperature: Celsius passthrough")
+    expect(TemperatureFormat.text(30, fahrenheit: true, locale: enUS) == "86.0 °F", "temperature: exact Fahrenheit conversion")
+    expect(TemperatureFormat.text(0, fahrenheit: true, locale: enUS) == "32.0 °F", "temperature: freezing converts exactly")
+    expect(TemperatureFormat.text(-5.25, fahrenheit: false, locale: enUS) == "-5.2 °C", "temperature: negative single decimal")
 
     let full = BatterySnapshot.parse(["CurrentCapacity": 72, "AppleRawCurrentCapacity": 3500, "AppleRawMaxCapacity": 4700,
                                       "DesignCapacity": 5000, "CycleCount": 312, "Temperature": 3100, "Voltage": 12600,
@@ -46,7 +48,7 @@ import AppKit
 
     // Zero-voltage batteries never divide to NaN.
     let zeroVolt = BatterySnapshot.parse(["CurrentCapacity": 50, "Voltage": 0, "Amperage": -1000])
-    expect(MetricFormatting.text("current", battery: zeroVolt, fahrenheit: false) == "+0.00 A",
+    expect(MetricFormatting.text("current", battery: zeroVolt, fahrenheit: false, locale: enUS) == "+0.00 A",
            "current: zero voltage yields zero current, never NaN (\(MetricFormatting.text("current", battery: zeroVolt, fahrenheit: false)!))")
 
     // Health/capacity/condition/cycles reflect per-field availability, never zeros.
@@ -65,6 +67,22 @@ import AppKit
     }
     expect(MetricFormatting.text("system", battery: empty, fahrenheit: false) == "—", "system: missing telemetry dashes")
     expect(MetricFormatting.text("adapterPower", battery: empty, fahrenheit: false) == "—", "adapterPower: missing telemetry dashes")
+
+    // Explicit locales pin localized decimal separators and percent spacing without depending on
+    // the host machine's language. Production defaults remain Locale.current.
+    expect(TemperatureFormat.text(30, fahrenheit: false, locale: deDE) == "30,0 °C", "temperature: German decimal comma")
+    expect(DisplayFormat.watts(12.5, locale: deDE) == "12,5 W", "watts: German decimal comma")
+    expect(DisplayFormat.percent(72, locale: enUS) == "72%", "percent: en_US compact suffix")
+    expect(DisplayFormat.percent(72, locale: deDE).contains("72") && DisplayFormat.percent(72, locale: deDE).contains("%"), "percent: localized percent keeps value and symbol")
+    expect(DisplayFormat.volts(12.34, locale: deDE) == "12,34 V", "volts: German decimal comma")
+    expect(DisplayFormat.amps(-1.25, locale: deDE) == "-1,25 A", "amps: German decimal comma")
+    expect(DisplayFormat.decimal(1234, digits: 0, grouped: true, locale: enUS) == "1,234", "grouped number: en_US separator")
+    expect(DisplayFormat.decimal(1234, digits: 0, grouped: true, locale: deDE) == "1.234", "grouped number: German separator")
+    expect(DisplayFormat.compactDuration(minutes: 307, locale: enUS) == "5h 07m", "compact duration: padded minute shape")
+    if let afternoon = Calendar.current.date(from: DateComponents(year: 2026, month: 1, day: 2, hour: 14, minute: 5, second: 0)) {
+        expect(DisplayFormat.time(afternoon, locale: enUS).contains("PM"), "time: en_US uses a meridiem")
+        expect(DisplayFormat.time(afternoon, locale: deDE).hasPrefix("14:05"), "time: German 24-hour clock")
+    } else { expect(false, "time fixture should construct") }
 
     // State-dependent keys are out of scope for the pure formatter.
     for key in ["lastFull", "remaining", "calibration", "heat", "sailing", "topUp", "unknown"] {

@@ -16,7 +16,7 @@ struct SpecificationsWidget: View {
             let plugged = available && model.battery.plugged
             return [("Name", model.battery.adapterName), ("Manufacturer", model.battery.adapterManufacturer), ("Adapter Firmware", model.battery.adapterFirmware ?? "Unavailable"),
                     ("Current", plugged ? model.metric("adapterCurrent") : "—"), ("Voltage", plugged ? model.metric("adapterVoltage") : "—"), ("Power", plugged ? model.metric("adapterPower") : "—"),
-                    ("Rated Power", model.battery.adapterMaxWatts > 0 ? String(format: "%.0f W", model.battery.adapterMaxWatts) : "—")]
+                    ("Rated Power", model.battery.adapterMaxWatts > 0 ? DisplayFormat.watts(model.battery.adapterMaxWatts, digits: 0) : "—")]
         default: return model.state.preferences.specificationFields.map { key in (MenuMetric.catalog.first(where: { $0.id == key })?.title ?? key.capitalized, model.metric(key)) }
         }
     }

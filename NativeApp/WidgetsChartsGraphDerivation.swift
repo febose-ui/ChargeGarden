@@ -330,7 +330,7 @@ extension TelemetryGraph {
         return TelemetryGraphHeadline(value: measuredValue, measuredAt: measured.time, lastKnown: true)
     }
     func valueText(_ value: Double) -> String {
-        String(format: kind == "temperatureGraph" || kind == "powerGraph" ? "%.1f " : "%.0f ", value) + unit
+        DisplayFormat.decimal(value, digits: kind == "temperatureGraph" || kind == "powerGraph" ? 1 : 0) + " " + unit
     }
     func headlineValueText(_ headline: TelemetryGraphHeadline) -> String? {
         headline.value.map(valueText)
@@ -384,15 +384,15 @@ extension TelemetryGraph {
     /// Same-day samples keep the existing time-only convention; a sample from another day adds
     /// its date so an exact timestamp is never ambiguous across a 24-hour window.
     func inspectionStamp(_ time: Date) -> String {
-        time.formatted(date: Calendar.current.isDate(time, inSameDayAs: endTime) ? .omitted : .abbreviated, time: .standard)
+        Calendar.current.isDate(time, inSameDayAs: endTime) ? DisplayFormat.time(time) : DisplayFormat.abbreviatedDateTime(time, time: .standard)
     }
     func inspectionAccessibilityStamp(_ time: Date?) -> String {
         guard let time else { return "an unknown time" }
-        return time.formatted(date: .abbreviated, time: .standard)
+        return DisplayFormat.abbreviatedDateTime(time, time: .standard)
     }
     func headlineDetailText(_ headline: TelemetryGraphHeadline) -> String? {
         guard headline.lastKnown, let measuredAt = headline.measuredAt else { return nil }
-        return "Last known: " + measuredAt.formatted(date: .omitted, time: .standard)
+        return "Last known: " + DisplayFormat.time(measuredAt)
     }
     func headlineEmptyText(_ headline: TelemetryGraphHeadline) -> String? {
         guard Self.breaksOnMissing(kind), headline.value == nil else { return nil }

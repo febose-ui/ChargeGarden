@@ -91,9 +91,9 @@ func splitBarProperties() {
     expect(empty == .init(plugged: 0, high: 0, gap: 0, battery: 0), "split bar: zero total draws nothing")
     let over = ExposureSplitBar.segments(plugged: 1, battery: 1, high: 5, width: 202)
     expect(over.plugged == 100 && over.high == 100 && over.battery == 100 && over.gap == 2, "split bar: above-limit time is capped at plugged time (\(over))")
-    expect(ExposureSplitBar.hours(.nan) == "—" && ExposureSplitBar.hours(-1) == "—" && ExposureSplitBar.hours(2.04) == "2.0 h", "split bar: hours text")
+    expect(ExposureSplitBar.hours(.nan) == "—" && ExposureSplitBar.hours(-1) == "—" && ExposureSplitBar.hours(2.04, locale: Locale(identifier: "en_US")) == "2.0 h", "split bar: hours text")
     expect(ExposureSplitBar.percent(.nan) == "—" && ExposureSplitBar.percent(140) == "100%" && ExposureSplitBar.percent(-3) == "0%" && ExposureSplitBar.percent(74.4) == "74%", "split bar: percent text is 0–100")
-    expect(ExposureSplitBar.spoken(.infinity) == "not recorded" && ExposureSplitBar.spoken(1.25) == "1.2 hours" || ExposureSplitBar.spoken(1.25) == "1.3 hours", "split bar: spoken hours")
+    expect(ExposureSplitBar.spoken(.infinity) == "not recorded" && ExposureSplitBar.spoken(1.25, locale: Locale(identifier: "en_US")) == "1.2 hours" || ExposureSplitBar.spoken(1.25, locale: Locale(identifier: "en_US")) == "1.3 hours", "split bar: spoken hours")
 
     var rng = SplitMix64(state: 0x5_B1_7B)
     func value() -> Double {

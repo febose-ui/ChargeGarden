@@ -84,9 +84,9 @@ struct PowerFlowModel: Equatable {
         default: return ""
         }
     }
-    var adapterWattsText: String { String(format: "%.1f W", adapterToMac + adapterToBattery) }
-    var batteryWattsText: String { batteryWatts.map { String(format: "%+.1f W", $0) } ?? "—" }
-    var macWattsText: String { macWattsAvailable ? String(format: "%.1f W", macWatts) : "—" }
+    var adapterWattsText: String { DisplayFormat.watts(adapterToMac + adapterToBattery) }
+    var batteryWattsText: String { batteryWatts.map { DisplayFormat.watts($0, signed: true) } ?? "—" }
+    var macWattsText: String { macWattsAvailable ? DisplayFormat.watts(macWatts) : "—" }
     /// Compact wording for the bar; the card and accessibility caption carry the full sentence.
     var freshnessChip: String? {
         switch freshness {
@@ -243,11 +243,11 @@ struct PowerFlowView: View {
             Text(flow.displayCaption).font(.caption).foregroundStyle(.secondary)
             if details && !flow.isNeutral {
                 ForEach(flow.visibleBreakdown) { part in
-                    HStack { Text(part.title).foregroundStyle(.secondary); Spacer(); Text(String(format: "%.1f W", part.watts)).monospacedDigit() }.font(.caption)
+                    HStack { Text(part.title).foregroundStyle(.secondary); Spacer(); Text(DisplayFormat.watts(part.watts)).monospacedDigit() }.font(.caption)
                 }
                 if flow.breakdown.isEmpty { Text(flow.lastKnown ? "The last known reading didn't include a power breakdown." : model.socSampler.knownUnavailable ? "This Mac doesn't report a power breakdown." : "Measuring…").font(.caption).foregroundStyle(.secondary) }
                 if let loss = model.battery.adapterLossWatts, model.battery.sourceKnown, model.battery.plugged, loss >= PowerFlowModel.threshold {
-                    HStack { Text("Charger conversion loss").foregroundStyle(.secondary); Spacer(); Text(String(format: "%.1f W", loss)).monospacedDigit() }.font(.caption)
+                    HStack { Text("Charger conversion loss").foregroundStyle(.secondary); Spacer(); Text(DisplayFormat.watts(loss)).monospacedDigit() }.font(.caption)
                 }
                 Text("SoC is the chip (CPU, GPU, Neural Engine, memory). Display and USB appear when the Mac reports them; Other is everything not measured separately. Streams under 1 W are hidden.").font(.caption2).foregroundStyle(.secondary)
             }
@@ -365,7 +365,7 @@ struct PowerFlowDiagram: View {
                      .position(mac)
                     if details {
                         ForEach(Array(flow.visibleBreakdown.enumerated()), id: \.element.id) { i, part in
-                            Text(part.title + String(format: " %.1f W", part.watts)).font(.caption2.monospacedDigit()).position(x: w - 34, y: h * (CGFloat(i) + 0.5) / CGFloat(max(1, flow.visibleBreakdown.count)))
+                            Text(part.title + " " + DisplayFormat.watts(part.watts)).font(.caption2.monospacedDigit()).position(x: w - 34, y: h * (CGFloat(i) + 0.5) / CGFloat(max(1, flow.visibleBreakdown.count)))
                         }
                     }
                 }
@@ -376,7 +376,7 @@ struct PowerFlowDiagram: View {
         VStack(spacing: 1) {
             Image(systemName: symbol).font(.title3).foregroundStyle(highlight ?? .primary)
             Text(title).font(.caption2)
-            Text(watts.map { String(format: signed ? "%+.1f W" : "%.1f W", $0) } ?? "—").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            Text(watts.map { DisplayFormat.watts($0, signed: signed) } ?? "—").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
         }
         .padding(.horizontal, DS.Space.s).padding(.vertical, DS.Space.xs)
         .background(RoundedRectangle(cornerRadius: DS.Radius.inset).fill(.background.opacity(0.88)))
@@ -416,7 +416,7 @@ struct PowerFlowBar: View {
                                 FlowConnector(color: nodeBatteryColor(watts), active: abs(watts) > 0.5 || adapterFlows)
                                 FlowNode(symbol: "laptopcomputer", title: "Mac", value: flow.macWattsText, color: Hue.time, active: true)
                                 if let soc = flow.socWatts {
-                                    Text(String(format: "SoC %.1f W", soc)).font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                                    Text("SoC " + DisplayFormat.watts(soc)).font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
                                 }
                             }
                             compactSummary(flow: flow, batColor: batColor, spacing: 14, showSoC: true)
@@ -478,7 +478,7 @@ struct PowerFlowBar: View {
                 .foregroundStyle(batColor.opacity(0.85))
             Label(flow.macWattsText, systemImage: "laptopcomputer")
                 .fixedSize()
-            if showSoC, let soc = flow.socWatts { Text(String(format: "SoC %.1f W", soc)).foregroundStyle(.secondary).fixedSize() }
+            if showSoC, let soc = flow.socWatts { Text("SoC " + DisplayFormat.watts(soc)).foregroundStyle(.secondary).fixedSize() }
         }
     }
 }

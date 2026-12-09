@@ -25,7 +25,7 @@ struct MenuBarReadoutText: Equatable {
         var tipParts = ["ChargeGarden · " + status.title]
         if hasReading {
             tipParts.append(BatteryReadoutCopy.percentageText(percent: battery.percent, available: hasReading))
-            if battery.watts.isFinite, abs(battery.watts) >= 0.5 { tipParts.append(String(format: "%+.0f W", battery.watts)) }
+            if battery.watts.isFinite, abs(battery.watts) >= 0.5 { tipParts.append(DisplayFormat.watts(battery.watts, digits: 0, signed: true)) }
             if battery.temperature != nil { tipParts.append(model.temperatureText(battery.temperature)) }
         }
         toolTip = tipParts.joined(separator: " · ") + "\n" + (notEnforced ? LimitEnforcementCopy.menuToolTip(limit: model.currentLimit) + "\n" : "")

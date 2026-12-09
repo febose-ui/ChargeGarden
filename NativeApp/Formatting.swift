@@ -2,9 +2,9 @@ import Foundation
 
 /// Pure temperature formatting, outside BatteryModel so the harness can pin it.
 enum TemperatureFormat {
-    static func text(_ celsius: Double?, fahrenheit: Bool) -> String {
+    static func text(_ celsius: Double?, fahrenheit: Bool, locale: Locale = .current) -> String {
         guard let c = celsius else { return "—" }
-        return String(format: fahrenheit ? "%.1f °F" : "%.1f °C", fahrenheit ? c * 1.8 + 32 : c)
+        return DisplayFormat.temperature(c, fahrenheit: fahrenheit, locale: locale)
     }
 }
 
@@ -12,25 +12,25 @@ enum TemperatureFormat {
 /// need model state (those stay on BatteryModel.metric). Dashes, never zeros, for
 /// unavailable values.
 enum MetricFormatting {
-    static func text(_ key: String, battery: BatterySnapshot, fahrenheit: Bool) -> String? {
+    static func text(_ key: String, battery: BatterySnapshot, fahrenheit: Bool, locale: Locale = .current) -> String? {
         switch key {
         case "percentage": return BatteryReadoutCopy.percentageText(percent: battery.percent, available: battery.available)
         // Spec: whole percent, "--" when the battery management system value can't be read.
-        case "hardware": return battery.hardwarePercent.map { String(format: "%.0f%%", $0.rounded(.down)) } ?? "--"
-        case "temperature": return TemperatureFormat.text(battery.temperature, fahrenheit: fahrenheit)
-        case "power": return battery.available ? String(format: "%+.1f W", battery.watts) : "—"
-        case "voltage": return battery.available ? String(format: "%.2f V", battery.voltage) : "—"
-        case "current": return battery.available ? String(format: "%+.2f A", battery.voltage > 0 ? battery.watts / battery.voltage : 0) : "—"
-        case "cycles": return battery.cycleCountReported ? String(battery.cycles) : "—"
-        case "health": return battery.healthAvailable ? "\(battery.maximumHealth)%" : "—"
-        case "capacity": return battery.nominalCapacityAvailable ? "\(battery.capacity) mAh" : "—"
+        case "hardware": return battery.hardwarePercent.map { DisplayFormat.percent($0.rounded(.down), locale: locale) } ?? "--"
+        case "temperature": return TemperatureFormat.text(battery.temperature, fahrenheit: fahrenheit, locale: locale)
+        case "power": return battery.available ? DisplayFormat.watts(battery.watts, signed: true, locale: locale) : "—"
+        case "voltage": return battery.available ? DisplayFormat.volts(battery.voltage, locale: locale) : "—"
+        case "current": return battery.available ? DisplayFormat.amps(battery.voltage > 0 ? battery.watts / battery.voltage : 0, signed: true, locale: locale) : "—"
+        case "cycles": return battery.cycleCountReported ? DisplayFormat.decimal(Double(battery.cycles), digits: 0, grouped: true, locale: locale) : "—"
+        case "health": return battery.healthAvailable ? DisplayFormat.percent(Double(battery.maximumHealth), locale: locale) : "—"
+        case "capacity": return battery.nominalCapacityAvailable ? DisplayFormat.milliampHours(battery.capacity, locale: locale) : "—"
         case "condition": return battery.conditionReported ? battery.condition : "—"
-        case "system": return battery.systemWatts.map { String(format: "%.1f W", $0) } ?? "—"
-        case "adapterPower": return battery.adapterWatts.map { String(format: "%.1f W", $0) } ?? "—"
+        case "system": return battery.systemWatts.map { DisplayFormat.watts($0, locale: locale) } ?? "—"
+        case "adapterPower": return battery.adapterWatts.map { DisplayFormat.watts($0, locale: locale) } ?? "—"
         // Adapter readings are only real while a charger is physically attached; without one
         // the menu bar shows nothing (the item hides) instead of live-looking zeros.
-        case "adapterVoltage": return battery.physicalAdapter ? String(format: "%.2f V", battery.adapterVoltage) : ""
-        case "adapterCurrent": return battery.physicalAdapter ? String(format: "%.2f A", battery.adapterCurrent) : ""
+        case "adapterVoltage": return battery.physicalAdapter ? DisplayFormat.volts(battery.adapterVoltage, locale: locale) : ""
+        case "adapterCurrent": return battery.physicalAdapter ? DisplayFormat.amps(battery.adapterCurrent, locale: locale) : ""
         default: return nil
         }
     }

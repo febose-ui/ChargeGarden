@@ -263,7 +263,7 @@ struct TelemetryGraph: View {
         return CareCard(title: definition.title, symbol: definition.symbol, hue: Self.hue(kind)) {
             if let value = headline.value {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(String(format: kind == "temperatureGraph" || kind == "powerGraph" ? "%.1f" : "%.0f", value))
+                    Text(DisplayFormat.decimal(value, digits: kind == "temperatureGraph" || kind == "powerGraph" ? 1 : 0))
                         .font(DS.Font.chartHeadline)
                         .foregroundStyle(LinearGradient(colors: [Self.hue(kind), Hue.deep(Self.hue(kind))], startPoint: .top, endPoint: .bottom))
                         .monospacedDigit()
