@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import CoreFoundation
 import IOKit
 import IOKit.pwr_mgt
 import IOKit.ps
@@ -121,6 +122,36 @@ struct BatterySnapshot: Equatable {
     private static var cachedCondition: (value: String, readAt: Date)?
     private static let conditionLock = NSLock()
 
+    /// CoreFoundation numbers and booleans both bridge in surprising ways: `NSNumber(value: 1)`
+    /// casts to `true`, and `true` casts to `NSNumber`. IOKit uses real CFBoolean values for its
+    /// boolean keys, so accepting numeric zero/one would turn wrong types into power-source facts.
+    private static func booleanValue(_ value: Any?) -> Bool? {
+        guard let value else { return nil }
+        let object = value as CFTypeRef
+        guard CFGetTypeID(object) == CFBooleanGetTypeID() else { return nil }
+        return CFBooleanGetValue((object as! CFBoolean))
+    }
+    private static func numberValue(_ value: Any?) -> NSNumber? {
+        guard let value else { return nil }
+        let object = value as CFTypeRef
+        guard CFGetTypeID(object) == CFNumberGetTypeID() else { return nil }
+        return value as? NSNumber
+    }
+    private static func finiteNumber(_ value: Any?) -> Double? {
+        guard let number = numberValue(value)?.doubleValue, number.isFinite else { return nil }
+        return number
+    }
+    private static func number(_ value: Any?, in range: ClosedRange<Double>) -> Double? {
+        guard let number = finiteNumber(value), range.contains(number) else { return nil }
+        return number
+    }
+    private static func integer(_ value: Any?, in range: ClosedRange<Int>) -> Int? {
+        guard let raw = finiteNumber(value),
+              raw >= Double(range.lowerBound), raw <= Double(range.upperBound),
+              let integer = Int(exactly: raw.rounded(.towardZero)) else { return nil }
+        return integer
+    }
+
     /// IOKit reports 65535 (and sometimes 0) for "unknown". Reject non-finite values before
     /// converting to `Int`, which would trap; only a positive, non-sentinel number is a real
     /// estimate the UI may show.
@@ -137,7 +168,7 @@ struct BatterySnapshot: Equatable {
     /// signed-discharge evidence on its own.
     static func systemTimeEstimate(values: [String: Any], charging: Bool, chargingKnown: Bool,
                                    plugged: Bool, sourceKnown: Bool, watts: Double) -> BatterySystemTimeEstimate? {
-        func n(_ key: String) -> Double { (values[key] as? NSNumber)?.doubleValue ?? 0 }
+        func n(_ key: String) -> Double { finiteNumber(values[key]) ?? 0 }
         let explicitlyCharging = chargingKnown && charging
         let explicitlyUnplugged = sourceKnown && !plugged
         if explicitlyCharging {
@@ -180,56 +211,59 @@ struct BatterySnapshot: Equatable {
         return condition
     }
     static func parse(_ values: [String: Any]) -> Self {
-        func n(_ key: String) -> Double { (values[key] as? NSNumber)?.doubleValue ?? 0 }
-        // A corrupt or hostile property dictionary can hold NaN, infinity or a value beyond
-        // Int's range; Int(_:) traps on those. Out-of-range readings are treated as absent (0),
-        // the same way the estimate parser rejects non-finite sentinels.
-        func i(_ key: String) -> Int {
-            let value = n(key)
-            guard value.isFinite else { return 0 }
-            return Int(exactly: value.rounded(.towardZero)) ?? 0
-        }
-        // Non-finite readings would propagate into text ("nan W"), comparisons and the
-        // telemetry encoder; a corrupt value is treated as unmeasured.
-        func finite(_ value: Double) -> Double { value.isFinite ? value : 0 }
+        func n(_ key: String) -> Double { finiteNumber(values[key]) ?? 0 }
+        func i(_ key: String, in range: ClosedRange<Int>) -> Int { integer(values[key], in: range) ?? 0 }
         var s = Self(); s.available = true
-        s.percent = min(100, max(0, i("CurrentCapacity")))
-        let chargingValue = values["IsCharging"] as? Bool
-        s.chargingKnown = chargingValue != nil
-        s.charging = chargingValue ?? false
-        let sourceValue = values["ExternalConnected"] as? Bool
-        s.sourceKnown = sourceValue != nil
-        s.plugged = sourceValue ?? false
-        s.physicalAdapter = (values["AppleRawExternalConnected"] as? Bool) ?? s.plugged
-        s.full = (values["FullyCharged"] as? Bool) ?? false
-        s.capacity = i("NominalChargeCapacity"); s.design = i("DesignCapacity")
-        if let cycles = values["CycleCount"] as? NSNumber {
-            s.cycles = cycles.intValue
+        s.percent = i("CurrentCapacity", in: 0...100)
+        if let chargingValue = booleanValue(values["IsCharging"]) {
+            s.chargingKnown = true
+            s.charging = chargingValue
+        }
+        if let sourceValue = booleanValue(values["ExternalConnected"]) {
+            s.sourceKnown = true
+            s.plugged = sourceValue
+        }
+        s.physicalAdapter = booleanValue(values["AppleRawExternalConnected"]) ?? s.plugged
+        s.full = booleanValue(values["FullyCharged"]) ?? false
+        // Mac notebook capacities are far below 30 Ah. The generous upper bound still rejects
+        // the 65,535 sentinel and other impossible values instead of presenting them as measured.
+        s.capacity = i("NominalChargeCapacity", in: 0...30_000)
+        s.design = i("DesignCapacity", in: 0...30_000)
+        if let cycles = integer(values["CycleCount"], in: 0...10_000) {
+            s.cycles = cycles
             s.cycleCountAvailable = true
         }
         s.health = s.design > 0 ? Self.clampedPercent(Double(s.capacity) / Double(s.design) * 100) : 0
-        let rawMax = n("AppleRawMaxCapacity")
-        if rawMax > 0 { s.hardwarePercent = min(100, max(0, n("AppleRawCurrentCapacity") / rawMax * 100)) }
-        s.rawMaximumCapacity = i("AppleRawMaxCapacity")
+        s.rawMaximumCapacity = i("AppleRawMaxCapacity", in: 0...30_000)
+        if s.rawMaximumCapacity > 0, let rawCurrent = number(values["AppleRawCurrentCapacity"], in: 0...30_000) {
+            let percent = rawCurrent / Double(s.rawMaximumCapacity) * 100
+            if percent.isFinite { s.hardwarePercent = min(100, max(0, percent)) }
+        }
         s.condition = values["BatteryHealth"] as? String ?? "Unknown"
         s.temperature = temperatureCelsius(raw: n("Temperature"))
-        s.voltage = finite(n("Voltage") / 1000)
-        let amps = (values["Amperage"] as? NSNumber)?.int64Value ?? 0
-        s.watts = finite(Double(amps) * n("Voltage") / 1_000_000)
+        // Battery terminal voltage is millivolts and current is signed milliamps: negative current
+        // is a real discharge, but negative/implausible voltage cannot produce a meaningful wattage.
+        let millivolts = number(values["Voltage"], in: 0...30_000)
+        s.voltage = (millivolts ?? 0) / 1000
+        if let millivolts, millivolts > 0, let milliamps = number(values["Amperage"], in: -30_000...30_000) {
+            s.watts = milliamps * millivolts / 1_000_000
+        }
         s.systemTimeEstimate = systemTimeEstimate(values: values, charging: s.charging, chargingKnown: s.chargingKnown,
                                                   plugged: s.plugged, sourceKnown: s.sourceKnown, watts: s.watts)
         if let telemetry = values["PowerTelemetryData"] as? [String: Any] {
-            if let mw = telemetry["SystemPowerIn"] as? NSNumber { s.adapterWatts = finite(max(0, mw.doubleValue / 1000)) }
-            if let mw = telemetry["SystemLoad"] as? NSNumber { s.systemWatts = finite(max(0, mw.doubleValue / 1000)) }
-            if let mw = telemetry["AdapterEfficiencyLoss"] as? NSNumber, s.adapterWatts ?? 0 > 0 { s.adapterLossWatts = finite(max(0, mw.doubleValue / 1000)) }
+            // Telemetry is milliwatts. Negative, non-finite and absurdly large values mean the
+            // measurement is unavailable; they must not become a displayed zero.
+            if let mw = number(telemetry["SystemPowerIn"], in: 0...1_000_000) { s.adapterWatts = mw / 1000 }
+            if let mw = number(telemetry["SystemLoad"], in: 0...1_000_000) { s.systemWatts = mw / 1000 }
+            if let mw = number(telemetry["AdapterEfficiencyLoss"], in: 0...1_000_000), s.adapterWatts ?? 0 > 0 { s.adapterLossWatts = mw / 1000 }
         }
         if let adapter = values["AdapterDetails"] as? [String: Any] {
             s.adapterFirmware = adapter["FwVersion"] as? String
             s.adapterName = adapter["Name"] as? String ?? "Power adapter"
             s.adapterManufacturer = adapter["Manufacturer"] as? String ?? "—"
-            s.adapterVoltage = finite(((adapter["AdapterVoltage"] as? NSNumber)?.doubleValue ?? 0) / 1000)
-            s.adapterCurrent = finite(((adapter["Current"] as? NSNumber)?.doubleValue ?? 0) / 1000)
-            s.adapterMaxWatts = finite((adapter["Watts"] as? NSNumber)?.doubleValue ?? 0)
+            s.adapterVoltage = (number(adapter["AdapterVoltage"], in: 0...60_000) ?? 0) / 1000
+            s.adapterCurrent = (number(adapter["Current"], in: 0...30_000) ?? 0) / 1000
+            s.adapterMaxWatts = number(adapter["Watts"], in: 0...500) ?? 0
             s.physicalAdapter = s.physicalAdapter || s.adapterMaxWatts > 0
         }
         return s

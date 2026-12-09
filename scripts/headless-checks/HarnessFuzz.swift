@@ -292,7 +292,53 @@ import AppKit
     }
 
     // Hostile IOKit dictionaries: arbitrary types, NaN, infinities and sentinels never escape as
-    // implausible values (parse itself must not trap).
+    // implausible values (parse itself must not trap). These deterministic cases pin the edges
+    // before the random dictionary fuzzer varies them.
+    let missingReading = BatterySnapshot.parse([:])
+    expect(missingReading.available && !missingReading.chargingKnown && !missingReading.sourceKnown && !missingReading.cycleCountReported
+           && missingReading.hardwarePercent == nil && missingReading.adapterWatts == nil && missingReading.systemWatts == nil,
+           "missing IORegistry keys stay absent instead of becoming measured values")
+    let numericPowerSource = BatterySnapshot.parse(["ExternalConnected": NSNumber(value: 1), "IsCharging": NSNumber(value: 0),
+                                                    "AppleRawExternalConnected": NSNumber(value: 1), "FullyCharged": NSNumber(value: 1)])
+    expect(!numericPowerSource.sourceKnown && !numericPowerSource.plugged && !numericPowerSource.physicalAdapter
+           && !numericPowerSource.chargingKnown && !numericPowerSource.full,
+           "numeric zero and one are the wrong type for power-source booleans, not truthy evidence")
+    for badCycles in [NSNumber(value: -3), NSNumber(value: -0.5), NSNumber(value: 1e30), NSNumber(value: Double.nan), NSNumber(value: Double.infinity)] {
+        let parsed = BatterySnapshot.parse(["CycleCount": badCycles])
+        expect(parsed.cycles == 0 && !parsed.cycleCountReported,
+               "negative, huge and non-finite cycle counts are absent, never measured values")
+    }
+    let zeroCycles = BatterySnapshot.parse(["CycleCount": 0])
+    expect(zeroCycles.cycles == 0 && zeroCycles.cycleCountReported, "a genuine zero cycle count remains measured")
+    let signedDischarge = BatterySnapshot.parse(["Voltage": 12000, "Amperage": NSNumber(value: Int64(-1000))])
+    expect(abs(signedDischarge.watts + 12) < 0.0001, "a negative current remains a genuine discharge reading")
+    for badVoltage in [NSNumber(value: -12000), NSNumber(value: 1e12), NSNumber(value: Double.nan), NSNumber(value: Double.infinity)] {
+        let parsed = BatterySnapshot.parse(["Voltage": badVoltage, "Amperage": NSNumber(value: Int64(-1000))])
+        expect(parsed.voltage == 0 && parsed.watts == 0, "negative, huge and non-finite battery voltage cannot invent wattage")
+    }
+    let hugeCurrent = BatterySnapshot.parse(["Voltage": 12000, "Amperage": NSNumber(value: 1e12)])
+    expect(hugeCurrent.watts == 0, "a huge current reading is rejected instead of producing impossible wattage")
+    let badTelemetry = BatterySnapshot.parse(["ExternalConnected": true,
+                                              "PowerTelemetryData": ["SystemPowerIn": NSNumber(value: -1),
+                                                                      "SystemLoad": NSNumber(value: 1e12),
+                                                                      "AdapterEfficiencyLoss": NSNumber(value: Double.nan)]])
+    expect(badTelemetry.adapterWatts == nil && badTelemetry.systemWatts == nil && badTelemetry.adapterLossWatts == nil,
+           "negative, huge and non-finite power telemetry stay unavailable rather than measured zeros")
+    let badAdapter = BatterySnapshot.parse(["AdapterDetails": ["AdapterVoltage": NSNumber(value: -20000),
+                                                               "Current": NSNumber(value: 1e12),
+                                                               "Watts": NSNumber(value: Double.infinity)]])
+    expect(badAdapter.adapterVoltage == 0 && badAdapter.adapterCurrent == 0 && badAdapter.adapterMaxWatts == 0 && !badAdapter.physicalAdapter,
+           "negative, huge and non-finite adapter measurements cannot invent an adapter")
+    let sentinelCapacities = BatterySnapshot.parse(["NominalChargeCapacity": 65535, "DesignCapacity": 65535, "AppleRawMaxCapacity": 65535])
+    expect(!sentinelCapacities.nominalCapacityAvailable && !sentinelCapacities.designCapacityAvailable
+           && sentinelCapacities.health == 0 && sentinelCapacities.rawMaximumCapacity == 0,
+           "65535-sized capacity sentinels are not presented as real battery capacities")
+    let nonFiniteHardware = BatterySnapshot.parse(["AppleRawMaxCapacity": 5000, "AppleRawCurrentCapacity": NSNumber(value: Double.nan)])
+    expect(nonFiniteHardware.hardwarePercent == nil, "a non-finite raw charge cannot become a hardware percentage")
+    let infiniteRawMaximum = BatterySnapshot.parse(["AppleRawMaxCapacity": NSNumber(value: Double.infinity), "AppleRawCurrentCapacity": 2500])
+    expect(infiniteRawMaximum.hardwarePercent == nil && infiniteRawMaximum.rawMaximumCapacity == 0,
+           "an infinite raw maximum is absent rather than a zero-percent measurement")
+
     let numbers = [NSNumber(value: 0), NSNumber(value: -1), NSNumber(value: 1e9), NSNumber(value: Double.nan),
                    NSNumber(value: Double.infinity), NSNumber(value: -Double.infinity), NSNumber(value: 65535),
                    NSNumber(value: 3.7), NSNumber(value: -273.15)]
