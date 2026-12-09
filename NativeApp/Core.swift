@@ -121,7 +121,6 @@ struct TaskHistory: Codable, Identifiable {
 struct Preferences: Codable {
     var target = 80
     var iconStyle = "status"
-    var compact = false
     var theme = "dark"
     var accent = "green"
     var temperatureFahrenheit = false
@@ -164,7 +163,6 @@ struct Preferences: Codable {
     var specificationFields = ["hardware", "voltage", "capacity", "cycles", "health", "temperature"]
     var onboardingCompleted = false
     var showOnboardingAfterReset = true
-    var popoverPreset = "minimalist"
     /// The popover's own widget list (spec: Popover Customization). Separate from the dashboard grid.
     var popoverWidgets = ["status", "flow", "specs"]
     var popoverShowPercentage = true
@@ -222,7 +220,6 @@ struct StateStore {
             else {
                 let order = preferences["widgetOrder"] as? [String] ?? [], hidden = preferences["hiddenWidgets"] as? [String] ?? []
                 preferences["popoverWidgets"] = ["status"] + order.filter { !hidden.contains($0) && $0 != "charge" && $0 != "calibration" && $0 != "status" }
-                preferences["popoverPreset"] = "custom"
             }
         }
         // The Health Gauge is new: place it beside the existing health card once, then leave the

@@ -253,7 +253,7 @@ struct PopoverAddSection: View {
                 PopoverEditorSection(title: AppText.Popover.startFromStyle) {
                     Picker(AppText.Popover.startFromStyle, selection: Binding(get: { "" }, set: { id in
                         if let preset = PopoverPreset.all.first(where: { $0.id == id }) {
-                            model.customize { $0.popoverWidgets = preset.widgets; $0.popoverPreset = preset.id }
+                            model.customize { $0.popoverWidgets = preset.widgets }
                         }
                     })) {
                         Text(AppText.Popover.choose).tag(""); ForEach(PopoverPreset.all) { Text($0.title).tag($0.id) }

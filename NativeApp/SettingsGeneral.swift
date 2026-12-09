@@ -102,7 +102,7 @@ struct WidgetSettings: View {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2) { Text(preset.title).font(.subheadline.weight(.semibold)); Text(preset.detail).font(.caption).foregroundStyle(.secondary) }
                     Spacer()
-                    Button(model.state.preferences.popoverWidgets == preset.widgets ? AppText.ReferenceLayout.inUse : AppText.ReferenceLayout.use) { model.customize { $0.popoverWidgets = preset.widgets; $0.popoverPreset = preset.id } }.disabled(model.state.preferences.popoverWidgets == preset.widgets)
+                    Button(model.state.preferences.popoverWidgets == preset.widgets ? AppText.ReferenceLayout.inUse : AppText.ReferenceLayout.use) { model.customize { $0.popoverWidgets = preset.widgets } }.disabled(model.state.preferences.popoverWidgets == preset.widgets)
                 }
             }
             Text(AppText.ReferenceLayout.aStyleOnlyFillsThePopoverS).font(.caption).foregroundStyle(.secondary)
@@ -124,8 +124,6 @@ struct AppearanceSettings: View {
             Picker(AppText.ReferenceLayout.accentColor, selection: model.preference(\.accent)) { Text(AppText.ReferenceLayout.blue).tag("blue"); Text(AppText.ReferenceLayout.green).tag("green"); Text(AppText.ReferenceLayout.orange).tag("orange"); Text(AppText.ReferenceLayout.purple).tag("purple") }
         }
         CareCard(title: AppText.ReferenceLayout.dashboardLayout, symbol: "square.grid.2x2") {
-            Toggle(AppText.ReferenceLayout.compactSpacing, isOn: model.preference(\.compact))
-            Text(AppText.ReferenceLayout.usesTighterGapsAndSmallerCardsIn).font(.caption).foregroundStyle(.secondary)
             Text(AppText.ReferenceLayout.addRemoveAndReorderWidgetsWithEdit).font(.caption).foregroundStyle(.secondary)
         }
     }

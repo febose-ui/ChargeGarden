@@ -457,8 +457,6 @@ extension AppText {
         static let orange = "Orange"
         static let purple = "Purple"
         static let dashboardLayout = "Dashboard Layout"
-        static let compactSpacing = "Compact Spacing"
-        static let usesTighterGapsAndSmallerCardsIn = "Uses tighter gaps and smaller cards in the dashboard grid."
         static let addRemoveAndReorderWidgetsWithEdit = "Add, remove and reorder widgets with Edit layout on the Dashboard."
         static let magSafeLed = "MagSafe LED"
         static let indicateChargeLimit = "Indicate Charge Limit"

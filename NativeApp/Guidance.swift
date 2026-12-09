@@ -187,7 +187,7 @@ struct SetupPlan: Equatable {
 extension BatteryModel {
     /// Applies the survey result. Returns one line per step so the summary shows what happened.
     func applySetup(_ plan: SetupPlan) async -> [String] {
-        customize { $0.popoverPreset = plan.popoverPreset; $0.popoverWidgets = PopoverPreset.find(plan.popoverPreset).widgets; if plan.target < 80 { $0.allowBelow80 = true }; $0.onboardingCompleted = true }
+        customize { $0.popoverWidgets = PopoverPreset.find(plan.popoverPreset).widgets; if plan.target < 80 { $0.allowBelow80 = true }; $0.onboardingCompleted = true }
         guard gardenReady else {
             customize { $0.target = plan.target }
             return [AppText.Guidance.setupSavedLimit(target: plan.target)]
