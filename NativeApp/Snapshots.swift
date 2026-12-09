@@ -92,7 +92,7 @@ import AppKit
 
     /// The live status glyphs as they appear in a light and a dark menu bar.
     struct IconSheet: View {
-        let states: [(String, ChargePolicy.LiveState, String?)] = [("Charging", .charging, nil), ("Holding", .holding, nil), ("Plugged, on battery", .pluggedDischarging, nil), ("Unplugged", .onBattery, nil), ("Heat", .holding, StatusIcon.badge(heat: true, topUp: false, calibrating: false)), ("Top Up", .charging, StatusIcon.badge(heat: false, topUp: true, calibrating: false)), ("Calibration", .charging, StatusIcon.badge(heat: false, topUp: false, calibrating: true))]
+        let states: [(String, ChargePolicy.LiveState, String?)] = [(AppText.Snapshots.charging, .charging, nil), (AppText.Snapshots.holding, .holding, nil), (AppText.Snapshots.pluggedOnBattery, .pluggedDischarging, nil), (AppText.Snapshots.unplugged, .onBattery, nil), (AppText.Snapshots.heat, .holding, StatusIcon.badge(heat: true, topUp: false, calibrating: false)), (AppText.Snapshots.topUp, .charging, StatusIcon.badge(heat: false, topUp: true, calibrating: false)), (AppText.Snapshots.calibration, .charging, StatusIcon.badge(heat: false, topUp: false, calibrating: true))]
         var body: some View {
             VStack(spacing: 0) {
                 row(dark: false); row(dark: true)

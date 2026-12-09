@@ -69,16 +69,19 @@ struct DailyStat: Codable, Equatable, Identifiable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let decodedDay = try container.decode(String.self, forKey: .day)
-        let decodedHealth = (try? container.decodeIfPresent(Double.self, forKey: .health)) ?? 0
-        let decodedCapacity = (try? container.decodeIfPresent(Int.self, forKey: .capacity)) ?? 0
-        let decodedCycles = (try? container.decodeIfPresent(Int.self, forKey: .cycles)) ?? 0
-        let decodedDesign = (try? container.decodeIfPresent(Int.self, forKey: .designCapacity)) ?? 0
+        // decodeIfPresent returns nil for an absent key (a legitimate older-version row) but
+        // throws for a wrong-typed value. Letting that throw fail the row keeps corruption
+        // from silently becoming a measured zero.
+        let decodedHealth = try container.decodeIfPresent(Double.self, forKey: .health) ?? 0
+        let decodedCapacity = try container.decodeIfPresent(Int.self, forKey: .capacity) ?? 0
+        let decodedCycles = try container.decodeIfPresent(Int.self, forKey: .cycles) ?? 0
+        let decodedDesign = try container.decodeIfPresent(Int.self, forKey: .designCapacity) ?? 0
         day = decodedDay
         health = decodedHealth
         capacity = decodedCapacity
         cycles = decodedCycles
         designCapacity = decodedDesign
-        if let stored = try? container.decodeIfPresent([String].self, forKey: .measured) {
+        if let stored = try container.decodeIfPresent([String].self, forKey: .measured) {
             measured = Measurement.allCases.filter { stored.contains($0.rawValue) }
         } else {
             // Legacy rows always wrote all four fields, using 0 when IOKit omitted one. A
@@ -130,9 +133,44 @@ struct DailyStat: Codable, Equatable, Identifiable {
     private static let log = Logger(subsystem: "local.chargegarden.app", category: "daily-history")
     init(url: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ChargeGarden/daily-stats.json")) {
         self.url = url
-        if let data = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode([DailyStat].self, from: data) {
-            entries = saved.sorted { $0.day < $1.day }
+        if let data = try? Data(contentsOf: url) {
+            entries = Self.loadRows(from: data)
         }
+    }
+    /// Decodes the persisted record with the same philosophy as the telemetry history: a
+    /// truncated tail is repaired at the last complete row boundary; a row whose values carry
+    /// corrupt types loses only that row, because exact JSON object boundaries are unambiguous;
+    /// syntactic damage inside rows fails the file honestly rather than resurrecting guesses.
+    /// This record is the multi-year health history, so no valid row is sacrificed to a
+    /// neighbour's damage.
+    nonisolated static func loadRows(from data: Data) -> [DailyStat] {
+        let decoder = JSONDecoder()
+        for candidate in [data, TelemetryHistory.repairedTail(data)].compactMap({ $0 }) {
+            if let rows = try? decoder.decode([DailyStat].self, from: candidate) { return merged(rows) }
+            let salvaged = salvagedRows(from: candidate)
+            if !salvaged.isEmpty { return merged(salvaged) }
+        }
+        return []
+    }
+    /// Per-row recovery through exact JSON object boundaries: the array syntax must be intact,
+    /// and each row is decoded strictly on its own.
+    private nonisolated static func salvagedRows(from data: Data) -> [DailyStat] {
+        guard let array = try? JSONSerialization.jsonObject(with: data) as? [Any] else { return [] }
+        let decoder = JSONDecoder()
+        return array.compactMap { element in
+            guard let rowData = try? JSONSerialization.data(withJSONObject: element) else { return nil }
+            return try? decoder.decode(DailyStat.self, from: rowData)
+        }
+    }
+    /// Two rows for one day can only appear after a manual merge or restore. The row with more
+    /// measured fields carries more real data and wins; a tie keeps the later-written row.
+    private nonisolated static func merged(_ rows: [DailyStat]) -> [DailyStat] {
+        var byDay: [String: DailyStat] = [:]
+        for row in rows {
+            if let existing = byDay[row.day], existing.measured.count > row.measured.count { continue }
+            byDay[row.day] = row
+        }
+        return byDay.values.sorted { $0.day < $1.day }
     }
     /// Records today's row from the fields the snapshot actually reported. A level-only read
     /// records nothing: no row is created and a day that already has a measured value is left

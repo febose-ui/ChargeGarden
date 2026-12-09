@@ -98,7 +98,7 @@ struct StatTile: View {
     }
     /// "2.0 h" reads as "2.0 hours"; a dash reads as "not available"; the detail follows.
     static func spokenValue(value: String, detail: String?) -> String {
-        let spoken = value == "—" || value.isEmpty ? "not available" : value.replacingOccurrences(of: " h", with: " hours")
+        let spoken = value == "—" || value.isEmpty ? AppText.LayoutPrimitives.notAvailable : value.replacingOccurrences(of: " h", with: " hours")
         return [spoken, detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
@@ -223,7 +223,7 @@ struct CollectingProgress: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(label).font(.caption.weight(.medium))
                 Spacer(minLength: DS.Space.s)
-                Text("\(counts.shown) of \(counts.total) days").font(.caption.monospacedDigit())
+                Text(AppText.LayoutPrimitives.daysShown(shown: counts.shown, total: counts.total)).font(.caption.monospacedDigit())
                     .foregroundStyle(Contrast.muted(on: background, dark: dark).color)
             }
             GeometryReader { proxy in
@@ -239,6 +239,6 @@ struct CollectingProgress: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
-        .accessibilityValue("\(counts.shown) of \(counts.total) days collected")
+        .accessibilityValue(AppText.LayoutPrimitives.daysCollected(shown: counts.shown, total: counts.total))
     }
 }

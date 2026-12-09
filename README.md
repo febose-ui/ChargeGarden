@@ -23,8 +23,8 @@ All 12 individual actions in the reference app's Shortcuts definition are implem
 ## Source and build
 
 - `NativeApp/ReferenceLayout.swift`: sidebar and settings pages.
-- `NativeApp/WidgetsCore.swift`, `WidgetCharge.swift`, `WidgetSpecifications.swift`, `WidgetsCharts.swift`, `WidgetPowerMode.swift`, `WidgetEnergy.swift`, `WidgetManualSleep.swift`, `WidgetCalibration.swift`, `WidgetMenuMetrics.swift`, `Telemetry.swift`, `StatusBar.swift`: dashboard, history, graphs, popover/menu, sleep audio/lock integration.
-- `NativeApp/Model.swift`, `ModelEnergy.swift`, `ModelReadout.swift`, `Formatting.swift`, `Core.swift`, `Services.swift`: state, commands, schedule engine, persistence, telemetry and process transport.
+- `NativeApp/WidgetsCore.swift`, `WidgetCharge.swift`, `WidgetSpecifications.swift`, `WidgetsCharts*.swift`, `WidgetPowerMode.swift`, `WidgetEnergy.swift`, `WidgetManualSleep.swift`, `WidgetCalibration.swift`, `WidgetMenuMetrics.swift`, `Telemetry.swift`, `StatusBar*.swift`: dashboard, history, graphs, popover/menu, sleep audio/lock integration.
+- `NativeApp/Model.swift` and the `Model*.swift` cluster (persistence, refresh, session, status, actions, energy, readout), `Formatting.swift`, `Localisation.swift`, `Core.swift`, `Services*.swift`: state, commands, schedule engine, persistence, telemetry and process transport.
 - `NativeApp/Checks*.swift`: native check groups split by feature area, with shared fixtures in `ChecksSupport.swift`.
 - `NativeApp/Intents.swift`: individual and generic Shortcuts actions.
 - `NativeApp/Backend/`: modified GPL batt helper source.

@@ -41,25 +41,31 @@ struct TelemetryChart: View, Equatable {
     /// Unit-aware text used only in the accessibility summary; closures are excluded from equality
     /// for the same reason as pointer mapping.
     var summaryValueText: (Double) -> String = { DisplayFormat.decimal($0, digits: 1) }
+    /// Unit-aware y-axis tick text, matching the headline units. Nil keeps bare numbers for kinds
+    /// whose unit word is too wide for a tick (cycles).
+    var axisTickText: ((Double) -> String)? = nil
     init(samples: [ChartSample], title: String, color: Color, band: ClosedRange<Double>? = nil,
          domain: ClosedRange<Date>? = nil, plotsIsolatedPoints: Bool = false,
          inspected: ChartInspectionMarker? = nil, inspectedSpan: ChartInspectionSpan? = nil,
          interactive: Bool = false, onPointerTime: ((Date?) -> Void)? = nil,
-         summaryValueText: @escaping (Double) -> String = { DisplayFormat.decimal($0, digits: 1) }) {
+         summaryValueText: @escaping (Double) -> String = { DisplayFormat.decimal($0, digits: 1) },
+         axisTickText: ((Double) -> String)? = nil) {
         self.init(segments: [samples], title: title, color: color, band: band, domain: domain,
                   plotsIsolatedPoints: plotsIsolatedPoints, inspected: inspected, inspectedSpan: inspectedSpan,
-                  interactive: interactive, onPointerTime: onPointerTime, summaryValueText: summaryValueText)
+                  interactive: interactive, onPointerTime: onPointerTime, summaryValueText: summaryValueText, axisTickText: axisTickText)
     }
     init(segments: [[ChartSample]], title: String, color: Color, band: ClosedRange<Double>? = nil,
          domain: ClosedRange<Date>? = nil, plotsIsolatedPoints: Bool = false,
          inspected: ChartInspectionMarker? = nil, inspectedSpan: ChartInspectionSpan? = nil,
          interactive: Bool = false, onPointerTime: ((Date?) -> Void)? = nil,
-         summaryValueText: @escaping (Double) -> String = { DisplayFormat.decimal($0, digits: 1) }) {
+         summaryValueText: @escaping (Double) -> String = { DisplayFormat.decimal($0, digits: 1) },
+         axisTickText: ((Double) -> String)? = nil) {
         self.segments = segments; self.title = title; self.color = color; self.band = band
         self.domain = domain; self.plotsIsolatedPoints = plotsIsolatedPoints
         self.inspected = inspected; self.inspectedSpan = inspectedSpan
         self.interactive = interactive; self.onPointerTime = onPointerTime
         self.summaryValueText = summaryValueText
+        self.axisTickText = axisTickText
     }
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.segments == rhs.segments && lhs.title == rhs.title && lhs.color == rhs.color &&
@@ -86,14 +92,14 @@ struct TelemetryChart: View, Equatable {
         let samples = segments.flatMap { $0 }
         return Chart {
             if let band, let first = samples.first, let last = samples.last {
-                RectangleMark(xStart: .value("From", first.time), xEnd: .value("To", last.time),
-                              yStart: .value("Lower", band.lowerBound), yEnd: .value("Upper", band.upperBound))
+                RectangleMark(xStart: .value(AppText.WidgetsChartsTelemetryChart.from, first.time), xEnd: .value(AppText.WidgetsChartsTelemetryChart.to, last.time),
+                              yStart: .value(AppText.WidgetsChartsTelemetryChart.lower, band.lowerBound), yEnd: .value(AppText.WidgetsChartsTelemetryChart.upper, band.upperBound))
                     .foregroundStyle(color.opacity(0.10))
             }
             ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
                 if segment.count == 1, let sample = segment.first, markStyle(for: segment) == .point {
                     // A one-sample run has no line to draw; keep the real point.
-                    PointMark(x: .value("Time", sample.time), y: .value(title, sample.value)).foregroundStyle(color)
+                    PointMark(x: .value(AppText.WidgetsChartsTelemetryChart.time, sample.time), y: .value(title, sample.value)).foregroundStyle(color)
                 } else {
                     // Indexed identity: two samples can share a timestamp, and Charts' ForEach must
                     // not collapse them by a duplicate id.
@@ -103,10 +109,10 @@ struct TelemetryChart: View, Equatable {
                         // never measured. Each sample's area must reach only its own value.
                         // Split at a gap, each segment is its own area series, so the fill
                         // stops where the line stops.
-                        AreaMark(x: .value("Time", sample.time), y: .value(title, sample.value), series: .value("Segment", index), stacking: .unstacked)
+                        AreaMark(x: .value(AppText.WidgetsChartsTelemetryChart.time, sample.time), y: .value(title, sample.value), series: .value(AppText.WidgetsChartsTelemetryChart.segment, index), stacking: .unstacked)
                             .foregroundStyle(LinearGradient(colors: [color.opacity(0.22), color.opacity(0.01)], startPoint: .top, endPoint: .bottom))
                             .interpolationMethod(.linear)
-                        LineMark(x: .value("Time", sample.time), y: .value(title, sample.value), series: .value("Segment", index))
+                        LineMark(x: .value(AppText.WidgetsChartsTelemetryChart.time, sample.time), y: .value(title, sample.value), series: .value(AppText.WidgetsChartsTelemetryChart.segment, index))
                             .foregroundStyle(color)
                             .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
                             .interpolationMethod(.linear)
@@ -118,14 +124,14 @@ struct TelemetryChart: View, Equatable {
             if let inspectedSpan {
                 let bounds = Self.spanBounds(inspectedSpan, domain: domain, samples: samples)
                 if let start = bounds.start, let end = bounds.end, start < end {
-                    RectangleMark(xStart: .value("No samples from", start), xEnd: .value("No samples to", end))
+                    RectangleMark(xStart: .value(AppText.WidgetsChartsTelemetryChart.noSamplesFrom, start), xEnd: .value(AppText.WidgetsChartsTelemetryChart.noSamplesTo, end))
                         .foregroundStyle(Color.primary.opacity(0.08))
                         .annotation(position: .overlay, alignment: .top, spacing: 2) {
-                            Text("No samples").font(.caption2).foregroundStyle(.secondary)
+                            Text(AppText.WidgetsChartsTelemetryChart.noSamples).font(.caption2).foregroundStyle(.secondary)
                         }
                 }
                 ForEach([inspectedSpan.start, inspectedSpan.end].compactMap { $0 }, id: \.self) { edge in
-                    RuleMark(x: .value("Last sample before no-sample interval", edge))
+                    RuleMark(x: .value(AppText.WidgetsChartsTelemetryChart.lastSampleBeforeNoSampleInterval, edge))
                         .foregroundStyle(Color.primary.opacity(0.35))
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
                 }
@@ -135,19 +141,19 @@ struct TelemetryChart: View, Equatable {
             // not report the metric keeps a dashed rule at its real time, labelled, with no point.
             if let inspected {
                 if let value = inspected.value {
-                    RuleMark(x: .value("Inspected sample", inspected.time))
+                    RuleMark(x: .value(AppText.WidgetsChartsTelemetryChart.inspectedSample, inspected.time))
                         .foregroundStyle(color.opacity(0.45))
                         .lineStyle(StrokeStyle(lineWidth: 1))
-                    PointMark(x: .value("Time", inspected.time), y: .value(title, value))
+                    PointMark(x: .value(AppText.WidgetsChartsTelemetryChart.time, inspected.time), y: .value(title, value))
                         .foregroundStyle(Color(nsColor: .controlBackgroundColor)).symbolSize(110)
-                    PointMark(x: .value("Time", inspected.time), y: .value(title, value))
+                    PointMark(x: .value(AppText.WidgetsChartsTelemetryChart.time, inspected.time), y: .value(title, value))
                         .foregroundStyle(color).symbolSize(45)
                 } else {
-                    RuleMark(x: .value("Inspected sample", inspected.time))
+                    RuleMark(x: .value(AppText.WidgetsChartsTelemetryChart.inspectedSample, inspected.time))
                         .foregroundStyle(Color.primary.opacity(0.4))
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
                         .annotation(position: .overlay, alignment: .top, spacing: 2) {
-                            Text("No reading").font(.caption2).foregroundStyle(.secondary)
+                            Text(AppText.WidgetsChartsTelemetryChart.noReading).font(.caption2).foregroundStyle(.secondary)
                         }
                 }
             }
@@ -180,16 +186,25 @@ struct TelemetryChart: View, Equatable {
     static func accessibilitySummary(segments: [[ChartSample]], title: String,
                                      valueText: (Double) -> String = { DisplayFormat.decimal($0, digits: 1) }) -> String {
         let samples = segments.flatMap { $0 }
-        guard !samples.isEmpty else { return title + ": no measured samples." }
+        guard !samples.isEmpty else { return title + AppText.WidgetsChartsTelemetryChart.noMeasuredSamples }
         let values = samples.map(\.value)
         let first = samples.map(\.time).min()!, last = samples.map(\.time).max()!
-        let range = DisplayFormat.shortenedTime(first) + " to " + DisplayFormat.shortenedTime(last)
+        let range = AppText.WidgetsChartsTelemetryChart.timeRange(first: first, last: last)
         let minimum = values.min()!, maximum = values.max()!
-        let runs = segments.count == 1 ? "one continuous run" : "\(segments.count) separated runs"
-        return title + ": \(samples.count) measured samples from \(range). Values range from \(valueText(minimum)) to \(valueText(maximum)), in \(runs)."
+        let runs = segments.count == 1 ? AppText.WidgetsChartsTelemetryChart.oneContinuousRun : AppText.WidgetsChartsTelemetryChart.separatedRuns(segments.count)
+        return AppText.WidgetsChartsTelemetryChart.accessibilitySentence(title: title, sampleCount: samples.count, range: range, minimum: valueText(minimum), maximum: valueText(maximum), runs: runs)
     }
     private func styled<Content: View>(_ content: Content) -> some View {
-        content.frame(height: 95).chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) }.chartYAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
+        content.frame(height: 95).chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) }.chartYAxis {
+            AxisMarks(values: .automatic(desiredCount: 3)) { mark in
+                AxisGridLine()
+                if let axisTickText, let value = mark.as(Double.self) {
+                    AxisValueLabel(axisTickText(value))
+                } else {
+                    AxisValueLabel()
+                }
+            }
+        }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Self.accessibilitySummary(segments: segments, title: title, valueText: summaryValueText))
     }

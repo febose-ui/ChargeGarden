@@ -21,12 +21,19 @@ p = sys.argv[1]; s = open(p).read()
 a = 'let telemetry = TelemetryHistory()'
 assert a in s, "Model.swift no longer creates TelemetryHistory() as expected"
 s = s.replace(a, 'let telemetry = TelemetryHistory(file: FileManager.default.temporaryDirectory.appendingPathComponent("cg-offscreen-telemetry-\\(UUID().uuidString).json"))', 1)
+open(p, 'w').write(s)
+PY
 # Pin the macOS charging-policy caption: the host's live powerd plist changes outside the
 # fixture's control, so the charge page otherwise flips between "is" and "isn't limiting".
+# The read moved with the Model split; patch whichever copied source file performs it.
+python3 -I - "$SRC" <<'PY'
+import sys, pathlib
+src = pathlib.Path(sys.argv[1])
 b = 'update(\\.macOSPolicy, MacOSChargePolicy.read())'
-assert b in s, "Model.swift no longer refreshes macOSPolicy as expected"
-s = s.replace(b, 'update(\\.macOSPolicy, nil)', 1)
-open(p, 'w').write(s)
+candidates = [f for f in src.glob('*.swift') if b in f.read_text()]
+assert len(candidates) == 1, f"expected exactly one macOSPolicy refresh site, found {len(candidates)}"
+f = candidates[0]
+f.write_text(f.read_text().replace(b, 'update(\\.macOSPolicy, nil)', 1))
 PY
 swiftc -parse-as-library -swift-version 5 -D SELF_TEST "$SRC"/*.swift scripts/offscreen-render/Render.swift -o build/offscreen-render \
   -framework SwiftUI -framework AppKit -framework IOKit -framework ServiceManagement -framework AppIntents -framework Charts -framework CoreAudio

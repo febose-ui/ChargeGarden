@@ -3,7 +3,7 @@ import Charts
 import AppKit
 
 enum CalibrationPhaseProgress {
-    static let labels = ["100%", "10%", "100%", "Limit"]
+    static let labels = ["100%", "10%", "100%", AppText.WidgetCalibration.limit]
     static func activeStep(for phase: String) -> Int? {
         switch phase {
         case "InitialChargeToFull": return 0
@@ -22,8 +22,8 @@ struct CalibrationWidget: View {
     var body: some View {
         let phase = model.calibration["phase"] as? String ?? "Idle"
         let activeStep = CalibrationPhaseProgress.activeStep(for: phase)
-        CareCard(title: "Calibration Mode", symbol: "slider.vertical.3") {
-            Text(model.calibrationActive ? model.calibrationPhaseTitle : "Charge fully → discharge to 10% → charge fully → return to limit").font(.caption).foregroundStyle(.secondary)
+        CareCard(title: AppText.WidgetCalibration.calibrationMode, symbol: "slider.vertical.3") {
+            Text(model.calibrationActive ? model.calibrationPhaseTitle : AppText.WidgetCalibration.chargeFullyDischargeTo10ChargeFully).font(.caption).foregroundStyle(.secondary)
             if let activeStep {
                 HStack(spacing: 4) {
                     ForEach(Array(CalibrationPhaseProgress.labels.enumerated()), id: \.offset) { idx, label in
@@ -40,12 +40,12 @@ struct CalibrationWidget: View {
             }
             if model.calibrationActive {
                 HStack {
-                    Button(model.calibration["paused"] as? Bool == true ? "Resume" : "Pause") { Task { await model.backendSetting(["calibration", model.calibration["paused"] as? Bool == true ? "resume" : "pause"]) } }
-                    Button("Stop") { Task { await model.backendSetting(["calibration", "cancel"]) } }
+                    Button(model.calibration["paused"] as? Bool == true ? AppText.WidgetCalibration.resume : AppText.WidgetCalibration.pause) { Task { await model.backendSetting(["calibration", model.calibration["paused"] as? Bool == true ? "resume" : "pause"]) } }
+                    Button(AppText.Common.stop) { Task { await model.backendSetting(["calibration", "cancel"]) } }
                 }.disabled(model.busy || model.careValues["systemOverride"] as? Bool == true)
-            } else { Button("Start Calibration…") { confirming = true }.disabled(!model.ready || !model.capabilities.calibration || model.busy) }
-        }.alert("Start Calibration?", isPresented: $confirming) {
-            Button("Cancel", role: .cancel) {}; Button("Start") { Task { await model.run(.init(action: .calibration)) } }
-        } message: { Text("Keep the power adapter connected. The full cycle can take several hours.") }
+            } else { Button(AppText.WidgetCalibration.startCalibration) { confirming = true }.disabled(!model.ready || !model.capabilities.calibration || model.busy) }
+        }.alert(AppText.WidgetCalibration.startCalibrationConfirmation, isPresented: $confirming) {
+            Button(AppText.Common.cancel, role: .cancel) {}; Button(AppText.WidgetCalibration.start) { Task { await model.run(.init(action: .calibration)) } }
+        } message: { Text(AppText.WidgetCalibration.keepThePowerAdapterConnectedTheFull) }
     }
 }

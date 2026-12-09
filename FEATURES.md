@@ -60,7 +60,7 @@ Version 3.0.1 uses physical adapter presence for discharge/top-up and manual-sle
 
 ## Verification status (8 Dec 2026)
 
-- **23 headless groups, 1,103,640 checks**, pass through `scripts/check-headless.sh` on the 8 Dec UI branch. They compile the app sources and exercise the deterministic property regressions without creating an NSApplication, window or status item.
+- **23 headless groups, 1,103,653 checks**, pass through `scripts/check-headless.sh` on the 8 Dec UI branch. They compile the app sources and exercise the deterministic property regressions without creating an NSApplication, window or status item.
 - **170 backend results** (100 tests + 65 subtests + 5 package results, measured 2026-12-09) pass across daemon, client, config, SMC and events packages, plus the `cmd/batt` uninstall tests, including charge saturation, sailing, top-up holding until unplugged, heat timing, manual sleep escape conditions, energy plist parsing, validated power commands, clamped corrupt config limits, clamped disable-window sailing deltas, a read-only `schedule show` endpoint, firmware-mode sailing-disabled limits, scheduler postpone/wake correctness, schedule replacement across restart and calibration post-hold adapter recovery.
 - The app builds through `scripts/build-app.sh`, including App Intents metadata extraction and ad-hoc signing. The extracted metadata contains **17 discoverable actions** (including the reference-style individual actions and Control Battery). They call the model directly and are never subject to the URL-confirmation gate.
 - The full UI was rendered offscreen in light and dark into `docs/snapshots/` (35 images: every page, popover normal/editing, onboarding and status icons) from synthetic data and reviewed. Hover, drag and press-and-hold interactions cannot be captured offscreen and remain manual checks.
@@ -147,3 +147,14 @@ All of it is app-side and works against the installed helper. Unit coverage: 22 
 ### Insights polish (3.2.7, same day)
 
 A full read-through of the new module found and fixed three things before shipping: the CSV export now pins a POSIX locale for its numbers (`String(format:)` follows the user's locale for `%f`, which would have corrupted fields with comma decimals on many non-English systems); the measured charge rate now scans the whole promised 3-hour window instead of the last 300 samples (only ~50 minutes at the visible sampling rate); and the page observes `TelemetryHistory` and `DailyStatsStore` directly (`@ObservedObject`, the `TelemetryGraph` pattern) so new samples and daily rows re-render it even when nothing else on the model changed. A planner deadline left open past its time now says to pick a new one instead of showing nothing, and the daily record survives a clock moving backwards (in-place day update + calendar re-sort, pinned by two new checks — 238 native checks total).
+## Deep-polish maintenance (9 Dec 2026)
+
+Reliability and maintenance pass over the whole tree, with behaviour covered by the headless gates rather than new features:
+
+- **Deterministic offscreen renders** — the renderer no longer reads the host's live silicon power counters or the wall clock: identical fixtures now produce byte-identical images, so visual diffs in reviews mean real changes.
+- **Daily health record hardening** — the multi-year `daily-stats.json` survives a truncated tail at the last complete row, loses only rows whose values carry corrupt types, and merges duplicate day keys on load; wrong-typed fields fail a row honestly instead of silently becoming measured zeros.
+- **Scheduler catch-up** — missed runs after sleep fire exactly once instead of replaying a burst; DST spring-forward/fall-back, overlapping replacement and missed-run cases run on a fake clock in the backend tests.
+- **Idle cost** — visible popover/dashboard refresh no longer polls helper telemetry every tick for data the helper already pushed, and the menu bar only writes accessibility text when it changes.
+- **Dead-state audits** — permanent harness audits fail on settings keys nothing reads and on copy strings nothing references; the zombie Compact Spacing toggle, the write-only popover-preset key and the unused idle copy were removed.
+- **Chart axes** — y-axis ticks carry the same units as the headline (%, °C, W); light-mode status text and the health-grade label meet WCAG contrast on cards.
+- **Website** — the earlier pricing-page copy was replaced by an original single-page ChargeGarden site (about 66 KB per load, no JavaScript); its content checks fail on any reference to another battery app.

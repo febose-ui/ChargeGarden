@@ -112,4 +112,42 @@ import AppKit
     expect(!salvaged.isEmpty && salvaged.count >= bounded.count - 1, "truncated telemetry tail salvages complete rows")
     let corruptMiddle = Data((String(data: largeData, encoding: .utf8)!.replacingOccurrences(of: "\"percent\":50", with: "\"percent\":bad", options: [], range: nil)).utf8)
     expect(TelemetryHistory.savedPoints(from: corruptMiddle, now: loadNow).isEmpty, "corruption inside telemetry rows is not guessed")
+
+    // The daily record is the multi-year health history: a truncated tail or one corrupt row
+    // must not discard years of valid rows. Disposable files only.
+    let validRows = (1...10).map { DailyStat(day: String(format: "2026-11-%02d", $0), health: 90, capacity: 3700, cycles: 669, designCapacity: 4629) }
+    let validData = try! JSONEncoder().encode(validRows)
+    var truncatedDaily = String(data: validData, encoding: .utf8)!
+    truncatedDaily.removeLast(40)
+    // Loop the salvage probe: the truncation point and repair are deterministic, so every
+    // iteration must recover the same rows. The count is named in the failure for diagnosis.
+    var salvageCounts: [Int] = []
+    for iteration in 0..<30 {
+        let salvagedDaily = DailyStatsStore(url: { let u = temp.appendingPathComponent("daily-trunc-\(iteration).json"); try! Data(truncatedDaily.utf8).write(to: u); return u }())
+        salvageCounts.append(salvagedDaily.entries.count)
+    }
+    expect(salvageCounts.allSatisfy { $0 >= 8 }, "truncated daily record salvages complete rows (counts: \(salvageCounts))")
+    var oneBadRow = String(data: validData, encoding: .utf8)!
+    oneBadRow = oneBadRow.replacingOccurrences(of: "\"health\":90", with: "\"health\":\"oops\"", options: [], range: oneBadRow.range(of: "\"health\":90"))
+    let partialStore = DailyStatsStore(url: { let u = temp.appendingPathComponent("daily-onebad.json"); try! Data(oneBadRow.utf8).write(to: u); return u }())
+    expect(partialStore.entries.count == validRows.count - 1, "one corrupt daily row loses only that row")
+    let dupRows = validRows + [DailyStat(day: "2026-11-05", health: 91, capacity: 3701, cycles: 670, designCapacity: 4629)]
+    let dupStore = DailyStatsStore(url: { let u = temp.appendingPathComponent("daily-dup.json"); try! JSONEncoder().encode(dupRows).write(to: u); return u }())
+    expect(zip(dupStore.entries, dupStore.entries.dropFirst()).allSatisfy { $0.day < $1.day }, "duplicate day keys in the file are merged on load")
+
+    // Export selection at scale: a full day of one-minute samples inside the window all export.
+    let exportStart = now.addingTimeInterval(-Double(TelemetryExportRange.day.minutes) * 60)
+    let minuteRows = (0...1439).map { TelemetryPoint(time: exportStart.addingTimeInterval(Double($0) * 60 + 30), percent: 50, temperature: nil, batteryWatts: -5, systemWatts: nil, health: nil, cycles: nil, plugged: false) }
+    let selection = InsightsMath.telemetryExportSelection(minuteRows, range: .day, now: now)
+    expect(selection.points.count == 1440, "day export keeps every in-window sample at scale")
+    let edgeRows = [TelemetryPoint(time: exportStart, percent: 50, temperature: nil, batteryWatts: -5, systemWatts: nil, health: nil, cycles: nil, plugged: false)]
+    expect(InsightsMath.telemetryExportSelection(edgeRows, range: .day, now: now).points.count == 1, "a sample exactly at the window start is included")
+    let csvLarge = InsightsMath.telemetryCSV(selection.points)
+    expect(csvLarge.components(separatedBy: "\n").count - 1 == 1441, "large export renders one CSV row per sample plus the header")
+
+    // Day-key offsets are pure calendar math: adjacent keys are one day apart, and a span
+    // crossing any DST transition still counts real calendar days.
+    expect(DailyStat.dayOffset("2026-03-08", from: "2026-03-07") == 1, "adjacent day keys are one apart")
+    expect(DailyStat.dayOffset("2026-03-10", from: "2026-03-07") == 3, "day offsets count calendar days across spring-forward")
+    expect(DailyStat.dayOffset("2026-11-02", from: "2026-10-30") == 3, "day offsets count calendar days across fall-back")
 }

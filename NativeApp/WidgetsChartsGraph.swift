@@ -293,7 +293,8 @@ struct TelemetryGraph: View {
                                    onPointerTime: { time in
                                        guard selection != nil else { return }
                                        pointerTarget = time.map { ChartInspection.target(in: window.points, at: $0) }
-                                   }, summaryValueText: { self.valueText($0) }).equatable()
+                                   }, summaryValueText: { self.valueText($0) },
+                                      axisTickText: kind == "cyclesGraph" ? nil : { self.valueText($0) }).equatable()
                 }
                 if let readout {
                     ChartInspectionBar(valueText: inspectionValueText(readout), detailText: inspectionDetailText(readout),
@@ -312,7 +313,7 @@ struct TelemetryGraph: View {
                 let key: ChartInspectionKey = press.key == .escape ? .escape : press.key == .leftArrow ? .previous : .next
                 return handleInspectionKey(key) ? .handled : .ignored
             }
-            .accessibilityHint(window.points.isEmpty ? "" : "Left and Right Arrow step through recorded samples; Escape stops inspecting.")
+            .accessibilityHint(window.points.isEmpty ? "" : AppText.WidgetsChartsGraph.leftAndRightArrowStepThroughRecorded)
             if let note {
                 Text(note.text).font(.caption2).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -320,7 +321,7 @@ struct TelemetryGraph: View {
             }
             if kind == "levelGraph" { Text(systemTimeEstimateText).font(.caption).foregroundStyle(.secondary) }
             if kind == "powerGraph" {
-                Picker("Estimate", selection: model.preference(\.remainingAverageMinutes)) { Text("Current").tag(0); Text("Average · 15 m").tag(15); Text("Average · 1 h").tag(60) }.pickerStyle(.menu).font(.caption)
+                Picker(AppText.WidgetsChartsGraph.estimate, selection: model.preference(\.remainingAverageMinutes)) { Text(AppText.WidgetsChartsGraph.current).tag(0); Text(AppText.WidgetsChartsGraph.average15M).tag(15); Text(AppText.WidgetsChartsGraph.average1H).tag(60) }.pickerStyle(.menu).font(.caption)
                 Text(runtimeEstimateText).font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -331,12 +332,12 @@ struct TelemetryGraph: View {
     /// The opt-in affordance. It adds no marker or readout to the chart until the user asks.
     private func inspectionAffordance(empty: Bool) -> some View {
         Button { beginInspection(); chartFocused = true } label: {
-            Label("Inspect samples", systemImage: "magnifyingglass").font(.caption)
+            Label(AppText.WidgetsChartsGraph.inspectSamples, systemImage: "magnifyingglass").font(.caption)
         }
         .buttonStyle(.borderless)
         .disabled(empty)
-        .help(empty ? "No samples in this window" : "Shows the exact recorded sample and its timestamp.")
-        .accessibilityHint("Shows the exact recorded sample. Use Previous sample and Next sample to step through history.")
+        .help(empty ? AppText.WidgetsChartsGraph.noSamplesInThisWindow : AppText.WidgetsChartsGraph.showsTheExactRecordedSampleAndIts)
+        .accessibilityHint(AppText.WidgetsChartsGraph.showsTheExactRecordedSampleUsePrevious)
     }
 }
 /// The opt-in inspection row under a chart: previous/next raw samples, the exact timestamp and

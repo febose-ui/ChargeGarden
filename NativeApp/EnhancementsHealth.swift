@@ -6,7 +6,7 @@ import AppKit
 /// Pure grading rules so the health card can be checked without rendering SwiftUI.
 enum BatteryHealth {
     enum Grade: String { case excellent, good, fair, poor
-        var title: String { switch self { case .excellent: return "Excellent"; case .good: return "Good"; case .fair: return "Fair"; case .poor: return "Poor" } }
+        var title: String { switch self { case .excellent: return AppText.EnhancementsHealth.excellent; case .good: return AppText.EnhancementsHealth.good; case .fair: return AppText.EnhancementsHealth.fair; case .poor: return AppText.EnhancementsHealth.poor } }
         var symbol: String { switch self { case .excellent, .good: return "checkmark.circle.fill"; case .fair: return "exclamationmark.circle.fill"; case .poor: return "xmark.circle.fill" } }
         var color: Color { switch self { case .excellent: return .green; case .good: return Color(red: 0.55, green: 0.85, blue: 0.45); case .fair: return .orange; case .poor: return .red } }
     }
@@ -24,6 +24,7 @@ enum BatteryHealth {
 struct BatteryHealthGauge: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.colorScheme) private var colorScheme
     @State private var appeared = false
     var body: some View {
         let raw = model.battery.maximumHealth
@@ -35,7 +36,7 @@ struct BatteryHealthGauge: View {
         let grade = BatteryHealth.grade(maximumCapacity: health, cycles: cycles)
         let target = appeared && available ? Double(health) / 100 : 0
         let liveAnimate = model.uiVisible && !reduce
-        CareCard(title: "Health at a Glance", symbol: "heart.circle.fill") {
+        CareCard(title: AppText.EnhancementsHealth.healthAtAGlance, symbol: "heart.circle.fill") {
             HStack(spacing: 18) {
                 ZStack {
                     Circle().stroke(Color.primary.opacity(0.10), lineWidth: 9)
@@ -63,17 +64,19 @@ struct BatteryHealthGauge: View {
                         Text(available ? "\(health)%" : "—")
                             .font(.title2.weight(.semibold)).monospacedDigit()
                             .contentTransition(.numericText())
-                        Text("capacity").font(.caption2).foregroundStyle(.secondary)
+                        Text(AppText.EnhancementsHealth.capacityLabel).font(.caption2).foregroundStyle(.secondary)
                     }
                 }.frame(width: 86, height: 86)
                 VStack(alignment: .leading, spacing: 5) {
-                    Label(available ? grade.title : "No health data", systemImage: available ? grade.symbol : "questionmark.circle")
+                    Label(available ? grade.title : AppText.EnhancementsHealth.noHealthData, systemImage: available ? grade.symbol : "questionmark.circle")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(available ? grade.color : .secondary)
-                    Text(cyclesReported ? "\(cycles) charge cycles" : "Charge cycles not reported").font(.caption).foregroundStyle(.secondary)
-                    if conditionReported { Text("macOS condition: \(model.battery.condition)").font(.caption).foregroundStyle(.secondary) }
+                        // Coloured small text on the card goes through the contrast-checked ink
+                        // path: the raw "good" green is a light fill colour, illegible on light cards.
+                        .foregroundStyle(available ? Contrast.ink(grade.color, on: Contrast.card(dark: colorScheme == .dark), dark: colorScheme == .dark).color : .secondary)
+                    Text(cyclesReported ? AppText.EnhancementsHealth.chargeCycles(cycles) : AppText.EnhancementsHealth.chargeCyclesNotReported).font(.caption).foregroundStyle(.secondary)
+                    if conditionReported { Text(AppText.EnhancementsHealth.macOSCondition(model.battery.condition)).font(.caption).foregroundStyle(.secondary) }
                     if let last = model.milestones.lastFullCharge {
-                        Text("Full charge \(last.formatted(.dateTime.month(.abbreviated).day().hour().minute()))")
+                        Text(AppText.EnhancementsHealth.fullCharge(last))
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                 }
@@ -83,7 +86,7 @@ struct BatteryHealthGauge: View {
         .onAppear { appeared = true }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(available
-            ? "Battery health \(health) percent, \(grade.title)" + (cyclesReported ? ", \(cycles) charge cycles" : ", charge cycles not reported")
-            : "Battery health data unavailable")
+            ? AppText.EnhancementsHealth.accessibility(health: health, grade: grade.title, cycles: cycles, cyclesReported: cyclesReported)
+            : AppText.EnhancementsHealth.batteryHealthDataUnavailable)
     }
 }

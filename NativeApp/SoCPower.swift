@@ -30,7 +30,7 @@ struct SoCPower: Equatable {
 /// Reads the per-block "Energy Model" counters macOS exposes through IOReport (no administrator
 /// rights needed). IOReport is a private, version-dependent framework: every symbol is resolved at
 /// run time and the sampler reports itself unavailable instead of failing.
-final class SoCPowerSampler: @unchecked Sendable {
+class SoCPowerSampler: @unchecked Sendable {
     private typealias CopyChannels = @convention(c) (CFString?, CFString?, UInt64, UInt64, UInt64) -> Unmanaged<CFDictionary>?
     private typealias CreateSubscription = @convention(c) (UnsafeMutableRawPointer?, CFMutableDictionary, UnsafeMutablePointer<Unmanaged<CFMutableDictionary>?>, UInt64, CFTypeRef?) -> OpaquePointer?
     private typealias CreateSamples = @convention(c) (OpaquePointer, CFMutableDictionary, CFTypeRef?) -> Unmanaged<CFDictionary>?

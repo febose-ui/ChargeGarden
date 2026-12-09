@@ -14,7 +14,7 @@ import UserNotifications
         }
         let host = NSHostingController(rootView: ReferenceAppView(model: model))
         let created = NSWindow(contentViewController: host)
-        created.title = "ChargeGarden"
+        created.title = AppText.AppSurface.chargegarden
         created.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         created.setContentSize(NSSize(width: 1000, height: 810))
         created.minSize = NSSize(width: 920, height: 730)
@@ -63,7 +63,7 @@ import UserNotifications
                 if wanted == nil || (wanted == "open") != (statusController?.popoverIsShown ?? false) { statusController?.togglePopover() }
             case .confirm(let request):
                 guard confirmURLAction(request) else {
-                    model.message = "Blocked a link asking to \(request.action.title.lowercased()). No battery settings were changed."
+                    model.message = AppText.AppSurface.blockedLink(action: request.action.title.lowercased())
                     continue
                 }
                 Task { await model.run(request) }
@@ -77,12 +77,12 @@ import UserNotifications
     private func confirmURLAction(_ request: AutomationRequest) -> Bool {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Allow this link to change battery settings?"
+        alert.messageText = AppText.AppSurface.allowThisLinkToChangeBatterySettings
         let action = request.action.title.lowercased()
         let description = request.action.needsTarget ? "\(action) (\(request.target)%)" : action
-        alert.informativeText = "An app or web page asked ChargeGarden to \(description). Only allow this if you trust the source."
-        alert.addButton(withTitle: "Allow").keyEquivalent = ""
-        alert.addButton(withTitle: "Cancel").keyEquivalent = "\r"
+        alert.informativeText = AppText.AppSurface.linkConfirmation(description: description)
+        alert.addButton(withTitle: AppText.Common.allow).keyEquivalent = ""
+        alert.addButton(withTitle: AppText.Common.cancel).keyEquivalent = "\r"
         return alert.runModal() == .alertFirstButtonReturn
     }
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -143,8 +143,8 @@ import UserNotifications
                 sender.reply(toApplicationShouldTerminate: true)
             } catch {
                 quitting = false
-                let alert = NSAlert(); alert.messageText = "Charging could not be paused"; alert.informativeText = error.localizedDescription
-                alert.addButton(withTitle: "Stay open"); alert.addButton(withTitle: "Quit anyway")
+                let alert = NSAlert(); alert.messageText = AppText.AppSurface.chargingCouldNotBePaused; alert.informativeText = error.localizedDescription
+                alert.addButton(withTitle: AppText.AppSurface.stayOpen); alert.addButton(withTitle: AppText.AppSurface.quitAnyway)
                 sender.reply(toApplicationShouldTerminate: alert.runModal() == .alertSecondButtonReturn)
             }
         }
@@ -161,7 +161,7 @@ import UserNotifications
         Settings { EmptyView() }
             .commands {
                 CommandGroup(replacing: .appSettings) {
-                    Button("Settings…") {
+                    Button(AppText.Common.settings) {
                         BatteryModel.shared.selectedTab = "general"
                         DashboardWindowController.shared.show(model: BatteryModel.shared)
                     }.keyboardShortcut(",", modifiers: .command)

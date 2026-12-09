@@ -33,5 +33,5 @@ export async function createSiteServer(directory = process.cwd()) {
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const port = Number(process.env.PORT) || 5173;
   const server = await createSiteServer();
-  server.listen(port, '0.0.0.0', () => console.log('AlDente copy: http://localhost:' + port));
+  server.listen(port, '0.0.0.0', () => console.log('ChargeGarden site: http://localhost:' + port));
 }

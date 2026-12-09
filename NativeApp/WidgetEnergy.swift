@@ -9,12 +9,12 @@ struct EnergyWidget: View {
         let rows = EnergyUsage.rows(model.energyApps, threshold: model.state.preferences.energyUsageThreshold, includeBackground: model.state.preferences.includeBackground)
         let peak = max(1, rows.first?.impact ?? 1)
         let state = Self.contentState(gardenReady: model.gardenReady, helperCurrent: model.helperCurrent, energyError: model.energyError, rowsEmpty: rows.isEmpty)
-        return CareCard(title: "Apps Using Significant Energy", symbol: "waveform.path.ecg") {
+        return CareCard(title: AppText.WidgetEnergy.appsUsingSignificantEnergy, symbol: "waveform.path.ecg") {
             switch state {
             case .unavailable(let message):
                 EmptyState(symbol: "waveform.path.ecg", message: message)
             case .empty:
-                EmptyState(symbol: "waveform.path.ecg", message: "No apps above the selected energy level.", hint: "Lower the threshold in Energy Use, or check again while apps are busier.")
+                EmptyState(symbol: "waveform.path.ecg", message: AppText.WidgetEnergy.noAppsAboveTheSelectedEnergyLevel, hint: AppText.WidgetEnergy.lowerTheThresholdInEnergyUseOr)
             case .ready:
                 EmptyView()
             }
@@ -24,15 +24,15 @@ struct EnergyWidget: View {
                     Text(row.name).lineLimit(1)
                     Spacer()
                     LevelBar(fraction: min(1, row.impact / peak), color: model.accentColor, height: 4,
-                             label: "\(row.name), \(EnergyUsage.label(row.impact)) energy impact")
+                             label: AppText.WidgetEnergy.rowAccessibility(name: row.name, impactLabel: EnergyUsage.label(row.impact)))
                         .frame(width: 56)
                     if hovered == row.pid && row.canQuit {
-                        Button("Quit") { NSRunningApplication(processIdentifier: row.pid)?.terminate() }.controlSize(.small)
+                        Button(AppText.WidgetEnergy.quit) { NSRunningApplication(processIdentifier: row.pid)?.terminate() }.controlSize(.small)
                     } else { Text(EnergyUsage.label(row.impact)).foregroundStyle(.secondary) }
                 }.font(.caption).frame(height: 20).contentShape(Rectangle())
                 .onHover { inside in hovered = inside ? row.pid : (hovered == row.pid ? nil : hovered) }
             } }
-            Text("Measured energy impact (macOS powermetrics), averaged over recent samples.").font(.caption2).foregroundStyle(.secondary)
+            Text(AppText.WidgetEnergy.measuredEnergyImpactMacosPowermetricsAveragedOver).font(.caption2).foregroundStyle(.secondary)
         }.onAppear { model.widgetAppeared("activity") }.onDisappear { model.widgetDisappeared("activity") }
     }
 }
@@ -50,10 +50,10 @@ extension EnergyWidget {
     /// Selects the card's state before any rows are drawn. Helper problems are unavailable
     /// states, an empty result is a real empty state, and neither is ever presented as zero use.
     static func contentState(gardenReady: Bool, helperCurrent: Bool, energyError: String, rowsEmpty: Bool) -> EnergyContentState {
-        guard gardenReady else { return .unavailable("Install the helper to measure energy usage.") }
-        guard helperCurrent else { return .unavailable("Update the helper to measure energy usage.") }
+        guard gardenReady else { return .unavailable(AppText.WidgetEnergy.installTheHelperToMeasureEnergyUsage) }
+        guard helperCurrent else { return .unavailable(AppText.WidgetEnergy.updateTheHelperToMeasureEnergyUsage) }
         if !energyError.isEmpty {
-            return .unavailable(energyError.hasPrefix("Energy sampler unavailable") ? energyError : "Energy measurement isn't available right now.")
+            return .unavailable(energyError.hasPrefix(AppText.WidgetEnergy.energySamplerUnavailable) ? energyError : AppText.WidgetEnergy.energyMeasurementIsnTAvailableRightNow)
         }
         return rowsEmpty ? .empty : .ready
     }
@@ -64,7 +64,7 @@ enum EnergyUsage {
     /// Energy-impact levels (per second, as powermetrics reports them) for "Show Apps Above".
     /// Medium is the default and is where macOS's own battery menu starts listing apps.
     static func threshold(_ level: String) -> Double { level == "low" ? 5 : level == "high" ? 100 : 20 }
-    static func label(_ impact: Double) -> String { impact >= 100 ? "High" : impact >= 20 ? "Medium" : "Low" }
+    static func label(_ impact: Double) -> String { impact >= 100 ? AppText.WidgetEnergy.high : impact >= 20 ? AppText.WidgetEnergy.medium : AppText.WidgetEnergy.low }
     struct Row: Identifiable { var pid: Int32; var name: String; var impact: Double; var canQuit: Bool; var icon: NSImage?; var id: Int32 { pid } }
     private static var iconCache: [Int32: (name: String, icon: NSImage?)] = [:]
     private static func cachedIcon(pid: Int32, name: String) -> NSImage? {
@@ -94,7 +94,7 @@ enum EnergyUsage {
         let before = Dictionary(previous.map { ($0.pid, $0.impact) }, uniquingKeysWith: { a, _ in a })
         return totals.map { pid, impact in
             let smoothed = before[pid].map { ($0 + impact) / 2 } ?? impact
-            return EnergyApp(pid: pid, name: names[pid] ?? "Process \(pid)", impact: smoothed, regular: apps[pid]?.regular ?? false)
+            return EnergyApp(pid: pid, name: names[pid] ?? AppText.WidgetEnergy.processName(pid: pid), impact: smoothed, regular: apps[pid]?.regular ?? false)
         }
     }
     private typealias Responsible = @convention(c) (pid_t) -> pid_t

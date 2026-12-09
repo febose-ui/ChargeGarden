@@ -34,8 +34,6 @@ var (
 func setupRoutes() *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 
-	// TODO: unify these ugly handlers
-
 	router := gin.New()
 	router.Use(gin.Recovery())
 	router.Use(ginLogger(logrus.StandardLogger()))

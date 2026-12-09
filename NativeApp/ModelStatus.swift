@@ -64,3 +64,20 @@ extension BatteryModel {
     var temperatureText: String { temperatureText(battery.temperature) }
     func temperatureText(_ celsius: Double?) -> String { TemperatureFormat.text(celsius, fahrenheit: state.preferences.temperatureFahrenheit) }
 }
+
+extension BatteryModel {
+    var calibrationActive: Bool { let phase = calibration["phase"] as? String ?? "Idle"; return phase != "Idle" }
+
+    var calibrationPhaseTitle: String {
+        switch calibration["phase"] as? String ?? "Idle" {
+        case "InitialChargeToFull": return "Charging until full"
+        case "DischargeToThreshold": return "Discharging to threshold"
+        case "ChargeToFull": return "Recharging until full"
+        case "HoldAfterFull": return "Holding full charge"
+        case "DischargeAfterHold": return "Returning to charge limit"
+        case "RestoreAndFinish": return "Restoring your settings"
+        case "Error": return "Needs attention"
+        default: return "Idle"
+        }
+    }
+}
