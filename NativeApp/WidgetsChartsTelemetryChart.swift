@@ -38,22 +38,28 @@ struct TelemetryChart: View, Equatable {
     /// Pointer-to-date mapping. It is deliberately excluded from equality: a new closure for the
     /// same visible chart must not force a Charts re-layout on every parent render.
     var onPointerTime: ((Date?) -> Void)? = nil
+    /// Unit-aware text used only in the accessibility summary; closures are excluded from equality
+    /// for the same reason as pointer mapping.
+    var summaryValueText: (Double) -> String = { DisplayFormat.decimal($0, digits: 1) }
     init(samples: [ChartSample], title: String, color: Color, band: ClosedRange<Double>? = nil,
          domain: ClosedRange<Date>? = nil, plotsIsolatedPoints: Bool = false,
          inspected: ChartInspectionMarker? = nil, inspectedSpan: ChartInspectionSpan? = nil,
-         interactive: Bool = false, onPointerTime: ((Date?) -> Void)? = nil) {
+         interactive: Bool = false, onPointerTime: ((Date?) -> Void)? = nil,
+         summaryValueText: @escaping (Double) -> String = { DisplayFormat.decimal($0, digits: 1) }) {
         self.init(segments: [samples], title: title, color: color, band: band, domain: domain,
                   plotsIsolatedPoints: plotsIsolatedPoints, inspected: inspected, inspectedSpan: inspectedSpan,
-                  interactive: interactive, onPointerTime: onPointerTime)
+                  interactive: interactive, onPointerTime: onPointerTime, summaryValueText: summaryValueText)
     }
     init(segments: [[ChartSample]], title: String, color: Color, band: ClosedRange<Double>? = nil,
          domain: ClosedRange<Date>? = nil, plotsIsolatedPoints: Bool = false,
          inspected: ChartInspectionMarker? = nil, inspectedSpan: ChartInspectionSpan? = nil,
-         interactive: Bool = false, onPointerTime: ((Date?) -> Void)? = nil) {
+         interactive: Bool = false, onPointerTime: ((Date?) -> Void)? = nil,
+         summaryValueText: @escaping (Double) -> String = { DisplayFormat.decimal($0, digits: 1) }) {
         self.segments = segments; self.title = title; self.color = color; self.band = band
         self.domain = domain; self.plotsIsolatedPoints = plotsIsolatedPoints
         self.inspected = inspected; self.inspectedSpan = inspectedSpan
         self.interactive = interactive; self.onPointerTime = onPointerTime
+        self.summaryValueText = summaryValueText
     }
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.segments == rhs.segments && lhs.title == rhs.title && lhs.color == rhs.color &&
@@ -171,20 +177,21 @@ struct TelemetryChart: View, Equatable {
     }
     /// A compact spoken summary of the plotted data. It reports measured ranges and gaps without
     /// inventing values for missing samples; exact values remain available through sample inspection.
-    static func accessibilitySummary(segments: [[ChartSample]], title: String) -> String {
+    static func accessibilitySummary(segments: [[ChartSample]], title: String,
+                                     valueText: (Double) -> String = { DisplayFormat.decimal($0, digits: 1) }) -> String {
         let samples = segments.flatMap { $0 }
         guard !samples.isEmpty else { return title + ": no measured samples." }
         let values = samples.map(\.value)
         let first = samples.map(\.time).min()!, last = samples.map(\.time).max()!
-        let range = first.formatted(date: .omitted, time: .shortened) + " to " + last.formatted(date: .omitted, time: .shortened)
+        let range = DisplayFormat.shortenedTime(first) + " to " + DisplayFormat.shortenedTime(last)
         let minimum = values.min()!, maximum = values.max()!
         let runs = segments.count == 1 ? "one continuous run" : "\(segments.count) separated runs"
-        return title + ": \(samples.count) measured samples from \(range). Values range from \(minimum) to \(maximum), in \(runs)."
+        return title + ": \(samples.count) measured samples from \(range). Values range from \(valueText(minimum)) to \(valueText(maximum)), in \(runs)."
     }
     private func styled<Content: View>(_ content: Content) -> some View {
         content.frame(height: 95).chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) }.chartYAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Self.accessibilitySummary(segments: segments, title: title))
+            .accessibilityLabel(Self.accessibilitySummary(segments: segments, title: title, valueText: summaryValueText))
     }
     var body: some View {
         if let domain { styled(pointerOverlay(chart.chartXScale(domain: domain))) } else { styled(pointerOverlay(chart)) }

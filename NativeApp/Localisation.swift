@@ -84,6 +84,9 @@ enum DisplayFormat {
     static func time(_ date: Date, locale: Locale = .current) -> String {
         date.formatted(Date.FormatStyle(date: .omitted, time: .standard).locale(locale))
     }
+    static func shortenedTime(_ date: Date, locale: Locale = .current) -> String {
+        date.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(locale))
+    }
     static func abbreviatedDateTime(_ date: Date, time: Date.FormatStyle.TimeStyle = .shortened, locale: Locale = .current) -> String {
         date.formatted(Date.FormatStyle(date: .abbreviated, time: time).locale(locale))
     }

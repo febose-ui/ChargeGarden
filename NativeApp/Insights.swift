@@ -159,7 +159,7 @@ struct InsightsPage: View {
             let segments = InsightsMath.dailyCapacitySegments(entries)
             let samples = segments.flatMap { $0 }
             if samples.count >= 2 {
-                TelemetryChart(segments: segments, title: "Max capacity (mAh)", color: model.accentColor).equatable()
+                TelemetryChart(segments: segments, title: "Max capacity (mAh)", color: model.accentColor, summaryValueText: { DisplayFormat.milliampHours(Int($0.rounded())) }).equatable()
             } else if entries.isEmpty {
                 EmptyState(symbol: "chart.line.uptrend.xyaxis", message: "Recording one row per day.", hint: "The trend starts after a few days of measurements.")
             } else {

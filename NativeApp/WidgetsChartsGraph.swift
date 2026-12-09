@@ -293,7 +293,7 @@ struct TelemetryGraph: View {
                                    onPointerTime: { time in
                                        guard selection != nil else { return }
                                        pointerTarget = time.map { ChartInspection.target(in: window.points, at: $0) }
-                                   }).equatable()
+                                   }, summaryValueText: { self.valueText($0) }).equatable()
                 }
                 if let readout {
                     ChartInspectionBar(valueText: inspectionValueText(readout), detailText: inspectionDetailText(readout),
