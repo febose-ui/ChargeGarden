@@ -108,7 +108,7 @@ struct InsightsPage: View {
                     }
                 }
                 ExposureSplitBar(plugged: exposure.hoursPlugged, battery: exposure.hoursOnBattery, high: exposure.hoursAtOrAboveLimit)
-                Text("From \(String(format: "%.1f", recorded)) h of recorded readings. Time at high charge — not cycle count — is what ages a battery; the sailing band and a lower limit keep this number down.")
+                Text("From \(DisplayFormat.decimal(recorded, digits: 1)) h of recorded readings. Time at high charge — not cycle count — is what ages a battery; the sailing band and a lower limit keep this number down.")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
                 EmptyState(symbol: "bolt.horizontal", message: "No readings recorded in the last day yet.", hint: "The insight fills in as ChargeGarden runs.")
@@ -131,7 +131,7 @@ struct InsightsPage: View {
                             Text(Self.timeRange(session)).monospacedDigit()
                             Spacer()
                             if let gained = session.gainedPercent { Text((gained >= 0 ? "+" : "") + "\(Int(gained))%").monospacedDigit().foregroundStyle(model.accentColor) }
-                            if let watts = session.averageChargeWatts { Text(String(format: "%.0f W", watts)).monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 38, alignment: .trailing) }
+                            if let watts = session.averageChargeWatts { Text(DisplayFormat.watts(watts, digits: 0)).monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 38, alignment: .trailing) }
                         }
                         .font(.callout)
                         .padding(.vertical, DS.Inset.rowVertical)
@@ -159,7 +159,7 @@ struct InsightsPage: View {
             let segments = InsightsMath.dailyCapacitySegments(entries)
             let samples = segments.flatMap { $0 }
             if samples.count >= 2 {
-                TelemetryChart(segments: segments, title: "Max capacity (mAh)", color: model.accentColor).equatable()
+                TelemetryChart(segments: segments, title: "Max capacity (mAh)", color: model.accentColor, summaryValueText: { DisplayFormat.milliampHours(Int($0.rounded())) }).equatable()
             } else if entries.isEmpty {
                 EmptyState(symbol: "chart.line.uptrend.xyaxis", message: "Recording one row per day.", hint: "The trend starts after a few days of measurements.")
             } else {
@@ -167,7 +167,7 @@ struct InsightsPage: View {
             }
             let capacity = InsightsMath.capacityTrend(entries, now: Date())
             if let date = capacity.dateAt80Percent {
-                Text(String(format: "Recent decline: %.0f mAh/day. At that rate the battery reaches 80%% of design around %@. A trend from your recent rates, not a guarantee — wear is not linear.", capacity.mAhPerDay, date.formatted(date: .abbreviated, time: .omitted))).font(.caption).foregroundStyle(.secondary)
+                Text("Recent decline: \(DisplayFormat.decimal(capacity.mAhPerDay, digits: 0)) mAh/day. At that rate the battery reaches 80% of design around \(DisplayFormat.abbreviatedDate(date)). A trend from your recent rates, not a guarantee — wear is not linear.").font(.caption).foregroundStyle(.secondary)
             } else if let reason = capacity.reason {
                 if let progress = Self.collecting(reason) {
                     CollectingProgress(label: "Capacity trend", done: progress.done, total: progress.total, color: Hue.health)
@@ -179,7 +179,7 @@ struct InsightsPage: View {
             let cycles = InsightsMath.cycleTrend(entries, now: Date())
             let latestCycles = entries.last(where: { $0.measuredCycles != nil })?.measuredCycles
             if let date = cycles.dateNextHundred {
-                Text(String(format: "Cycles: %d (rate %.2f/day) — the next 100-cycle milestone lands around %@.", latestCycles ?? 0, cycles.cyclesPerDay, date.formatted(date: .abbreviated, time: .omitted))).font(.caption).foregroundStyle(.secondary)
+                Text("Cycles: \(DisplayFormat.decimal(Double(latestCycles ?? 0), digits: 0, grouped: true)) (rate \(DisplayFormat.decimal(cycles.cyclesPerDay, digits: 2))/day) — the next 100-cycle milestone lands around \(DisplayFormat.abbreviatedDate(date)).").font(.caption).foregroundStyle(.secondary)
             } else if let reason = cycles.reason {
                 let liveCycles = model.battery.cycleCountReported ? String(model.battery.cycles) : "not recorded yet"
                 if let progress = Self.collecting(reason) {
@@ -223,7 +223,7 @@ struct InsightsPage: View {
             } else if rate == nil {
                 EmptyState(symbol: "alarm", message: "No measured charging rate yet.", hint: "Plug in and charge for a while, then come back to plan a timed full charge.")
             } else if let rate, let plan {
-                Text(String(format: "Your recent charging rate is %.0f%%/hour. Charging %.0f%% takes about %.1f h — start a one-shot Top Up at %@.", rate, 100 - Double(model.battery.percent), plan.hoursNeeded, plan.start.formatted(date: .abbreviated, time: .shortened)))
+                Text("Your recent charging rate is \(DisplayFormat.decimal(rate, digits: 0))%/hour. Charging \(DisplayFormat.decimal(100 - Double(model.battery.percent), digits: 0))% takes about \(DisplayFormat.hours(plan.hoursNeeded)) — start a one-shot Top Up at \(DisplayFormat.abbreviatedDateTime(plan.start)).")
                     .font(.caption).foregroundStyle(.secondary)
                 if !plan.meetsDeadline { Text("Starting now still misses that time — the plan begins immediately.").font(.caption).foregroundStyle(.orange) }
                 Button("Schedule One-Shot Top Up") {
@@ -325,8 +325,8 @@ struct ExposureSplitBar: View {
         return gap > 0 && (parts.plugged <= 0 || parts.battery <= 0) ? split(gap: 0) : parts
     }
 
-    static func hours(_ value: Double) -> String { value.isFinite && value >= 0 ? String(format: "%.1f h", value) : "—" }
-    static func percent(_ value: Double) -> String { value.isFinite ? String(format: "%.0f%%", min(100, max(0, value))) : "—" }
+    static func hours(_ value: Double, locale: Locale = .current) -> String { value.isFinite && value >= 0 ? DisplayFormat.hours(value, locale: locale) : "—" }
+    static func percent(_ value: Double) -> String { value.isFinite ? DisplayFormat.percent(min(100, max(0, value))) : "—" }
 
     var body: some View {
         let dark = colorScheme == .dark
@@ -368,8 +368,8 @@ struct ExposureSplitBar: View {
         .accessibilityLabel("Time today")
         .accessibilityValue("Plugged in \(Self.spoken(plugged)), of which \(Self.spoken(min(high, plugged))) at or above the limit; on battery \(Self.spoken(battery))")
     }
-    static func spoken(_ value: Double) -> String {
-        value.isFinite && value >= 0 ? String(format: "%.1f hours", value) : "not recorded"
+    static func spoken(_ value: Double, locale: Locale = .current) -> String {
+        value.isFinite && value >= 0 ? DisplayFormat.decimal(value, digits: 1, locale: locale) + " hours" : "not recorded"
     }
     private func legend(_ title: String, _ color: Color, striped: Bool, text: Color) -> some View {
         HStack(spacing: 4) {

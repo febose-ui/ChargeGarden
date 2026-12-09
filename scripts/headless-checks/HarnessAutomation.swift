@@ -148,6 +148,22 @@ func settingsMigration() throws {
     let removedKeys = ["menuPercentage", "menuHardware", "menuTemperature", "menuWatts", "showFlow", "showSpecs", "showActivity", "activityThreshold"]
     expect(removedKeys.allSatisfy { persistedPreferences[$0] == nil }, "migration-only settings keys are not written back")
     expect(persistedPreferences["menuItems"] != nil && persistedPreferences["hiddenWidgets"] != nil, "current list-based settings round-trip after migration")
+
+    // Disposable backup/restore failure cases. A corrupt backup must fail before any replacement,
+    // and an unreadable live file must stop even an explicit-looking normal save from overwriting it.
+    let corruptURL = temp.appendingPathComponent("corrupt-backup.json")
+    let corruptBytes = Data(#"{"preferences":{"target":75"#.utf8)
+    try corruptBytes.write(to: corruptURL)
+    let corruptStore = StateStore(url: corruptURL)
+    expect((try? corruptStore.load()) == nil, "settings backup: corrupt backup is rejected")
+    expect((try? corruptStore.save(SavedState())) == nil, "settings backup: corrupt existing file is not overwritten")
+    expect((try? Data(contentsOf: corruptURL)) == corruptBytes, "settings backup: corrupt file bytes are preserved")
+    var restored = migrated
+    restored.preferences.target = 85
+    try StateStore(url: temp.appendingPathComponent("valid-backup.json")).save(restored, explicitlyReplacing: true)
+    let backup = try StateStore(url: temp.appendingPathComponent("valid-backup.json")).load()
+    expect(backup.preferences.target == 85 && backup.preferences.menuItems == migrated.preferences.menuItems,
+           "settings backup: valid backup round-trips with migrated fields")
 }
 
 

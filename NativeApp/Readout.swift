@@ -247,7 +247,7 @@ struct BatterySystemTimeEstimateReadout: Equatable {
 }
 
 enum BatterySystemTimeEstimateCopy {
-    static func duration(_ minutes: Int) -> String { String(format: "%dh %02dm", minutes / 60, minutes % 60) }
+    static func duration(_ minutes: Int) -> String { DisplayFormat.compactDuration(minutes: minutes) }
     static func directionName(_ estimate: BatterySystemTimeEstimate) -> String {
         switch estimate.direction {
         case .toFull: return "time to full"
@@ -450,15 +450,15 @@ enum BatteryReadoutCopy {
     /// zeroed default snapshot, which is not a reading at all.
     static let noReadingPercentage = "—%"
     static func percentageText(percent: Int, available: Bool) -> String {
-        available ? "\(percent)%" : noReadingPercentage
+        available ? DisplayFormat.percent(Double(percent)) : noReadingPercentage
     }
     static func percentageAccessibility(percent: Int, available: Bool) -> String {
-        available ? "\(percent) percent" : "Battery percentage not read yet"
+        available ? "\(DisplayFormat.decimal(Double(percent), digits: 0)) percent" : "Battery percentage not read yet"
     }
     /// The charge card's level line. The placeholder replaces only the zeroed default
     /// snapshot; a real 0% is an available reading and still renders as "0%".
     static func chargeLevelText(percent: Int, target: Int, available: Bool) -> String {
-        "\(percentageText(percent: percent, available: available)) / \(target)%"
+        "\(percentageText(percent: percent, available: available)) / \(DisplayFormat.percent(Double(target)))"
     }
     static func chargeLevelAccessibility(percent: Int, target: Int, available: Bool) -> String {
         available ? "Battery \(percent)% of \(target)% target" : "Battery percentage not read yet; target \(target)%"

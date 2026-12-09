@@ -28,6 +28,43 @@ func TestCronParse(t *testing.T) {
 	}
 }
 
+func TestSchedulerRejectsInvalidInputWithoutChangingState(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Fatal("NewScheduler should reject a nil task")
+		}
+	}()
+	_ = NewScheduler(nil, nil, nil, nil)
+}
+
+func TestSchedulerControlValidation(t *testing.T) {
+	s := NewScheduler(func() error { return nil }, nil, nil, nil)
+
+	if err := s.Schedule("not a cron expression"); err == nil {
+		t.Fatal("invalid cron expression should be rejected")
+	}
+	if next, running := s.Status(); !next.IsZero() || running {
+		t.Fatalf("invalid schedule changed state: next=%v running=%v", next, running)
+	}
+	if err := s.Postpone(time.Minute); err == nil {
+		t.Fatal("postpone without an active schedule should be rejected")
+	}
+	if err := s.Skip(); err == nil {
+		t.Fatal("skip without an active schedule should be rejected")
+	}
+	if err := s.Schedule("@every 1h"); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []time.Duration{0, -time.Second} {
+		if err := s.Postpone(d); err == nil {
+			t.Fatalf("non-positive postpone duration %v should be rejected", d)
+		}
+	}
+	if err := s.Postpone(2 * time.Hour); err == nil {
+		t.Fatal("postponing past the following occurrence should be rejected")
+	}
+}
+
 func TestSchedulerScheduleStatus(t *testing.T) {
 	s := NewScheduler(func() error { return nil }, nil, nil, nil)
 

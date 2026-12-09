@@ -3,14 +3,8 @@ import AppKit
 
 /// Widgets and graphs the popover can show (spec: Popover Customization → Available widgets).
 enum PopoverCatalog {
-    static let widgets: [(id: String, title: String)] = [
-        ("status", "Status"), ("flow", "Power Flow"), ("specs", "Specifications"), ("activity", "High Usage Apps"),
-        ("powerMode", "Power Mode"), ("sleep", "Sleep Control"), ("health", "Battery Health"), ("healthGauge", "Health Gauge"), ("adapter", "Power Adapter")
-    ]
-    static let graphs: [(id: String, title: String)] = [
-        ("levelGraph", "Battery Level"), ("temperatureGraph", "Battery Temperature"), ("powerGraph", "Power Consumption"),
-        ("healthGraph", "Maximum Capacity"), ("cyclesGraph", "Cycle Count")
-    ]
+    static let widgets = AppText.Popover.widgets
+    static let graphs = AppText.Popover.graphs
     static let availableIDs = Set((widgets + graphs).map(\.id)).union(["calibration"])
     static func title(_ id: String) -> String { (widgets + graphs).first { $0.id == id }?.title ?? WidgetDefinition.all.first { $0.id == id }?.title ?? id }
     /// The popover list shown while calibration runs: the Calibration widget is added automatically.
@@ -94,7 +88,7 @@ struct PopoverHeader: View {
                         statusText
                     }
                     if watts.isFinite && abs(watts) >= 0.5 && !powerSource.isNeutral {
-                        Text(String(format: abs(watts) >= 100 ? "%+.0f W" : "%+.1f W", watts))
+                        Text(DisplayFormat.watts(watts, digits: abs(watts) >= 100 ? 0 : 1, signed: true))
                             .dsFont(size: DS.Font.caption2Size, weight: .semibold)
                             .monospacedDigit()
                             .foregroundStyle(watts > 0 ? model.accentColor : .orange)
@@ -113,7 +107,7 @@ struct PopoverHeader: View {
             .layoutPriority(1)
             Spacer(minLength: DS.Space.xs)
             if editing {
-                Button("Done") { Motion.run(reduce) { model.popoverEditing = false } }
+                Button(AppText.Common.done) { Motion.run(reduce) { model.popoverEditing = false } }
                     .buttonStyle(PillButtonStyle(color: Hue.settings))
                     .frame(minHeight: PopoverLayout.controlRowHeight)
             } else {
@@ -125,8 +119,8 @@ struct PopoverHeader: View {
                         .overlay(Circle().stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
                 }
                 .buttonStyle(SpringButtonStyle())
-                .accessibilityLabel("Edit popover")
-                .help("Edit popover")
+                .accessibilityLabel(AppText.Popover.edit)
+                .help(AppText.Popover.edit)
                 Button { showMain() } label: {
                     Image(systemName: "gearshape")
                         .dsFont(size: DS.Font.popoverRowSize, weight: .semibold)
@@ -135,8 +129,8 @@ struct PopoverHeader: View {
                         .overlay(Circle().stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
                 }
                 .buttonStyle(SpringButtonStyle())
-                .accessibilityLabel("Open Dashboard and Settings")
-                .help("Open Dashboard and Settings")
+                .accessibilityLabel(AppText.Popover.openDashboard)
+                .help(AppText.Popover.openDashboard)
             }
         }
         .padding(.horizontal, PopoverLayout.horizontalPadding)
@@ -204,7 +198,7 @@ struct PopoverView: View {
                                     .transition(reduce ? .opacity : .move(edge: .top).combined(with: .opacity))
                             }
                             if editing && id == "powerMode" {
-                                Picker("Style", selection: model.preference(\.compactPowerMode)) { Text("Full").tag(false); Text("Compact").tag(true) }.pickerStyle(.segmented).font(.caption)
+                                Picker(AppText.Common.style, selection: model.preference(\.compactPowerMode)) { Text(AppText.Common.full).tag(false); Text(AppText.Common.compact).tag(true) }.pickerStyle(.segmented).font(.caption)
                                     .transition(reduce ? .opacity : .move(edge: .top).combined(with: .opacity))
                             }
                         }
@@ -234,9 +228,9 @@ struct PopoverView: View {
             }
             .frame(height: DS.Space.m).contentShape(Rectangle())
             .onLongPressGesture(minimumDuration: 0.6, perform: { Motion.run(reduce) { model.popoverEditing = true } }, onPressingChanged: { holdProgress = $0 })
-            .help("Press and hold to edit the popover")
+            .help(AppText.Popover.holdToEdit)
             .accessibilityAddTraits(.isButton)
-            .accessibilityLabel("Edit popover")
+            .accessibilityLabel(AppText.Popover.edit)
             .accessibilityAction { Motion.run(reduce) { model.popoverEditing = true } }
         }
         .background(ThemedBackdrop())
@@ -251,12 +245,12 @@ struct PopoverAddSection: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     var body: some View {
-        CareCard(title: "Add Widgets", symbol: "plus.square.on.square") {
+        CareCard(title: AppText.Popover.addWidgets, symbol: "plus.square.on.square") {
             VStack(alignment: .leading, spacing: DS.Space.m) {
-                PopoverEditorSection(title: "Widgets") { chips(PopoverCatalog.widgets) }
-                PopoverEditorSection(title: "Graphs") { chips(PopoverCatalog.graphs) }
-                PopoverEditorSection(title: "Start from a style") {
-                    Picker("Start from a style", selection: Binding(get: { "" }, set: { id in
+                PopoverEditorSection(title: AppText.Popover.widgetsSection) { chips(PopoverCatalog.widgets) }
+                PopoverEditorSection(title: AppText.Popover.graphsSection) { chips(PopoverCatalog.graphs) }
+                PopoverEditorSection(title: AppText.Popover.startFromStyle) {
+                    Picker(AppText.Popover.startFromStyle, selection: Binding(get: { "" }, set: { id in
                         if let preset = PopoverPreset.all.first(where: { $0.id == id }) {
                             model.customize { $0.popoverWidgets = preset.widgets; $0.popoverPreset = preset.id }
                         }

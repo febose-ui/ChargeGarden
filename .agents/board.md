@@ -1,10 +1,13 @@
 # Claims
 | Agent | Files | Since |
 |---|---|---|
-| relay2 retry1 (T3 thread, this worktree only) | NativeApp/*.swift, scripts/headless-checks/*, NativeApp/Backend/**, docs/**, FEATURES.md, AGENTS.md, README.md — relay2 polish pass on branch relay2/chargegarden-polish-dec08-retry1 | 2026-12-08 22:35 |
 | relay1b (T3 resume thread, this worktree only) | NativeApp/*.swift, scripts/headless-checks/*, NativeApp/Backend/**, docs/**, FEATURES.md, AGENTS.md, README.md — big polish pass continuation on branch relay1b/chargegarden-polish-dec08 | 2026-12-08 19:50 |
 
 # Handoff log
+- Devin (2026-12-09 01:58): relay2 retry2 completed on `relay2/chargegarden-polish-dec08-retry2`, pushed through the docs/handoff commit. Finished Go splitting, parser hardening, locale-aware formatting foundation, small dead-code cleanup, backend health/linker alignment, calmer dashboard hierarchy, chart accessibility units, menu redraw keys, Feature Finder/diagnostics privacy and settings-backup checks. `docs/handoff-relay2-dec08.md` has item statuses, gates, metrics, check-count explanation and owner-only hardware steps.
+- Verified: headless 1,103,640/0; backend 170 results/0; npm 3+83+6; app build and bench pass; offscreen renders 0 helper writes. `scripts/check-native.sh` intentionally not run because it opens windows; no hardware/helper/SMC changes.
+- Open: localisation centralisation is a foundation/high-traffic migration, not every view string; owner-only interactive/hardware verification remains.
+
 - Codex: Added `index.html`, 85 vendored assets, dependency-free `server.mjs`, package scripts and README. Reference: AlDente pricing page.
 - Verified: `npm run check` passed 3 content checks and 83 asset checks. Browser rendered at port 5187 without horizontal overflow; checked compatibility search and model tabs.
 - External navigation, downloads and purchase destinations still point to the original services. No commit created.

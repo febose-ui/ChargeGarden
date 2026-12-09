@@ -156,6 +156,15 @@ enum MenuBarLayout {
         return ["NSStatusItem Preferred Position " + name, "NSStatusItem Visible " + name]
     }
     static let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+    /// Every input that can change the main item's attributed title. The controller assigns the
+    /// title only when this key changes, because every assignment makes the menu bar relayout.
+    static func textKey(colorKey: String, menuSpacing: Double, hiddenIcons: [String], values: [(key: String, value: String)]) -> String {
+        "\(colorKey)|\(menuSpacing)|\(hiddenIcons.sorted().joined(separator: ","))|" + values.map { "\($0.0)=\($0.1)" }.joined(separator: ";")
+    }
+    /// Every input that can change one separate value item's attributed title.
+    static func valueTextKey(colorKey: String, showIcon: Bool, value: String) -> String {
+        "\(colorKey)|\(showIcon)|\(value)"
+    }
     /// One value as drawn in the menu bar: its icon (unless hidden) and its text.
     static func text(key: String, value: String, showIcon: Bool, color: NSColor, tintKey: String = "default") -> NSAttributedString {
         let text = NSMutableAttributedString()

@@ -91,9 +91,9 @@ func splitBarProperties() {
     expect(empty == .init(plugged: 0, high: 0, gap: 0, battery: 0), "split bar: zero total draws nothing")
     let over = ExposureSplitBar.segments(plugged: 1, battery: 1, high: 5, width: 202)
     expect(over.plugged == 100 && over.high == 100 && over.battery == 100 && over.gap == 2, "split bar: above-limit time is capped at plugged time (\(over))")
-    expect(ExposureSplitBar.hours(.nan) == "—" && ExposureSplitBar.hours(-1) == "—" && ExposureSplitBar.hours(2.04) == "2.0 h", "split bar: hours text")
+    expect(ExposureSplitBar.hours(.nan) == "—" && ExposureSplitBar.hours(-1) == "—" && ExposureSplitBar.hours(2.04, locale: Locale(identifier: "en_US")) == "2.0 h", "split bar: hours text")
     expect(ExposureSplitBar.percent(.nan) == "—" && ExposureSplitBar.percent(140) == "100%" && ExposureSplitBar.percent(-3) == "0%" && ExposureSplitBar.percent(74.4) == "74%", "split bar: percent text is 0–100")
-    expect(ExposureSplitBar.spoken(.infinity) == "not recorded" && ExposureSplitBar.spoken(1.25) == "1.2 hours" || ExposureSplitBar.spoken(1.25) == "1.3 hours", "split bar: spoken hours")
+    expect(ExposureSplitBar.spoken(.infinity) == "not recorded" && ExposureSplitBar.spoken(1.25, locale: Locale(identifier: "en_US")) == "1.2 hours" || ExposureSplitBar.spoken(1.25, locale: Locale(identifier: "en_US")) == "1.3 hours", "split bar: spoken hours")
 
     var rng = SplitMix64(state: 0x5_B1_7B)
     func value() -> Double {
@@ -494,10 +494,13 @@ func chartAccessibilitySummaryChecks() {
     let t0 = Date(timeIntervalSinceReferenceDate: 786_000_000)
     let empty = TelemetryChart.accessibilitySummary(segments: [], title: "Battery Level")
     expect(empty == "Battery Level: no measured samples.", "chart accessibility summary names an empty chart")
-    let one = TelemetryChart.accessibilitySummary(segments: [[ChartSample(time: t0, value: 75), ChartSample(time: t0.addingTimeInterval(60), value: 80)]], title: "Battery Level")
+    let enUS = Locale(identifier: "en_US")
+    let one = TelemetryChart.accessibilitySummary(segments: [[ChartSample(time: t0, value: 75), ChartSample(time: t0.addingTimeInterval(60), value: 80)]], title: "Battery Level", valueText: { DisplayFormat.decimal($0, digits: 1, locale: enUS) })
     expect(one.contains("2 measured samples"), "chart accessibility summary counts samples")
     expect(one.contains("75.0 to 80.0"), "chart accessibility summary gives the measured value range")
     expect(one.contains("one continuous run"), "chart accessibility summary describes continuous data")
+    let german = TelemetryChart.accessibilitySummary(segments: [[ChartSample(time: t0, value: 75.5)]], title: "Battery Temperature", valueText: { DisplayFormat.temperature($0, fahrenheit: false, locale: Locale(identifier: "de_DE")) })
+    expect(german.contains("75,5 °C"), "chart accessibility summary carries localized units")
     let split = TelemetryChart.accessibilitySummary(segments: [[ChartSample(time: t0, value: 75)], [ChartSample(time: t0.addingTimeInterval(600), value: 80)]], title: "Battery Level")
     expect(split.contains("2 separated runs"), "chart accessibility summary exposes a visible gap")
 }

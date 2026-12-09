@@ -22,13 +22,13 @@ struct NavSection: Identifiable {
     }
 
     static let all: [NavSection] = [
-        .init(id: "dashboard", title: "Dashboard", symbol: "square.grid.2x2", subtitle: "Your battery at a glance.", tabs: [("dashboard", "Dashboard")]),
-        .init(id: "insights", title: "Insights", symbol: "chart.line.uptrend.xyaxis", subtitle: "How you charge, and how the battery is ageing.", tabs: [("insights", "Insights")]),
-        .init(id: "charge", title: "Charging", symbol: "battery.100percent.bolt", subtitle: "Charge limit, longevity, heat protection and calibration.", tabs: [("charge", "Charge Control"), ("magsafe", "MagSafe LED")]),
-        .init(id: "energy", title: "Power & Sleep", symbol: "leaf", subtitle: "Power modes, energy use and what happens while the Mac sleeps.", tabs: [("energy", "Energy"), ("sleep", "Sleep")]),
-        .init(id: "schedule", title: "Automation", symbol: "calendar.badge.clock", subtitle: "Scheduled actions, Shortcuts and automation links.", tabs: [("schedule", "Schedules"), ("shortcuts", "Shortcuts & Links")]),
-        .init(id: "general", title: "Settings", symbol: "gearshape", subtitle: "How ChargeGarden looks and behaves.", tabs: [("general", "General"), ("appearance", "Appearance"), ("menubar", "Menu Bar"), ("popover", "Popover")]),
-        .init(id: "help", title: "Help", symbol: "questionmark.circle", subtitle: "Find any feature, export diagnostics and get support.", tabs: [("features", "Feature Finder"), ("help", "Diagnostics")])
+        .init(id: "dashboard", title: AppText.Navigation.dashboardTitle, symbol: "square.grid.2x2", subtitle: AppText.Navigation.dashboardSubtitle, tabs: [("dashboard", AppText.Navigation.dashboardTitle)]),
+        .init(id: "insights", title: AppText.Navigation.insightsTitle, symbol: "chart.line.uptrend.xyaxis", subtitle: AppText.Navigation.insightsSubtitle, tabs: [("insights", AppText.Navigation.insightsTitle)]),
+        .init(id: "charge", title: AppText.Navigation.chargingTitle, symbol: "battery.100percent.bolt", subtitle: AppText.Navigation.chargingSubtitle, tabs: [("charge", AppText.Navigation.chargeControlTab), ("magsafe", AppText.Navigation.magSafeTab)]),
+        .init(id: "energy", title: AppText.Navigation.energyTitle, symbol: "leaf", subtitle: AppText.Navigation.energySubtitle, tabs: [("energy", AppText.Navigation.energyTab), ("sleep", AppText.Navigation.sleepTab)]),
+        .init(id: "schedule", title: AppText.Navigation.automationTitle, symbol: "calendar.badge.clock", subtitle: AppText.Navigation.automationSubtitle, tabs: [("schedule", AppText.Navigation.schedulesTab), ("shortcuts", AppText.Navigation.shortcutsTab)]),
+        .init(id: "general", title: AppText.Navigation.settingsTitle, symbol: "gearshape", subtitle: AppText.Navigation.settingsSubtitle, tabs: [("general", AppText.Navigation.generalTab), ("appearance", AppText.Navigation.appearanceTab), ("menubar", AppText.Navigation.menuBarTab), ("popover", AppText.Navigation.popoverTab)]),
+        .init(id: "help", title: AppText.Navigation.helpTitle, symbol: "questionmark.circle", subtitle: AppText.Navigation.helpSubtitle, tabs: [("features", AppText.Navigation.featureFinderTab), ("help", AppText.Navigation.diagnosticsTab)])
     ]
 
     /// Older ids that now share a page with a newer one.
@@ -103,7 +103,7 @@ struct ReferenceAppView: View {
             Spacer(minLength: 0)
             Divider().opacity(0.6)
             Button { NSApplication.shared.terminate(nil) } label: {
-                Label("Quit ChargeGarden", systemImage: "power")
+                Label(AppText.Common.quitChargeGarden, systemImage: "power")
                     .font(DS.Font.rowDetail)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, DS.Layout.sidebarContentHorizontal).padding(.vertical, DS.Space.s)
@@ -147,7 +147,7 @@ struct ReferenceAppView: View {
             if section.id != "dashboard" {
                 PageHeader(title: section.title, subtitle: section.subtitle, symbol: section.symbol, color: section.color) {
                     if section.tabs.count > 1 {
-                        Picker("Page", selection: Binding(get: { tab }, set: { value in Motion.run(reduceMotion) { model.selectedTab = value } })) {
+                        Picker(AppText.Common.page, selection: Binding(get: { tab }, set: { value in Motion.run(reduceMotion) { model.selectedTab = value } })) {
                             ForEach(section.tabs, id: \.id) { Text($0.title).tag($0.id) }
                         }
                         .pickerStyle(.segmented)

@@ -134,7 +134,6 @@ struct Preferences: Codable {
     var widgetOrder = ["specs", "health", "healthGauge", "adapter", "levelGraph", "cyclesGraph", "temperatureGraph", "powerGraph", "healthGraph", "flow", "powerMode", "activity", "calibration", "sleep"]
     var hiddenWidgets: [String] = []
     var menuItems = ["percentage"]
-    var menuItemIcons: [String] = []
     /// Menu bar items whose icon the user hid (spec: click an item to hide the icon next to its value).
     var hiddenItemIcons: [String] = []
     var menuSpacing = 5.0

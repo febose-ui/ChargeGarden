@@ -309,7 +309,7 @@ struct ChargeWidget: View {
                 Button { runChargeAction(paused ? .resume : .stopCharging) } label: {
                     Label(paused ? "Resume Charging" : "Stop Charging", systemImage: paused ? "play.fill" : "pause.fill")
                 }
-                    .buttonStyle(PillButtonStyle(color: paused ? Hue.charge : Hue.automation))
+                    .buttonStyle(PillButtonStyle(color: paused ? Hue.charge : Hue.settings))
                     .disabled(!model.canChangeChargeModes || !model.directControl)
             }
         }

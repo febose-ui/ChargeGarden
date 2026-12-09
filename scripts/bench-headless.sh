@@ -8,7 +8,7 @@ mkdir -p build
 SOURCES=()
 for file in NativeApp/*.swift; do
   case "$file" in
-    NativeApp/Checks*.swift | NativeApp/ParityChecks.swift) ;;
+    NativeApp/Checks*.swift | NativeApp/ParityChecks*.swift) ;;
     *) SOURCES+=("$file") ;;
   esac
 done
