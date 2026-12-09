@@ -159,7 +159,15 @@ struct OnboardingView: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var step = 0
+    /// Render/check seam: production leaves this zero and walks the flow interactively;
+    /// offscreen evidence injects a step so every page can be reviewed without a pointer.
+    var initialStep = 0
+    @State private var step: Int
+    init(model: BatteryModel, initialStep: Int = 0) {
+        _model = ObservedObject(wrappedValue: model)
+        self.initialStep = initialStep
+        _step = State(initialValue: initialStep)
+    }
     @State private var usage = "mixed"
     @State private var preset = "minimalist"
     @State private var results: [String] = []

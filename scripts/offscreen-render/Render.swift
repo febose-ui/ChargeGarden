@@ -170,6 +170,13 @@ final class ReadOnlyHelper: ChargingBackend {
                     }, size: CGSize(width: 560, height: 720), dark: dark,
                     to: out.appendingPathComponent("\(theme)-schedule-editor\(langSuffix).png"))
                     model.calibration = [:]
+                    // 4-6. Onboarding pages: welcome, survey choices with a selection, summary.
+                    for page in [0, 3, 5] {
+                        await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                            OnboardingView(model: model, initialStep: page)
+                        }, size: CGSize(width: 560, height: 470), dark: dark,
+                        to: out.appendingPathComponent("\(theme)-onboarding-\(page)\(langSuffix).png"))
+                    }
                 }
             }
             CopyText.setPreference("system")
