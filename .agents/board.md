@@ -1,11 +1,13 @@
 # Claims
 | Agent | Files | Since |
 |---|---|---|
-| relay4 (T3 thread, this worktree only) | NativeApp/*.swift, scripts/headless-checks/*, NativeApp/Backend/**, index.html, server.mjs, assets/**, docs/**, FEATURES.md, AGENTS.md, README.md — relay4 localisation/resilience/backend/insights pass on branch relay4/chargegarden-dec09 | 2026-12-09 08:39 |
 
 - relay4 note (2026-12-09 08:39): the previous relay1b and relay3 claim rows were stale session leftovers; relay3 is completed and pushed per its handoff, so relay4 is taking over the board for this worktree only.
 
 # Handoff log
+
+- relay4 (2026-12-09 10:15): relay4 stopped after the handoff in `docs/handoff-relay4-dec09.md`; active claim removed. Delivered Portuguese/localisation infrastructure and renders, settings search, 30/90/365-day health windows, backend API/test splits, fuzz/benchmarks and unchanged-garden-write skipping, plus the Portuguese website/social card. Verified headless 1,103,685/0, backend 176/0 with fuzz, npm 14+4+8, app build, benchmark gate, and 119 relay4 render images with 0 helper writes. `scripts/check-native.sh` intentionally not run because it opens windows.
+- Open next: dynamic model/status/specification copy is still partly English in Portuguese renders; large Swift view/logic files, exact-control search jump, charts/menu/enhancements/fourth accessibility/error passes remain. Read the relay4 handoff before editing.
 - Devin (2026-12-09 01:58): relay2 retry2 completed on `relay2/chargegarden-polish-dec08-retry2`, pushed through the docs/handoff commit. Finished Go splitting, parser hardening, locale-aware formatting foundation, small dead-code cleanup, backend health/linker alignment, calmer dashboard hierarchy, chart accessibility units, menu redraw keys, Feature Finder/diagnostics privacy and settings-backup checks. `docs/handoff-relay2-dec08.md` has item statuses, gates, metrics, check-count explanation and owner-only hardware steps.
 - Verified: headless 1,103,640/0; backend 170 results/0; npm 3+83+6; app build and bench pass; offscreen renders 0 helper writes. `scripts/check-native.sh` intentionally not run because it opens windows; no hardware/helper/SMC changes.
 - Open: localisation centralisation is a foundation/high-traffic migration, not every view string; owner-only interactive/hardware verification remains.

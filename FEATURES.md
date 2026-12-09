@@ -34,6 +34,9 @@ Reference: installed AlDente **1.40.1**, checked against its public [feature des
 | Longevity profile | One-click 50% target, 5% sailing, 35 °C heat protection, Low Power Mode on both sources and normal sleep. No forced discharge. Snapshots and restores hardware settings if an operation or preference save fails; verifies all settings before persisting. |
 | Full-charge record | Persists observed saturation events, with an explicit “observed” label; no unknown historical date is fabricated. Adapter firmware is displayed separately from cable firmware. |
 | Local support tools | Settings backup/restore, debug export and helper install/update, with source and licenses bundled. |
+| Localisation and search | European Portuguese copy table with English fallback, a system/override language setting and pseudo-locale render evidence; settings search ranks English and Portuguese names/help text. Some dynamic model/status strings still remain English and are an explicit relay4 follow-up. |
+| Battery health windows | 30/90/365-day capacity-change tiles use measured daily rows only, report measured-day coverage and an honest confidence label instead of inventing a trend. |
+
 
 ## Interface overhaul (8 Dec 2026)
 
@@ -60,8 +63,8 @@ Version 3.0.1 uses physical adapter presence for discharge/top-up and manual-sle
 
 ## Verification status (8 Dec 2026)
 
-- **23 headless groups, 1,103,653 checks**, pass through `scripts/check-headless.sh` on the 8 Dec UI branch. They compile the app sources and exercise the deterministic property regressions without creating an NSApplication, window or status item.
-- **170 backend results** (100 tests + 65 subtests + 5 package results, measured 2026-12-09) pass across daemon, client, config, SMC and events packages, plus the `cmd/batt` uninstall tests, including charge saturation, sailing, top-up holding until unplugged, heat timing, manual sleep escape conditions, energy plist parsing, validated power commands, clamped corrupt config limits, clamped disable-window sailing deltas, a read-only `schedule show` endpoint, firmware-mode sailing-disabled limits, scheduler postpone/wake correctness, schedule replacement across restart and calibration post-hold adapter recovery.
+- **23 headless groups, 1,103,685 checks**, pass through `scripts/check-headless.sh` on the 8 Dec UI branch. They compile the app sources and exercise the deterministic property regressions without creating an NSApplication, window or status item.
+- **176 backend results** (measured 2026-12-09) pass across daemon, client, config, SMC and events packages, plus the `cmd/batt` uninstall tests, including charge saturation, sailing, top-up holding until unplugged, heat timing, manual sleep escape conditions, energy plist parsing, validated power commands, clamped corrupt config limits, clamped disable-window sailing deltas, a read-only `schedule show` endpoint, firmware-mode sailing-disabled limits, scheduler postpone/wake correctness, schedule replacement across restart and calibration post-hold adapter recovery.
 - The app builds through `scripts/build-app.sh`, including App Intents metadata extraction and ad-hoc signing. The extracted metadata contains **17 discoverable actions** (including the reference-style individual actions and Control Battery). They call the model directly and are never subject to the URL-confirmation gate.
 - The full UI was rendered offscreen in light and dark into `docs/snapshots/` (35 images: every page, popover normal/editing, onboarding and status icons) from synthetic data and reviewed. Hover, drag and press-and-hold interactions cannot be captured offscreen and remain manual checks.
 - **1302 native checks** and the code-signature verification passed on this branch on 8 Dec (windows were opened for the run). Two assertions written before the Level chart learned to break at recording gaps were corrected to the intended semantics first.

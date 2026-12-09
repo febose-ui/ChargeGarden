@@ -1,0 +1,64 @@
+# ChargeGarden relay 4 handoff — 9 Dec 2026
+
+Worktree: `relay4-chargegarden-dec-32cea71502ab5c33`, branch `relay4/chargegarden-dec09`, stacked on `relay3/chargegarden-deep-dec08`. All work stayed in this worktree. No privileged helper was installed, updated or contacted; no SMC/charging state was written; `scripts/check-native.sh` was **not** run because it opens windows. Verification was headless, offscreen, or a build inside `build/` only.
+
+## Final gate evidence
+
+- `scripts/check-headless.sh`: **pass, 1,103,685 checks, 0 failures, 23 groups**; production compile typecheck passed. Baseline was 1,103,653 checks.
+- `scripts/build-backend.sh`: **176 pass results, 0 failures**; all three 3-second fuzz smokes passed (`FuzzFileLoadAndReaders`, `FuzzParseControlMagSafeMode`, `FuzzParseEnergyProcesses`). Baseline documented 174 results.
+- Backend benchmark gate (`-benchtime=100x -benchmem`): maintain loop **29,316 ns/op, 7,700 B/op, 62 allocs/op**; garden save **51,005 ns/op, 2,940 B/op, 9 allocs/op**; unified telemetry encoding **3,050 ns/op, 469 B/op, 9 allocs/op**; loop recorder add **265.0 ns/op, 65 B/op, 0 allocs/op**. Before the write skip, the same garden benchmark on this machine was **691,833 ns/op, 2,780 B/op, 13 allocs/op**, so an unchanged save is about **13.6× faster** in that measurement (with the usual microbenchmark noise caveat).
+- `npm run check`: **pass**, 14 content/localisation/accessibility checks, 4 local asset checks and 8 HTTP route checks; page weights **67,228/67,243 bytes**.
+- `scripts/build-app.sh`: **pass**, built only `build/ChargeGarden.app`, extracted App Intents metadata and ad-hoc signed it. It did not install or open the app.
+- `scripts/bench-headless.sh`: **pass**. Selected final numbers: week chart derivation 0.0055–0.0057 ms for level/power/temperature, 0.6422 ms health, 0.7376 ms cycles; 8,640-point compaction 0.6126 ms; derived-series cache hit 0.0002 ms; one-minute level/power/temperature week windows plot 241 points and health/cycles 240.
+- Offscreen renders under `docs/snapshots/relay4/`: 35 baseline images, 35 current system/English images, 35 Portuguese images, 35 pseudo-locale images and 14 helper-missing images. Every renderer run printed **helper writes attempted: 0 []**. Key reviewed screens: Insights health windows, Appearance language picker/settings search, Dashboard long text, and the helper-missing dashboard.
+
+## Backlog status
+
+1. **Done — baseline.** `docs/snapshots/relay4/baseline/` and the baseline commit record the starting gates: 1,103,653 headless checks, 174 backend results, website 4+3+6 checks, app build about 60.15 s, benchmark gate about 185.17 s.
+2. **Done — salvage flake.** `Telemetry.swift` no longer rejects a truncated array merely because the truncation point is after a nested `]`; the permanent harness loop covers hundreds of disposable-file truncations and boundary positions. Final headless gate passed.
+3. **Partly done — oversized Swift files.** `AppTextCopy.swift` (752 lines) was split into feature-area copy files. Backend API/test files were also split in item 15. The large view/logic files named later in the backlog (`Popover.swift`, `WidgetCharge.swift`, `Guidance.swift`, `Insights.swift`, `Telemetry.swift`, chart files) are **not split yet**.
+4. **Partly done — Portuguese localisation.** There is now a `CopyLanguage` preference (system/English/Portuguese/pseudo), `pt_PT` number/date formatting, English fallback, a 700-key Portuguese table, coverage/empty/identical-copy audits, live-switch regression checks, and a settings picker. Static navigation/feature/widget catalogues were made computed so they follow live switching. Obvious machine-translation errors found during review were corrected. Important remaining gap: several dynamic model/status/specification strings are still hard-coded English; the Portuguese dashboard render visibly shows examples such as “Holding charge”, some battery-spec labels, the time-estimate sentence and “Charging helper connected”. Do not call localisation complete until those are keyed and translated.
+5. **Partly done — long-text resilience.** Pseudo-locale stretches copy and all 35 docs screens were rendered in pseudo and Portuguese. Reviewed Dashboard/Appearance/Insights layouts did not clip or overlap the localised controls. There is no automated pixel-clipping assertion, and the unlocalised strings above mean pseudo coverage is incomplete.
+6. **Partly done — popover/helper states.** Normal/editing popovers rendered in light/dark in the three languages; helper-missing dashboard/charge/general/insights/popover evidence is in `docs/snapshots/relay4/helper-missing/`. `Popover.swift` and `WidgetCharge.swift` were not split or redesigned.
+7. **Partly done — helper missing/unreachable.** The fake missing helper produced a calm banner explaining that macOS charges normally, what is not enforced, and one install next step; no write was attempted. No broader redesign was needed or made.
+8. **Not done — Guidance/Insights/Telemetry splits.** These files remain oversized.
+9. **Partly done — design tokens.** The pre-existing token ratchet passed in the final headless gate; no additional migration pass was performed.
+10. **Not done — new chart pass.** Relay3 chart gap/downsampling/accessibility work remains and benchmark numbers are recorded, but relay4 did not add the requested new peak-preserving/series-distinction pass.
+11. **Not done — menu-bar variants.** No new narrow/notch render matrix beyond inherited coverage.
+12. **Not done — enhancements consistency pass.**
+13. **Done — battery health trend windows.** Insights now shows 30/90/365-day capacity-change tiles using measured daily capacity/design rows only. It reports capacity delta, measured-day count and insufficient/low/medium/high confidence. Harness cases cover empty, short, noisy, step-change and year-long histories. Renders: `docs/snapshots/relay4/english/light-page-insights.png` and Portuguese/pseudo equivalents.
+14. **Partly done — settings search.** The sidebar has a keyboard-reachable search field; ranking covers exact/prefix/help-text matches in both English and Portuguese and English queries still work while Portuguese is active. It currently jumps to the owning settings page, not necessarily scrolls to the exact control.
+15. **Done — backend structure.** `pkg/client/apis.go` split into power/telemetry/schedule files; large daemon tests split by behaviour with shared fixtures/helpers. Backend result count rose to 176 with no failures.
+16. **Done — backend speed/storage.** Benchmarks and fuzz smokes are permanent in `scripts/build-backend.sh`. Loop-recorder multi-year-equivalent growth is bounded. Garden state writes now skip the atomic replace when the file already contains exactly the same bytes, while still replacing hand-edited or partial content; helper binary and GPL source archive were rebuilt and committed together.
+17. **Not done — fourth accessibility pass.** Existing contrast/chart/focus-oriented checks passed, but no new hosted-view focus-order or reduce-motion/transparency/increased-contrast matrix was added.
+18. **Partly done — error paths.** Existing helper-missing, corrupt-settings and history-repair coverage passed; no comprehensive new export-failure pass was added.
+19. **Done — website.** Added `pt.html`, Portuguese/hreflang/headings/alt/meta checks and a social card generated from ChargeGarden's own icon (`assets/fa7804fed92f.png`). No other battery app is mentioned on the website. Weight remains about 67 KB per page.
+20. **Partly done — gate speed.** Separate Swift module-cache directories were added for production typecheck and harness compilation, removing the cold-compile stall found during the run. A clean before/after wall-clock comparison is not claimed because final runs overlapped other compile jobs.
+21. **Partly done — dead code.** Dead copy/preference audits pass after the split. No broader fourth sweep of unused types/assets/docs was completed.
+22. **Done — docs.** `AGENTS.md`, `README.md` and `FEATURES.md` now record relay4 features, known localisation gaps and current gate counts.
+23. **Partly done — second pass.** Changed files were reviewed as they were committed and the final gates rerun. A full line-by-line second pass over every file was not completed.
+
+## Commits on this branch
+
+- `420c07f` Record relay4 baseline gates and board claim
+- `26b7eb9` Harden truncation salvage at JSON row boundaries
+- `ec808d2` Add Portuguese website and social metadata
+- `e7ef16f` Benchmark backend loop, telemetry, and bounded storage
+- `82899a7` Split backend API and regression tests by behaviour
+- `31698f0` Repair truncated telemetry arrays ending inside nested values
+- `eae0ccc` Split copy tables and add Portuguese localisation
+- `1e886c6` Add health-window trends and settings search
+- `cfe284c` Avoid unchanged garden state writes
+- `9d129c8` Keep catalogues live when the copy language changes
+- `f69e430` Add relay4 localisation and helper-missing render evidence
+- docs/handoff commit following this file
+
+## Owner follow-up / next relay priorities
+
+1. Finish localisation of dynamic model/status/readout/specification strings; the Portuguese render makes the remaining English visible.
+2. Split the still-oversized Swift files and then rerun the same headless/render gates.
+3. Make settings search scroll to the exact control rather than only selecting its page.
+4. Run `scripts/check-native.sh` deliberately when opened windows are acceptable; it was intentionally not run here.
+5. Perform the pending chart, menu-bar, enhancements, accessibility/focus-order and error-path passes.
+
+No secrets were read or written. No other checkout or worktree was edited. No PR or branch was merged or force-pushed.
