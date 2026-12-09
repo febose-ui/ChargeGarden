@@ -84,5 +84,8 @@ A2. **Conditional-state render coverage; two real defects fixed.** Notice banner
 
 A3. **Onboarding render coverage.** The five-step first-run flow had zero evidence: `OnboardingView` now accepts an injectable `initialStep` (production walks interactively from 0; renders seed the page), and welcome/survey/summary pages are rendered in light/dark and Portuguese in `docs/snapshots/relay4/states/`. Review verdicts: the survey selection state is clear (tint plus checkmark plus weight), the plan summary is complete and legible, and the gray prominent buttons in renders are inactive-window dimming — standard macOS offscreen behaviour, not a defect (the accent tint is injected and foreground accents render green). No defects found in this pass. Zero helper writes.
 
+A4. **Remaining notice kinds and chart inspection coverage.** The macOS-limit and reconnect-cable notices plus the chart inspection bar now have light/dark/Portuguese evidence in `docs/snapshots/relay4/states/`. The first reconnect render came back empty — the fixture battery (77%, not charging) never satisfied `needsCableReconnect` (charging at or above the limit with a system override), which is exactly why this state had never been reviewed; the fixture now uses a charging 82% snapshot for that render and the banner appears with its cable-recovery guidance. The macOS-limit notice and inspection navigation reviewed clean. Backend daemon memory audit completed in the same pass: every map/slice structure is bounded (the loop recorder already carries the multi-year-equivalent test), no unbounded growth found. Zero helper writes.
+
+
 
 

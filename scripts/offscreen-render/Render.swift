@@ -177,6 +177,33 @@ final class ReadOnlyHelper: ChargingBackend {
                         }, size: CGSize(width: 560, height: 470), dark: dark,
                         to: out.appendingPathComponent("\(theme)-onboarding-\(page)\(langSuffix).png"))
                     }
+                    // 7. macOS-limit conflict notice: the system caps below what ChargeGarden wants.
+                    model.macOSPolicy = MacOSChargePolicy(limit: 75, reason: "manualChargeLimit")
+                    await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                        NoticeBanners(model: model).padding(DS.Space.l).frame(width: 460)
+                    }, size: CGSize(width: 492, height: 240), dark: dark,
+                    to: out.appendingPathComponent("\(theme)-notice-macoslimit\(langSuffix).png"))
+                    model.macOSPolicy = nil
+                    // 8. Reconnect-cable notice: macOS calibration is overriding the limit.
+                    // needsCableReconnect requires charging at or above the limit, so the
+                    // fixture battery becomes a charging 82% before the banner is measured.
+                    var overrideReading = fixed
+                    overrideReading.percent = 82; overrideReading.hardwarePercent = 81.6
+                    overrideReading.charging = true; overrideReading.watts = 21.4
+                    model.battery = overrideReading
+                    model.careValues["systemOverride"] = true
+                    await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                        NoticeBanners(model: model).padding(DS.Space.l).frame(width: 460)
+                    }, size: CGSize(width: 492, height: 240), dark: dark,
+                    to: out.appendingPathComponent("\(theme)-notice-reconnect\(langSuffix).png"))
+                    model.careValues["systemOverride"] = nil
+                    model.battery = fixed
+                    // 9. Chart inspection bar: measured sample with navigation.
+                    await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                        ChartInspectionBar(valueText: "76%", detailText: "Today at 14:32", accessibilityText: "76 percent, today at 14:32", canPrevious: true, canNext: false, onPrevious: {}, onNext: {}, onEnd: {})
+                            .padding(DS.Space.m).frame(width: 420)
+                    }, size: CGSize(width: 444, height: 120), dark: dark,
+                    to: out.appendingPathComponent("\(theme)-chart-inspection\(langSuffix).png"))
                 }
             }
             CopyText.setPreference("system")
