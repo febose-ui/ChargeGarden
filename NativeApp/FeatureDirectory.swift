@@ -8,7 +8,7 @@ struct FeatureDirectoryEntry: Equatable {
 }
 
 enum FeatureCatalog {
-    static let entries: [FeatureDirectoryEntry] = [
+    static var entries: [FeatureDirectoryEntry] { [
         .init(title: AppText.FeatureDirectory.dashboardHeroAndWidgets, detail: AppText.FeatureDirectory.seeChargeHealthPowerAndHistoryAt, page: "dashboard", requirement: "none"),
         .init(title: AppText.FeatureDirectory.chargeLimitTopUpAndPause, detail: AppText.FeatureDirectory.setATargetChargeToFullFor, page: "charge", requirement: "charge"),
         .init(title: AppText.FeatureDirectory.dischargeAndAutomaticDischarge, detail: AppText.FeatureDirectory.useBatteryPowerDownToYourTarget, page: "charge", requirement: "adapter"),
@@ -34,7 +34,7 @@ enum FeatureCatalog {
         .init(title: AppText.FeatureDirectory.onboardingQuickSetupSurveyAndResetSettings, detail: AppText.FeatureDirectory.guidedSetupWithRecommendedSettingsOrReset, page: "general", requirement: "none"),
         .init(title: AppText.FeatureDirectory.macOSChargeLimitAndOptimizedChargingCheck, detail: AppText.FeatureDirectory.detectsWhenMacosSOwnLimitStops, page: "charge", requirement: "none"),
         .init(title: AppText.FeatureDirectory.notifications, detail: AppText.FeatureDirectory.alertsForBlockedActionsChargingAboveThe, page: "general", requirement: "none")
-    ]
+    ] }
     static func matching(_ search: String) -> [FeatureDirectoryEntry] {
         entries.filter { search.isEmpty || ($0.title + " " + $0.detail).localizedCaseInsensitiveContains(search) }
     }

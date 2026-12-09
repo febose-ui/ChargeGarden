@@ -171,6 +171,7 @@ import ServiceManagement
             .trimmingCharacters(in: .whitespacesAndNewlines)
         do { state = try store.load() }
         catch { message = "Saved settings could not be read: \(error.localizedDescription). The original file has been preserved." }
+        CopyText.setPreference(state.preferences.copyLanguage)
         guard startPolling else { return }
         polling = true
         // SMAppService.status is an XPC round trip (~25 ms); keep it off the launch path.

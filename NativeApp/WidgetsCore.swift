@@ -6,7 +6,7 @@ struct WidgetDefinition: Identifiable {
     let id: String
     let title: String
     let symbol: String
-    static let all: [Self] = [
+    static var all: [Self] { [
         .init(id: "charge", title: AppText.WidgetsCore.chargeControl, symbol: "battery.75percent"),
         .init(id: "status", title: AppText.WidgetsCore.status, symbol: "leaf"),
         .init(id: "specs", title: AppText.WidgetsCore.specifications, symbol: "bolt"),
@@ -23,7 +23,7 @@ struct WidgetDefinition: Identifiable {
         .init(id: "activity", title: AppText.WidgetsCore.highUsageApps, symbol: "waveform.path.ecg"),
         .init(id: "calibration", title: AppText.WidgetsCore.calibrationMode, symbol: "slider.vertical.3"),
         .init(id: "sleep", title: AppText.WidgetsCore.sleepControl, symbol: "moon")
-    ]
+    ] }
 }
 
 

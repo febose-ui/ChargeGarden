@@ -3,7 +3,7 @@ import Charts
 import AppKit
 
 enum CalibrationPhaseProgress {
-    static let labels = ["100%", "10%", "100%", AppText.WidgetCalibration.limit]
+    static var labels: [String] { ["100%", "10%", "100%", AppText.WidgetCalibration.limit] }
     static func activeStep(for phase: String) -> Int? {
         switch phase {
         case "InitialChargeToFull": return 0

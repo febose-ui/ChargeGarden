@@ -1,0 +1,58 @@
+import Foundation
+// Central copy for view surfaces. These values deliberately preserve the exact wording that
+// used to live at each call site; dynamic sentences are typed functions beside these constants.
+// Keeping copy in AppText makes terminology consistent and gives future translation extraction
+// one complete inventory instead of hundreds of anonymous literals.
+
+extension AppText {
+    enum Insights {
+        static var export: String { CopyText.tr("Export") }
+        static var yourRecordedDataAsPlainCsv: String { CopyText.tr("Your recorded data, as plain CSV.") }
+        static var telemetry: String { CopyText.tr("Telemetry") }
+        static var telemetryRange: String { CopyText.tr("Telemetry range") }
+        static var exportTelemetry: String { CopyText.tr("Export Telemetry…") }
+        static var dailyHistory: String { CopyText.tr("Daily history") }
+        static var oneRowPerDayIndependentOfThe: String { CopyText.tr("One row per day, independent of the telemetry range.") }
+        static var exportDailyHistory: String { CopyText.tr("Daily history…") }
+        static var chargingToday: String { CopyText.tr("Charging Today") }
+        static var pluggedIn: String { CopyText.tr("Plugged in") }
+        static var onBattery: String { CopyText.tr("On battery") }
+        static var averageLevel: String { CopyText.tr("Average level") }
+        static var noReadingsRecordedInTheLastDay: String { CopyText.tr("No readings recorded in the last day yet.") }
+        static var theInsightFillsInAsChargegardenRuns: String { CopyText.tr("The insight fills in as ChargeGarden runs.") }
+        static var sessionsLastDayNewestFirst: String { CopyText.tr("Sessions (last day, newest first)") }
+        static var noChargingSessionRecordedYet: String { CopyText.tr("No charging session recorded yet.") }
+        static var batteryHealthTrend: String { CopyText.tr("Battery Health Trend") }
+        static var capacityChange: String { CopyText.tr("Capacity change") }
+        static var notEnoughData: String { CopyText.tr("Not enough data") }
+        static var lowConfidence: String { CopyText.tr("Low confidence") }
+        static var mediumConfidence: String { CopyText.tr("Medium confidence") }
+        static var highConfidence: String { CopyText.tr("High confidence") }
+        static var maxCapacityMah: String { CopyText.tr("Max capacity (mAh)") }
+        static var recordingOneRowPerDay: String { CopyText.tr("Recording one row per day.") }
+        static var theTrendStartsAfterAFewDays: String { CopyText.tr("The trend starts after a few days of measurements.") }
+        static var waitingForASecondMeasuredCapacityDay: String { CopyText.tr("Waiting for a second measured capacity day.") }
+        static var partialReadingsStayBlankAndAreNever: String { CopyText.tr("Partial readings stay blank and are never charted as zero.") }
+        static var capacityTrend: String { CopyText.tr("Capacity trend") }
+        static var notRecordedYet: String { CopyText.tr("not recorded yet") }
+        static var cycleTrend: String { CopyText.tr("Cycle trend") }
+        static var cycles: String { CopyText.tr("Cycles: ") }
+        static var cyclesInlinePrefix: String { CopyText.tr(" Cycles: ") }
+        static var collecting: String { CopyText.tr("Collecting") }
+        static var noMeasuredCapacityYet: String { CopyText.tr("No measured capacity yet.") }
+        static var chargeBefore: String { CopyText.tr("Charge Before…") }
+        static var beFullyChargedBy: String { CopyText.tr("Be fully charged by") }
+        static var theBatteryIsAlreadyFullyCharged: String { CopyText.tr("The battery is already fully charged.") }
+        static var noMeasuredChargingRateYet: String { CopyText.tr("No measured charging rate yet.") }
+        static var plugInAndChargeForAWhile: String { CopyText.tr("Plug in and charge for a while, then come back to plan a timed full charge.") }
+        static var startingNowStillMissesThatTimeThe: String { CopyText.tr("Starting now still misses that time — the plan begins immediately.") }
+        static var scheduleOneShotTopUp: String { CopyText.tr("Schedule One-Shot Top Up") }
+        static var topUpBefore: String { CopyText.tr("Top Up before ") }
+        static var scheduledTopUpAt: String { CopyText.tr("Scheduled: Top Up at ") }
+        static var itChargesTo100AndHoldsUntil: String { CopyText.tr(". It charges to 100% and holds until you unplug.") }
+        static var thatTimeHasAlreadyPassedPickA: String { CopyText.tr("That time has already passed — pick a time within the next 48 hours to plan a full charge.") }
+        static var atOrAboveLimit: String { CopyText.tr("At or above limit") }
+        static var timeToday: String { CopyText.tr("Time today") }
+        static var notRecorded: String { CopyText.tr("not recorded") }
+    }
+}

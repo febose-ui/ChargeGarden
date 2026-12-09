@@ -147,11 +147,11 @@ extension BatteryModel {
 /// replaces the popover's widget list, which stays fully editable afterwards.
 struct PopoverPreset: Identifiable {
     let id: String, title: String, detail: String, widgets: [String]
-    static let all: [Self] = [
+    static var all: [Self] { [
         .init(id: "minimalist", title: AppText.Guidance.minimalist, detail: AppText.Guidance.statusPowerFlowAndTheEssentialBattery, widgets: ["status", "flow", "specs"]),
         .init(id: "health", title: AppText.Guidance.healthFocused, detail: AppText.Guidance.statusPowerFlowHighUsageAppsThe, widgets: ["status", "flow", "activity", "healthGraph", "specs"]),
         .init(id: "power", title: AppText.Guidance.powerUser, detail: AppText.Guidance.statusPowerFlowHighUsageAppsPower, widgets: ["status", "flow", "activity", "powerMode", "levelGraph", "specs", "powerGraph"])
-    ]
+    ] }
     static func find(_ id: String) -> Self { all.first { $0.id == id } ?? all[0] }
 }
 
@@ -163,11 +163,11 @@ struct SetupPlan: Equatable {
     var sailing: Int
     var heatProtection = true
     var popoverPreset: String
-    static let usages: [(id: String, title: String, detail: String)] = [
+    static var usages: [(id: String, title: String, detail: String)] { [
         ("home", AppText.Guidance.mostlyHome, AppText.Guidance.pluggedInAtADeskMostOf),
         ("mixed", AppText.Guidance.aBitOfBoth, AppText.Guidance.someDaysAtADeskSomeDays),
         ("go", AppText.Guidance.onTheGo, AppText.Guidance.oftenUnpluggedForLongStretches)
-    ]
+    ] }
     static func recommend(usage: String, popoverPreset: String) -> SetupPlan {
         switch usage {
         case "home": return .init(usage: usage, target: 60, sailing: 5, popoverPreset: popoverPreset)

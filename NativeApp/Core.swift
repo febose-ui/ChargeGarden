@@ -124,6 +124,7 @@ struct Preferences: Codable {
     var theme = "dark"
     var accent = "green"
     var temperatureFahrenheit = false
+    var copyLanguage = "system"
     var stopOnQuit = false
     var perUserLimits = true
     /// Set when ChargeGarden stopped charging because it quit with "Stop Charging when App Closed".

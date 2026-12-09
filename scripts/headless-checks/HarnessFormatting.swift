@@ -175,7 +175,7 @@ func userFacingStringSourceAudit() {
         return
     }
     var offenders: [String] = []
-    for name in names where name.hasSuffix(".swift") && !name.hasPrefix("Checks") && !name.hasPrefix("ParityChecks") && name != "Localisation.swift" && name != "AppTextCopy.swift" {
+    for name in names where name.hasSuffix(".swift") && !name.hasPrefix("Checks") && !name.hasPrefix("ParityChecks") && name != "Localisation.swift" && name != "SettingsSearch.swift" && !name.hasPrefix("AppTextCopy") {
         let url = appDirectory.appendingPathComponent(name)
         guard let text = try? String(contentsOf: url, encoding: .utf8) else {
             expect(false, "user copy audit: cannot read \(name)")

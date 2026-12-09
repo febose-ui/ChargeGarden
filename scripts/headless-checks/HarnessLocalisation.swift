@@ -1,0 +1,93 @@
+import Foundation
+
+/// Portuguese/pseudo-locale contract. The English copy remains the stable key, but every key
+/// used by the app must have a non-empty European Portuguese translation whose interpolation
+/// placeholders are byte-for-byte the source names. Identical translations are allowed only for
+/// product names, units/technical abbreviations and language endonyms.
+@MainActor func localisationContractChecks() {
+    let root = URL(fileURLWithPath: #file).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let native = root.appendingPathComponent("NativeApp")
+    let fm = FileManager.default
+    var keys = Set<String>()
+
+    func unescape(_ value: String) -> String {
+        value.replacingOccurrences(of: "\\\"", with: "\"")
+            .replacingOccurrences(of: "\\n", with: "\n")
+            .replacingOccurrences(of: "\\\\", with: "\\")
+    }
+    func collectPattern(_ pattern: String, in text: String, into keys: inout Set<String>) {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return }
+        let range = NSRange(text.startIndex..., in: text)
+        for match in regex.matches(in: text, range: range) where match.numberOfRanges > 1 {
+            if let keyRange = Range(match.range(at: 1), in: text) { keys.insert(unescape(String(text[keyRange]))) }
+        }
+    }
+
+    let files = ((try? fm.contentsOfDirectory(atPath: native.path)) ?? []).filter {
+        ($0.hasPrefix("AppTextCopy") && $0.hasSuffix(".swift")) || $0 == "AppTextDynamic.swift" || $0 == "Localisation.swift" || $0 == "SettingsSearch.swift"
+    }
+    expect(!files.isEmpty, "localisation: copy sources found")
+    for file in files {
+        guard let text = try? String(contentsOf: native.appendingPathComponent(file), encoding: .utf8) else {
+            expect(false, "localisation: \(file) readable")
+            continue
+        }
+        collectPattern("CopyText\\.(?:tr|format)\\(\"((?:[^\"\\\\]|\\\\.)*)\"", in: text, into: &keys)
+        collectPattern("\"(\\{count\\} days?[^\"\\n]+)\"", in: text, into: &keys)
+        collectPattern("(?:titleKey|detailKey): \"((?:[^\"\\\\]|\\\\.)*)\"", in: text, into: &keys)
+    }
+    expect(keys.count == PortugueseCopy.table.count, "localisation: every referenced key is translated exactly once (referenced \(keys.count), table \(PortugueseCopy.table.count))")
+
+    let placeholderPattern = try? NSRegularExpression(pattern: "\\{[^{}]+\\}")
+    func placeholders(_ text: String) -> [String] {
+        guard let placeholderPattern else { return [] }
+        return placeholderPattern.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
+            Range(match.range, in: text).map { String(text[$0]) }
+        }
+    }
+
+    var missing: [String] = []
+    var empty: [String] = []
+    var unexpectedIdentical: [String] = []
+    var mismatchedPlaceholders: [String] = []
+    for key in keys.sorted() {
+        guard let translated = PortugueseCopy.table[key] else { missing.append(key); continue }
+        if translated.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { empty.append(key) }
+        if translated == key && !PortugueseCopy.identicalAllowed.contains(key) { unexpectedIdentical.append(key) }
+        if placeholders(key) != placeholders(translated) { mismatchedPlaceholders.append(key) }
+    }
+    expect(missing.isEmpty, "localisation: no missing Portuguese keys\(missing.prefix(3).isEmpty ? "" : " — " + missing.prefix(3).joined(separator: " | "))")
+    expect(empty.isEmpty, "localisation: no empty Portuguese strings")
+    expect(unexpectedIdentical.isEmpty, "localisation: identical strings are explicitly allow-listed\(unexpectedIdentical.prefix(3).isEmpty ? "" : " — " + unexpectedIdentical.prefix(3).joined(separator: " | "))")
+    expect(mismatchedPlaceholders.isEmpty, "localisation: interpolation placeholders preserved\(mismatchedPlaceholders.prefix(2).isEmpty ? "" : " — " + mismatchedPlaceholders.prefix(2).joined(separator: " | "))")
+
+    CopyText.setPreference("portuguese")
+    expect(CopyText.language == .portuguese, "localisation: Portuguese preference resolves")
+    expect(CopyText.locale.identifier == "pt_PT", "localisation: Portuguese uses the pt-PT display locale")
+    expect(CopyText.tr("Settings") == "Definições", "localisation: Portuguese static lookup")
+    let formatted = CopyText.format("Target: {target}", values: ["target": DisplayFormat.percent(80)])
+    expect(formatted.contains("80") && !formatted.contains("{target}"), "localisation: Portuguese template interpolates values")
+    CopyText.setPreference("pseudo")
+    let pseudo = CopyText.tr("Settings")
+    expect(pseudo.count >= Int((Double("Settings".count) * 1.4).rounded(.up)), "localisation: pseudo-locale stretches copy by 40%")
+    expect(pseudo.contains("Settings"), "localisation: pseudo-locale keeps source text identifiable")
+    CopyText.setPreference("english")
+    expect(CopyText.tr("Settings") == "Settings", "localisation: English override is exact")
+    CopyText.setPreference("system")
+}
+
+/// Settings-search ranking contract: exact and prefix matches win, Portuguese and English both
+/// resolve through the translation-aware catalog, and help/detail text is searchable.
+@MainActor func settingsSearchChecks() {
+    CopyText.setPreference("english")
+    expect(SettingsSearchCatalog.search("Charge Limit").first?.id == "charge-limit", "settings search: exact English title first")
+    expect(SettingsSearchCatalog.search("char").first?.id == "charge-limit", "settings search: English prefix first")
+    expect(SettingsSearchCatalog.search("temperature").contains { $0.id == "heat" }, "settings search: English help text matches")
+    CopyText.setPreference("portuguese")
+    expect(SettingsSearchCatalog.search("limite de carga").first?.id == "charge-limit", "settings search: exact Portuguese title first")
+    expect(SettingsSearchCatalog.search("oscila").first?.id == "sailing", "settings search: Portuguese prefix title first")
+    expect(SettingsSearchCatalog.search("Charge Limit").first?.id == "charge-limit", "settings search: English still matches in Portuguese")
+    expect(SettingsSearchCatalog.search("temperatura").contains { $0.id == "heat" }, "settings search: Portuguese help text matches")
+    expect(SettingsSearchCatalog.search("zzzz-not-a-setting").isEmpty, "settings search: no false positive")
+    CopyText.setPreference("system")
+}

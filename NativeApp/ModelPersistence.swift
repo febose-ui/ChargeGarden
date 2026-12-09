@@ -39,6 +39,7 @@ extension BatteryModel {
     }
 
     func applyPreferences() {
+        CopyText.setPreference(state.preferences.copyLanguage)
         updateDisplayAssertion()
         restartTimer()
         sleepExtras.configure(model: self)

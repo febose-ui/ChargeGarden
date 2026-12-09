@@ -120,6 +120,7 @@ struct AppearanceSettings: View {
             Text(AppText.ReferenceLayout.usesMoreSolidWindowAndSidebarBackgrounds).font(.caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.restoreWindowLayoutOnRelaunch, isOn: model.preference(\.restoreWindowLayout))
             Text(AppText.ReferenceLayout.reopensTheDashboardAtItsPreviousSize).font(.caption).foregroundStyle(.secondary)
+            Picker(AppText.ReferenceLayout.language, selection: model.preference(\.copyLanguage)) { Text(AppText.ReferenceLayout.system).tag("system"); Text(AppText.ReferenceLayout.englishLanguage).tag("english"); Text(AppText.ReferenceLayout.portuguesePortugal).tag("portuguese") }
             Picker(AppText.ReferenceLayout.appearanceMode, selection: model.preference(\.theme)) { Text(AppText.ReferenceLayout.system).tag("system"); Text(AppText.ReferenceLayout.light).tag("light"); Text(AppText.ReferenceLayout.dark).tag("dark") }
             Picker(AppText.ReferenceLayout.accentColor, selection: model.preference(\.accent)) { Text(AppText.ReferenceLayout.blue).tag("blue"); Text(AppText.ReferenceLayout.green).tag("green"); Text(AppText.ReferenceLayout.orange).tag("orange"); Text(AppText.ReferenceLayout.purple).tag("purple") }
         }

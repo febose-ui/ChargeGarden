@@ -26,13 +26,15 @@ done
 # catches every name/scope error. It runs concurrently with the harness compile, so on a
 # multi-core machine it adds no wall-clock time to the gate.
 swiftc -parse-as-library -target arm64-apple-macosx15.0 -swift-version 5 -typecheck \
+  -module-cache-path build/module-cache-typecheck \
   -module-name ChargeGarden NativeApp/*.swift \
   -framework SwiftUI -framework AppKit -framework IOKit -framework ServiceManagement \
   -framework AppIntents -framework Charts -framework CoreAudio \
   > build/app-typecheck.log 2>&1 &
 TYPECHECK_PID=$!
 
-swiftc -parse-as-library -swift-version 5 -D SELF_TEST "${SOURCES[@]}" \
+swiftc -parse-as-library -swift-version 5 -D SELF_TEST \
+  -module-cache-path build/module-cache-harness "${SOURCES[@]}" \
   -o build/headless-checks \
   -framework SwiftUI -framework AppKit -framework IOKit -framework ServiceManagement \
   -framework AppIntents -framework Charts -framework CoreAudio

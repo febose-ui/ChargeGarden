@@ -35,7 +35,7 @@ enum DisplayFormat {
         return formatter.string(from: NSNumber(value: value)) ?? String(value)
     }
 
-    static func decimal(_ value: Double, digits: Int, signed: Bool = false, grouped: Bool = false, locale: Locale = .current) -> String {
+    static func decimal(_ value: Double, digits: Int, signed: Bool = false, grouped: Bool = false, locale: Locale = CopyText.locale) -> String {
         guard value.isFinite else { return "—" }
         let key = Key(locale: locale.identifier, minimumFractionDigits: digits, maximumFractionDigits: digits,
                       minimumIntegerDigits: 1, percent: false, grouped: grouped)
@@ -45,35 +45,35 @@ enum DisplayFormat {
 
     /// `value` is already a percentage (0…100), not a fraction. NumberFormatter's percent style
     /// owns the sign's position and spacing instead of hard-coding one language's convention.
-    static func percent(_ value: Double, digits: Int = 0, locale: Locale = .current) -> String {
+    static func percent(_ value: Double, digits: Int = 0, locale: Locale = CopyText.locale) -> String {
         guard value.isFinite else { return "—" }
         let key = Key(locale: locale.identifier, minimumFractionDigits: digits, maximumFractionDigits: digits,
                       minimumIntegerDigits: 1, percent: true, grouped: false)
         return number(value / 100, key: key)
     }
 
-    static func watts(_ value: Double, digits: Int = 1, signed: Bool = false, locale: Locale = .current) -> String {
+    static func watts(_ value: Double, digits: Int = 1, signed: Bool = false, locale: Locale = CopyText.locale) -> String {
         decimal(value, digits: digits, signed: signed, locale: locale) + " W"
     }
-    static func volts(_ value: Double, digits: Int = 2, locale: Locale = .current) -> String {
+    static func volts(_ value: Double, digits: Int = 2, locale: Locale = CopyText.locale) -> String {
         decimal(value, digits: digits, locale: locale) + " V"
     }
-    static func amps(_ value: Double, digits: Int = 2, signed: Bool = false, locale: Locale = .current) -> String {
+    static func amps(_ value: Double, digits: Int = 2, signed: Bool = false, locale: Locale = CopyText.locale) -> String {
         decimal(value, digits: digits, signed: signed, locale: locale) + " A"
     }
-    static func temperature(_ celsius: Double, fahrenheit: Bool, locale: Locale = .current) -> String {
+    static func temperature(_ celsius: Double, fahrenheit: Bool, locale: Locale = CopyText.locale) -> String {
         decimal(fahrenheit ? celsius * 1.8 + 32 : celsius, digits: 1, locale: locale) + (fahrenheit ? " °F" : " °C")
     }
-    static func milliampHours(_ value: Int, locale: Locale = .current) -> String {
+    static func milliampHours(_ value: Int, locale: Locale = CopyText.locale) -> String {
         decimal(Double(value), digits: 0, grouped: true, locale: locale) + " mAh"
     }
-    static func hours(_ value: Double, digits: Int = 1, locale: Locale = .current) -> String {
+    static func hours(_ value: Double, digits: Int = 1, locale: Locale = CopyText.locale) -> String {
         decimal(value, digits: digits, locale: locale) + " h"
     }
 
     /// Compact durations keep the popover's aligned `2h 05m` shape while formatting the numbers
     /// in the active locale. Long-form sentences should use a date components formatter instead.
-    static func compactDuration(minutes totalMinutes: Int, locale: Locale = .current) -> String {
+    static func compactDuration(minutes totalMinutes: Int, locale: Locale = CopyText.locale) -> String {
         guard totalMinutes >= 0 else { return "—" }
         let hours = decimal(Double(totalMinutes / 60), digits: 0, locale: locale)
         let minuteKey = Key(locale: locale.identifier, minimumFractionDigits: 0, maximumFractionDigits: 0,
@@ -81,17 +81,87 @@ enum DisplayFormat {
         return hours + "h " + number(Double(totalMinutes % 60), key: minuteKey) + "m"
     }
 
-    static func time(_ date: Date, locale: Locale = .current) -> String {
+    static func time(_ date: Date, locale: Locale = CopyText.locale) -> String {
         date.formatted(Date.FormatStyle(date: .omitted, time: .standard).locale(locale))
     }
-    static func shortenedTime(_ date: Date, locale: Locale = .current) -> String {
+    static func shortenedTime(_ date: Date, locale: Locale = CopyText.locale) -> String {
         date.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(locale))
     }
-    static func abbreviatedDateTime(_ date: Date, time: Date.FormatStyle.TimeStyle = .shortened, locale: Locale = .current) -> String {
+    static func abbreviatedDateTime(_ date: Date, time: Date.FormatStyle.TimeStyle = .shortened, locale: Locale = CopyText.locale) -> String {
         date.formatted(Date.FormatStyle(date: .abbreviated, time: time).locale(locale))
     }
-    static func abbreviatedDate(_ date: Date, locale: Locale = .current) -> String {
+    static func abbreviatedDate(_ date: Date, locale: Locale = CopyText.locale) -> String {
         date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(locale))
+    }
+}
+
+
+enum CopyLanguage: String, Codable, CaseIterable, Identifiable {
+    case system, english, portuguese, pseudo
+    var id: String { rawValue }
+}
+
+/// Runtime copy language and lookup. The English source string is the stable key: it is already
+/// unique in the copy inventory, keeps every call site readable, and makes a missing translation
+/// an English fallback rather than a blank control. The setting is process-local state updated
+/// from Preferences; CG_COPY_LANGUAGE is a test/render override and never persists.
+enum CopyText {
+    private static let lock = NSLock()
+    private static var storedPreference = "system"
+
+    static func setPreference(_ rawValue: String) {
+        lock.lock(); storedPreference = rawValue; lock.unlock()
+    }
+
+    static var preference: CopyLanguage {
+        lock.lock(); defer { lock.unlock() }
+        return CopyLanguage(rawValue: storedPreference) ?? .system
+    }
+
+    static var language: CopyLanguage {
+        if let forced = ProcessInfo.processInfo.environment["CG_COPY_LANGUAGE"], let language = CopyLanguage(rawValue: forced) { return language }
+        let chosen = preference
+        guard chosen == .system else { return chosen }
+        return Locale.preferredLanguages.first?.lowercased().hasPrefix("pt") == true ? .portuguese : .english
+    }
+
+    /// Number/date locale paired with the selected copy language. System mode keeps the user's
+    /// normal regional locale instead of assuming that language and region are the same setting.
+    static var locale: Locale {
+        switch language {
+        case .portuguese: return Locale(identifier: "pt_PT")
+        case .english: return Locale(identifier: "en_US")
+        case .pseudo: return Locale(identifier: "en_US_PSEUDO")
+        case .system: return .current
+        }
+    }
+
+    static func tr(_ english: String) -> String {
+        switch language {
+        case .english, .system:
+            return english
+        case .portuguese:
+            return PortugueseCopy.table[english] ?? english
+        case .pseudo:
+            return pseudo(english)
+        }
+    }
+
+    /// Formats a translated `{name}` template. Templates live in the same English-keyed table as
+    /// static copy, so plural/word-order choices belong to the translation rather than the code.
+    static func format(_ english: String, values: [String: String]) -> String {
+        var text = tr(english)
+        for (key, value) in values { text = text.replacingOccurrences(of: "{\(key)}", with: value) }
+        return text
+    }
+
+    /// Test locale that stretches every user-visible string by at least 40% without making it
+    /// empty or identical. It keeps ASCII letters readable so layout defects remain attributable.
+    static func pseudo(_ english: String) -> String {
+        guard !english.isEmpty else { return english }
+        let target = Int((Double(english.count) * 1.4).rounded(.up))
+        let fill = max(0, target - english.count)
+        return "⟦" + english + String(repeating: "·", count: fill) + "⟧"
     }
 }
 
@@ -100,58 +170,58 @@ enum DisplayFormat {
 /// own variants of these shared labels.
 enum AppText {
     enum Common {
-        static let done = "Done"
-        static let page = "Page"
-        static let style = "Style"
-        static let full = "Full"
-        static let compact = "Compact"
-        static let quitChargeGarden = "Quit ChargeGarden"
+        static var done: String { CopyText.tr("Done") }
+        static var page: String { CopyText.tr("Page") }
+        static var style: String { CopyText.tr("Style") }
+        static var full: String { CopyText.tr("Full") }
+        static var compact: String { CopyText.tr("Compact") }
+        static var quitChargeGarden: String { CopyText.tr("Quit ChargeGarden") }
     }
 
     enum Navigation {
-        static let dashboardTitle = "Dashboard"
-        static let dashboardSubtitle = "Your battery at a glance."
-        static let insightsTitle = "Insights"
-        static let insightsSubtitle = "How you charge, and how the battery is ageing."
-        static let chargingTitle = "Charging"
-        static let chargingSubtitle = "Charge limit, longevity, heat protection and calibration."
-        static let chargeControlTab = "Charge Control"
-        static let magSafeTab = "MagSafe LED"
-        static let energyTitle = "Power & Sleep"
-        static let energySubtitle = "Power modes, energy use and what happens while the Mac sleeps."
-        static let energyTab = "Energy"
-        static let sleepTab = "Sleep"
-        static let automationTitle = "Automation"
-        static let automationSubtitle = "Scheduled actions, Shortcuts and automation links."
-        static let schedulesTab = "Schedules"
-        static let shortcutsTab = "Shortcuts & Links"
-        static let settingsTitle = "Settings"
-        static let settingsSubtitle = "How ChargeGarden looks and behaves."
-        static let generalTab = "General"
-        static let appearanceTab = "Appearance"
-        static let menuBarTab = "Menu Bar"
-        static let popoverTab = "Popover"
-        static let helpTitle = "Help"
-        static let helpSubtitle = "Find any feature, export diagnostics and get support."
-        static let featureFinderTab = "Feature Finder"
-        static let diagnosticsTab = "Diagnostics"
+        static var dashboardTitle: String { CopyText.tr("Dashboard") }
+        static var dashboardSubtitle: String { CopyText.tr("Your battery at a glance.") }
+        static var insightsTitle: String { CopyText.tr("Insights") }
+        static var insightsSubtitle: String { CopyText.tr("How you charge, and how the battery is ageing.") }
+        static var chargingTitle: String { CopyText.tr("Charging") }
+        static var chargingSubtitle: String { CopyText.tr("Charge limit, longevity, heat protection and calibration.") }
+        static var chargeControlTab: String { CopyText.tr("Charge Control") }
+        static var magSafeTab: String { CopyText.tr("MagSafe LED") }
+        static var energyTitle: String { CopyText.tr("Power & Sleep") }
+        static var energySubtitle: String { CopyText.tr("Power modes, energy use and what happens while the Mac sleeps.") }
+        static var energyTab: String { CopyText.tr("Energy") }
+        static var sleepTab: String { CopyText.tr("Sleep") }
+        static var automationTitle: String { CopyText.tr("Automation") }
+        static var automationSubtitle: String { CopyText.tr("Scheduled actions, Shortcuts and automation links.") }
+        static var schedulesTab: String { CopyText.tr("Schedules") }
+        static var shortcutsTab: String { CopyText.tr("Shortcuts & Links") }
+        static var settingsTitle: String { CopyText.tr("Settings") }
+        static var settingsSubtitle: String { CopyText.tr("How ChargeGarden looks and behaves.") }
+        static var generalTab: String { CopyText.tr("General") }
+        static var appearanceTab: String { CopyText.tr("Appearance") }
+        static var menuBarTab: String { CopyText.tr("Menu Bar") }
+        static var popoverTab: String { CopyText.tr("Popover") }
+        static var helpTitle: String { CopyText.tr("Help") }
+        static var helpSubtitle: String { CopyText.tr("Find any feature, export diagnostics and get support.") }
+        static var featureFinderTab: String { CopyText.tr("Feature Finder") }
+        static var diagnosticsTab: String { CopyText.tr("Diagnostics") }
     }
 
     enum Popover {
-        static let widgets: [(id: String, title: String)] = [
-            ("status", "Status"), ("flow", "Power Flow"), ("specs", "Specifications"), ("activity", "High Usage Apps"),
-            ("powerMode", "Power Mode"), ("sleep", "Sleep Control"), ("health", "Battery Health"), ("healthGauge", "Health Gauge"), ("adapter", "Power Adapter")
-        ]
-        static let graphs: [(id: String, title: String)] = [
-            ("levelGraph", "Battery Level"), ("temperatureGraph", "Battery Temperature"), ("powerGraph", "Power Consumption"),
-            ("healthGraph", "Maximum Capacity"), ("cyclesGraph", "Cycle Count")
-        ]
-        static let edit = "Edit popover"
-        static let openDashboard = "Open Dashboard and Settings"
-        static let holdToEdit = "Press and hold to edit the popover"
-        static let addWidgets = "Add Widgets"
-        static let widgetsSection = "Widgets"
-        static let graphsSection = "Graphs"
-        static let startFromStyle = "Start from a style"
+        static var widgets: [(id: String, title: String)] { [
+            ("status", CopyText.tr("Status")), ("flow", CopyText.tr("Power Flow")), ("specs", CopyText.tr("Specifications")), ("activity", CopyText.tr("High Usage Apps")),
+            ("powerMode", CopyText.tr("Power Mode")), ("sleep", CopyText.tr("Sleep Control")), ("health", CopyText.tr("Battery Health")), ("healthGauge", CopyText.tr("Health Gauge")), ("adapter", CopyText.tr("Power Adapter"))
+        ] }
+        static var graphs: [(id: String, title: String)] { [
+            ("levelGraph", CopyText.tr("Battery Level")), ("temperatureGraph", CopyText.tr("Battery Temperature")), ("powerGraph", CopyText.tr("Power Consumption")),
+            ("healthGraph", CopyText.tr("Maximum Capacity")), ("cyclesGraph", CopyText.tr("Cycle Count"))
+        ] }
+        static var edit: String { CopyText.tr("Edit popover") }
+        static var openDashboard: String { CopyText.tr("Open Dashboard and Settings") }
+        static var holdToEdit: String { CopyText.tr("Press and hold to edit the popover") }
+        static var addWidgets: String { CopyText.tr("Add Widgets") }
+        static var widgetsSection: String { CopyText.tr("Widgets") }
+        static var graphsSection: String { CopyText.tr("Graphs") }
+        static var startFromStyle: String { CopyText.tr("Start from a style") }
     }
 }
