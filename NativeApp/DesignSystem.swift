@@ -151,7 +151,6 @@ enum DS {
         static let presetBadge = SwiftUI.Font.system(size: presetBadgeSize, weight: .bold)
         static let diagnostics = SwiftUI.Font.system(size: diagnosticsSize, design: .monospaced)
         /// Compact battery-bar typography; the size steps are one visual family, not ad hoc values.
-        static func batteryValue(compact: Bool) -> SwiftUI.Font { SwiftUI.Font.system(size: compact ? batteryValueCompactSize : batteryValueSize, weight: .semibold, design: .rounded).monospacedDigit() }
         static let sessionBadge = SwiftUI.Font.system(size: sessionBadgeSize, weight: .bold)
         static let snapshotLabel = SwiftUI.Font.system(size: snapshotLabelSize)
         static let codeCaption = SwiftUI.Font.system(.caption, design: .monospaced)
