@@ -97,7 +97,8 @@ import AppKit
 
     // Large histories are bounded to the same compact shape on load, and a truncated tail keeps
     // complete rows rather than discarding the file. These are pure disposable-file checks.
-    let loadNow = Date()
+    // Fixed fractional time: the probe must not depend on the host clock's sub-second bits.
+    let loadNow = Date(timeIntervalSinceReferenceDate: 760_000_000.25)
     let largeRows = (0..<5000).map { index in
         TelemetryPoint(time: loadNow.addingTimeInterval(Double(index - 4999) * 60), percent: 50, temperature: nil, batteryWatts: -5, systemWatts: nil, health: nil, cycles: nil, plugged: false)
     }
@@ -119,14 +120,32 @@ import AppKit
     let validData = try! JSONEncoder().encode(validRows)
     var truncatedDaily = String(data: validData, encoding: .utf8)!
     truncatedDaily.removeLast(40)
-    // Loop the salvage probe: the truncation point and repair are deterministic, so every
-    // iteration must recover the same rows. The count is named in the failure for diagnosis.
+    // Permanent stress probe, in memory and through disposable files: hundreds of independent
+    // repairs must all recover the complete rows. The fixed input removes only the final row, so
+    // exactly nine of ten rows survive; never write non-atomically and then read back in the probe.
     var salvageCounts: [Int] = []
-    for iteration in 0..<30 {
-        let salvagedDaily = DailyStatsStore(url: { let u = temp.appendingPathComponent("daily-trunc-\(iteration).json"); try! Data(truncatedDaily.utf8).write(to: u); return u }())
-        salvageCounts.append(salvagedDaily.entries.count)
+    for _ in 0..<300 {
+        salvageCounts.append(DailyStatsStore.loadRows(from: Data(truncatedDaily.utf8)).count)
     }
-    expect(salvageCounts.allSatisfy { $0 >= 8 }, "truncated daily record salvages complete rows (counts: \(salvageCounts))")
+    expect(salvageCounts.allSatisfy { $0 == 9 }, "truncated daily record salvages exactly the complete rows (counts: \(Array(salvageCounts.prefix(12))))")
+    var boundaryCounts: [Int] = []
+    for _ in 0..<4 {
+        for removed in 1...80 {
+            var candidate = String(data: validData, encoding: .utf8)!
+            candidate.removeLast(removed)
+            boundaryCounts.append(DailyStatsStore.loadRows(from: Data(candidate.utf8)).count)
+        }
+    }
+    expect(boundaryCounts.allSatisfy { $0 == 9 || $0 == 10 }, "daily salvage survives every truncation byte in the final row (counts: \(boundaryCounts.prefix(20)))")
+    for iteration in 0..<60 {
+        let url = temp.appendingPathComponent("daily-trunc-\(iteration).json")
+        try! Data(truncatedDaily.utf8).write(to: url, options: .atomic)
+        salvageCounts.append(DailyStatsStore(url: url).entries.count)
+    }
+    expect(salvageCounts.allSatisfy { $0 == 9 }, "disposable-file daily salvage is stable across hundreds of iterations")
+    let braceInString = #"[{"day":"2026-11-01}brace","health":90},{"day":"2026-"#
+    let repairedBrace = TelemetryHistory.repairedTail(Data(braceInString.utf8)).flatMap { String(data: $0, encoding: .utf8) }
+    expect(repairedBrace == #"[{"day":"2026-11-01}brace","health":90}]"#, "tail repair ignores braces inside JSON strings")
     var oneBadRow = String(data: validData, encoding: .utf8)!
     oneBadRow = oneBadRow.replacingOccurrences(of: "\"health\":90", with: "\"health\":\"oops\"", options: [], range: oneBadRow.range(of: "\"health\":90"))
     let partialStore = DailyStatsStore(url: { let u = temp.appendingPathComponent("daily-onebad.json"); try! Data(oneBadRow.utf8).write(to: u); return u }())

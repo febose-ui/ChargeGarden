@@ -220,15 +220,42 @@ enum BatteryRuntimeEstimate: Equatable {
         }
         return recent
     }
-    /// Removes an incomplete final JSON object and closes the array. Only the tail is repaired:
-    /// the last complete object's closing brace is unambiguous, while damage in the middle is not.
+    /// Removes incomplete final JSON objects and closes the array. Only the tail is repaired:
+    /// the scanner tracks strings, escapes and object depth, so a brace inside a string can never
+    /// be mistaken for the end of a row while damage in the middle is still not guessed.
     nonisolated static func repairedTail(_ data: Data) -> Data? {
-        guard var text = String(data: data, encoding: .utf8), text.first == "[", text.last != "]" else { return nil }
-        guard let close = text.lastIndex(of: "}") else { return nil }
-        text = String(text[...close])
-        while text.last?.isWhitespace == true { text.removeLast() }
-        if text.last == "," { text.removeLast() }
-        return Data((text + "]").utf8)
+        guard let text = String(data: data, encoding: .utf8), text.first == "[", text.last != "]" else { return nil }
+        var inString = false
+        var escaped = false
+        var objectDepth = 0
+        var lastCompleteRowEnd: String.Index?
+        for index in text.indices {
+            let character = text[index]
+            if inString {
+                if escaped {
+                    escaped = false
+                } else if character == "\\" {
+                    escaped = true
+                } else if character == "\"" {
+                    inString = false
+                }
+                continue
+            }
+            if character == "\"" {
+                inString = true
+            } else if character == "{" {
+                objectDepth += 1
+            } else if character == "}" {
+                objectDepth -= 1
+                if objectDepth == 0 { lastCompleteRowEnd = index }
+                if objectDepth < 0 { return nil }
+            }
+        }
+        guard let close = lastCompleteRowEnd else { return nil }
+        var repaired = String(text[...close])
+        while repaired.last?.isWhitespace == true { repaired.removeLast() }
+        if repaired.last == "," { repaired.removeLast() }
+        return Data((repaired + "]").utf8)
     }
     /// Thins history older than `date` to one point per `spacing` seconds: the last hour keeps full
     /// detail, the rest of the day keeps ~1,400 points instead of up to 8,600.
