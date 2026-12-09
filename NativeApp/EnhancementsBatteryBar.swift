@@ -298,7 +298,7 @@ struct AnimatedBatteryBar: View {
                         .foregroundStyle(fillFraction > BatteryBarLayout.inlinePillFillThreshold ? .white : .primary)
                         .padding(.horizontal, fillFraction > BatteryBarLayout.inlinePillFillThreshold ? BatteryBarLayout.inlineFilledHorizontalInset : BatteryBarLayout.inlineEmptyHorizontalInset)
                         .padding(.vertical, BatteryBarLayout.inlineVerticalInset)
-                        .background(fillFraction > BatteryBarLayout.inlinePillFillThreshold ? Color.black.opacity(0.36) : Color.clear, in: Capsule())
+                        .background(fillFraction > BatteryBarLayout.inlinePillFillThreshold ? Color.black.opacity(Contrast.scrimAlpha(on: Contrast.RGB(activeColor))) : Color.clear, in: Capsule())
                         .overlay(Capsule().stroke(fillFraction > BatteryBarLayout.inlinePillFillThreshold ? Color.white.opacity(0.20) : Color.clear, lineWidth: 0.5))
 
                         Spacer()
@@ -349,20 +349,26 @@ struct LevelBar: View {
     /// which would look like a real 0%; the target marker still shows the configured value.
     var unknown: Bool = false
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.colorScheme) private var colorScheme
     private struct Key: Equatable { let fraction: Double; let marker: Double?; let unknown: Bool }
     var body: some View {
         let fill = min(1, max(0, fraction))
+        // The fill is the value's visual encoding, so it must read against the card at 3:1.
+        // Raw accent hues fall to 1.5–2.6:1 on light cards (weakened further by the old 0.75
+        // alpha); the shared readable path deepens them only as far as needed, at full opacity.
+        let dark = colorScheme == .dark
+        let fillColor = Contrast.readable(Contrast.RGB(color), on: Contrast.card(dark: dark), minimum: Contrast.graphic, dark: dark).color
         GeometryReader { g in
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.primary.opacity(0.08)).frame(height: height)
                 if unknown {
                     UnknownBarFill(height: height)
                 } else {
-                    Capsule().fill(color.opacity(0.75))
+                    Capsule().fill(fillColor)
                         .frame(width: g.size.width * CGFloat(fill), height: height)
                 }
                 if let m = marker {
-                    Rectangle().fill(color).frame(width: 2, height: height + 6)
+                    Rectangle().fill(fillColor).frame(width: 2, height: height + 6)
                         .offset(x: g.size.width * CGFloat(min(1, max(0, m))) - 1)
                 }
             }

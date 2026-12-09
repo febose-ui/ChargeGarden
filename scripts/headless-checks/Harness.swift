@@ -33,6 +33,7 @@ import AppKit
         contentStateSelection()
         chartAccessibilitySummaryChecks()
         contrastProperties()
+        enhancementContrastChecks()
         levelGapRegression()
         chartPeakSamplingRegression()
         chartSeriesCacheRegression()

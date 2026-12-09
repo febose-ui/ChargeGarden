@@ -13,11 +13,28 @@ enum ChargePreset: CaseIterable, Identifiable {
     var color: Color { switch self { case .longevity: return Hue.adapter; case .daily: return Hue.charge; case .full: return Hue.time } }
 }
 
+/// Pure badge colours for the preset buttons, shared with the harness contrast audit.
+/// The selected badge is a solid filled circle: white ink only where the (slightly deepened)
+/// fill genuinely reaches 3:1, otherwise dark ink — the same rule as the active-mode chips.
+/// The unselected icon sits on its own faint tint, where the raw hue can fall below 2:1 on a
+/// light card, so it is deepened just far enough to read as a graphic.
+enum ChargePresetBadge {
+    static func selected(_ color: Color) -> (fill: Color, ink: Color) {
+        let solid = Contrast.solid(Contrast.RGB(color), minimum: Contrast.graphic)
+        return (solid.fill.color, solid.ink.color)
+    }
+    static func unselectedIcon(_ color: Color, dark: Bool) -> Color {
+        let tint = Contrast.RGB(color).over(Contrast.card(dark: dark), alpha: 0.16)
+        return Contrast.readable(Contrast.RGB(color), on: tint, minimum: Contrast.graphic, dark: dark).color
+    }
+}
+
 /// One-tap charge limits for the three ways people actually use a Mac, with an animated selection.
 struct ChargePresetBar: View {
     @ObservedObject var model: BatteryModel
     let apply: (Int) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.colorScheme) private var colorScheme
     @Namespace private var presetSelection
     var body: some View {
         let current = model.chargeLimitTarget
@@ -27,11 +44,12 @@ struct ChargePresetBar: View {
                 let gated = !model.chargeLimitRange.contains(preset.target)
                 Button { apply(preset.target) } label: {
                     HStack(spacing: 6) {
+                        let badge = ChargePresetBadge.selected(preset.color)
                         Image(systemName: preset.symbol)
                             .font(DS.Font.presetBadge)
-                            .foregroundStyle(selected ? Color.white : preset.color)
+                            .foregroundStyle(selected ? badge.ink : ChargePresetBadge.unselectedIcon(preset.color, dark: colorScheme == .dark))
                             .frame(width: 20, height: 20)
-                            .background(selected ? AnyShapeStyle(LinearGradient(colors: [preset.color, Hue.deep(preset.color)], startPoint: .top, endPoint: .bottom))
+                            .background(selected ? AnyShapeStyle(LinearGradient(colors: [badge.fill, Hue.deep(badge.fill)], startPoint: .top, endPoint: .bottom))
                                                  : AnyShapeStyle(preset.color.opacity(0.16)), in: Circle())
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: DS.Space.none) {

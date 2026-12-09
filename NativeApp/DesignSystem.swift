@@ -310,6 +310,17 @@ enum Contrast {
         return ratio(.white, background) > ratio(.black, background) ? .white : .black
     }
 
+    /// The black-overlay alpha needed over `fill` for white text to reach `minimum`. The inline
+    /// battery-bar value sits on a scrimmed capsule over the liquid fill; a fixed alpha failed
+    /// 4.5:1 on amber/orange fills, so the scrim deepens only as far as the fill requires.
+    static func scrimAlpha(on fill: RGB, minimum: Double = text) -> Double {
+        for step in 0...90 {
+            let t = Double(step) / 100
+            if ratio(.white, fill.mixed(with: .black, t)) >= minimum { return max(0.36, t) }
+        }
+        return 1
+    }
+
     /// A solid fill and the ink to draw on it (white where it can be, else near-black), with the
     /// fill darkened only as far as needed. `maxDarken` caps how far the hue may move before
     /// switching to dark ink, so amber stays amber instead of turning brown.

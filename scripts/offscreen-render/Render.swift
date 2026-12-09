@@ -140,6 +140,62 @@ final class ReadOnlyHelper: ChargingBackend {
         }
 
 
+        // Focused before/after evidence for the Enhancements consistency and accessibility pass.
+        // One contact sheet per theme/type-size: preset buttons, battery bars in every mode,
+        // level bars, charge rings, the health gauge and the active-mode chips, all drawn from
+        // the same deterministic fixture. `animate: false` keeps every frame identical.
+        if only == ["enhancements"] {
+            for theme in ["light", "dark"] {
+                model.state.preferences.theme = theme
+                let dark = theme == "dark"
+                for (suffix, typeSize, height) in [("", DynamicTypeSize.large, CGFloat(1050)), ("-a11y", DynamicTypeSize.accessibility5, CGFloat(1700))] as [(String, DynamicTypeSize, CGFloat)] {
+                    await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                        VStack(alignment: .leading, spacing: 18) {
+                            Group {
+                                Text("Charge presets — 80% selected").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                ChargePresetBar(model: model, apply: { _ in })
+                            }
+                            Group {
+                                Text("Battery bars — charging 64%, holding 80%, discharging 45%, no reading").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                AnimatedBatteryBar(percent: 64, limit: 80, sailingLower: 75, mode: .charging, color: model.accentColor, animate: false, height: 22, compact: false)
+                                AnimatedBatteryBar(percent: 80, limit: 80, sailingLower: 75, mode: .holding, color: model.accentColor, animate: false, height: 22, compact: false)
+                                AnimatedBatteryBar(percent: 45, limit: 80, mode: .discharging, color: model.accentColor, animate: false, height: 22, compact: false)
+                                AnimatedBatteryBar(percent: 0, limit: 80, mode: .holding, color: model.accentColor, animate: false, height: 22, compact: false, available: false, powerSourceKnown: false)
+                                AnimatedBatteryBar(percent: 64, limit: 80, sailingLower: 75, mode: .charging, color: model.accentColor, animate: false, height: PopoverLayout.meterRowHeight, compact: true)
+                            }
+                            Group {
+                                Text("Level bars — measured and unknown").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                LevelBar(fraction: 0.72, marker: 0.8, color: model.accentColor, label: "fixture")
+                                LevelBar(fraction: 0, color: model.accentColor, label: "fixture unknown", unknown: true)
+                            }
+                            Group {
+                                Text("Charge rings — hero and compact").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                HStack(spacing: 24) {
+                                    ChargeRing(model: model, size: 116, tint: model.stateHue)
+                                    ChargeRing(model: model)
+                                }
+                            }
+                            Group {
+                                Text("Health gauge").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                BatteryHealthGauge(model: model)
+                            }
+                            Group {
+                                Text("Active modes").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                ActiveModesStrip(model: model)
+                            }
+                        }
+                        .padding(20)
+                        .frame(width: 560)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .dynamicTypeSize(typeSize)
+                    }, size: CGSize(width: 600, height: height), dark: dark,
+                                to: out.appendingPathComponent("\(theme)-enhancements\(suffix).png"))
+                }
+            }
+            print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
+            exit(0)
+        }
+
         // Menu-bar variant review. These are not full-screen or real status-item captures: the
         // sheet uses the same images, font, spacing and attributed-title assembly as the live item,
         // then clips that content inside simulated trailing widths. That makes narrow-menu and

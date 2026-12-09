@@ -75,6 +75,52 @@ func contrastProperties() {
     print("Contrast minimums: " + summary)
 }
 
+/// Enhancements contrast contracts: the exact production badge/scrim/bar colour logic,
+/// not a parallel copy. Numbers before the item-12 pass: selected preset badge white-on-fill
+/// 1.74–2.32:1 at the gradient top, unselected hue-on-tint 1.58–2.72:1 in light mode, battery
+/// inline white on amber scrim 4.09:1, level-bar fill 1.48–2.64:1 on light cards.
+func enhancementContrastChecks() {
+    typealias RGB = Contrast.RGB
+    for preset in ChargePreset.allCases {
+        let badge = ChargePresetBadge.selected(preset.color)
+        let top = RGB(badge.fill), bottom = RGB(Hue.deep(badge.fill)), ink = RGB(badge.ink)
+        expect(Contrast.ratio(ink, top) >= Contrast.graphic - 0.005 && Contrast.ratio(ink, bottom) >= Contrast.graphic - 0.005,
+               "preset \(preset.target)% selected badge: ink reads at both gradient stops")
+        for dark in [false, true] {
+            let tint = RGB(preset.color).over(Contrast.card(dark: dark), alpha: 0.16)
+            let icon = RGB(ChargePresetBadge.unselectedIcon(preset.color, dark: dark))
+            expect(Contrast.ratio(icon, tint) >= Contrast.graphic - 0.005,
+                   "preset \(preset.target)% unselected badge: icon reads on its tint (dark \(dark))")
+        }
+    }
+    // The battery-bar inline value is small bold text over the liquid fill: the adaptive scrim
+    // must put white at 4.5:1 for the real fills and for arbitrary user accents.
+    for fill in [Hue.power, Hue.charge, Hue.adapter, .orange, .yellow, .green] {
+        let alpha = Contrast.scrimAlpha(on: RGB(fill))
+        let scrimmed = RGB(fill).mixed(with: .black, alpha)
+        expect(Contrast.ratio(.white, scrimmed) >= Contrast.text - 0.005,
+               "battery bar scrim: white inline text reaches 4.5:1 over fill")
+    }
+    var rng = SplitMix64(state: 0xBAA7E31)
+    for trial in 0..<500 {
+        let fill = RGB(r: rng.double(), g: rng.double(), b: rng.double())
+        let alpha = Contrast.scrimAlpha(on: fill)
+        let scrimmed = fill.mixed(with: .black, alpha)
+        expect(Contrast.ratio(.white, scrimmed) >= Contrast.text - 0.005,
+               "battery bar scrim fuzz \(trial): arbitrary fill reaches 4.5:1")
+    }
+    // LevelBar uses Contrast.readable at full opacity: pin the light-card worst accents the
+    // energy rows can carry.
+    for color in [Color(red: 0.54, green: 0.85, blue: 0.61), .cyan, .orange, .purple, .yellow] {
+        for dark in [false, true] {
+            let card = Contrast.card(dark: dark)
+            let fill = Contrast.readable(RGB(color), on: card, minimum: Contrast.graphic, dark: dark)
+            expect(Contrast.ratio(fill, card) >= Contrast.graphic - 0.005,
+                   "level bar fill reads against the card (dark \(dark))")
+        }
+    }
+}
+
 func chartAccessibilitySummaryChecks() {
     let t0 = Date(timeIntervalSinceReferenceDate: 786_000_000)
     let empty = TelemetryChart.accessibilitySummary(segments: [], title: "Battery Level")
