@@ -67,7 +67,7 @@ struct InsightsPage: View {
     @Environment(\.colorScheme) private var colorScheme
     private static let sessionBadgeSize: CGFloat = 18
     private static let sessionSeparatorLeading = sessionBadgeSize + DS.Space.s
-    @State private var deadline = Date().addingTimeInterval(8 * 3600)
+    @State private var deadline: Date
     @State private var exportRange: TelemetryExportRange = .day
     @State private var exportMessage = ""
 
@@ -75,6 +75,7 @@ struct InsightsPage: View {
         self.model = model
         self.history = model.telemetry
         self.daily = model.dailyStats
+        self._deadline = State(initialValue: model.now().addingTimeInterval(8 * 3600))
     }
 
     var body: some View {
@@ -90,7 +91,7 @@ struct InsightsPage: View {
 
     private var exposureCard: some View {
         CareCard(title: AppText.Insights.chargingToday, symbol: "bolt.horizontal") {
-            let now = Date()
+            let now = model.now()
             let exposure = InsightsMath.exposure(history.points, limit: chargeLimit, now: now)
             if let exposure {
                 let recorded = exposure.recordedHours
@@ -165,7 +166,7 @@ struct InsightsPage: View {
             } else {
                 EmptyState(symbol: "chart.line.uptrend.xyaxis", message: AppText.Insights.waitingForASecondMeasuredCapacityDay, hint: AppText.Insights.partialReadingsStayBlankAndAreNever)
             }
-            let capacity = InsightsMath.capacityTrend(entries, now: Date())
+            let capacity = InsightsMath.capacityTrend(entries, now: model.now())
             if let date = capacity.dateAt80Percent {
                 Text(AppText.Insights.capacityDecline(mAhPerDay: capacity.mAhPerDay, date: date)).font(.caption).foregroundStyle(.secondary)
             } else if let reason = capacity.reason {
@@ -176,7 +177,7 @@ struct InsightsPage: View {
                     Text(reason + " " + capacityDetail(entries)).font(.caption).foregroundStyle(.secondary)
                 }
             }
-            let cycles = InsightsMath.cycleTrend(entries, now: Date())
+            let cycles = InsightsMath.cycleTrend(entries, now: model.now())
             let latestCycles = entries.last(where: { $0.measuredCycles != nil })?.measuredCycles
             if let date = cycles.dateNextHundred {
                 Text(AppText.Insights.cyclesMilestone(latestCycles: latestCycles ?? 0, ratePerDay: cycles.cyclesPerDay, date: date)).font(.caption).foregroundStyle(.secondary)
@@ -213,8 +214,8 @@ struct InsightsPage: View {
 
     private var plannerCard: some View {
         CareCard(title: AppText.Insights.chargeBefore, symbol: "alarm") {
-            DatePicker(AppText.Insights.beFullyChargedBy, selection: $deadline, in: Date()...Date().addingTimeInterval(48 * 3600))
-            let rate = InsightsMath.measuredChargeRate(history.points, capacity: model.battery.capacity, voltage: model.battery.voltage, window: 3 * 3600, now: Date())
+            DatePicker(AppText.Insights.beFullyChargedBy, selection: $deadline, in: model.now()...model.now().addingTimeInterval(48 * 3600))
+            let rate = InsightsMath.measuredChargeRate(history.points, capacity: model.battery.capacity, voltage: model.battery.voltage, window: 3 * 3600, now: model.now())
             let plan = InsightsMath.chargePlan(currentPercent: Double(model.battery.percent), target: 100, by: deadline, ratePercentPerHour: rate)
             if model.battery.percent >= 99 {
                 EmptyState(symbol: "checkmark.circle", message: AppText.Insights.theBatteryIsAlreadyFullyCharged)
@@ -246,7 +247,7 @@ struct InsightsPage: View {
 
     private var exportCard: some View {
         TelemetryExportCard(points: history.points, dailyEntries: daily.entries, range: $exportRange,
-                            previewNow: Date(), message: exportMessage,
+                            previewNow: model.now(), message: exportMessage,
                             onExportTelemetry: { exportTelemetry(range: $0) },
                             onExportDaily: { exportDaily() })
     }
@@ -254,7 +255,7 @@ struct InsightsPage: View {
     /// Capture the clock once, select the raw samples once, and never open the Save panel for an
     /// empty range. CSV is rendered only after the user confirms a destination.
     private func exportTelemetry(range: TelemetryExportRange) {
-        let now = Date()
+        let now = model.now()
         let selection = InsightsMath.telemetryExportSelection(history.points, range: range, now: now)
         guard !selection.isEmpty else {
             exportMessage = InsightsMath.telemetryExportMessage(.empty(range))

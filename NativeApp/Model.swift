@@ -96,7 +96,7 @@ import ServiceManagement
     private var powerSourceMonitor: PowerSourceMonitor?
     /// Chip power breakdown for Power Flow; sampled only while that widget can be seen.
     @Published var socPower: SoCPower?
-    let socSampler = SoCPowerSampler()
+    let socSampler: SoCPowerSampler
     var socSampling = false
     var lastSoCPowerSampleUptime: TimeInterval?
     /// The cap macOS itself enforces (Charge Limit / Optimized Battery Charging), if any.
@@ -163,8 +163,8 @@ import ServiceManagement
     /// directly, which still joins the shared flight and performs the one post-transition follow-up.
     /// User-visible safe retry. It is the same read-only path used by the menu bar timer and
     /// performs no helper RPC at all, so it cannot change charge limits or hardware state.
-    init(backend: ChargingBackend = LiveBackend(), store: StateStore = .standard, startPolling: Bool = true, expectedHelperRelease: String? = nil, batteryReader: @escaping @Sendable () async -> BatterySnapshot = { BatterySnapshot.read() }, now: @escaping () -> Date = { Date() }, dailyStats: DailyStatsStore? = nil, monotonicNow: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
-        self.backend = backend; self.store = store; self.batteryReader = batteryReader; self.now = now; self.monotonicNow = monotonicNow
+    init(backend: ChargingBackend = LiveBackend(), store: StateStore = .standard, startPolling: Bool = true, expectedHelperRelease: String? = nil, batteryReader: @escaping @Sendable () async -> BatterySnapshot = { BatterySnapshot.read() }, now: @escaping () -> Date = { Date() }, dailyStats: DailyStatsStore? = nil, monotonicNow: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }, socSampler: SoCPowerSampler = SoCPowerSampler()) {
+        self.backend = backend; self.store = store; self.batteryReader = batteryReader; self.now = now; self.monotonicNow = monotonicNow; self.socSampler = socSampler
         self.dailyStats = dailyStats ?? DailyStatsStore()
         self.expectedHelperRelease = expectedHelperRelease ?? Bundle.main.url(forResource: "chargegarden-helper-version", withExtension: "txt")
             .flatMap { try? String(contentsOf: $0, encoding: .utf8) }?

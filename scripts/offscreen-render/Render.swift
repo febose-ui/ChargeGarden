@@ -59,7 +59,8 @@ final class ReadOnlyHelper: ChargingBackend {
         let fixed = reading
         let helper = ReadOnlyHelper()
         let model = BatteryModel(backend: helper, store: StateStore(url: temp.appendingPathComponent("state.json")), startPolling: false, expectedHelperRelease: helper.bundled,
-                                 batteryReader: { fixed }, now: { now }, dailyStats: DailyStatsStore(url: temp.appendingPathComponent("daily.json")))
+                                 batteryReader: { fixed }, now: { now }, dailyStats: DailyStatsStore(url: temp.appendingPathComponent("daily.json")),
+                                 socSampler: FixtureSoCSampler())
         model.state.preferences.onboardingCompleted = true
         model.state.preferences.restoreWindowLayout = false
         await model.refresh()
@@ -187,7 +188,9 @@ final class ReadOnlyHelper: ChargingBackend {
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.contentView = host; window.orderBack(nil)
         host.layoutSubtreeIfNeeded()
-        try? await Task.sleep(nanoseconds: 600_000_000)
+        // Enter animations (the health gauge fill spring, response 0.45 s) must fully settle
+        // before the capture, or the frame catches a load-dependent mid-animation position.
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
         host.layoutSubtreeIfNeeded()
         if let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height), bitsPerSample: 8, samplesPerPixel: 4,
                                       hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) {
@@ -195,5 +198,13 @@ final class ReadOnlyHelper: ChargingBackend {
             try? rep.representation(using: .png, properties: [:])?.write(to: url)
         }
         window.orderOut(nil)
+    }
+}
+
+/// Deterministic stand-in for the IOReport sampler: offscreen renders must not read the host's
+/// live silicon power counters, or the power-flow strip changes between identical runs.
+private final class FixtureSoCSampler: SoCPowerSampler {
+    override func sample(now: Date = Date()) -> SoCPower? {
+        SoCPower(cpu: 2.4, gpu: 0.7, neuralEngine: 0, memory: 0.9, display: 0.4, media: 0.1, other: 0.3)
     }
 }
