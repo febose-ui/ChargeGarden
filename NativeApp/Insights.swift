@@ -4,59 +4,6 @@ import SwiftUI
 import UniformTypeIdentifiers
 // MARK: - Export card
 
-struct TelemetryExportCard: View {
-    var points: [TelemetryPoint]
-    var dailyEntries: [DailyStat]
-    @Binding var range: TelemetryExportRange
-    /// Captured once per render for the preview only; the export itself captures its own clock
-    /// when the button is pressed.
-    var previewNow: Date = Date()
-    var message: String = ""
-    var onExportTelemetry: (TelemetryExportRange) -> Void = { _ in }
-    var onExportDaily: () -> Void = {}
-
-    private var preview: TelemetryExportSelection {
-        InsightsMath.telemetryExportSelection(points, range: range, now: previewNow)
-    }
-
-    var body: some View {
-        CareCard(title: AppText.Insights.export, symbol: "square.and.arrow.up") {
-            Text(AppText.Insights.yourRecordedDataAsPlainCsv).font(.caption).foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 8) {
-                Text(AppText.Insights.telemetry).font(.subheadline.weight(.semibold))
-                Picker(AppText.Insights.telemetryRange, selection: $range) {
-                    ForEach(TelemetryExportRange.allCases) { option in
-                        Text(option.shortTitle).tag(option)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .accessibilityLabel(TelemetryExportCopy.pickerLabel)
-                .accessibilityValue(range.title)
-                .accessibilityHint(TelemetryExportCopy.pickerHint)
-                let preview = preview
-                if preview.isEmpty {
-                    Text(TelemetryExportCopy.empty(range: range)).font(.caption).foregroundStyle(.secondary)
-                } else {
-                    Text(TelemetryExportCopy.preview(count: preview.points.count, range: range)).font(.caption).foregroundStyle(.secondary)
-                }
-                Button(AppText.Insights.exportTelemetry) { onExportTelemetry(range) }
-                    .accessibilityHint(TelemetryExportCopy.exportHint)
-            }
-            if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.secondary) }
-            Divider()
-            VStack(alignment: .leading, spacing: 6) {
-                Text(AppText.Insights.dailyHistory).font(.subheadline.weight(.semibold))
-                Text(AppText.Insights.oneRowPerDayIndependentOfThe).font(.caption).foregroundStyle(.secondary)
-                Text(TelemetryExportCopy.dailyCount(dailyEntries)).font(.caption).foregroundStyle(.secondary)
-                Button(AppText.Insights.exportDailyHistory) { onExportDaily() }
-                    .accessibilityHint(TelemetryExportCopy.dailyHint)
-            }
-        }
-    }
-}
-
-// MARK: - Insights page
-
 struct InsightsPage: View {
     @ObservedObject var model: BatteryModel
     // The cards read recorded history, not live battery fields: observe the stores directly

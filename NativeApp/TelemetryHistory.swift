@@ -1,0 +1,230 @@
+import Foundation
+import AppKit
+import CoreAudio
+import IOKit
+
+@MainActor final class TelemetryHistory: ObservableObject {
+    /// The slowest spacing the writer itself leaves between adjacent stored samples: background
+    /// polling runs once a minute and history older than an hour is compacted to one point per
+    /// minute. Visible sampling is faster. A much longer raw interval is a recording gap (the Mac
+    /// slept or sampling stopped), not a sampling cadence.
+    static let storedSampleSpacing: TimeInterval = 60
+    /// Not @Published: graphs are only told about new samples while they are on screen.
+    var points: [TelemetryPoint] = [] {
+        willSet { if publishesChanges { objectWillChange.send() } else { changedWhileHidden = true } }
+        didSet { contentRevision += 1 }
+    }
+    /// Monotonic mutation count for memoized derived presentation. Unlike count+last-time it
+    /// changes for compaction, restoration prepends and same-shape rewrites, so no stale chart
+    /// series can survive any history edit.
+    private(set) var contentRevision = 0
+    private var changedWhileHidden = false
+    var publishesChanges = true { didSet { if publishesChanges && !oldValue && changedWhileHidden { changedWhileHidden = false; objectWillChange.send() } } }
+    private let file: URL
+    private var lastSave = Date()
+    private var lastPrune = Date.distantPast
+    var dirty = false
+    private var saveRevision = 0
+    private static let writer = DispatchQueue(label: "local.chargegarden.telemetry-writer", qos: .background)
+    init(file: URL? = nil) {
+        self.file = file ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ChargeGarden/telemetry.json")
+        // Decode and compact the saved day of history off the main thread so launch stays lean.
+        let file = self.file
+        Task.detached(priority: .utility) {
+            guard let data = try? Data(contentsOf: file) else { return }
+            let compacted = Self.savedPoints(from: data, now: Date())
+            await MainActor.run { [weak self, compacted] in
+                guard let self, !compacted.isEmpty else { return }
+                // Keep samples taken while loading; only prepend older saved ones.
+                let firstLive = self.points.first?.time ?? .distantFuture
+                self.points = compacted.filter { $0.time < firstLive } + self.points
+            }
+        }
+    }
+    /// Decodes and bounds persisted history. A crash can only leave the old atomic file or a
+    /// truncated new one; for the truncated case, keep every complete row before the damaged
+    /// tail instead of discarding a whole day. Corruption inside an earlier row still fails the
+    /// file honestly because guessing object boundaries there could resurrect malformed data.
+    nonisolated static func savedPoints(from data: Data, now: Date) -> [TelemetryPoint] {
+        let decoder = JSONDecoder()
+        let saved = (try? decoder.decode([TelemetryPoint].self, from: data)) ?? repairedTail(data).flatMap { try? decoder.decode([TelemetryPoint].self, from: $0) } ?? []
+        let cutoff = now.addingTimeInterval(-86400)
+        let compactCutoff = now.addingTimeInterval(-3600)
+        let sorted = saved.filter { $0.time > cutoff }.sorted { $0.time < $1.time }
+        var recent: [TelemetryPoint] = []
+        recent.reserveCapacity(min(sorted.count, 2200))
+        for point in sorted {
+            if point.time >= compactCutoff || recent.last.map({ point.time.timeIntervalSince($0.time) >= 60 }) ?? true { recent.append(point) }
+        }
+        return recent
+    }
+    /// Removes incomplete final JSON objects and closes the array. Only the tail is repaired:
+    /// the scanner tracks strings, escapes and object depth, so a brace inside a string can never
+    /// be mistaken for the end of a row while damage in the middle is still not guessed.
+    nonisolated static func repairedTail(_ data: Data) -> Data? {
+        // Do not reject a trailing `]` here: truncating after a row's inner array (for example
+        // the daily record's `measured` list) also leaves that character, and the outer array is
+        // still incomplete. Valid arrays are decoded before repair is attempted anyway.
+        guard let text = String(data: data, encoding: .utf8), text.first == "[" else { return nil }
+        var inString = false
+        var escaped = false
+        var objectDepth = 0
+        var lastCompleteRowEnd: String.Index?
+        for index in text.indices {
+            let character = text[index]
+            if inString {
+                if escaped {
+                    escaped = false
+                } else if character == "\\" {
+                    escaped = true
+                } else if character == "\"" {
+                    inString = false
+                }
+                continue
+            }
+            if character == "\"" {
+                inString = true
+            } else if character == "{" {
+                objectDepth += 1
+            } else if character == "}" {
+                objectDepth -= 1
+                if objectDepth == 0 { lastCompleteRowEnd = index }
+                if objectDepth < 0 { return nil }
+            }
+        }
+        guard let close = lastCompleteRowEnd else { return nil }
+        var repaired = String(text[...close])
+        while repaired.last?.isWhitespace == true { repaired.removeLast() }
+        if repaired.last == "," { repaired.removeLast() }
+        return Data((repaired + "]").utf8)
+    }
+    /// Thins history older than `date` to one point per `spacing` seconds: the last hour keeps full
+    /// detail, the rest of the day keeps ~1,400 points instead of up to 8,600.
+    func compact(before date: Date, spacing: TimeInterval) {
+        let end = firstIndex(atOrAfter: date)
+        guard end > 1 else { return }
+        var kept: [TelemetryPoint] = []; kept.reserveCapacity(end)
+        for point in points[..<end] where kept.last.map({ point.time.timeIntervalSince($0.time) >= spacing }) ?? true { kept.append(point) }
+        guard kept.count < end else { return }
+        points.replaceSubrange(..<end, with: kept)
+    }
+    /// Binary search: index of the first point at or after `date` (points are time-ordered).
+    func firstIndex(atOrAfter date: Date) -> Int {
+        var low = 0, high = points.count
+        while low < high { let mid = (low + high) / 2; if points[mid].time < date { low = mid + 1 } else { high = mid } }
+        return low
+    }
+    /// Binary search: index of the first point after `date` (points are time-ordered). Used to
+    /// close the averaging window at the caller's clock instead of including future timestamps.
+    func firstIndex(after date: Date) -> Int {
+        var low = 0, high = points.count
+        while low < high { let mid = (low + high) / 2; if points[mid].time <= date { low = mid + 1 } else { high = mid } }
+        return low
+    }
+    func append(_ snapshot: BatterySnapshot, minimumSpacing: TimeInterval = 5) {
+        let now = Date()
+        guard snapshot.available, points.last.map({ now.timeIntervalSince($0.time) >= minimumSpacing }) ?? true else { return }
+        // A level-only sample is available but has no health operands or CycleCount. Store that
+        // as absence, not the model's 0 defaults: a zero would plot a false 0% health or
+        // 0-cycle dip. A CycleCount IOKit actually reported as 0 is kept as a real zero.
+        // The explicit flags keep that distinction; the encoder still writes the old numeric
+        // health key so a previous build can decode the file (see TelemetryPoint's extension).
+        points.append(.init(percent: Double(snapshot.percent), temperature: snapshot.temperature, batteryWatts: snapshot.watts, systemWatts: snapshot.systemWatts,
+                            health: snapshot.healthAvailable ? Double(snapshot.maximumHealth) : nil,
+                            cycles: snapshot.cycleCountReported ? snapshot.cycles : nil,
+                            healthAvailable: snapshot.healthAvailable, cyclesAvailable: snapshot.cycleCountReported,
+                            plugged: snapshot.plugged))
+        dirty = true; saveRevision += 1
+        // Points are time-ordered: drop expired ones from the front once a minute instead of
+        // filtering the whole day on every sample.
+        if now.timeIntervalSince(lastPrune) >= 60 {
+            lastPrune = now
+            let cutoff = now.addingTimeInterval(-86400)
+            if let first = points.firstIndex(where: { $0.time > cutoff }), first > 0 { points.removeFirst(first) }
+            compact(before: now.addingTimeInterval(-3600), spacing: Self.storedSampleSpacing)
+        }
+        // Persist every 10 minutes (and on sleep/quit) rather than rewriting the file each minute.
+        if now.timeIntervalSince(lastSave) >= 600 { save() }
+    }
+    func save() {
+        guard dirty else { return }
+        let snapshot = points, file = file, revision = saveRevision
+        // Throttle from the attempt, not the success: a failing disk (or a sample landing while
+        // the write runs) would otherwise re-encode and rewrite the whole day on every sample.
+        // A failed batch stays dirty and is retried at the next interval, sleep or quit.
+        lastSave = Date()
+        Self.writer.async {
+            guard let data = try? JSONEncoder().encode(snapshot) else { return }
+            do {
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: file, options: .atomic)
+                // Only retire the dirty bit if nothing newer was appended while the write ran;
+                // a failed write leaves it set so the next save (or flush) retries the batch.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.saveRevision == revision else { return }
+                    self.dirty = false
+                }
+            } catch { /* Leave dirty set: no sample is lost to a transient I/O failure. */ }
+        }
+    }
+    /// Blocks until the pending history is written; used when the app quits. A failed write keeps
+    /// the data dirty so a later call can retry instead of silently dropping the batch.
+    func flush() {
+        guard dirty else { return }
+        let snapshot = points, file = file
+        var succeeded = false
+        Self.writer.sync {
+            guard let data = try? JSONEncoder().encode(snapshot) else { return }
+            do {
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: file, options: .atomic)
+                succeeded = true
+            } catch { /* Keep dirty so the next save retries. */ }
+        }
+        if succeeded { dirty = false; lastSave = Date() }
+    }
+    /// Battery-only runtime estimate (hours). "Current" uses the latest snapshot's own
+    /// percent/capacity/voltage; the averaging modes keep the existing window semantics and take
+    /// the state of charge from the newest sample inside that window. Timestamps after `now` are
+    /// outside the window, so a clock jump or a corrupt future row cannot contribute. Missing or
+    /// contradictory readings return an explicit unavailable case instead of a guessed rate.
+    func runtimeEstimate(snapshot: BatterySnapshot, averagingMinutes: Int, now: Date = Date()) -> BatteryRuntimeEstimate {
+        let basis: BatteryRuntimeEstimate.Basis = averagingMinutes == 0 ? .currentSnapshot : .average(minutes: averagingMinutes)
+        guard snapshot.available else { return .unavailable(.noBatteryReading, basis: basis) }
+        guard snapshot.capacity > 0, snapshot.voltage.isFinite, snapshot.voltage > 0 else {
+            return .unavailable(.incompleteBatteryReading, basis: basis)
+        }
+        let watts: Double
+        let percent: Double
+        if averagingMinutes == 0 {
+            guard (1...100).contains(snapshot.percent) else { return .unavailable(.noCurrentStateOfCharge, basis: basis) }
+            guard let current = snapshot.consumptionWatts else { return .unavailable(.noMeasuredConsumption, basis: basis) }
+            watts = current
+            percent = Double(snapshot.percent)
+        } else {
+            // An average needs readings inside the window and a state of charge from that same
+            // window; a stale point plus one current wattage would be a mislabelled "Current".
+            let start = firstIndex(atOrAfter: now.addingTimeInterval(-Double(averagingMinutes) * 60))
+            let end = firstIndex(after: now)
+            guard start < end else { return .unavailable(.noSamplesInWindow, basis: basis) }
+            let samples = points[start..<end]
+            let consumption = samples.compactMap(\.consumptionWatts)
+            guard !consumption.isEmpty else { return .unavailable(.noMeasuredConsumptionInWindow, basis: basis) }
+            guard let latest = samples.last, latest.percent.isFinite, (1...100).contains(latest.percent) else {
+                return .unavailable(.noStateOfChargeInWindow, basis: basis)
+            }
+            watts = consumption.reduce(0, +) / Double(consumption.count)
+            percent = latest.percent
+        }
+        let hours = Double(snapshot.capacity) / 1000 * snapshot.voltage * percent / 100 / watts
+        guard watts.isFinite, watts > MeasuredConsumption.minimumWatts, hours.isFinite, hours > 0 else {
+            return .unavailable(.noMeasuredConsumption, basis: basis)
+        }
+        return .hours(hours, basis: basis)
+    }
+}
+struct EnergyProcess: Decodable, Equatable {
+    var pid: Int32
+    var name: String
+    var impact: Double
+}
