@@ -9,6 +9,23 @@ struct SettingsSearchEntry: Identifiable, Equatable {
     let page: String
     var title: String { CopyText.tr(titleKey) }
     var detail: String { CopyText.tr(detailKey) }
+    var target: SettingsSearchTarget { SettingsSearchTarget(id: id, page: page) }
+}
+
+/// A pending exact-control jump. `anchor` is stable English-independent source identity, so the
+/// same target works after a live language change and never depends on translated view text.
+struct SettingsSearchTarget: Equatable {
+    let id: String
+    let page: String
+    var anchor: String { "settings-search-\(id)" }
+}
+
+extension View {
+    /// Marks the control a settings-search result should scroll to. Keep one logical control per
+    /// id on a page; ScrollViewReader resolves this stable id without using visual copy.
+    func settingsSearchAnchor(_ id: String) -> some View {
+        self.id("settings-search-\(id)")
+    }
 }
 
 enum SettingsSearchCatalog {
@@ -69,7 +86,7 @@ enum SettingsSearchCatalog {
 }
 
 /// Keyboard-reachable settings search in the sidebar. Return opens the best result; every row is
-/// also an ordinary focusable button. The jump target is the owning settings page.
+/// also an ordinary focusable button. The jump target is the exact annotated control on its page.
 struct SettingsSearchField: View {
     @ObservedObject var model: BatteryModel
     @State private var query = ""
@@ -108,6 +125,7 @@ struct SettingsSearchField: View {
 
     private func open(_ result: SettingsSearchEntry?) {
         guard let result else { return }
+        model.settingsSearchTarget = result.target
         model.selectedTab = result.page
         query = ""
     }

@@ -19,6 +19,7 @@ struct AutomationSettings: View {
                 Text(AppText.SettingsViews.runBatteryActionsAtATimeThat).font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button(AppText.SettingsViews.addTask) { editing = ScheduledTask() }
+                    .settingsSearchAnchor("schedules")
             }
             if model.state.schedules.isEmpty { EmptyState(symbol: "calendar.badge.clock", message: AppText.SettingsViews.noTasksYet, hint: AppText.SettingsViews.tryAWeekdayChargeTargetOrA) }
             VStack(spacing: 0) {
@@ -59,6 +60,7 @@ struct AutomationSettings: View {
         CareCard(title: AppText.SettingsViews.appleShortcutsAndUrlActions, symbol: "command") {
             Text(AppText.SettingsViews.chargegardenIncludesIndividualBatteryActionsPauseTop).font(.caption).foregroundStyle(.secondary)
             Picker(AppText.SettingsViews.action, selection: $shortcutAction) { ForEach(CareAction.allCases) { Text($0.title).tag($0) } }
+                .settingsSearchAnchor("shortcuts")
             if shortcutAction.needsTarget { Stepper(AppText.SettingsViews.targetPercent(shortcutTarget), value: $shortcutTarget, in: 20...100) }
             let link = AutomationRequest(action: shortcutAction, target: shortcutTarget).url.absoluteString
             Text(link)

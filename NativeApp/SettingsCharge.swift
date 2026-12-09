@@ -34,9 +34,11 @@ struct ChargeReferenceSettings: View {
             Toggle(AppText.ReferenceLayout.allowChargeLimitsBelow80, isOn: model.preference(\.allowBelow80))
             Text(AppText.ReferenceLayout.allowsLowerLimitsThatFurtherReduceCharge).font(.caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.automaticDischarge, isOn: Binding(get: { model.care?.automaticDischarge ?? false }, set: { value in Task { await model.changeCare(["automaticDischarge": value]) } })).disabled(!model.gardenReady || !model.capabilities.adapterControl || model.busy)
+                .settingsSearchAnchor("discharge")
             Text(AppText.ReferenceLayout.whenTheBatteryIsAboveYourLimit).font(.caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.sailingMode, isOn: Binding(get: { (model.config["lowerLimitDelta"] as? Int ?? 0) > 0 }, set: { value in Task { await model.setSailing(value ? sailing : 0) } }))
                 .disabled(!canEditSailing)
+                .settingsSearchAnchor("sailing")
             HStack {
                 Stepper(AppText.ReferenceLayout.sailingLevel(sailing), value: $sailing, in: 1...maximumSailing)
                 Button(AppText.Common.apply) { Task { await model.setSailing(sailing) } }
@@ -45,6 +47,7 @@ struct ChargeReferenceSettings: View {
             .disabled(!canEditSailing)
             Text(AppText.ReferenceLayout.sailingPausesMicroChargingUntilTheLower).font(.caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.heatProtection, isOn: Binding(get: { model.care?.heatEnabled ?? false }, set: { value in Task { await model.changeCare(["heatEnabled": value, "maxTemperature": maxTemperature]) } })).disabled(!model.gardenReady || !model.directControl || model.busy)
+                .settingsSearchAnchor("heat")
             Text(AppText.ReferenceLayout.pausesChargingWhenTheBatteryReachesYour).font(.caption).foregroundStyle(.secondary)
             HStack {
                 Stepper(AppText.ReferenceLayout.maximumTemperature(maxTemperature), value: $maxTemperature, in: 25...45)
@@ -56,6 +59,7 @@ struct ChargeReferenceSettings: View {
             .disabled(!model.gardenReady || model.busy)
         }
         CalibrationWidget(model: model)
+            .settingsSearchAnchor("calibration")
         CareCard(title: AppText.ReferenceLayout.afterMacosCalibration, symbol: "apple.logo") {
             Picker(AppText.ReferenceLayout.whenMacosFinishesChargingToFull, selection: Binding(get: { model.careValues["afterMacOSCalibration"] as? String ?? "discharge" }, set: { mode in Task { await model.changeCare(["afterMacOSCalibration": mode]) } })) {
                 Text(AppText.ReferenceLayout.dischargeToChargeLimit).tag("discharge"); Text(AppText.ReferenceLayout.continueCalibration).tag("continue")

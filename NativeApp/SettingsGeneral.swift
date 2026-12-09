@@ -14,6 +14,7 @@ struct MenuBarSettings: View {
             Picker(AppText.ReferenceLayout.style, selection: model.preference(\.iconStyle)) {
                 Text(AppText.ReferenceLayout.liveStatus).tag("status"); Text(AppText.ReferenceLayout.chargegardenLeaf).tag("leaf"); Text(AppText.ReferenceLayout.battery).tag("battery"); Text(AppText.ReferenceLayout.batteryColoured).tag("colored"); Text(AppText.ReferenceLayout.donTShow).tag("none")
             }
+            .settingsSearchAnchor("menubar")
             Text(AppText.ReferenceLayout.liveStatusShowsWhatTheMacIs).font(.caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.showPercentage, isOn: Binding(get: { model.state.preferences.menuItems.contains("percentage") }, set: { on in model.customize { p in p.menuItems.removeAll { $0 == "percentage" }; if on { p.menuItems.insert("percentage", at: 0) } } }))
             Toggle(AppText.ReferenceLayout.lowPowerModeTint, isOn: model.preference(\.lowPowerTint))
@@ -87,6 +88,7 @@ struct WidgetSettings: View {
     var body: some View {
         CareCard(title: AppText.ReferenceLayout.menuBarPopover, symbol: "rectangle.3.group") {
             Button(AppText.ReferenceLayout.openInEditMode) { model.popoverEditing = true; NotificationCenter.default.post(name: .chargeGardenShowPopover, object: nil) }
+                .settingsSearchAnchor("popover")
             Text(AppText.ReferenceLayout.youCanAlsoPressAndHoldThe).font(.caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.showPercentage, isOn: model.preference(\.popoverShowPercentage))
             Text(AppText.ReferenceLayout.showsTheLargeChargePercentageInThe).font(.caption).foregroundStyle(.secondary)
@@ -115,12 +117,14 @@ struct AppearanceSettings: View {
     var body: some View {
         CareCard(title: AppText.ReferenceLayout.appearance, symbol: "paintpalette") {
             Toggle(AppText.ReferenceLayout.showDockIcon, isOn: model.preference(\.showDockIcon))
+                .settingsSearchAnchor("appearance")
             Text(AppText.ReferenceLayout.keepsChargegardenVisibleInTheDockWhile).font(.caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.reduceTransparency, isOn: model.preference(\.reduceTransparency))
             Text(AppText.ReferenceLayout.usesMoreSolidWindowAndSidebarBackgrounds).font(.caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.restoreWindowLayoutOnRelaunch, isOn: model.preference(\.restoreWindowLayout))
             Text(AppText.ReferenceLayout.reopensTheDashboardAtItsPreviousSize).font(.caption).foregroundStyle(.secondary)
             Picker(AppText.ReferenceLayout.language, selection: model.preference(\.copyLanguage)) { Text(AppText.ReferenceLayout.system).tag("system"); Text(AppText.ReferenceLayout.englishLanguage).tag("english"); Text(AppText.ReferenceLayout.portuguesePortugal).tag("portuguese") }
+                .settingsSearchAnchor("language")
             Picker(AppText.ReferenceLayout.appearanceMode, selection: model.preference(\.theme)) { Text(AppText.ReferenceLayout.system).tag("system"); Text(AppText.ReferenceLayout.light).tag("light"); Text(AppText.ReferenceLayout.dark).tag("dark") }
             Picker(AppText.ReferenceLayout.accentColor, selection: model.preference(\.accent)) { Text(AppText.ReferenceLayout.blue).tag("blue"); Text(AppText.ReferenceLayout.green).tag("green"); Text(AppText.ReferenceLayout.orange).tag("orange"); Text(AppText.ReferenceLayout.purple).tag("purple") }
         }
@@ -146,6 +150,7 @@ struct GeneralSettings: View {
     var body: some View {
         CareCard(title: AppText.ReferenceLayout.startupUpdates, symbol: "gearshape") {
             Toggle(AppText.ReferenceLayout.launchAtLogin, isOn: Binding(get: { model.loginEnabled }, set: { model.toggleLogin($0) }))
+                .settingsSearchAnchor("general")
             Text(AppText.ReferenceLayout.startsChargegardenAutomaticallyWhenYouLogIn).font(.caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.applyMyLimitOnUserSwitching, isOn: model.preference(\.perUserLimits))
             Text(AppText.ReferenceLayout.keepsYourChargeLimitWhenAnotherUser).font(.caption).foregroundStyle(.secondary)
@@ -156,6 +161,7 @@ struct GeneralSettings: View {
             Toggle(AppText.ReferenceLayout.showTemperaturesInFahrenheit, isOn: model.preference(\.temperatureFahrenheit))
             Text(AppText.ReferenceLayout.usesFahrenheitEverywhereTemperaturesAreShownExports).font(.caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.macOSNotifications, isOn: model.preference(\.systemNotifications))
+                .settingsSearchAnchor("notifications")
             Text(AppText.ReferenceLayout.tellsYouWhenAnActionIsnT).font(.caption).foregroundStyle(.secondary)
         }
         CareCard(title: AppText.ReferenceLayout.settingsBackup, symbol: "externaldrive") {

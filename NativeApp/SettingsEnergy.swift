@@ -9,6 +9,7 @@ struct AdvancedSleepSettings: View {
         CareCard(title: AppText.ReferenceLayout.sleepBehavior, symbol: "moon.zzz") {
             Toggle(AppText.ReferenceLayout.stopChargingWhenSleeping, isOn: Binding(get: { flag("disableChargingPreSleep") }, set: { on in Task { await model.backendSetting(["disable-charging-pre-sleep", on ? "enable" : "disable"]) } }))
                 .disabled(!model.ready || !model.capabilities.sleepHooks || model.busy)
+                .settingsSearchAnchor("sleep")
             Text(AppText.ReferenceLayout.chargingPausesRightBeforeTheMacSleeps).font(.caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.disableSleepUntilChargeLimit, isOn: Binding(get: { flag("preventSystemSleep") }, set: { on in Task { await model.backendSetting(["prevent-system-sleep", on ? "enable" : "disable"]) } }))
                 .disabled(!model.ready || !model.capabilities.sleepHooks || model.busy)

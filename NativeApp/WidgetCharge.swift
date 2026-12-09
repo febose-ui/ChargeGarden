@@ -202,6 +202,7 @@ struct ChargeWidget: View {
         .disabled(!model.canSetChargeLimit)
         .accessibilityLabel(AppText.WidgetCharge.chargeLimitSlider)
         .accessibilityValue(AppText.WidgetCharge.percentAccessibility(Int(value.wrappedValue)))
+        .settingsSearchAnchor("charge-limit")
     }
 
     private var targetControls: some View {
@@ -286,6 +287,7 @@ struct ChargeWidget: View {
             .buttonStyle(PillButtonStyle(color: toppingUp ? Hue.settings : Hue.charge, prominent: !toppingUp))
             .disabled(!model.canChangeChargeModes || (!toppingUp && !model.battery.physicalAdapter))
             .help(toppingUp ? AppText.WidgetCharge.restoreYourRegularChargeLimit : AppText.WidgetCharge.chargeTo100Once)
+            .settingsSearchAnchor("top-up")
         if discharging {
             Button {
                 commandError = nil

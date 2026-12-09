@@ -62,20 +62,24 @@ struct ReferenceAppView: View {
                     sidebar.frame(width: 220)
                     Divider()
                     VStack(spacing: 0) {
-                        ScrollView {
-                            page.padding(.horizontal, DS.Layout.pageHorizontal).padding(.top, DS.Layout.pageTop).padding(.bottom, DS.Layout.pageBottom)
-                                .frame(maxWidth: 1120, alignment: .topLeading)
-                                .frame(maxWidth: .infinity, alignment: .top)
-                        }
-                        .id(NavSection.canonical(model.selectedTab))
-                        .transition(Motion.Transition.page)
-                        .background(alignment: .top) {
+                        ScrollViewReader { proxy in
+                            ScrollView {
+                                page.padding(.horizontal, DS.Layout.pageHorizontal).padding(.top, DS.Layout.pageTop).padding(.bottom, DS.Layout.pageBottom)
+                                    .frame(maxWidth: 1120, alignment: .topLeading)
+                                    .frame(maxWidth: .infinity, alignment: .top)
+                                    .onAppear { scrollToSettingsTarget(proxy) }
+                                    .onChange(of: model.settingsSearchTarget) { _, _ in scrollToSettingsTarget(proxy) }
+                            }
+                            .id(NavSection.canonical(model.selectedTab))
+                            .transition(Motion.Transition.page)
+                            .background(alignment: .top) {
                             // A soft glow of the section's colour behind the page header.
                             LinearGradient(colors: [NavSection.section(for: model.selectedTab).color.opacity(0.13), .clear], startPoint: .top, endPoint: .bottom)
                                 .frame(height: 220)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
                                 .animation(reduceMotion ? nil : Motion.gentle, value: NavSection.section(for: model.selectedTab).id)
+                            }
                         }
                         statusFooter
                     }
@@ -118,7 +122,7 @@ struct ReferenceAppView: View {
     }
     func nav(_ section: NavSection) -> some View {
         let selected = NavSection.section(for: model.selectedTab).id == section.id
-        return Button { Motion.run(reduceMotion) { model.selectedTab = section.tabs[0].id } } label: {
+        return Button { Motion.run(reduceMotion) { model.settingsSearchTarget = nil; model.selectedTab = section.tabs[0].id } } label: {
             HStack(spacing: 10) {
                 SymbolTile(symbol: section.symbol, size: 24, color: section.color)
                 Text(section.title)
@@ -148,7 +152,7 @@ struct ReferenceAppView: View {
             if section.id != "dashboard" {
                 PageHeader(title: section.title, subtitle: section.subtitle, symbol: section.symbol, color: section.color) {
                     if section.tabs.count > 1 {
-                        Picker(AppText.Common.page, selection: Binding(get: { tab }, set: { value in Motion.run(reduceMotion) { model.selectedTab = value } })) {
+                        Picker(AppText.Common.page, selection: Binding(get: { tab }, set: { value in Motion.run(reduceMotion) { model.settingsSearchTarget = nil; model.selectedTab = value } })) {
                             ForEach(section.tabs, id: \.id) { Text($0.title).tag($0.id) }
                         }
                         .pickerStyle(.segmented)
@@ -171,7 +175,7 @@ struct ReferenceAppView: View {
             case "features": FeatureDirectory(model: model)
             case "charge": ChargeReferenceSettings(model: model)
             case "sleep": AdvancedSleepSettings(model: model)
-            case "energy": VStack(spacing: 20) { PowerModeWidget(model: model, forceExpanded: true); EnergyWidget(model: model); EnergyOptions(model: model) }
+            case "energy": VStack(spacing: 20) { PowerModeWidget(model: model, forceExpanded: true).settingsSearchAnchor("power-mode"); EnergyWidget(model: model); EnergyOptions(model: model) }
             case "schedule": AutomationSettings(model: model, section: "schedule")
             case "shortcuts": AutomationSettings(model: model, section: "shortcuts")
             case "menubar": MenuBarSettings(model: model)
@@ -183,6 +187,22 @@ struct ReferenceAppView: View {
             }
         }
     }
+
+    /// Scrolls to the exact control requested by settings search. The page scroll view is
+    /// recreated when the tab changes, so this runs both from the target change and from the new
+    /// page's first appearance; consuming the target makes later manual tab clicks unaffected.
+    private func scrollToSettingsTarget(_ proxy: ScrollViewProxy) {
+        guard let target = model.settingsSearchTarget, NavSection.canonical(model.selectedTab) == target.page else { return }
+        DispatchQueue.main.async {
+            if reduceMotion {
+                proxy.scrollTo(target.anchor, anchor: .center)
+            } else {
+                withAnimation(Motion.gentle) { proxy.scrollTo(target.anchor, anchor: .center) }
+            }
+            model.settingsSearchTarget = nil
+        }
+    }
+
     var statusFooter: some View {
         VStack(alignment: .leading, spacing: 6) {
             Divider().opacity(0.6)

@@ -93,6 +93,24 @@ import Foundation
     expect(SettingsSearchCatalog.search("temperatura").contains { $0.id == "heat" }, "settings search: Portuguese help text matches")
     expect(SettingsSearchCatalog.search("zzzz-not-a-setting").isEmpty, "settings search: no false positive")
 
+    // Exact-jump contract: every result names a real canonical settings page and has a stable
+    // source anchor on a control. This is deliberately a source/structure proof as well as a data
+    // test; a search row must never jump merely to the top of a multi-card page because someone
+    // forgot to annotate the control it describes.
+    let root = URL(fileURLWithPath: #file).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let native = root.appendingPathComponent("NativeApp")
+    let sourceText = (((try? FileManager.default.contentsOfDirectory(atPath: native.path)) ?? []).filter { $0.hasSuffix(".swift") }.compactMap {
+        try? String(contentsOf: native.appendingPathComponent($0), encoding: .utf8)
+    }).joined(separator: "\n")
+    expect(!sourceText.isEmpty, "settings search: production sources readable for anchor audit")
+    for entry in SettingsSearchCatalog.entries {
+        let target = entry.target
+        expect(target.id == entry.id && target.page == entry.page, "settings search: \(entry.id) target carries its entry identity")
+        expect(NavSection.all.contains { $0.tabs.contains { $0.id == target.page } }, "settings search: \(entry.id) target page exists")
+        expect(target.anchor == "settings-search-\(entry.id)", "settings search: \(entry.id) anchor is stable and language-independent")
+        expect(sourceText.contains(".settingsSearchAnchor(\"\(entry.id)\")"), "settings search: \(entry.id) has an exact control anchor")
+    }
+
     // Live switching: catalogues and helper-missing copy must not have captured English in a
     // static constant before the preference changed.
     CopyText.setPreference("english")

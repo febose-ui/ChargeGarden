@@ -138,6 +138,24 @@ final class ReadOnlyHelper: ChargingBackend {
             exit(0)
         }
 
+        // Focused evidence for settings search's exact-control jump. These are interaction-state
+        // captures, not part of the standard visual matrix: the target is set before hosting, the
+        // offscreen window is given time for ScrollViewReader to consume it, and the captured page
+        // should be scrolled so the requested control is centred rather than merely selected.
+        if only == ["searchjump"] {
+            model.state.preferences.theme = "light"
+            model.selectedTab = "charge"
+            model.settingsSearchTarget = SettingsSearchTarget(id: "calibration", page: "charge")
+            await write(ReferenceAppView(model: model), size: CGSize(width: 1000, height: 900), dark: false,
+                        to: out.appendingPathComponent("light-searchjump-calibration.png"))
+            model.selectedTab = "general"
+            model.settingsSearchTarget = SettingsSearchTarget(id: "notifications", page: "general")
+            await write(ReferenceAppView(model: model), size: CGSize(width: 1000, height: 900), dark: false,
+                        to: out.appendingPathComponent("light-searchjump-notifications.png"))
+            print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
+            exit(0)
+        }
+
         // Same file names and sizes as `ChargeGarden --snapshots`, but from synthetic data.
         if only == ["docs"] {
             for theme in ["light", "dark"] {

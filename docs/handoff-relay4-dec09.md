@@ -4,13 +4,13 @@ Worktree: `relay4-chargegarden-dec-32cea71502ab5c33`, branch `relay4/chargegarde
 
 ## Final gate evidence
 
-- `scripts/check-headless.sh`: **pass, 1,103,685 checks, 0 failures, 23 groups**; production compile typecheck passed. Baseline was 1,103,653 checks.
+- `scripts/check-headless.sh`: **pass, 1,103,750 checks, 0 failures, 23 groups**; production compile typecheck passed. Baseline was 1,103,653 checks.
 - `scripts/build-backend.sh`: **176 pass results, 0 failures**; all three 3-second fuzz smokes passed (`FuzzFileLoadAndReaders`, `FuzzParseControlMagSafeMode`, `FuzzParseEnergyProcesses`). Baseline documented 174 results.
 - Backend benchmark gate (`-benchtime=100x -benchmem`): maintain loop **29,316 ns/op, 7,700 B/op, 62 allocs/op**; garden save **51,005 ns/op, 2,940 B/op, 9 allocs/op**; unified telemetry encoding **3,050 ns/op, 469 B/op, 9 allocs/op**; loop recorder add **265.0 ns/op, 65 B/op, 0 allocs/op**. Before the write skip, the same garden benchmark on this machine was **691,833 ns/op, 2,780 B/op, 13 allocs/op**, so an unchanged save is about **13.6× faster** in that measurement (with the usual microbenchmark noise caveat).
 - `npm run check`: **pass**, 14 content/localisation/accessibility checks, 4 local asset checks and 8 HTTP route checks; page weights **67,228/67,243 bytes**.
-- `scripts/build-app.sh`: **pass**, built only `build/ChargeGarden.app`, extracted App Intents metadata and ad-hoc signed it. It did not install or open the app.
+- `scripts/build-app.sh`: an earlier relay4 build passed and produced only `build/ChargeGarden.app`, extracting App Intents metadata and ad-hoc signing it without installing or opening the app. A post-localisation rebuild later timed out before output, so the current bundle must be rebuilt in the final gate before it is treated as fresh evidence.
 - `scripts/bench-headless.sh`: **pass**. Selected final numbers: week chart derivation 0.0055–0.0057 ms for level/power/temperature, 0.6422 ms health, 0.7376 ms cycles; 8,640-point compaction 0.6126 ms; derived-series cache hit 0.0002 ms; one-minute level/power/temperature week windows plot 241 points and health/cycles 240.
-- Offscreen renders under `docs/snapshots/relay4/`: 35 baseline images, 35 current system/English images, 35 Portuguese images, 35 pseudo-locale images and 14 helper-missing images. Every renderer run printed **helper writes attempted: 0 []**. Key reviewed screens: Insights health windows, Appearance language picker/settings search, Dashboard long text, and the helper-missing dashboard.
+- Offscreen renders under `docs/snapshots/relay4/`: 35 baseline images, 35 current system/English images, 35 Portuguese images, 35 pseudo-locale images, 14 helper-missing images and 2 exact-search-jump interaction images. Every renderer run printed **helper writes attempted: 0 []**. Key reviewed screens: Insights health windows, Appearance language picker/settings search, Dashboard long text, and the helper-missing dashboard.
 
 ## Backlog status
 
@@ -27,7 +27,7 @@ Worktree: `relay4-chargegarden-dec-32cea71502ab5c33`, branch `relay4/chargegarde
 11. **Not done — menu-bar variants.** No new narrow/notch render matrix beyond inherited coverage.
 12. **Not done — enhancements consistency pass.**
 13. **Done — battery health trend windows.** Insights now shows 30/90/365-day capacity-change tiles using measured daily capacity/design rows only. It reports capacity delta, measured-day count and insufficient/low/medium/high confidence. Harness cases cover empty, short, noisy, step-change and year-long histories. Renders: `docs/snapshots/relay4/english/light-page-insights.png` and Portuguese/pseudo equivalents.
-14. **Partly done — settings search.** The sidebar has a keyboard-reachable search field; ranking covers exact/prefix/help-text matches in both English and Portuguese and English queries still work while Portuguese is active. It currently jumps to the owning settings page, not necessarily scrolls to the exact control.
+14. **Done — settings search.** The sidebar has a keyboard-reachable search field; ranking covers exact/prefix/help-text matches in both English and Portuguese and English queries still work while Portuguese is active. Results now carry a language-independent `SettingsSearchTarget`; the window uses `ScrollViewReader` to centre the exact annotated control, clears pending jumps on manual navigation, and the harness proves every catalog entry has a real canonical page plus a source anchor. Offscreen interaction evidence: `docs/snapshots/relay4/searchjump/light-searchjump-calibration.png` (scrolled down to the calibration control) and `light-searchjump-notifications.png` (macOS notifications toggle centred), both with zero helper writes.
 15. **Done — backend structure.** `pkg/client/apis.go` split into power/telemetry/schedule files; large daemon tests split by behaviour with shared fixtures/helpers. Backend result count rose to 176 with no failures.
 16. **Done — backend speed/storage.** Benchmarks and fuzz smokes are permanent in `scripts/build-backend.sh`. Loop-recorder multi-year-equivalent growth is bounded. Garden state writes now skip the atomic replace when the file already contains exactly the same bytes, while still replacing hand-edited or partial content; helper binary and GPL source archive were rebuilt and committed together.
 17. **Not done — fourth accessibility pass.** Existing contrast/chart/focus-oriented checks passed, but no new hosted-view focus-order or reduce-motion/transparency/increased-contrast matrix was added.
@@ -57,7 +57,6 @@ Worktree: `relay4-chargegarden-dec-32cea71502ab5c33`, branch `relay4/chargegarde
 
 1. Finish localisation of dynamic model/status/readout/specification strings; the Portuguese render makes the remaining English visible.
 2. Split the still-oversized Swift files and then rerun the same headless/render gates.
-3. Make settings search scroll to the exact control rather than only selecting its page.
 4. Run `scripts/check-native.sh` deliberately when opened windows are acceptable; it was intentionally not run here.
 5. Perform the pending chart, menu-bar, enhancements, accessibility/focus-order and error-path passes.
 
