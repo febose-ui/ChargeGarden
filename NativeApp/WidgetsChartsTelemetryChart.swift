@@ -41,25 +41,31 @@ struct TelemetryChart: View, Equatable {
     /// Unit-aware text used only in the accessibility summary; closures are excluded from equality
     /// for the same reason as pointer mapping.
     var summaryValueText: (Double) -> String = { DisplayFormat.decimal($0, digits: 1) }
+    /// Unit-aware y-axis tick text, matching the headline units. Nil keeps bare numbers for kinds
+    /// whose unit word is too wide for a tick (cycles).
+    var axisTickText: ((Double) -> String)? = nil
     init(samples: [ChartSample], title: String, color: Color, band: ClosedRange<Double>? = nil,
          domain: ClosedRange<Date>? = nil, plotsIsolatedPoints: Bool = false,
          inspected: ChartInspectionMarker? = nil, inspectedSpan: ChartInspectionSpan? = nil,
          interactive: Bool = false, onPointerTime: ((Date?) -> Void)? = nil,
-         summaryValueText: @escaping (Double) -> String = { DisplayFormat.decimal($0, digits: 1) }) {
+         summaryValueText: @escaping (Double) -> String = { DisplayFormat.decimal($0, digits: 1) },
+         axisTickText: ((Double) -> String)? = nil) {
         self.init(segments: [samples], title: title, color: color, band: band, domain: domain,
                   plotsIsolatedPoints: plotsIsolatedPoints, inspected: inspected, inspectedSpan: inspectedSpan,
-                  interactive: interactive, onPointerTime: onPointerTime, summaryValueText: summaryValueText)
+                  interactive: interactive, onPointerTime: onPointerTime, summaryValueText: summaryValueText, axisTickText: axisTickText)
     }
     init(segments: [[ChartSample]], title: String, color: Color, band: ClosedRange<Double>? = nil,
          domain: ClosedRange<Date>? = nil, plotsIsolatedPoints: Bool = false,
          inspected: ChartInspectionMarker? = nil, inspectedSpan: ChartInspectionSpan? = nil,
          interactive: Bool = false, onPointerTime: ((Date?) -> Void)? = nil,
-         summaryValueText: @escaping (Double) -> String = { DisplayFormat.decimal($0, digits: 1) }) {
+         summaryValueText: @escaping (Double) -> String = { DisplayFormat.decimal($0, digits: 1) },
+         axisTickText: ((Double) -> String)? = nil) {
         self.segments = segments; self.title = title; self.color = color; self.band = band
         self.domain = domain; self.plotsIsolatedPoints = plotsIsolatedPoints
         self.inspected = inspected; self.inspectedSpan = inspectedSpan
         self.interactive = interactive; self.onPointerTime = onPointerTime
         self.summaryValueText = summaryValueText
+        self.axisTickText = axisTickText
     }
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.segments == rhs.segments && lhs.title == rhs.title && lhs.color == rhs.color &&
@@ -189,7 +195,16 @@ struct TelemetryChart: View, Equatable {
         return AppText.WidgetsChartsTelemetryChart.accessibilitySentence(title: title, sampleCount: samples.count, range: range, minimum: valueText(minimum), maximum: valueText(maximum), runs: runs)
     }
     private func styled<Content: View>(_ content: Content) -> some View {
-        content.frame(height: 95).chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) }.chartYAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
+        content.frame(height: 95).chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) }.chartYAxis {
+            AxisMarks(values: .automatic(desiredCount: 3)) { mark in
+                AxisGridLine()
+                if let axisTickText, let value = mark.as(Double.self) {
+                    AxisValueLabel(axisTickText(value))
+                } else {
+                    AxisValueLabel()
+                }
+            }
+        }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Self.accessibilitySummary(segments: segments, title: title, valueText: summaryValueText))
     }
