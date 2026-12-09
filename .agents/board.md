@@ -1,7 +1,7 @@
 # Claims
 | Agent | Files | Since |
 |---|---|---|
-| relay2 retry1 (T3 thread, this worktree only) | NativeApp/*.swift, scripts/headless-checks/*, NativeApp/Backend/**, docs/**, FEATURES.md, AGENTS.md, README.md — relay2 polish pass on branch relay2/chargegarden-polish-dec08-retry1 | 2026-12-08 22:35 |
+| relay2 retry2 (T3 thread, this worktree only) | NativeApp/*.swift, scripts/headless-checks/*, NativeApp/Backend/**, scripts/*.sh, docs/**, FEATURES.md, AGENTS.md, README.md — relay2 polish pass on branch relay2/chargegarden-polish-dec08-retry2 | 2026-12-09 00:12 |
 | relay1b (T3 resume thread, this worktree only) | NativeApp/*.swift, scripts/headless-checks/*, NativeApp/Backend/**, docs/**, FEATURES.md, AGENTS.md, README.md — big polish pass continuation on branch relay1b/chargegarden-polish-dec08 | 2026-12-08 19:50 |
 
 # Handoff log
