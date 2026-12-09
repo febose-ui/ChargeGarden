@@ -1,9 +1,9 @@
 # Claims
 | Agent | Files | Since |
 |---|---|---|
-| relay1b (T3 resume thread, this worktree only) | NativeApp/*.swift, scripts/headless-checks/*, NativeApp/Backend/**, docs/**, FEATURES.md, AGENTS.md, README.md — big polish pass continuation on branch relay1b/chargegarden-polish-dec08 | 2026-12-08 19:50 |
+| relay4 (T3 thread, this worktree only) | NativeApp/*.swift, scripts/headless-checks/*, NativeApp/Backend/**, index.html, server.mjs, assets/**, docs/**, FEATURES.md, AGENTS.md, README.md — relay4 localisation/resilience/backend/insights pass on branch relay4/chargegarden-dec09 | 2026-12-09 08:39 |
 
-| relay3 (T3 deep-polish thread, this worktree only) | NativeApp/*.swift, scripts/headless-checks/*, NativeApp/Backend/**, index.html, server.mjs, assets/**, docs/**, FEATURES.md, AGENTS.md, README.md — relay3 deep polish on branch relay3/chargegarden-deep-dec08 | 2026-12-09 02:10 |
+- relay4 note (2026-12-09 08:39): the previous relay1b and relay3 claim rows were stale session leftovers; relay3 is completed and pushed per its handoff, so relay4 is taking over the board for this worktree only.
 
 # Handoff log
 - Devin (2026-12-09 01:58): relay2 retry2 completed on `relay2/chargegarden-polish-dec08-retry2`, pushed through the docs/handoff commit. Finished Go splitting, parser hardening, locale-aware formatting foundation, small dead-code cleanup, backend health/linker alignment, calmer dashboard hierarchy, chart accessibility units, menu redraw keys, Feature Finder/diagnostics privacy and settings-backup checks. `docs/handoff-relay2-dec08.md` has item statuses, gates, metrics, check-count explanation and owner-only hardware steps.
