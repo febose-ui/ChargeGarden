@@ -224,7 +224,10 @@ enum BatteryRuntimeEstimate: Equatable {
     /// the scanner tracks strings, escapes and object depth, so a brace inside a string can never
     /// be mistaken for the end of a row while damage in the middle is still not guessed.
     nonisolated static func repairedTail(_ data: Data) -> Data? {
-        guard let text = String(data: data, encoding: .utf8), text.first == "[", text.last != "]" else { return nil }
+        // Do not reject a trailing `]` here: truncating after a row's inner array (for example
+        // the daily record's `measured` list) also leaves that character, and the outer array is
+        // still incomplete. Valid arrays are decoded before repair is attempted anyway.
+        guard let text = String(data: data, encoding: .utf8), text.first == "[" else { return nil }
         var inString = false
         var escaped = false
         var objectDepth = 0
