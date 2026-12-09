@@ -119,8 +119,14 @@ import AppKit
     let validData = try! JSONEncoder().encode(validRows)
     var truncatedDaily = String(data: validData, encoding: .utf8)!
     truncatedDaily.removeLast(40)
-    let salvagedDaily = DailyStatsStore(url: { let u = temp.appendingPathComponent("daily-trunc.json"); try! Data(truncatedDaily.utf8).write(to: u); return u }())
-    expect(salvagedDaily.entries.count >= 8, "truncated daily record salvages complete rows")
+    // Loop the salvage probe: the truncation point and repair are deterministic, so every
+    // iteration must recover the same rows. The count is named in the failure for diagnosis.
+    var salvageCounts: [Int] = []
+    for iteration in 0..<30 {
+        let salvagedDaily = DailyStatsStore(url: { let u = temp.appendingPathComponent("daily-trunc-\(iteration).json"); try! Data(truncatedDaily.utf8).write(to: u); return u }())
+        salvageCounts.append(salvagedDaily.entries.count)
+    }
+    expect(salvageCounts.allSatisfy { $0 >= 8 }, "truncated daily record salvages complete rows (counts: \(salvageCounts))")
     var oneBadRow = String(data: validData, encoding: .utf8)!
     oneBadRow = oneBadRow.replacingOccurrences(of: "\"health\":90", with: "\"health\":\"oops\"", options: [], range: oneBadRow.range(of: "\"health\":90"))
     let partialStore = DailyStatsStore(url: { let u = temp.appendingPathComponent("daily-onebad.json"); try! Data(oneBadRow.utf8).write(to: u); return u }())

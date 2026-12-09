@@ -25,12 +25,14 @@ extension BatteryModel {
     /// stale "refreshing" flag behind.
     var readoutRefreshing: Bool { inFlightRead != nil }
 
+    #if SELF_TEST
     func showReadoutForChecks() {
         readoutVisibleForChecks = true
         visibleUI = true
         visibilityRevision += 1
         readoutRevision += 1
     }
+    #endif
 
     func invalidateVisibleReadout() {
         guard uiVisible else { return }
