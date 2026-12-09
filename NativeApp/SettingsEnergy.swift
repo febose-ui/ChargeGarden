@@ -1,0 +1,54 @@
+import SwiftUI
+import AppKit
+
+struct AdvancedSleepSettings: View {
+    @ObservedObject var model: BatteryModel
+    @State private var showAdvanced = false
+    func flag(_ key: String) -> Bool { model.config[key] as? Bool == true }
+    var body: some View {
+        CareCard(title: AppText.ReferenceLayout.sleepBehavior, symbol: "moon.zzz") {
+            Toggle(AppText.ReferenceLayout.stopChargingWhenSleeping, isOn: Binding(get: { flag("disableChargingPreSleep") }, set: { on in Task { await model.backendSetting(["disable-charging-pre-sleep", on ? "enable" : "disable"]) } }))
+                .disabled(!model.ready || !model.capabilities.sleepHooks || model.busy)
+            Text(AppText.ReferenceLayout.chargingPausesRightBeforeTheMacSleeps).font(.caption).foregroundStyle(.secondary)
+            Toggle(AppText.ReferenceLayout.disableSleepUntilChargeLimit, isOn: Binding(get: { flag("preventSystemSleep") }, set: { on in Task { await model.backendSetting(["prevent-system-sleep", on ? "enable" : "disable"]) } }))
+                .disabled(!model.ready || !model.capabilities.sleepHooks || model.busy)
+            Text(AppText.ReferenceLayout.whilePluggedInAndChargingTowardYour).font(.caption).foregroundStyle(.secondary)
+        }
+        ManualSleepWidget(model: model)
+        CareCard(title: AppText.ReferenceLayout.manualSleepControl, symbol: "moon") {
+            Stepper(AppText.ReferenceLayout.reEnableSleep(at: model.state.preferences.sleepBatteryThreshold), value: model.preference(\.sleepBatteryThreshold), in: 5...95)
+            Toggle(AppText.ReferenceLayout.reEnableSleepWhenUnplugged, isOn: model.preference(\.sleepOnUnplug))
+            Text(AppText.ReferenceLayout.withThisOnSleepControlEndsAs).font(.caption).foregroundStyle(.secondary)
+        }
+        CareCard(title: AppText.ReferenceLayout.advanced, symbol: "slider.horizontal.3") {
+            DisclosureGroup(AppText.ReferenceLayout.showAdvancedSettings, isExpanded: $showAdvanced) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(AppText.ReferenceLayout.theseApplyWheneverChargegardenKeepsYourMac).font(.caption).foregroundStyle(.secondary)
+                    Picker(AppText.ReferenceLayout.allowDisplaySleepAndScreenSaver, selection: model.preference(\.keepDisplayAwake)) { Text(AppText.ReferenceLayout.followMacos).tag(false); Text(AppText.ReferenceLayout.never).tag(true) }
+                    Toggle(AppText.ReferenceLayout.muteWhenDisplayIsOffAndSleep, isOn: model.preference(\.muteDuringDisplaySleep))
+                    Toggle(AppText.ReferenceLayout.lockScreenWhenLidClosedWhileSleep, isOn: model.preference(\.lockWhenLidClosed))
+                    Text(AppText.ReferenceLayout.locksWhenYouCloseTheLidWhile).font(.caption).foregroundStyle(.secondary)
+                    Toggle(AppText.ReferenceLayout.stopChargingWhenAppClosed, isOn: model.preference(\.stopOnQuit)).disabled(!model.directControl || !model.gardenReady)
+                    Text(AppText.ReferenceLayout.onQuittingChargegardenStopsChargingAtThe).font(.caption).foregroundStyle(.secondary)
+                    Text(AppText.ReferenceLayout.whileTheMacIsShutDownNo).font(.caption).foregroundStyle(.secondary)
+                    Toggle(AppText.ReferenceLayout.dischargeWithLidClosed, isOn: Binding(get: { model.care?.keepAwakeDuringDischarge ?? false }, set: { value in Task { await model.changeCare(["keepAwakeDuringDischarge": value]) } })).disabled(!model.gardenReady || !model.capabilities.adapterControl || model.busy)
+                    Text(AppText.ReferenceLayout.keepsTheMacAwakeDuringDischargeSo).font(.caption).foregroundStyle(.secondary)
+                }.padding(.top, DS.Inset.rowVertical)
+            }
+        }
+    }
+}
+
+struct EnergyOptions: View {
+    @ObservedObject var model: BatteryModel
+    var body: some View {
+        CareCard(title: AppText.ReferenceLayout.energyUse, symbol: "waveform.path.ecg") {
+            Picker(AppText.ReferenceLayout.showAppsAbove, selection: model.preference(\.energyUsageThreshold)) { Text(AppText.ReferenceLayout.lowUsage).tag("low"); Text(AppText.ReferenceLayout.mediumUsageMacosDefault).tag("medium"); Text(AppText.ReferenceLayout.highUsage).tag("high") }
+            Text(AppText.ReferenceLayout.lowListsAppsWithLightEnergyUse).font(.caption).foregroundStyle(.secondary)
+            Toggle(AppText.ReferenceLayout.includeBackgroundProcesses, isOn: model.preference(\.includeBackground))
+            Text(AppText.ReferenceLayout.alsoListsBackgroundProcessesAndSystemServices).font(.caption).foregroundStyle(.secondary)
+            Picker(AppText.ReferenceLayout.powerModeWidget, selection: model.preference(\.compactPowerMode)) { Text(AppText.Common.full).tag(false); Text(AppText.ReferenceLayout.compactOnlyWhileLowOrHighPower).tag(true) }
+            Text(AppText.ReferenceLayout.fullAlwaysShowsPowerModeControlsCompact).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}

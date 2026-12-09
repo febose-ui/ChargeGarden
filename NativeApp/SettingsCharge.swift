@@ -1,0 +1,90 @@
+import SwiftUI
+import AppKit
+
+struct ChargeReferenceSettings: View {
+    @ObservedObject var model: BatteryModel
+    @State private var maxTemperature = 35.0
+    @State private var sailing = 5
+    /// One longevity-profile fact: the tinted symbol tile anchors it, the caption carries the words.
+    static func longevityFact(symbol: String, color: Color, text: String) -> some View {
+        HStack(spacing: DS.Space.s) {
+            SymbolTile(symbol: symbol, size: 20, color: color)
+            Text(text).font(.caption)
+        }
+    }
+    var body: some View {
+        ChargeWidget(model: model)
+        CareCard(title: AppText.ReferenceLayout.batteryLongevity, symbol: "heart.fill") {
+            let active = model.longevityProfileActive
+            Label(active ? AppText.ReferenceLayout.longevityProfileActive : AppText.ReferenceLayout.prioritizeBatteryLongevity, systemImage: active ? "checkmark.circle.fill" : "leaf")
+            VStack(alignment: .leading, spacing: DS.Space.s) {
+                Self.longevityFact(symbol: "battery.75percent", color: Hue.charge, text: AppText.ReferenceLayout.text50chargelimit)
+                Self.longevityFact(symbol: "paperplane", color: Hue.adapter, text: "45–50% sailing")
+                Self.longevityFact(symbol: "thermometer.medium", color: Hue.heat, text: AppText.ReferenceLayout.text35cheatprotection)
+                Self.longevityFact(symbol: "leaf.fill", color: Hue.power, text: AppText.ReferenceLayout.lowPowerModeOnBatteryAndAdapter)
+            }
+            Text(AppText.ReferenceLayout.normalSleepStaysAvailableTheBatteryReaches).font(.caption).foregroundStyle(.secondary)
+            Text(AppText.ReferenceLayout.thisTradesPortableRuntimeAndPeakPerformance).font(.caption).foregroundStyle(.secondary)
+            if !active {
+                Button(AppText.ReferenceLayout.applyLongevityProfile) { Task { await model.enableLongevityProfile() } }.disabled(!model.gardenReady || !model.directControl || model.busy || model.calibrationActive)
+            }
+        }
+        CareCard(title: AppText.ReferenceLayout.chargeControl, symbol: "bolt.badge.a") {
+            MacOSPolicyStatus(model: model)
+            Toggle(AppText.ReferenceLayout.allowChargeLimitsBelow80, isOn: model.preference(\.allowBelow80))
+            Text(AppText.ReferenceLayout.allowsLowerLimitsThatFurtherReduceCharge).font(.caption).foregroundStyle(.secondary)
+            Toggle(AppText.ReferenceLayout.automaticDischarge, isOn: Binding(get: { model.care?.automaticDischarge ?? false }, set: { value in Task { await model.changeCare(["automaticDischarge": value]) } })).disabled(!model.gardenReady || !model.capabilities.adapterControl || model.busy)
+            Text(AppText.ReferenceLayout.whenTheBatteryIsAboveYourLimit).font(.caption).foregroundStyle(.secondary)
+            Toggle(AppText.ReferenceLayout.sailingMode, isOn: Binding(get: { (model.config["lowerLimitDelta"] as? Int ?? 0) > 0 }, set: { value in Task { await model.setSailing(value ? sailing : 0) } }))
+                .disabled(!canEditSailing)
+            HStack {
+                Stepper(AppText.ReferenceLayout.sailingLevel(sailing), value: $sailing, in: 1...maximumSailing)
+                Button(AppText.Common.apply) { Task { await model.setSailing(sailing) } }
+                    .disabled(sailing == model.config["lowerLimitDelta"] as? Int)
+            }
+            .disabled(!canEditSailing)
+            Text(AppText.ReferenceLayout.sailingPausesMicroChargingUntilTheLower).font(.caption).foregroundStyle(.secondary)
+            Toggle(AppText.ReferenceLayout.heatProtection, isOn: Binding(get: { model.care?.heatEnabled ?? false }, set: { value in Task { await model.changeCare(["heatEnabled": value, "maxTemperature": maxTemperature]) } })).disabled(!model.gardenReady || !model.directControl || model.busy)
+            Text(AppText.ReferenceLayout.pausesChargingWhenTheBatteryReachesYour).font(.caption).foregroundStyle(.secondary)
+            HStack { Stepper(AppText.ReferenceLayout.maximumTemperature(maxTemperature), value: $maxTemperature, in: 25...45); Button(AppText.Common.save) { Task { await model.changeCare(["maxTemperature": maxTemperature]) } }.disabled(!model.gardenReady || model.busy) }
+        }
+        CalibrationWidget(model: model)
+        CareCard(title: AppText.ReferenceLayout.afterMacosCalibration, symbol: "apple.logo") {
+            Picker(AppText.ReferenceLayout.whenMacosFinishesChargingToFull, selection: Binding(get: { model.careValues["afterMacOSCalibration"] as? String ?? "discharge" }, set: { mode in Task { await model.changeCare(["afterMacOSCalibration": mode]) } })) {
+                Text(AppText.ReferenceLayout.dischargeToChargeLimit).tag("discharge"); Text(AppText.ReferenceLayout.continueCalibration).tag("continue")
+            }.disabled(!model.gardenReady || model.busy)
+            Text(AppText.ReferenceLayout.macOSAutomaticCalibrationOwnsChargingUntilIts).font(.caption).foregroundStyle(.secondary)
+        }
+        .task { maxTemperature = model.care?.maxTemperature ?? 35; syncSailing() }
+        .onChange(of: model.care?.maxTemperature) { _, value in if let value { maxTemperature = value } }
+        .onChange(of: model.config["lowerLimitDelta"] as? Int) { _, _ in syncSailing() }
+        .onChange(of: model.chargeLimitTarget) { _, _ in syncSailing() }
+    }
+    private var canEditSailing: Bool { model.canSetChargeLimit && model.care?.topUp != true && model.chargeLimitTarget > 20 }
+    private var maximumSailing: Int { min(30, max(1, model.chargeLimitTarget - 20)) }
+    private func syncSailing() {
+        let current = model.config["lowerLimitDelta"] as? Int ?? 0
+        sailing = min(current > 0 ? current : sailing, maximumSailing)
+    }
+}
+
+struct MagSafeSettingsPage: View {
+    @ObservedObject var model: BatteryModel
+    var body: some View {
+        CareCard(title: AppText.ReferenceLayout.magSafeLed, symbol: "lightbulb") {
+            let mode = model.config["controlMagSafeLED"] as? String ?? "disabled"
+            let setting = MagSafeSettings.setting(mode: mode, offDuringSleep: model.care?.magSafeOffDuringSleep ?? false)
+            let indicate = MagSafeSettings.indicate(mode: mode, remembered: model.state.preferences.magSafeIndicate)
+            let unavailable = !model.capabilities.magSafeLED || model.busy
+            Toggle(AppText.ReferenceLayout.indicateChargeLimit, isOn: Binding(get: { indicate }, set: { value in Task { await model.applyMagSafeSettings(indicate: value, setting: setting) } })).disabled(unavailable)
+            Text(AppText.ReferenceLayout.greenOnceYourChargeLimitIsReached).font(.caption).foregroundStyle(.secondary)
+            Toggle(AppText.ReferenceLayout.blinkOrangeDuringDischarge, isOn: Binding(get: { model.care?.blinkDuringDischarge ?? false }, set: { value in Task { await model.changeCare(["blinkDuringDischarge": value]) } })).disabled(!model.gardenReady || unavailable || !indicate)
+            Text(AppText.ReferenceLayout.blinksOrangeWhileAControlledDischargeIs).font(.caption).foregroundStyle(.secondary)
+            Picker(AppText.ReferenceLayout.ledSetting, selection: Binding(get: { setting }, set: { value in Task { await model.applyMagSafeSettings(indicate: indicate, setting: value) } })) {
+                ForEach(MagSafeSettings.LEDSetting.allCases, id: \.self) { Text($0.title).tag($0) }
+            }.disabled(unavailable || !model.gardenReady)
+            if !model.capabilities.magSafeLED { Text(AppText.ReferenceLayout.thisMacHasNoMagsafeLedChargegarden).font(.caption).foregroundStyle(.secondary) }
+            else if !model.helperCurrent { Text(AppText.ReferenceLayout.updateTheHelperForTheFullColour).font(.caption).foregroundStyle(.orange) }
+        }
+    }
+}
