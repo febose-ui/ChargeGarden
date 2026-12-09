@@ -51,7 +51,7 @@ extension BatteryModel {
     }
     var statusExplanation: String { statusReadout.explanation }
     private var modeStatusTitle: String? {
-        if calibrationActive { return "Calibration · " + calibrationPhaseTitle }
+        if calibrationActive { return AppText.ActionCopy.calibrationPrefix + " · " + calibrationPhaseTitle }
         if let care, !care.status.isEmpty, (care.topUp || care.paused || care.heatHeld || care.ownsAdapter) { return care.status }
         return nil
     }
@@ -69,15 +69,6 @@ extension BatteryModel {
     var calibrationActive: Bool { let phase = calibration["phase"] as? String ?? "Idle"; return phase != "Idle" }
 
     var calibrationPhaseTitle: String {
-        switch calibration["phase"] as? String ?? "Idle" {
-        case "InitialChargeToFull": return "Charging until full"
-        case "DischargeToThreshold": return "Discharging to threshold"
-        case "ChargeToFull": return "Recharging until full"
-        case "HoldAfterFull": return "Holding full charge"
-        case "DischargeAfterHold": return "Returning to charge limit"
-        case "RestoreAndFinish": return "Restoring your settings"
-        case "Error": return "Needs attention"
-        default: return "Idle"
-        }
+        AppText.ActionCopy.calibrationPhase(calibration["phase"] as? String ?? "Idle")
     }
 }

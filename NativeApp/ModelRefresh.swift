@@ -226,7 +226,7 @@ extension BatteryModel {
                         var apps: [Int32: (name: String, regular: Bool)] = [:]
                         for app in NSWorkspace.shared.runningApplications { apps[app.processIdentifier] = (app.localizedName ?? "App", app.activationPolicy == .regular) }
                         update(\.energyApps, EnergyUsage.group(processes, previous: energyApps, responsible: EnergyUsage.responsiblePID, apps: apps)); update(\.energyError, "")
-                    } catch { update(\.energyApps, []); update(\.energyError, "Energy sampler unavailable: " + error.localizedDescription) }
+                    } catch { update(\.energyApps, []); update(\.energyError, AppText.WidgetEnergy.energySamplerUnavailableReason(error.localizedDescription)) }
                 }
             }
             if gardenReady, let batteryMode = powerModes["battery"] as? String, let adapterMode = powerModes["adapter"] as? String {

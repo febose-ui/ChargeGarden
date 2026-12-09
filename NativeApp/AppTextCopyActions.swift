@@ -5,6 +5,38 @@ import Foundation
 /// fails or a schedule/shortcut reports back, so they use the same English-keyed copy contract.
 extension AppText {
     enum ActionCopy {
+        /// Dynamic model/status copy: session events, calibration phases, energy-sampler states
+        /// and notification bodies. These are produced at event time in the language then active;
+        /// persisted task-history entries therefore stay in the language of their moment.
+        static var installHelperForMeasuredEnergy: String { CopyText.tr("Install the helper for measured energy usage.") }
+        static func helperCouldNotReportExternalDisplay(_ error: String) -> String {
+            CopyText.format("Helper: Could not report the external display. {error}", values: ["error": error])
+        }
+        static var stopChargingWhenAppClosed: String { CopyText.tr("Stop Charging when App Closed") }
+        static var chargingControlResumedAfterRelaunch: String { CopyText.tr("Charging control resumed after relaunch.") }
+        static func couldNotResumeCharging(_ error: String) -> String {
+            CopyText.format("Could not resume charging: {error}", values: ["error": error])
+        }
+        static func batteryAboveLimitNotification(percent: Int, limit: Int) -> String {
+            CopyText.format("The battery is at {percent}%, above your {limit}% limit. Open ChargeGarden for details.", values: ["percent": "\(percent)", "limit": "\(limit)"])
+        }
+        static var reconnectYourChargingCable: String { CopyText.tr("Reconnect your charging cable") }
+        static var macOSCalibrationChargingPastLimit: String { CopyText.tr("macOS calibration is charging past your limit. Unplug and reconnect the cable to restore charge control.") }
+        static var calibrationPrefix: String { CopyText.tr("Calibration") }
+        /// Calibration phase titles, keyed by the helper's stable phase identifier.
+        static func calibrationPhase(_ phase: String) -> String {
+            switch phase {
+            case "InitialChargeToFull": return CopyText.tr("Charging until full")
+            case "DischargeToThreshold": return CopyText.tr("Discharging to threshold")
+            case "ChargeToFull": return CopyText.tr("Recharging until full")
+            case "HoldAfterFull": return CopyText.tr("Holding full charge")
+            case "DischargeAfterHold": return CopyText.tr("Returning to charge limit")
+            case "RestoreAndFinish": return CopyText.tr("Restoring your settings")
+            case "Error": return CopyText.tr("Needs attention")
+            default: return CopyText.tr("Idle")
+            }
+        }
+
         static var anotherChargingOperation: String { CopyText.tr("Another charging operation is running. Try again shortly.") }
         static var anotherOperation: String { CopyText.tr("Another operation is running.") }
         static var enableChargeLimitsBelow80First: String { CopyText.tr("Enable Allow Charge Limits Below 80% in Charge Control first.") }

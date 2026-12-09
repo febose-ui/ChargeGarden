@@ -111,6 +111,13 @@ extension AppText {
         static var installTheHelperToMeasureEnergyUsage: String { CopyText.tr("Install the helper to measure energy usage.") }
         static var updateTheHelperToMeasureEnergyUsage: String { CopyText.tr("Update the helper to measure energy usage.") }
         static var energySamplerUnavailable: String { CopyText.tr("Energy sampler unavailable") }
+        /// The written form of a sampler failure. Its translated template MUST keep the
+        /// translated `energySamplerUnavailable` prefix, because `contentState` uses that
+        /// prefix to decide whether the detailed reason may be shown; the harness pins this
+        /// in both languages.
+        static func energySamplerUnavailableReason(_ error: String) -> String {
+            CopyText.format("Energy sampler unavailable: {error}", values: ["error": error])
+        }
         static var energyMeasurementIsnTAvailableRightNow: String { CopyText.tr("Energy measurement isn't available right now.") }
         static var high: String { CopyText.tr("High") }
         static var medium: String { CopyText.tr("Medium") }

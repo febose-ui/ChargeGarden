@@ -25,7 +25,7 @@ extension BatteryModel {
             _ = try await backend.request("/garden", payload: ["externalDisplay": external])
             if gardenReady { careValues["externalDisplay"] = external }
         } catch {
-            update(\.message, "Helper: Could not report the external display. " + error.localizedDescription)
+            update(\.message, AppText.ActionCopy.helperCouldNotReportExternalDisplay(error.localizedDescription))
         }
     }
 
@@ -38,8 +38,8 @@ extension BatteryModel {
         appClosedResumeChecked = true
         guard state.preferences.pausedForQuit else { return }
         if AppClosedPolicy.shouldResumeOnLaunch(pausedForQuit: true, helperPaused: care?.paused == true) {
-            do { _ = try await backend.request("/garden", payload: ["action": "cancel"]); log("Stop Charging when App Closed", "Charging control resumed after relaunch.", success: true) }
-            catch { log("Stop Charging when App Closed", "Could not resume charging: " + error.localizedDescription, success: false); appClosedResumeChecked = false; return }
+            do { _ = try await backend.request("/garden", payload: ["action": "cancel"]); log(AppText.ActionCopy.stopChargingWhenAppClosed, AppText.ActionCopy.chargingControlResumedAfterRelaunch, success: true) }
+            catch { log(AppText.ActionCopy.stopChargingWhenAppClosed, AppText.ActionCopy.couldNotResumeCharging(error.localizedDescription), success: false); appClosedResumeChecked = false; return }
         }
         state.preferences.pausedForQuit = false; persist()
     }
@@ -52,11 +52,11 @@ extension BatteryModel {
             if Date().timeIntervalSince(launchDate) < 180, Self.chargedOverLimit(percent: battery.percent, limit: limit, topUp: care?.topUp == true, calibrating: calibrationActive, systemOverride: careValues["systemOverride"] as? Bool == true) {
                 let notice = overLimitNotice(percent: battery.percent, limit: limit)
                 launchNotice = notice
-                Notifier.post(notice.title, "The battery is at \(battery.percent)%, above your \(limit)% limit. Open ChargeGarden for details.", id: notice.id)
+                Notifier.post(notice.title, AppText.ActionCopy.batteryAboveLimitNotification(percent: battery.percent, limit: limit), id: notice.id)
             }
         }
         let reconnect = needsCableReconnect
-        if reconnect && !reconnectNotified { Notifier.post("Reconnect your charging cable", "macOS calibration is charging past your limit. Unplug and reconnect the cable to restore charge control.", id: "reconnect") }
+        if reconnect && !reconnectNotified { Notifier.post(AppText.ActionCopy.reconnectYourChargingCable, AppText.ActionCopy.macOSCalibrationChargingPastLimit, id: "reconnect") }
         reconnectNotified = reconnect
     }
 }

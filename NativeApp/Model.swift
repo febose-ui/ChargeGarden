@@ -72,7 +72,7 @@ enum HelperConnectionMessage: Equatable {
     @Published var calibration: [String: Any] = [:]
     @Published var careValues: [String: Any] = [:]
     @Published var energyApps: [EnergyApp] = []
-    @Published var energyError = "Install the helper for measured energy usage."
+    @Published var energyError = AppText.ActionCopy.installHelperForMeasuredEnergy
     @Published var powerModes: [String: Any] = [:]
     let telemetry = TelemetryHistory()
     let milestones = BatteryMilestones()

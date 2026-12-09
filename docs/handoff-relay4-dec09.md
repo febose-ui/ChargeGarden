@@ -75,3 +75,8 @@ Worktree: `relay4-chargegarden-dec-32cea71502ab5c33`, branch `relay4/chargegarde
 3. Have a native European Portuguese speaker review the translations now that the copy contract is complete.
 
 No secrets were read or written. No other checkout or worktree was edited. No PR or branch was merged or force-pushed.
+
+## Additional work after the 23 items
+
+A1. **Dynamic-copy localisation gap closed.** The documented "dynamic model/status copy is not yet fully localised" gap is closed for every user-facing string the scan could find: the energy-sampler initial/failure states, the external-display helper error, the app-closed resume success/failure task-history entries, the over-limit and cable-reconnect notification bodies, and all eight calibration phase titles plus the "Calibration ·" prefix are keyed and translated (15 new Portuguese entries; existing keys reused where they already existed). The scan also found a real latent bug: `EnergyWidget.contentState` matched the error with `hasPrefix` against the *localised* "Energy sampler unavailable" prefix while the model wrote the error in English, so in Portuguese the detailed sampler reason was silently replaced by the generic fallback. The written error and the compared prefix now share one localised format (`AppText.WidgetEnergy.energySamplerUnavailableReason`), the energy copy lives next to the prefix it must match, and `dynamicCopyLocalisationChecks` pins the prefix relationship, detail preservation, phase-title coverage and notification interpolation in both languages. Task-history entries are written in the language active at their moment — documented behaviour, consistent with the existing log() copy pattern. Gate: 1,104,400 checks, 0 failures.
+

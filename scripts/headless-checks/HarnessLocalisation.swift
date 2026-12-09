@@ -133,3 +133,29 @@ import Foundation
     expect(AppText.ActionCopy.helperSocket(operation: AppText.ActionCopy.helperSocketTimedOut, error: "I/O") == "Socket do auxiliar — tempo limite excedido: I/O", "live language: helper transport failures follow the preference")
     CopyText.setPreference("system")
 }
+
+/// Dynamic-copy localisation (post-relay work): the energy sampler error written by the model
+/// and the prefix `contentState` matches on must stay consistent in every language, or the
+/// detailed reason is silently swallowed — the pre-fix state in Portuguese. Calibration phase
+/// titles must be non-empty and never the raw helper identifier.
+@MainActor func dynamicCopyLocalisationChecks() {
+    for (language, raw) in [(CopyLanguage.english, "english"), (CopyLanguage.portuguese, "portuguese")] {
+        CopyText.setPreference(raw)
+        let prefix = AppText.WidgetEnergy.energySamplerUnavailable
+        let written = AppText.WidgetEnergy.energySamplerUnavailableReason("boom")
+        expect(written.hasPrefix(prefix), "dynamic copy: sampler error keeps its prefix in \(language)")
+        expect(written.contains("boom"), "dynamic copy: sampler error keeps the underlying detail in \(language)")
+        // "Idle" is the app's own display fallback, not a helper identifier, so the leak
+        // check applies to the helper's camelCase phase names and to unknown future ones.
+        for phase in ["InitialChargeToFull", "DischargeToThreshold", "ChargeToFull", "HoldAfterFull", "DischargeAfterHold", "RestoreAndFinish", "Error", "UnknownFuturePhase"] {
+            let title = AppText.ActionCopy.calibrationPhase(phase)
+            expect(!title.isEmpty, "dynamic copy: calibration phase \(phase) has a title in \(language)")
+            expect(title != phase, "dynamic copy: calibration phase \(phase) never leaks the raw identifier in \(language)")
+        }
+        expect(!AppText.ActionCopy.calibrationPhase("Idle").isEmpty, "dynamic copy: Idle fallback has a title in \(language)")
+        expect(AppText.ActionCopy.calibrationPhase("UnknownFuturePhase") == AppText.ActionCopy.calibrationPhase("Idle"), "dynamic copy: unknown phases fall back to Idle in \(language)")
+        expect(AppText.ActionCopy.batteryAboveLimitNotification(percent: 84, limit: 80).contains("84"), "dynamic copy: over-limit notification embeds the percent in \(language)")
+        expect(AppText.ActionCopy.batteryAboveLimitNotification(percent: 84, limit: 80).contains("80"), "dynamic copy: over-limit notification embeds the limit in \(language)")
+    }
+    CopyText.setPreference("system")
+}
