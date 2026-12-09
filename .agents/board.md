@@ -1,6 +1,7 @@
 # Claims
 | Agent | Files | Since |
 |---|---|---|
+| relay4 continued (T3 thread, this worktree only) | NativeApp/*.swift, scripts/headless-checks/*, docs/**, FEATURES.md, AGENTS.md, README.md — continuing relay4 localisation and remaining polish on branch relay4/chargegarden-dec09 | 2026-12-09 10:15 |
 
 - relay4 note (2026-12-09 08:39): the previous relay1b and relay3 claim rows were stale session leftovers; relay3 is completed and pushed per its handoff, so relay4 is taking over the board for this worktree only.
 
