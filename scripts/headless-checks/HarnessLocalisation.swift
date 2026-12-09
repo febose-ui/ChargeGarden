@@ -183,6 +183,49 @@ import Foundation
         }
         let longOut = axisDate.formatted(TelemetryChart.xAxisFormat(spanHours: 24 * 400))
         expect(longOut.contains("2025") || longOut.contains("25"), "x axis: long histories show the year in \(language) — \(longOut)")
+        // Runtime-estimate caption is fully localised (A7): prefix, average lead, last-known
+        // suffix and every unavailable reason go through the copy system.
+        let fixedNow = Date(timeIntervalSince1970: 1_750_000_000)
+        let unavailableCaption = BatteryRuntimeEstimateCopy.text(.unavailable(.noBatteryReading, basis: .currentSnapshot), freshness: .fresh)
+        let lastKnownCaption = BatteryRuntimeEstimateCopy.text(.hours(3.5, basis: .currentSnapshot), freshness: .lastKnown(fixedNow))
+        let averageLead = BatteryRuntimeEstimateCopy.averagePrefix(minutes: 30)
+        for reason in [BatteryRuntimeEstimate.Unavailable.noBatteryReading, .incompleteBatteryReading, .noCurrentStateOfCharge, .noMeasuredConsumption, .noSamplesInWindow, .noMeasuredConsumptionInWindow, .noStateOfChargeInWindow] {
+            let text = BatteryRuntimeEstimateCopy.unavailableReason(reason)
+            expect(!text.isEmpty, "runtime estimate: reason \(reason) has copy in \(language)")
+            expect(text != reason.rawValue || language == .english, "runtime estimate: reason \(reason) never leaks its English raw value in \(language)")
+        }
+        if language == .portuguese {
+            expect(!unavailableCaption.contains("Battery-only"), "runtime estimate: prefix is localised — \(unavailableCaption)")
+            expect(unavailableCaption.contains("bateria"), "runtime estimate: Portuguese reason present — \(unavailableCaption)")
+            expect(!lastKnownCaption.contains("Last known"), "runtime estimate: last-known suffix is localised — \(lastKnownCaption)")
+            expect(!averageLead.contains("Battery-only"), "runtime estimate: average lead is localised — \(averageLead)")
+        }
+        if language == .english {
+            expect(unavailableCaption.contains("no current battery reading"), "runtime estimate: English reason present — \(unavailableCaption)")
+            expect(averageLead.contains("Battery-only average"), "runtime estimate: English average lead present — \(averageLead)")
+        }
+        // Session time ranges follow the copy language, not the system locale (A7): English
+        // uses 12-hour AM/PM, Portuguese 24-hour — structure differs at any hour.
+        let session = InsightsMath.ChargingSession(start: fixedNow - 3600, end: fixedNow, startPercent: 20, endPercent: 80, averageChargeWatts: nil)
+        let sessionRange = InsightsPage.timeRange(session)
+        if language == .english {
+            expect(sessionRange.contains("AM") || sessionRange.contains("PM"), "session range: English uses 12-hour clock — \(sessionRange)")
+            // Family-level pin (A2/A6/A7): production sources never opt back into the system
+            // locale for user-visible formatting. Calendar.current stays legal — date math, not copy.
+            let fm = FileManager.default
+            let root = URL(fileURLWithPath: #file).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            let native = root.appendingPathComponent("NativeApp")
+            var offenders: [String] = []
+            for file in (try? fm.contentsOfDirectory(atPath: native.path)) ?? [] where file.hasSuffix(".swift") && !file.hasPrefix("Checks") && !file.hasPrefix("ParityChecks") {
+                guard let text = try? String(contentsOf: native.appendingPathComponent(file), encoding: .utf8) else { continue }
+                for pattern in ["locale: .current", "Locale.current", ".autoupdatingCurrent"] {
+                    if text.contains(pattern) { offenders.append("\(file): \(pattern)") }
+                }
+            }
+            expect(offenders.isEmpty, "system-locale scan: no production source uses the system locale (found \(offenders))")
+        } else {
+            expect(!sessionRange.contains("AM") && !sessionRange.contains("PM"), "session range: Portuguese uses 24-hour clock — \(sessionRange)")
+        }
     }
     CopyText.setPreference("system")
 }

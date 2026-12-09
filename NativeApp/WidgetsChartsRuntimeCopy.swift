@@ -3,9 +3,9 @@ import Charts
 import AppKit
 
 enum BatteryRuntimeEstimateCopy {
-    static let prefix = "Battery-only estimate: "
+    static var prefix: String { CopyText.tr("Battery-only estimate: ") }
     static func averagePrefix(minutes: Int) -> String {
-        "Battery-only average (" + (minutes == 60 ? "1 h" : DisplayFormat.decimal(Double(minutes), digits: 0) + " m") + "): "
+        CopyText.format("Battery-only average ({duration}): ", values: ["duration": DisplayFormat.compactDuration(minutes: minutes)])
     }
     static func duration(_ hours: Double) -> String {
         // A corrupt battery reading can produce a finite but enormous estimate; converting it
@@ -20,16 +20,29 @@ enum BatteryRuntimeEstimateCopy {
         case .historicalAverage(let minutes): return averagePrefix(minutes: minutes)
         }
     }
+    /// The enum's raw values are English source constants, not copy — every user-visible
+    /// reason goes through the copy system like the calibration phases do.
+    static func unavailableReason(_ reason: BatteryRuntimeEstimate.Unavailable) -> String {
+        switch reason {
+        case .noBatteryReading: return CopyText.tr("no current battery reading")
+        case .incompleteBatteryReading: return CopyText.tr("current battery reading is incomplete")
+        case .noCurrentStateOfCharge: return CopyText.tr("no current state of charge")
+        case .noMeasuredConsumption: return CopyText.tr("no measured consumption")
+        case .noSamplesInWindow: return CopyText.tr("no samples in the averaging window")
+        case .noMeasuredConsumptionInWindow: return CopyText.tr("no measured consumption in the averaging window")
+        case .noStateOfChargeInWindow: return CopyText.tr("no state of charge in the averaging window")
+        }
+    }
     static func text(_ estimate: BatteryRuntimeEstimate, freshness: BatteryRuntimeEstimateReadout.Freshness) -> String {
         switch estimate {
         case .hours(let hours, _):
             let value = duration(hours)
             if case .lastKnown(let sampledAt) = freshness {
-                return lead(freshness) + value + " · Last known: " + DisplayFormat.time(sampledAt)
+                return lead(freshness) + value + " · " + CopyText.format("Last known: {time}", values: ["time": DisplayFormat.time(sampledAt)])
             }
             return lead(freshness) + value
         case .unavailable(let reason, _):
-            return lead(freshness) + "— (" + reason.rawValue + ")"
+            return lead(freshness) + "— (" + unavailableReason(reason) + ")"
         }
     }
 }

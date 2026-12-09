@@ -93,13 +93,8 @@ struct InsightsPage: View {
     }
 
     static func timeRange(_ session: InsightsMath.ChargingSession) -> String {
-        Self.clockFormatter.string(from: session.start) + (session.end.map { "–" + Self.clockFormatter.string(from: $0) } ?? "–" + AppText.Insights.now)
+        DisplayFormat.shortenedTime(session.start) + (session.end.map { "–" + DisplayFormat.shortenedTime($0) } ?? "–" + AppText.Insights.now)
     }
-    private static let clockFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = DateFormatter.dateFormat(fromTemplate: "jmm", options: 0, locale: .current)
-        return formatter
-    }()
 
     private var trendCard: some View {
         CareCard(title: AppText.Insights.batteryHealthTrend, symbol: "chart.line.uptrend.xyaxis") {
