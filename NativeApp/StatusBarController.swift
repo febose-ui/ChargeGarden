@@ -99,6 +99,7 @@ import os
     var popoverContent: NSHostingController<PopoverRoot>?
     var popoverReleaseWork: DispatchWorkItem?
     /// Click-to-visible time, logged at debug level (`log stream --level debug --predicate 'subsystem == "local.chargegarden.app"'`).
+    var lastDescription: String?
     var popoverRequested: CFAbsoluteTime = 0
     static let perfLog = Logger(subsystem: "local.chargegarden.app", category: "performance")
     func update() {
@@ -169,10 +170,15 @@ import os
         }
         // The glyph itself is only redrawn when its appearance changes, but its accessible
         // description must follow the current status and freshness even when the glyph does not.
-        button.image?.accessibilityDescription = description
-        // The visible percentage text is a placeholder until a successful sample exists; the
-        // button's accessible label carries the same honest state instead of "dash percent".
-        button.setAccessibilityLabel(description)
+        // Assignment touches the accessibility tree even when the string is unchanged, so it is
+        // guarded like every other write in this update pass.
+        if description != lastDescription {
+            lastDescription = description
+            button.image?.accessibilityDescription = description
+            // The visible percentage text is a placeholder until a successful sample exists; the
+            // button's accessible label carries the same honest state instead of "dash percent".
+            button.setAccessibilityLabel(description)
+        }
         let values = layout.main.map { ($0, model.metric($0, battery: battery)) }.filter { !$0.1.isEmpty }
         let tintedText = preferences.iconStyle != "colored" && tint != nil
         let color: NSColor = preferences.iconStyle == "colored" ? (darkMenuBar ? .white : .labelColor) : (tint ?? (darkMenuBar ? .white : .labelColor))

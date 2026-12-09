@@ -243,5 +243,45 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
         measure("TelemetryGraph derived series, 8640 cache hit", iterations: 20_000) {
             _ = TelemetryGraph.cachedDerived(key: key) { dummy }
         }
+
+        // Visible-idle helper IPC: how often each endpoint is hit across six background refresh
+        // ticks while the UI is on screen. The stub answers with minimal valid payloads so the
+        // refresh completes its full helper path.
+        let countingBackend = BenchCountingBackend()
+        let ipcModel = BatteryModel(backend: countingBackend,
+                                    store: StateStore(url: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("bench-ipc-state.json")),
+                                    startPolling: false,
+                                    batteryReader: {
+            var reading = BatterySnapshot()
+            reading.available = true; reading.percent = 72; reading.plugged = true
+            return reading
+        })
+        ipcModel.readoutVisibleForChecks = true
+        for _ in 0..<6 {
+            await ipcModel.refresh(background: true)
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+        }
+        let telemetryHits = countingBackend.hits["/telemetry?power=0"] ?? 0
+        let configHits = countingBackend.hits["/config"] ?? 0
+        print("visible idle ticks: 6; /telemetry?power=0 hits: \(telemetryHits); /config hits: \(configHits)")
     }
+}
+
+/// Minimal helper stub counting endpoint hits for the visible-idle IPC measurement.
+private final class BenchCountingBackend: ChargingBackend, @unchecked Sendable {
+    var hits: [String: Int] = [:]
+    func request(_ endpoint: String, payload: [String: Any]?) async throws -> Data {
+        hits[endpoint, default: 0] += 1
+        switch endpoint {
+        case "/compatibility":
+            return try JSONSerialization.data(withJSONObject: ["chargingControl": true, "chargeControlMode": "firmware", "sleepHooks": true, "magSafeLED": true, "adapterControl": true, "calibration": true])
+        case "/telemetry?power=0":
+            return try JSONSerialization.data(withJSONObject: ["calibration": [:]])
+        case "/version":
+            return try JSONSerialization.data(withJSONObject: "0.0.0-chargegarden.99.0")
+        default:
+            return try JSONSerialization.data(withJSONObject: [:])
+        }
+    }
+    func cli(_ arguments: [String]) async throws -> String { "" }
 }

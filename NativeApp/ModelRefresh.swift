@@ -175,7 +175,10 @@ extension BatteryModel {
                 lastCareData = nil; lastHelperVersionCheckedFor = nil; lastHelperCurrent = false; lastVersionPoll = .distantPast
             }
             lastDetailsError = nil
-            if visible || calibrationActive || Date().timeIntervalSince(lastCalibrationPoll) >= 120 {
+            // Calibration progress is live only while a calibration runs; otherwise a CLI-started
+            // calibration is discovered on a 20 s cadence on screen (120 s hidden) instead of
+            // paying a socket round-trip on every single visible tick.
+            if calibrationActive || Date().timeIntervalSince(lastCalibrationPoll) >= (visible ? 20 : 120) {
                 lastCalibrationPoll = Date()
                 if let data = try? await backend.request("/telemetry?power=0", payload: nil), data != lastCalibrationData, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
                     calibration = object["calibration"] as? [String: Any] ?? [:]; lastCalibrationData = data
