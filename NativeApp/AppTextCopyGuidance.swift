@@ -35,7 +35,12 @@ extension AppText {
         static var heatProtectionNeedsDirectChargeControlWhich: String { CopyText.tr("Heat protection needs direct charge control, which this Mac's firmware doesn't offer") }
         static var quickSetup: String { CopyText.tr("Quick Setup") }
         static var notChanged: String { CopyText.tr("not changed") }
-        static var theChargingHelperIsnTInstalledOr: String { CopyText.tr("The charging helper isn't installed or isn't responding, so macOS charges the battery as usual. Installing it needs your administrator password.") }
+        static var helperUnavailableDetail: String { CopyText.tr("The charging helper isn't installed or isn't responding. macOS will charge normally until it is connected.") }
+        static var helperCompactSummary: String { CopyText.tr("Battery monitoring and insights still work; charge controls need the helper.") }
+        static var helperWorksTitle: String { CopyText.tr("Still available") }
+        static var helperWorksDetail: String { CopyText.tr("Battery level, health, power use, history and insights.") }
+        static var helperPausedTitle: String { CopyText.tr("Needs the helper") }
+        static var helperPausedDetail: String { CopyText.tr("Charge limit, Top Up, Discharge, calibration, sleep, power-mode and MagSafe controls.") }
         static var installHelper: String { CopyText.tr("Install Helper…") }
         static var limitNotEnforcedChargingHelperNotConnected: String { CopyText.tr("limit not enforced, charging helper not connected") }
         static var installOrUpdateChargingHelper: String { CopyText.tr("Install or Update Charging Helper?") }

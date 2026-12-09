@@ -2,6 +2,16 @@ import SwiftUI
 import Charts
 import AppKit
 
+/// Width of the numeric target field. Three-digit targets need more room than the ordinary
+/// two-digit 80–99 values, especially once Dynamic Type scales the monospaced digits.
+enum ChargeTargetFieldLayout {
+    static func width(text: String, typeScale: CGFloat) -> CGFloat {
+        let digits = text.filter(\.isNumber).count
+        let base: CGFloat = digits >= 3 ? 34 : 26
+        return base * typeScale
+    }
+}
+
 struct ChargeWidget: View {
     @ObservedObject var model: BatteryModel
     var compact = false
@@ -219,7 +229,7 @@ struct ChargeWidget: View {
                 .monospacedDigit()
                 .multilineTextAlignment(.trailing)
                 .dsFont(size: DS.Font.pageSubtitleSize)
-                .frame(width: max(26, 26 * DS.Font.typeScale(dynamicTypeSize)))
+                .frame(width: ChargeTargetFieldLayout.width(text: targetText, typeScale: DS.Font.typeScale(dynamicTypeSize)))
                 .accessibilityLabel(AppText.WidgetCharge.chargeLimitPercentage)
                 .focused($targetFocused)
                 .onSubmit(applyTypedLimit)

@@ -169,9 +169,15 @@ import AppKit
     expect(model.limitEnforcement == .notEnforced, "helper: a failed request means the limit is not enforced")
     let missing = menu()
     expect(missing.description.contains("· limit not enforced, charging helper not connected ·"), "helper: VoiceOver says the limit is not enforced (\(missing.description))")
-    expect(missing.toolTip.contains("Your 80% limit isn't being applied") && missing.toolTip.contains("Install Helper…"),
+    expect(missing.toolTip.contains("Your 80% charge limit is paused") && missing.toolTip.contains("Install Helper…"),
            "helper: the tooltip says so and names the one next step (\(missing.toolTip))")
-    expect(LimitEnforcementCopy.title(limit: model.currentLimit) == "Your 80% limit isn't being applied", "helper: the banner title names the limit")
+    expect(LimitEnforcementCopy.title(limit: model.currentLimit) == "Your 80% charge limit is paused", "helper: the banner title names the limit")
+    expect(LimitEnforcementCopy.detail.contains("macOS will charge normally") && LimitEnforcementCopy.detail.contains("until it is connected"),
+           "helper: the detail states the safe macOS fallback without alarm")
+    expect(LimitEnforcementCopy.compactSummary.contains("Battery monitoring and insights still work") && LimitEnforcementCopy.compactSummary.contains("charge controls need the helper"),
+           "helper: the compact copy says what still works and what is paused")
+    expect(LimitEnforcementCopy.worksTitle == "Still available" && LimitEnforcementCopy.pausedTitle == "Needs the helper",
+           "helper: the dashboard separates available monitoring from paused controls")
     expect(NSColor(model.stateHue).usingColorSpace(.sRGB) == NSColor(Hue.settings).usingColorSpace(.sRGB),
            "helper: the state colour is neutral, not the calm 'holding' teal")
 

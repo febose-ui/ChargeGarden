@@ -121,6 +121,10 @@ import Foundation
     expect(PopoverCatalog.title("status") != englishWidget, "live language: popover catalogue copy follows the preference")
     expect(NavSection.all.first { $0.id == "dashboard" }?.title != englishNav, "live language: navigation copy follows the preference")
     expect(LimitEnforcementCopy.detail != englishMissing, "live language: helper-missing copy follows the preference")
+    expect(LimitEnforcementCopy.compactSummary == "A monitorização da bateria e as informações continuam disponíveis; os controlos de carga requerem o auxiliar.",
+           "live language: compact helper availability copy follows the preference")
+    expect(LimitEnforcementCopy.worksTitle == "Continua disponível" && LimitEnforcementCopy.pausedTitle == "Requer o auxiliar",
+           "live language: helper availability fact titles follow the preference")
     expect(CareAction.topUp.title == "Carregar até 100%", "live language: automation action titles follow the preference")
     expect(AutomationError.invalidTarget.errorDescription == "Os destinos de carga devem estar entre 20 e 100 por cento.", "live language: automation errors follow the preference")
     expect(TelemetryExportCopy.preview(count: 1, range: .oneHour) == "1 amostra em bruto no intervalo de 1 hora — sem redução do gráfico.", "live language: telemetry export previews follow the preference")

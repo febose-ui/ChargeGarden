@@ -174,6 +174,9 @@ func popoverLayoutProperties() {
     expect(!BatteryBarLayout.inlineTextFits(typeScale: DS.Font.typeScale(.accessibility1), compact: true), "battery bar: redundant compact text steps out at accessibility sizes")
     expect(BatteryBarLayout.inlineTextFits(typeScale: DS.Font.typeScale(.accessibility2), compact: false), "battery bar: regular text still fits at accessibility2")
     expect(!BatteryBarLayout.inlineTextFits(typeScale: DS.Font.typeScale(.accessibility3), compact: false), "battery bar: regular text steps out before accessibility3 clips it")
+    expect(ChargeTargetFieldLayout.width(text: "80", typeScale: 1) == 26, "target field: two-digit compact width unchanged")
+    expect(ChargeTargetFieldLayout.width(text: "100", typeScale: 1) == 34, "target field: three-digit 100% does not clip")
+    expect(ChargeTargetFieldLayout.width(text: "100", typeScale: 2) == 68, "target field: three-digit width scales with Dynamic Type")
 }
 
 /// Extracts balanced `.padding(...)` argument lists from one source line. A plain regex cannot

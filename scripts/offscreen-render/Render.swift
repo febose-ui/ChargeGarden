@@ -13,7 +13,8 @@ import AppKit
 
 final class ReadOnlyHelper: ChargingBackend {
     private(set) var writes: [String] = []
-    let mode = ProcessInfo.processInfo.environment["CG_FAKE_HELPER"] ?? "current"
+    let mode: String
+    init(mode overrideMode: String? = nil) { mode = overrideMode ?? ProcessInfo.processInfo.environment["CG_FAKE_HELPER"] ?? "current" }
     let bundled = String((try? String(contentsOfFile: "NativeApp/Resources/chargegarden-helper-version.txt", encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     var release: String { bundled }
     struct Refused: Error {}
@@ -178,6 +179,106 @@ final class ReadOnlyHelper: ChargingBackend {
                             to: out.appendingPathComponent("\(theme)-chartpeak.png"))
             }
             print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
+            exit(0)
+        }
+
+        // Focused before/after evidence for the popover and charge-control state pass. Five
+        // independent models are required: rendering one contact sheet would otherwise show the
+        // same mutated model in every row. No helper write is possible through ReadOnlyHelper.
+        if only == ["chargestates"] {
+            func snapshot(for state: String) -> BatterySnapshot {
+                var value = fixed
+                switch state {
+                case "charging":
+                    value.percent = 64; value.hardwarePercent = 63.8; value.charging = true; value.watts = 14.8
+                case "battery":
+                    value.percent = 58; value.hardwarePercent = 57.7; value.plugged = false; value.physicalAdapter = false
+                    value.charging = false; value.watts = -11.6; value.adapterWatts = nil; value.systemWatts = 13.4
+                case "full":
+                    value.percent = 100; value.hardwarePercent = 100; value.charging = false; value.watts = 0
+                case "empty":
+                    return BatterySnapshot()
+                default:
+                    value.percent = 77; value.hardwarePercent = 76.6; value.charging = false; value.watts = 0
+                }
+                return value
+            }
+            let missingHelper = ReadOnlyHelper(mode: "missing")
+            func stateModel(_ state: String) async -> BatteryModel {
+                let reading = snapshot(for: state)
+                let stateURL = temp.appendingPathComponent("state-\(state)-\(UUID().uuidString).json")
+                let result = BatteryModel(backend: state == "helper" ? missingHelper : helper, store: StateStore(url: stateURL), startPolling: false,
+                                          expectedHelperRelease: helper.bundled,
+                                          batteryReader: { reading }, now: { now },
+                                          dailyStats: DailyStatsStore(url: temp.appendingPathComponent("daily-\(state)-\(UUID().uuidString).json")),
+                                          socSampler: FixtureSoCSampler())
+                result.state.preferences.onboardingCompleted = true
+                result.state.preferences.restoreWindowLayout = false
+                result.state.preferences.graphMinutes = 60
+                await result.refresh()
+                // Do not mark these fixtures visible: that schedules another real refresh which
+                // would reconnect the fake helper and erase the synthetic unreachable state.
+                if state == "full" {
+                    result.config["limit"] = 100
+                    result.state.preferences.target = 100
+                }
+                return result
+            }
+            let states: [(id: String, title: String)] = [
+                ("charging", "Charging"),
+                ("battery", "On battery"),
+                ("full", "Full"),
+                ("empty", "No data"),
+                ("helper", "Helper missing or unreachable"),
+            ]
+            var popoverModels: [BatteryModel] = []
+            for state in states { popoverModels.append(await stateModel(state.id)) }
+            for theme in ["light", "dark"] {
+                let dark = theme == "dark"
+                for model in popoverModels { model.state.preferences.theme = theme }
+                await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                    VStack(alignment: .leading, spacing: 18) {
+                        ForEach(Array(states.enumerated()), id: \.offset) { index, state in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(state.title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                PopoverRoot(model: popoverModels[index])
+                                    .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            }
+                        }
+                    }
+                    .padding(18)
+                }, size: CGSize(width: 380, height: 1_790), dark: dark,
+                            to: out.appendingPathComponent("\(theme)-chargestates-popover.png"))
+                await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                    VStack(alignment: .leading, spacing: 18) {
+                        ForEach(Array(states.enumerated()), id: \.offset) { index, state in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(state.title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                HelperMissingBanner(model: popoverModels[index])
+                                ChargeWidget(model: popoverModels[index], hero: true)
+                            }
+                        }
+                    }
+                    .padding(18)
+                }, size: CGSize(width: 940, height: 2_180), dark: dark,
+                            to: out.appendingPathComponent("\(theme)-chargestates-hero.png"))
+                await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                    VStack(alignment: .leading, spacing: 18) {
+                        ForEach(Array(states.enumerated()), id: \.offset) { index, state in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(state.title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                PopoverRoot(model: popoverModels[index], size: CGSize(width: 344, height: 620))
+                                    .dynamicTypeSize(.accessibility1)
+                                    .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            }
+                        }
+                    }
+                    .padding(18)
+                }, size: CGSize(width: 380, height: 3_250), dark: dark,
+                            to: out.appendingPathComponent("\(theme)-chargestates-popover-a11y.png"))
+            }
+            let stateWrites = helper.writes + missingHelper.writes
+            print("helper writes attempted: \(stateWrites.count) \(stateWrites)")
             exit(0)
         }
 

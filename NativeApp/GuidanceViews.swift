@@ -7,40 +7,99 @@ enum LimitEnforcement: Equatable { case enforced, connecting, notEnforced }
 /// popover and the menu bar use the same words and the same one next step.
 enum LimitEnforcementCopy {
     static func title(limit: Int) -> String { AppText.Guidance.limitNotAppliedTitle(limit: limit) }
-    static var detail: String { AppText.Guidance.theChargingHelperIsnTInstalledOr }
+    static var detail: String { AppText.Guidance.helperUnavailableDetail }
+    static var compactSummary: String { AppText.Guidance.helperCompactSummary }
+    static var worksTitle: String { AppText.Guidance.helperWorksTitle }
+    static var worksDetail: String { AppText.Guidance.helperWorksDetail }
+    static var pausedTitle: String { AppText.Guidance.helperPausedTitle }
+    static var pausedDetail: String { AppText.Guidance.helperPausedDetail }
     static var action: String { AppText.Guidance.installHelper }
     static var menuDescription: String { AppText.Guidance.limitNotEnforcedChargingHelperNotConnected }
     static func menuToolTip(limit: Int) -> String { AppText.Guidance.missingHelperToolTip(limit: limit, action: action) }
 }
 
-/// The one banner shown while the limit is not enforced, with its one next step. The install
-/// itself is the existing confirmed flow; macOS asks for the password, never this view.
+/// One calm fact row in the helper-unavailable card: what still works, or what is paused.
+private struct HelperAvailabilityFact: View {
+    var symbol: String
+    var title: String
+    var detail: String
+    var color: Color
+    var body: some View {
+        HStack(alignment: .top, spacing: DS.Space.s) {
+            Image(systemName: symbol)
+                .dsFont(size: DS.Font.captionSize, weight: .semibold)
+                .foregroundStyle(color)
+                .frame(width: 16, alignment: .center)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .dsFont(size: DS.Font.captionSize, weight: .semibold)
+                Text(detail)
+                    .dsFont(size: DS.Font.captionSize)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The one banner shown while the limit is not enforced. It is deliberately informational rather
+/// than a red/orange alarm: macOS is a safe fallback, the card says what still works and what is
+/// paused, and there is exactly one next step. The install itself is the existing confirmed flow;
+/// macOS asks for the password, never this view.
 struct HelperMissingBanner: View {
     @ObservedObject var model: BatteryModel
     var compact = false
     @State private var confirming = false
     var body: some View {
         if model.limitEnforcement == .notEnforced {
-            VStack(alignment: .leading, spacing: compact ? 6 : DS.Space.s) {
+            VStack(alignment: .leading, spacing: compact ? DS.Space.s : DS.Space.m) {
                 HStack(alignment: .top, spacing: DS.Space.s) {
-                    SymbolTile(symbol: "exclamationmark.triangle.fill", size: compact ? 20 : 24, color: Hue.heat)
+                    SymbolTile(symbol: "bolt.shield", size: compact ? 20 : 24, color: Hue.settings)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(LimitEnforcementCopy.title(limit: model.currentLimit))
                             .font(compact ? DS.Font.compactCardTitle : DS.Font.cardTitle)
                             .fixedSize(horizontal: false, vertical: true)
                         Text(LimitEnforcementCopy.detail)
-                            .font(.caption).foregroundStyle(.secondary)
+                            .dsFont(size: compact ? DS.Font.caption2Size : DS.Font.captionSize)
+                            .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                Button { confirming = true } label: { Label(LimitEnforcementCopy.action, systemImage: "arrow.down.circle") }
-                    .buttonStyle(PillButtonStyle(color: Hue.heat, prominent: true))
-                    .controlSize(compact ? .small : .regular)
-                    .disabled(model.busy || !model.battery.available)
+                if compact {
+                    Text(LimitEnforcementCopy.compactSummary)
+                        .dsFont(size: DS.Font.caption2Size)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .top, spacing: DS.Space.l) {
+                            HelperAvailabilityFact(symbol: "checkmark.circle", title: LimitEnforcementCopy.worksTitle,
+                                                   detail: LimitEnforcementCopy.worksDetail, color: Hue.charge)
+                            HelperAvailabilityFact(symbol: "pause.circle", title: LimitEnforcementCopy.pausedTitle,
+                                                   detail: LimitEnforcementCopy.pausedDetail, color: Hue.settings)
+                        }
+                        VStack(alignment: .leading, spacing: DS.Space.s) {
+                            HelperAvailabilityFact(symbol: "checkmark.circle", title: LimitEnforcementCopy.worksTitle,
+                                                   detail: LimitEnforcementCopy.worksDetail, color: Hue.charge)
+                            HelperAvailabilityFact(symbol: "pause.circle", title: LimitEnforcementCopy.pausedTitle,
+                                                   detail: LimitEnforcementCopy.pausedDetail, color: Hue.settings)
+                        }
+                    }
+                }
+                HStack {
+                    Button { confirming = true } label: { Label(LimitEnforcementCopy.action, systemImage: "arrow.down.circle") }
+                        .buttonStyle(PillButtonStyle(color: model.accentColor, prominent: true))
+                        .controlSize(compact ? .small : .regular)
+                        .disabled(model.busy || !model.battery.available)
+                    Spacer(minLength: 0)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(compact ? DS.Space.m : DS.Space.l)
-            .cardSurface(hue: Hue.heat)
+            .cardSurface(hue: Hue.settings)
             .accessibilityElement(children: .contain)
             .alert(AppText.Guidance.installOrUpdateChargingHelper, isPresented: $confirming) {
                 Button(AppText.Common.cancel, role: .cancel) {}

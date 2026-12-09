@@ -88,7 +88,7 @@ extension AppText.Guidance {
     }
     static var sailingOff: String { CopyText.tr("Sailing off") }
     static func limitNotAppliedTitle(limit: Int) -> String {
-        CopyText.format("Your {limit} limit isn't being applied", values: ["limit": DisplayFormat.percent(Double(limit))])
+        CopyText.format("Your {limit} charge limit is paused", values: ["limit": DisplayFormat.percent(Double(limit))])
     }
     static func missingHelperToolTip(limit: Int, action: String) -> String {
         CopyText.format("{title}: the charging helper isn't connected. Open ChargeGarden and choose {action}", values: ["title": limitNotAppliedTitle(limit: limit), "action": action])
