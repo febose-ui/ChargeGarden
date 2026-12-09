@@ -3,8 +3,8 @@ import AppKit
 
 /// Widgets and graphs the popover can show (spec: Popover Customization → Available widgets).
 enum PopoverCatalog {
-    static let widgets = AppText.Popover.widgets
-    static let graphs = AppText.Popover.graphs
+    static var widgets: [(id: String, title: String)] { AppText.Popover.widgets }
+    static var graphs: [(id: String, title: String)] { AppText.Popover.graphs }
     static let availableIDs = Set((widgets + graphs).map(\.id)).union(["calibration"])
     static func title(_ id: String) -> String { (widgets + graphs).first { $0.id == id }?.title ?? WidgetDefinition.all.first { $0.id == id }?.title ?? id }
     /// The popover list shown while calibration runs: the Calibration widget is added automatically.

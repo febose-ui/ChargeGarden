@@ -89,5 +89,16 @@ import Foundation
     expect(SettingsSearchCatalog.search("Charge Limit").first?.id == "charge-limit", "settings search: English still matches in Portuguese")
     expect(SettingsSearchCatalog.search("temperatura").contains { $0.id == "heat" }, "settings search: Portuguese help text matches")
     expect(SettingsSearchCatalog.search("zzzz-not-a-setting").isEmpty, "settings search: no false positive")
+
+    // Live switching: catalogues and helper-missing copy must not have captured English in a
+    // static constant before the preference changed.
+    CopyText.setPreference("english")
+    let englishWidget = PopoverCatalog.title("status")
+    let englishNav = NavSection.all.first { $0.id == "dashboard" }?.title
+    let englishMissing = LimitEnforcementCopy.detail
+    CopyText.setPreference("portuguese")
+    expect(PopoverCatalog.title("status") != englishWidget, "live language: popover catalogue copy follows the preference")
+    expect(NavSection.all.first { $0.id == "dashboard" }?.title != englishNav, "live language: navigation copy follows the preference")
+    expect(LimitEnforcementCopy.detail != englishMissing, "live language: helper-missing copy follows the preference")
     CopyText.setPreference("system")
 }

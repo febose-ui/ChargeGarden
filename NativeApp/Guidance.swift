@@ -59,7 +59,7 @@ struct MacOSChargePolicy: Equatable {
 extension BatteryModel {
     /// Shown before the administrator prompt when installing or updating the helper, so the password
     /// request is explained rather than surprising. Helper v4 is the version bundled with this build.
-    static let helperV4Explanation = AppText.Guidance.thisInstallsTheLatestHelperV4It
+    static var helperV4Explanation: String { AppText.Guidance.thisInstallsTheLatestHelperV4It }
 }
 
 struct AppNotice: Identifiable, Equatable {
@@ -221,9 +221,9 @@ enum LimitEnforcement: Equatable { case enforced, connecting, notEnforced }
 /// popover and the menu bar use the same words and the same one next step.
 enum LimitEnforcementCopy {
     static func title(limit: Int) -> String { AppText.Guidance.limitNotAppliedTitle(limit: limit) }
-    static let detail = AppText.Guidance.theChargingHelperIsnTInstalledOr
-    static let action = AppText.Guidance.installHelper
-    static let menuDescription = AppText.Guidance.limitNotEnforcedChargingHelperNotConnected
+    static var detail: String { AppText.Guidance.theChargingHelperIsnTInstalledOr }
+    static var action: String { AppText.Guidance.installHelper }
+    static var menuDescription: String { AppText.Guidance.limitNotEnforcedChargingHelperNotConnected }
     static func menuToolTip(limit: Int) -> String { AppText.Guidance.missingHelperToolTip(limit: limit, action: action) }
 }
 
