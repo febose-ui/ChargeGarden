@@ -165,6 +165,24 @@ import Foundation
         if language == .english {
             expect(weekdays.contains("Mon"), "dynamic copy: English Monday is Mon — \(weekdays)")
         }
+        // Chart x-axis ticks follow the copy language rather than the system locale (A6):
+        // short windows read as clock times, medium windows carry the copy language's month
+        // abbreviations, long histories show the year.
+        let axisDate = Date(timeIntervalSince1970: 1_750_000_000) // mid-June 2025, fixed instant
+        let shortOut = axisDate.formatted(TelemetryChart.xAxisFormat(spanHours: 24))
+        expect(!shortOut.contains("Jun") && !shortOut.lowercased().contains("jun"),
+               "x axis: short windows read as clock times in \(language) — \(shortOut)")
+        let mediumOut = axisDate.formatted(TelemetryChart.xAxisFormat(spanHours: 24 * 30))
+        let enRef = axisDate.formatted(Date.FormatStyle.dateTime.day().month(.abbreviated).locale(Locale(identifier: "en_US")))
+        let ptRef = axisDate.formatted(Date.FormatStyle.dateTime.day().month(.abbreviated).locale(Locale(identifier: "pt_PT")))
+        expect(enRef != ptRef, "x axis: reference month abbreviations differ between en and pt — fixture is meaningful")
+        if language == .english {
+            expect(mediumOut == enRef, "x axis: English medium window uses en month — \(mediumOut)")
+        } else {
+            expect(mediumOut == ptRef, "x axis: Portuguese medium window uses pt month, not system locale — \(mediumOut)")
+        }
+        let longOut = axisDate.formatted(TelemetryChart.xAxisFormat(spanHours: 24 * 400))
+        expect(longOut.contains("2025") || longOut.contains("25"), "x axis: long histories show the year in \(language) — \(longOut)")
     }
     CopyText.setPreference("system")
 }

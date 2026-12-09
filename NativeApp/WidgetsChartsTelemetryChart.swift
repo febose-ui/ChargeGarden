@@ -198,8 +198,33 @@ struct TelemetryChart: View, Equatable {
         let runs = segments.count == 1 ? AppText.WidgetsChartsTelemetryChart.oneContinuousRun : AppText.WidgetsChartsTelemetryChart.separatedRuns(segments.count)
         return AppText.WidgetsChartsTelemetryChart.accessibilitySentence(title: title, sampleCount: samples.count, range: range, minimum: valueText(minimum), maximum: valueText(maximum), runs: runs)
     }
+    /// Hours spanned by the chart's x window, used to pick hour-vs-day tick labels.
+    var xSpanHours: Double {
+        let times = segments.flatMap { $0 }.map(\.time)
+        let lower = domain?.lowerBound ?? times.min() ?? Date()
+        let upper = domain?.upperBound ?? times.max() ?? lower
+        return max(0, upper.timeIntervalSince(lower) / 3600)
+    }
+    /// X tick format in the copy language — Swift Charts' automatic labels otherwise follow the
+    /// system locale, printing English dates inside a Portuguese UI. Short windows read as clock
+    /// times, medium windows as day+month, long histories as month+year.
+    static func xAxisFormat(spanHours: Double) -> Date.FormatStyle {
+        let base: Date.FormatStyle
+        if spanHours <= 48 { base = .dateTime.hour().minute() }
+        else if spanHours <= 24 * 120 { base = .dateTime.day().month(.abbreviated) }
+        else { base = .dateTime.month(.abbreviated).year() }
+        return base.locale(CopyText.locale)
+    }
     private func styled<Content: View>(_ content: Content) -> some View {
-        content.frame(height: 95).chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) }.chartYAxis {
+        content.frame(height: 95).chartXAxis {
+            AxisMarks(values: .automatic(desiredCount: 3)) { mark in
+                if let date = mark.as(Date.self) {
+                    AxisValueLabel(date.formatted(Self.xAxisFormat(spanHours: xSpanHours)))
+                } else {
+                    AxisValueLabel()
+                }
+            }
+        }.chartYAxis {
             AxisMarks(values: .automatic(desiredCount: 3)) { mark in
                 AxisGridLine()
                 if let axisTickText, let value = mark.as(Double.self) {
