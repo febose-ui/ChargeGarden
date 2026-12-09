@@ -151,15 +151,12 @@ enum DS {
         static let presetBadge = SwiftUI.Font.system(size: presetBadgeSize, weight: .bold)
         static let diagnostics = SwiftUI.Font.system(size: diagnosticsSize, design: .monospaced)
         /// Compact battery-bar typography; the size steps are one visual family, not ad hoc values.
-        static func batteryIcon(compact: Bool) -> SwiftUI.Font { SwiftUI.Font.system(size: compact ? batteryIconCompactSize : batteryIconSize, weight: .bold) }
         static func batteryValue(compact: Bool) -> SwiftUI.Font { SwiftUI.Font.system(size: compact ? batteryValueCompactSize : batteryValueSize, weight: .semibold, design: .rounded).monospacedDigit() }
-        static func batteryBadge(compact: Bool) -> SwiftUI.Font { SwiftUI.Font.system(size: compact ? batteryBadgeCompactSize : batteryBadgeSize, weight: .medium).monospacedDigit() }
         static let sessionBadge = SwiftUI.Font.system(size: sessionBadgeSize, weight: .bold)
         static let snapshotLabel = SwiftUI.Font.system(size: snapshotLabelSize)
         static let codeCaption = SwiftUI.Font.system(.caption, design: .monospaced)
         static let emptyBadgeSymbol = SwiftUI.Font.system(size: emptyBadgeSymbolSize, weight: .semibold)
         static let statBadgeSymbol = SwiftUI.Font.system(size: statBadgeSymbolSize, weight: .bold)
-        static func actionLabel(small: Bool) -> SwiftUI.Font { SwiftUI.Font.system(size: small ? actionLabelSmallSize : actionLabelSize, weight: .semibold) }
         static func symbolGlyph(tileSize: CGFloat) -> SwiftUI.Font { SwiftUI.Font.system(size: tileSize * 0.5, weight: .semibold) }
 
         /// Dynamic Type does not scale fonts automatically in a macOS SwiftUI view. These compact-surface
