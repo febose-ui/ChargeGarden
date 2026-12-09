@@ -26,6 +26,7 @@ type Scheduler struct {
 	PreCheck   TaskFunc   // health / condition check callback
 
 	parser cron.Parser
+	clock  schedulerClock
 
 	schedule cron.Schedule
 	nextRun  time.Time
@@ -98,6 +99,7 @@ func NewScheduler(task, preCheck TaskFunc, onUpcoming, onError NotifyFunc) *Sche
 		Task:       task,
 		PreCheck:   preCheck,
 		parser:     cron.NewParser(cron.SecondOptional | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor),
+		clock:      realSchedulerClock{},
 		controls:   newSchedulerControlQueue(),
 		stopCh:     make(chan struct{}),
 	}
@@ -144,7 +146,7 @@ func (s *Scheduler) Start() {
 		// choice; it is not a command for that generation, so it carries over.
 		if s.requested != nil {
 			s.schedule = s.requested
-			s.nextRun = s.requested.Next(time.Now())
+			s.nextRun = s.requested.Next(s.clock.Now())
 			s.requested = nil
 		}
 	default:
@@ -169,7 +171,7 @@ func (s *Scheduler) Schedule(cronExpr string) error {
 	} else {
 		// Applied now, and newer than any replacement a stopped generation left unapplied.
 		s.schedule = sh
-		s.nextRun = sh.Next(time.Now())
+		s.nextRun = sh.Next(s.clock.Now())
 		s.requested = nil
 	}
 	return nil

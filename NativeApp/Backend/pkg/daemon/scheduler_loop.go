@@ -32,20 +32,20 @@ func (s *Scheduler) runScheduled(stopCh <-chan struct{}, controls *schedulerCont
 
 		schedule, occurrence := s.snapshot()
 		nextRun := occurrence
-		var timer *time.Timer
+		var timer schedulerTimer
 		if schedule == nil || nextRun.IsZero() {
-			timer = time.NewTimer(time.Hour * 10000)
+			timer = s.clock.NewTimer(time.Hour * 10000)
 		} else {
-			wait := time.Until(nextRun) - leadDuration
+			wait := nextRun.Sub(s.clock.Now()) - leadDuration
 			if wait < 0 {
 				wait = 0
 			}
-			timer = time.NewTimer(wait)
+			timer = s.clock.NewTimer(wait)
 		}
 
 		for {
 			select {
-			case <-timer.C:
+			case <-timer.C():
 				if schedulerStopped(stopCh) {
 					return
 				}
@@ -56,13 +56,13 @@ func (s *Scheduler) runScheduled(stopCh <-chan struct{}, controls *schedulerCont
 				if leading {
 					logrus.Debugf("upcoming scheduled task at %s", nextRun.Format(time.DateTime))
 					leading = false
-					runWait := time.Until(nextRun)
+					runWait := nextRun.Sub(s.clock.Now())
 					if runWait <= 0 {
 						runWait = overdueTaskDelay
 						logrus.Debugf("task overdue/due, delaying %s", runWait)
 					}
 					timer.Reset(runWait)
-					s.sendNotify(time.Now().Add(runWait))
+					s.sendNotify(s.clock.Now().Add(runWait))
 					continue
 				}
 
@@ -121,7 +121,7 @@ func (s *Scheduler) runScheduled(stopCh <-chan struct{}, controls *schedulerCont
 					s.mu.Lock()
 					if s.stopCh == stopCh && s.running {
 						s.schedule = cs.schedule
-						s.nextRun = cs.schedule.Next(time.Now())
+						s.nextRun = cs.schedule.Next(s.clock.Now())
 						if s.requestedSeq == cs.seq {
 							s.requested = nil
 						}
@@ -137,7 +137,7 @@ func (s *Scheduler) runScheduled(stopCh <-chan struct{}, controls *schedulerCont
 						continue
 					}
 					nextRun = p.until
-					wait := time.Until(p.until)
+					wait := p.until.Sub(s.clock.Now())
 					if leading {
 						// Postponing before the lead notification moves the whole lead
 						// window: upcoming at until-leadDuration, run at until. Resetting
@@ -155,7 +155,7 @@ func (s *Scheduler) runScheduled(stopCh <-chan struct{}, controls *schedulerCont
 				case ctrlWake:
 					if !timer.Stop() {
 						select {
-						case <-timer.C:
+						case <-timer.C():
 						default:
 						}
 					}
@@ -169,7 +169,7 @@ func (s *Scheduler) runScheduled(stopCh <-chan struct{}, controls *schedulerCont
 					} else {
 						target = nextRun
 					}
-					wait := time.Until(target)
+					wait := target.Sub(s.clock.Now())
 					if wait <= 0 {
 						wait = overdueTaskDelay
 						logrus.Debugf("system woke up, task overdue/due, delaying %s", wait)
@@ -200,7 +200,14 @@ func (s *Scheduler) advanceNextRun(stopCh <-chan struct{}, occurrence time.Time)
 	if s.stopCh != stopCh || !s.running || s.schedule == nil || !s.nextRun.Equal(occurrence) {
 		return false
 	}
-	s.nextRun = s.schedule.Next(occurrence)
+	next := s.schedule.Next(occurrence)
+	if now := s.clock.Now(); !next.After(now) {
+		// The system slept past one or more further occurrences: replaying them
+		// in a burst would repeat the task pointlessly (a calibration run is not
+		// cheap). Catch up once, then skip every stale occurrence in one step.
+		next = s.schedule.Next(now)
+	}
+	s.nextRun = next
 	return true
 }
 
