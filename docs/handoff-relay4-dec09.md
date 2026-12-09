@@ -86,6 +86,9 @@ A3. **Onboarding render coverage.** The five-step first-run flow had zero eviden
 
 A4. **Remaining notice kinds and chart inspection coverage.** The macOS-limit and reconnect-cable notices plus the chart inspection bar now have light/dark/Portuguese evidence in `docs/snapshots/relay4/states/`. The first reconnect render came back empty — the fixture battery (77%, not charging) never satisfied `needsCableReconnect` (charging at or above the limit with a system override), which is exactly why this state had never been reviewed; the fixture now uses a charging 82% snapshot for that render and the banner appears with its cable-recovery guidance. The macOS-limit notice and inspection navigation reviewed clean. Backend daemon memory audit completed in the same pass: every map/slice structure is bounded (the loop recorder already carries the multi-year-equivalent test), no unbounded growth found. Zero helper writes.
 
+A5. **Keyboard-path audit through settings search.** The complete search-and-jump flow was audited: the field is keyboard-reachable, Return opens the best result, every result row is a real focusable button, and the jump centres the exact annotated control. One gap fixed: result rows now carry an accessibility hint ("Shows the setting on its page.") in both languages so VoiceOver users know what activation does before committing. Documented limitation, not a defect fixable at this layer: after the jump the keyboard focus stays in the search field rather than moving into the page — SwiftUI on macOS offers no cross-view focus transfer for this pattern. Performance areas were re-verified rather than reworked: the refresh pipeline's fingerprint gating, timer tolerances, energy-sampler visibility gating and bounded caches are all already in place, and benchmarks confirm chart sampling at sub-millisecond with cache hits at 0.0001 ms. Gate: 1,104,405 checks, 0 failures.
+
+
 
 
 

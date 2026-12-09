@@ -115,6 +115,7 @@ struct SettingsSearchField: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityHint(AppText.ReferenceLayout.showsTheSettingOnItsPage)
                     }
                 }
             }

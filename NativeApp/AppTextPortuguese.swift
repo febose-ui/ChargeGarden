@@ -721,6 +721,7 @@ enum PortugueseCopy {
         "{mAh} mAh · {percent}%": "{mAh} mAh · {percent}%",
         "{measured} measured days · {confidence}": "{measured} dias medidos · {confidence}",
         "Search settings": "Procurar definições",
+        "Shows the setting on its page.": "Mostra a definição na sua página.",
         "No matching settings": "Nenhuma definição encontrada",
         "Individual battery actions and URL automation for Shortcuts or other apps.": "Ações individuais da bateria e automação por URL para os Atalhos ou outras aplicações.",
         "Alerts for blocked actions, charging above the limit and macOS calibration cable steps.": "Alertas para ações bloqueadas, carga acima do limite e passos do cabo na calibração do macOS.",

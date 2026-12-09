@@ -126,6 +126,7 @@ extension AppText {
         static var reopensTheDashboardAtItsPreviousSize: String { CopyText.tr("Reopens the dashboard at its previous size and position.") }
         static var language: String { CopyText.tr("Language") }
         static var searchSettings: String { CopyText.tr("Search settings") }
+        static var showsTheSettingOnItsPage: String { CopyText.tr("Shows the setting on its page.") }
         static var noMatchingSettings: String { CopyText.tr("No matching settings") }
         static var portuguesePortugal: String { CopyText.tr("Português (Portugal)") }
         static var englishLanguage: String { CopyText.tr("English") }
