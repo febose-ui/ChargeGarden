@@ -4,12 +4,12 @@ Worktree: `relay4-chargegarden-dec-32cea71502ab5c33`, branch `relay4/chargegarde
 
 ## Final gate evidence
 
-- `scripts/check-headless.sh`: **pass, 1,103,750 checks, 0 failures, 23 groups**; production compile typecheck passed. Baseline was 1,103,653 checks.
+- `scripts/check-headless.sh`: **pass, 1,103,765 checks, 0 failures, 23 groups**; production compile typecheck passed. Baseline was 1,103,653 checks.
 - `scripts/build-backend.sh`: **176 pass results, 0 failures**; all three 3-second fuzz smokes passed (`FuzzFileLoadAndReaders`, `FuzzParseControlMagSafeMode`, `FuzzParseEnergyProcesses`). Baseline documented 174 results.
 - Backend benchmark gate (`-benchtime=100x -benchmem`): maintain loop **29,316 ns/op, 7,700 B/op, 62 allocs/op**; garden save **51,005 ns/op, 2,940 B/op, 9 allocs/op**; unified telemetry encoding **3,050 ns/op, 469 B/op, 9 allocs/op**; loop recorder add **265.0 ns/op, 65 B/op, 0 allocs/op**. Before the write skip, the same garden benchmark on this machine was **691,833 ns/op, 2,780 B/op, 13 allocs/op**, so an unchanged save is about **13.6× faster** in that measurement (with the usual microbenchmark noise caveat).
 - `npm run check`: **pass**, 14 content/localisation/accessibility checks, 4 local asset checks and 8 HTTP route checks; page weights **67,228/67,243 bytes**.
 - `scripts/build-app.sh`: an earlier relay4 build passed and produced only `build/ChargeGarden.app`, extracting App Intents metadata and ad-hoc signing it without installing or opening the app. A post-localisation rebuild later timed out before output, so the current bundle must be rebuilt in the final gate before it is treated as fresh evidence.
-- `scripts/bench-headless.sh`: **pass**. Selected final numbers: week chart derivation 0.0055–0.0057 ms for level/power/temperature, 0.6422 ms health, 0.7376 ms cycles; 8,640-point compaction 0.6126 ms; derived-series cache hit 0.0002 ms; one-minute level/power/temperature week windows plot 241 points and health/cycles 240.
+- `scripts/bench-headless.sh`: **pass**. Peak-preserving derivation now scans each window instead of plain-striding it: one-week windows are 0.3914 ms level, 0.4670 ms power, 0.4308 ms temperature, 0.8713 ms health and 0.9473 ms cycles (previously 0.0055–0.0057 ms and 0.6422/0.7376 ms). Two years of hourly history derive in 0.6893 ms level, 0.7429 ms power and 2.1689 ms health, with output bounded to 238/238/136 plotted points; the derived-series cache hit remains 0.0001 ms.
 - Offscreen renders under `docs/snapshots/relay4/`: 35 baseline images, 35 current system/English images, 35 Portuguese images, 35 pseudo-locale images, 14 helper-missing images and 2 exact-search-jump interaction images. Every renderer run printed **helper writes attempted: 0 []**. Key reviewed screens: Insights health windows, Appearance language picker/settings search, Dashboard long text, and the helper-missing dashboard.
 
 ## Backlog status
@@ -23,7 +23,7 @@ Worktree: `relay4-chargegarden-dec-32cea71502ab5c33`, branch `relay4/chargegarde
 7. **Partly done — helper missing/unreachable.** The fake missing helper produced a calm banner explaining that macOS charges normally, what is not enforced, and one install next step; no write was attempted. No broader redesign was needed or made.
 8. **Not done — Guidance/Insights/Telemetry splits.** These files remain oversized.
 9. **Partly done — design tokens.** The pre-existing token ratchet passed in the final headless gate; no additional migration pass was performed.
-10. **Not done — new chart pass.** Relay3 chart gap/downsampling/accessibility work remains and benchmark numbers are recorded, but relay4 did not add the requested new peak-preserving/series-distinction pass.
+10. **Done — chart pass.** Downsampling is now min/max peak-preserving within the fixed chart budget, aligned to absolute history indices and still honest at recording/missing-data gaps. Narrow one-sample spikes/troughs survive at exact raw indices; non-zero history slices remain bounded; every metric owns a distinct stroke rhythm so colour is not the only series distinction; existing calm empty/gap states and gap notes remain intact. Focused light/dark evidence is in `docs/snapshots/relay4/chartpeak/`; renderer reported `helper writes attempted: 0 []`. The cost is an intentional linear scan (numbers above), memoized by the existing derived-series cache. The chart files themselves are still oversized and remain part of item 3.
 11. **Not done — menu-bar variants.** No new narrow/notch render matrix beyond inherited coverage.
 12. **Not done — enhancements consistency pass.**
 13. **Done — battery health trend windows.** Insights now shows 30/90/365-day capacity-change tiles using measured daily capacity/design rows only. It reports capacity delta, measured-day count and insufficient/low/medium/high confidence. Harness cases cover empty, short, noisy, step-change and year-long histories. Renders: `docs/snapshots/relay4/english/light-page-insights.png` and Portuguese/pseudo equivalents.
@@ -58,6 +58,6 @@ Worktree: `relay4-chargegarden-dec-32cea71502ab5c33`, branch `relay4/chargegarde
 1. Finish localisation of dynamic model/status/readout/specification strings; the Portuguese render makes the remaining English visible.
 2. Split the still-oversized Swift files and then rerun the same headless/render gates.
 4. Run `scripts/check-native.sh` deliberately when opened windows are acceptable; it was intentionally not run here.
-5. Perform the pending chart, menu-bar, enhancements, accessibility/focus-order and error-path passes.
+5. Perform the pending menu-bar, enhancements, accessibility/focus-order and error-path passes.
 
 No secrets were read or written. No other checkout or worktree was edited. No PR or branch was merged or force-pushed.

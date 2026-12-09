@@ -17,10 +17,75 @@ extension TelemetryGraph {
         }
         return starts
     }
+
+    /// Min/max bucket offsets for a bounded chart sample. Plain striding is cheap but can delete
+    /// a narrow spike or trough entirely. This sampler keeps the lowest and highest measured value
+    /// in each index bucket, plus the exact window endpoints, while staying inside the point budget.
+    /// Buckets are aligned to absolute history indices, so one sample leaving a sliding window does
+    /// not reassign every other sample to a different bucket unless the bucket width itself changes.
+    /// Nil/absent values are ignored as extrema but the endpoints remain available as break markers.
+    static func peakPreservingOffsets(window: ArraySlice<TelemetryPoint>, value: (TelemetryPoint) -> Double?, budget: Int = chartPointBudget) -> Set<Int> {
+        guard window.count > budget, budget >= 4 else { return Set(0..<window.count) }
+        // Absolute alignment can add one partial leading bucket, so reserve two endpoint slots and
+        // one spare bucket. Two extrema per bucket then fit the budget even when every bucket has
+        // both a distinct minimum and maximum.
+        let bucketTarget = max(1, (budget - 4) / 2)
+        let width = max(1, (window.count + bucketTarget - 1) / bucketTarget)
+        struct Extrema {
+            var minOffset: Int
+            var maxOffset: Int
+            var minValue: Double
+            var maxValue: Double
+        }
+        var buckets: [Int: Extrema] = [:]
+        let base = window.startIndex
+        for offset in 0..<window.count {
+            guard let measurement = value(window[base + offset]), measurement.isFinite else { continue }
+            let bucket = (base + offset) / width
+            if var existing = buckets[bucket] {
+                if measurement < existing.minValue { existing.minValue = measurement; existing.minOffset = offset }
+                if measurement > existing.maxValue { existing.maxValue = measurement; existing.maxOffset = offset }
+                buckets[bucket] = existing
+            } else {
+                buckets[bucket] = Extrema(minOffset: offset, maxOffset: offset, minValue: measurement, maxValue: measurement)
+            }
+        }
+        var offsets = Set<Int>([0, window.count - 1])
+        for extrema in buckets.values {
+            offsets.insert(extrema.minOffset)
+            offsets.insert(extrema.maxOffset)
+        }
+        return offsets
+    }
+
+    static func peakPreservingPoints(window: ArraySlice<TelemetryPoint>, value: (TelemetryPoint) -> Double?, budget: Int = chartPointBudget) -> [TelemetryPoint] {
+        guard window.count > budget else { return Array(window) }
+        let base = window.startIndex
+        return peakPreservingOffsets(window: window, value: value, budget: budget).sorted().map { window[base + $0] }
+    }
+
+    /// Extracts the metric without reading preferences once per raw sample. Temperature conversion
+    /// is the only preference-dependent part; hoisting it keeps a ten-thousand-point long window
+    /// linear with a small constant instead of copying the whole settings value on every point.
+    static func rawValue(kind: String, point: TelemetryPoint, temperatureFahrenheit: Bool) -> Double? {
+        switch kind {
+        case "levelGraph": return point.percent
+        case "temperatureGraph": return point.temperature.map { temperatureFahrenheit ? $0 * 1.8 + 32 : $0 }
+        case "healthGraph": return point.health
+        case "cyclesGraph": return point.cycles.map(Double.init)
+        default: return point.consumptionWatts
+        }
+    }
+    func measurementValue() -> (TelemetryPoint) -> Double? {
+        let metric = kind
+        let fahrenheit = model.state.preferences.temperatureFahrenheit
+        return { Self.rawValue(kind: metric, point: $0, temperatureFahrenheit: fahrenheit) }
+    }
     /// Points in the visible window, thinned to the chart budget so each chart stays cheap to lay out.
     var points: [TelemetryPoint] { points(in: selectedWindow) }
     func points(in selected: TelemetryGraphWindow) -> [TelemetryPoint] {
         let window = selected.points
+        let measurement = measurementValue()
         let gapStarts = selected.gapStarts
         let breaks = Self.breaksOnMissing(kind)
         guard window.count > Self.chartPointBudget else {
@@ -29,17 +94,13 @@ extension TelemetryGraph {
             for index in gapStarts { flagged[index - window.startIndex].breakBefore = true }
             return flagged
         }
-        let stride = (window.count + Self.chartPointBudget - 1) / Self.chartPointBudget
-        // Anchor samples to absolute indices so that one point leaving the window does not shift
-        // every sampled point (which would force a full chart re-layout).
-        let first = (window.startIndex + stride - 1) / stride * stride
         guard breaks else {
+            let peakOffsets = Self.peakPreservingOffsets(window: window, value: measurement)
             guard !gapStarts.isEmpty else {
-                var sampled = Swift.stride(from: first, to: window.endIndex, by: stride).map { window[$0] }
-                if let last = window.last, sampled.last?.time != last.time { sampled.append(last) }
-                return sampled
+                let base = window.startIndex
+                return peakOffsets.sorted().map { window[base + $0] }
             }
-            return Self.strideWithGaps(window: window, first: first, stride: stride, gapStarts: gapStarts)
+            return Self.sampledWithGaps(window: window, sampleOffsets: peakOffsets, gapStarts: gapStarts)
         }
         // Health/Cycles: mark every raw point the honest chart needs, count the union, and only
         // then emit it in window order. Building and sorting the whole extra set first (and
@@ -50,7 +111,7 @@ extension TelemetryGraph {
         func want(_ offset: Int) {
             if !wanted[offset] { wanted[offset] = true; wantedCount += 1 }
         }
-        for index in Swift.stride(from: first, to: window.endIndex, by: stride) { want(index - window.startIndex) }
+        for offset in Self.peakPreservingOffsets(window: window, value: measurement) { want(offset) }
         if window.last != nil { want(window.count - 1) }
         // Thinning can otherwise skip the partial sample that separates two measured segments,
         // drawing a line across a real gap. Keep one absent sample per contiguous gap; absence
@@ -58,7 +119,7 @@ extension TelemetryGraph {
         var inGap = false
         var latestMeasured = -1
         for offset in 0..<window.count {
-            if value(window[window.startIndex + offset]) == nil {
+            if measurement(window[window.startIndex + offset]) == nil {
                 if !inGap { want(offset) }
                 inGap = true
             } else {
@@ -81,7 +142,7 @@ extension TelemetryGraph {
         // honest set then exceeds the chart budget, so keep a bounded subset of measured runs
         // with one absent marker per kept boundary.
         guard wantedCount <= Self.chartPointBudget else {
-            return Self.boundedBreakPoints(window: window, value: value, gapOffsets: gapOffsets)
+            return Self.boundedBreakPoints(window: window, value: measurement, gapOffsets: gapOffsets)
         }
         // History is strictly time-ordered (the binary searches already rely on it), so the
         // union of offsets is exactly the deduplicated set the old sort produced.
@@ -104,11 +165,21 @@ extension TelemetryGraph {
     /// is flagged, so the line still stops (at the last kept sample before it) instead of drawing
     /// readings that were never taken. O(n) in the window; never sorts.
     static func strideWithGaps(window: ArraySlice<TelemetryPoint>, first: Int, stride: Int, gapStarts: [Int]) -> [TelemetryPoint] {
+        var offsets = Set<Int>()
+        for index in Swift.stride(from: first, to: window.endIndex, by: stride) { offsets.insert(index - window.startIndex) }
+        offsets.insert(window.count - 1)
+        return sampledWithGaps(window: window, sampleOffsets: offsets, gapStarts: gapStarts)
+    }
+    /// Shared bounded sampler for exact gap preservation. `sampleOffsets` may come from the legacy
+    /// stride or the production peak-preserving min/max sampler; either way, both raw sides of a
+    /// recording gap are kept when they fit and otherwise the first kept sample after the gap is
+    /// flagged so the chart still stops instead of inventing readings.
+    static func sampledWithGaps(window: ArraySlice<TelemetryPoint>, sampleOffsets: Set<Int>, gapStarts: [Int]) -> [TelemetryPoint] {
         let base = window.startIndex
         var wanted = [Bool](repeating: false, count: window.count)
         var wantedCount = 0
         func want(_ offset: Int) { if offset >= 0, offset < wanted.count, !wanted[offset] { wanted[offset] = true; wantedCount += 1 } }
-        for index in Swift.stride(from: first, to: window.endIndex, by: stride) { want(index - base) }
+        for offset in sampleOffsets { want(offset) }
         want(window.count - 1)
         let strideOnly = wanted
         var isGapStart = [Bool](repeating: false, count: window.count)
@@ -233,7 +304,9 @@ extension TelemetryGraph {
         }
         return []
     }
-    func value(_ p: TelemetryPoint) -> Double? { switch kind { case "levelGraph": return p.percent; case "temperatureGraph": return p.temperature.map { model.state.preferences.temperatureFahrenheit ? $0 * 1.8 + 32 : $0 }; case "healthGraph": return p.health; case "cyclesGraph": return p.cycles.map(Double.init); default: return p.consumptionWatts } }
+    func value(_ p: TelemetryPoint) -> Double? {
+        Self.rawValue(kind: kind, point: p, temperatureFahrenheit: model.state.preferences.temperatureFahrenheit)
+    }
     /// Health and cycles are only known when the snapshot reported the field. Other metrics keep
     /// their existing single-series behavior.
     /// Each graph keeps its metric's colour on every surface.
@@ -244,6 +317,19 @@ extension TelemetryGraph {
         case "healthGraph": return Hue.health
         case "cyclesGraph": return Hue.cycles
         default: return Hue.power
+        }
+    }
+    /// Colour is never the only difference between chart kinds. Each metric also owns a stable
+    /// stroke rhythm; isolated/inspected samples keep point markers, while the line itself remains
+    /// recognisable in greyscale, colour-blind vision and increase-contrast modes.
+    static func lineDash(_ kind: String) -> [CGFloat] {
+        switch kind {
+        case "levelGraph": return []
+        case "powerGraph": return [7, 3]
+        case "temperatureGraph": return [3, 3]
+        case "healthGraph": return [10, 3, 2, 3]
+        case "cyclesGraph": return [1, 3]
+        default: return []
         }
     }
     static func breaksOnMissing(_ kind: String) -> Bool { kind == "healthGraph" || kind == "cyclesGraph" }

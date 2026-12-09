@@ -62,6 +62,62 @@ import AppKit
     }
 }
 
+
+/// Peak-preserving min/max downsampling: a narrow measured spike or trough must survive thinning,
+/// output stays bounded and ordered, endpoints are exact, and every chart kind owns a distinct
+/// non-colour stroke rhythm.
+@MainActor func chartPeakSamplingRegression() {
+    let base = Date(timeIntervalSinceReferenceDate: 790_000_000)
+    func point(_ index: Int, _ percent: Double) -> TelemetryPoint {
+        TelemetryPoint(time: base.addingTimeInterval(Double(index) * 60), percent: percent,
+                       temperature: 30, batteryWatts: 0, systemWatts: nil,
+                       health: 90, cycles: 10, plugged: true)
+    }
+    let count = 2_400
+    var values = (0..<count).map { _ in 50.0 }
+    values[317] = 97
+    values[1_733] = 3
+    let points = values.enumerated().map { point($0.offset, $0.element) }
+    let window = points[...]
+    let value: (TelemetryPoint) -> Double? = { $0.percent }
+    let offsets = TelemetryGraph.peakPreservingOffsets(window: window, value: value)
+    expect(offsets.contains(317), "peak sampling: the narrow high spike survives at its exact raw index")
+    expect(offsets.contains(1_733), "peak sampling: the narrow low trough survives at its exact raw index")
+    expect(offsets.contains(0) && offsets.contains(count - 1), "peak sampling: exact window endpoints survive")
+    expect(offsets.count <= TelemetryGraph.chartPointBudget,
+           "peak sampling: output stays within the chart budget (\(offsets.count) of \(TelemetryGraph.chartPointBudget))")
+    let shiftedRaw = (0..<17).map { point($0 - 17, 50) } + points
+    let shiftedWindow = shiftedRaw[17...]
+    let shiftedOffsets = TelemetryGraph.peakPreservingOffsets(window: shiftedWindow, value: value)
+    expect(shiftedOffsets.count <= TelemetryGraph.chartPointBudget,
+           "peak sampling: a non-zero history base stays within budget (\(shiftedOffsets.count))")
+    expect(shiftedOffsets.contains(317) && shiftedOffsets.contains(1_733), "peak sampling: shifted window keeps both extrema")
+    let sampled = TelemetryGraph.peakPreservingPoints(window: window, value: value)
+    expect(sampled.count == offsets.count, "peak sampling: point output has no duplicates")
+    expect(zip(sampled, sampled.dropFirst()).allSatisfy { $0.time < $1.time }, "peak sampling: output remains strictly time ordered")
+    expect(sampled.contains { $0.percent == 97 } && sampled.contains { $0.percent == 3 }, "peak sampling: point output keeps both extrema")
+    expect(sampled.first?.time == points.first?.time && sampled.last?.time == points.last?.time, "peak sampling: first and last plotted times are exact")
+
+    // The same property holds through the production instance method, including the newest endpoint.
+    let temp = FileManager.default.temporaryDirectory.appendingPathComponent("cg-peak-chart-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: temp) }
+    let history = TelemetryHistory(file: temp.appendingPathComponent("telemetry.json"))
+    history.points = points
+    let model = BatteryModel(store: StateStore(url: temp.appendingPathComponent("state.json")), startPolling: false,
+                             dailyStats: DailyStatsStore(url: temp.appendingPathComponent("daily.json")))
+    model.state.preferences.graphMinutes = count
+    let graph = TelemetryGraph(model: model, history: history, kind: "levelGraph", endTime: points.last!.time)
+    let plotted = graph.points(in: TelemetryGraphWindow(points: window, gapStarts: []))
+    expect(plotted.contains { $0.percent == 97 } && plotted.contains { $0.percent == 3 }, "peak sampling: production level chart keeps spike and trough")
+    expect(plotted.count <= TelemetryGraph.chartPointBudget, "peak sampling: production level chart stays bounded (\(plotted.count))")
+
+    let dashes = ["levelGraph", "powerGraph", "temperatureGraph", "healthGraph", "cyclesGraph"].map(TelemetryGraph.lineDash)
+    expect(Set(dashes).count == dashes.count, "chart distinction: every chart kind owns a distinct stroke rhythm")
+    expect(dashes.contains { !$0.isEmpty }, "chart distinction: at least one series is distinguishable without colour")
+    expect(TelemetryGraph.lineDash("levelGraph").isEmpty, "chart distinction: the primary level line remains calm and solid")
+}
+
 /// Decorative continuous animation is gated on `uiVisible`. The visibility transition itself
 /// must publish once even when the window is being hidden; otherwise a TimelineView or symbol
 /// effect can keep running with the last visible inputs because nothing invalidates that view.

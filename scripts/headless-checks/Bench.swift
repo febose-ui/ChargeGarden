@@ -225,6 +225,39 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
         }
         model.state.preferences.graphMinutes = 1440
 
+        // Two years of hourly long-term history (17,568 rows). Production normally keeps a much
+        // shorter telemetry window, but derivation must remain linear and bounded even when a
+        // corrupt/imported/multi-year fixture is handed to a chart. Hourly rows are the honest
+        // long-term shape: enough resolution to contain peaks without pretending minute data is retained.
+        var twoYears: [TelemetryPoint] = []
+        time = base
+        for index in 0..<(2 * 366 * 24) {
+            time = time.addingTimeInterval(3600)
+            let seasonal = sin(Double(index) / 600) * 18
+            let spike = index == 8_881 ? 45.0 : 0
+            twoYears.append(point(time, health: index % 9 == 0 ? nil : 90 - Double(index) / 20_000,
+                                  cycles: index % 11 == 0 ? nil : 669 + index / 700,
+                                  percent: 55 + seasonal + spike + rng.double() * 4))
+        }
+        let twoYearHistory = TelemetryHistory(file: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("bench-two-year-telemetry.json"))
+        twoYearHistory.points = twoYears
+        model.state.preferences.graphMinutes = 2 * 366 * 24 * 60
+        let twoYearEnd = time
+        for kind in ["levelGraph", "powerGraph", "healthGraph"] {
+            let yearGraph = TelemetryGraph(model: model, history: twoYearHistory, kind: kind, endTime: twoYearEnd)
+            let yearWindow = yearGraph.selectedWindow
+            let plottedCount = yearGraph.points(in: yearWindow).count
+            print("\(kind) two-year plotted points: \(plottedCount)")
+            if plottedCount > TelemetryGraph.chartPointBudget + 1 {
+                print("BENCH FAIL: two-year \(kind) plotted \(plottedCount) points, above bounded budget \(TelemetryGraph.chartPointBudget + 1)")
+                exit(1)
+            }
+            measure("points(in:), two-year hourly \(kind)", iterations: 20) {
+                _ = yearGraph.points(in: yearWindow)
+            }
+        }
+        model.state.preferences.graphMinutes = 1440
+
         // Full chart derivation (window scan + thinning + note) as performed per body evaluation,
         // versus a cache hit once the series is memoized.
         TelemetryGraph.clearDerivedCache()

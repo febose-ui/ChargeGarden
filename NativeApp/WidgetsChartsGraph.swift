@@ -294,7 +294,7 @@ struct TelemetryGraph: View {
                                        guard selection != nil else { return }
                                        pointerTarget = time.map { ChartInspection.target(in: window.points, at: $0) }
                                    }, summaryValueText: { self.valueText($0) },
-                                      axisTickText: kind == "cyclesGraph" ? nil : { self.valueText($0) }).equatable()
+                                      axisTickText: kind == "cyclesGraph" ? nil : { self.valueText($0) }, lineDash: Self.lineDash(kind)).equatable()
                 }
                 if let readout {
                     ChartInspectionBar(valueText: inspectionValueText(readout), detailText: inspectionDetailText(readout),

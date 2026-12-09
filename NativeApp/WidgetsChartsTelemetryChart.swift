@@ -44,35 +44,39 @@ struct TelemetryChart: View, Equatable {
     /// Unit-aware y-axis tick text, matching the headline units. Nil keeps bare numbers for kinds
     /// whose unit word is too wide for a tick (cycles).
     var axisTickText: ((Double) -> String)? = nil
+    /// Metric-owned stroke rhythm. Colour remains the accent, but the series is still
+    /// distinguishable in greyscale and colour-blind vision.
+    var lineDash: [CGFloat] = []
     init(samples: [ChartSample], title: String, color: Color, band: ClosedRange<Double>? = nil,
          domain: ClosedRange<Date>? = nil, plotsIsolatedPoints: Bool = false,
          inspected: ChartInspectionMarker? = nil, inspectedSpan: ChartInspectionSpan? = nil,
          interactive: Bool = false, onPointerTime: ((Date?) -> Void)? = nil,
          summaryValueText: @escaping (Double) -> String = { DisplayFormat.decimal($0, digits: 1) },
-         axisTickText: ((Double) -> String)? = nil) {
+         axisTickText: ((Double) -> String)? = nil, lineDash: [CGFloat] = []) {
         self.init(segments: [samples], title: title, color: color, band: band, domain: domain,
                   plotsIsolatedPoints: plotsIsolatedPoints, inspected: inspected, inspectedSpan: inspectedSpan,
-                  interactive: interactive, onPointerTime: onPointerTime, summaryValueText: summaryValueText, axisTickText: axisTickText)
+                  interactive: interactive, onPointerTime: onPointerTime, summaryValueText: summaryValueText, axisTickText: axisTickText, lineDash: lineDash)
     }
     init(segments: [[ChartSample]], title: String, color: Color, band: ClosedRange<Double>? = nil,
          domain: ClosedRange<Date>? = nil, plotsIsolatedPoints: Bool = false,
          inspected: ChartInspectionMarker? = nil, inspectedSpan: ChartInspectionSpan? = nil,
          interactive: Bool = false, onPointerTime: ((Date?) -> Void)? = nil,
          summaryValueText: @escaping (Double) -> String = { DisplayFormat.decimal($0, digits: 1) },
-         axisTickText: ((Double) -> String)? = nil) {
+         axisTickText: ((Double) -> String)? = nil, lineDash: [CGFloat] = []) {
         self.segments = segments; self.title = title; self.color = color; self.band = band
         self.domain = domain; self.plotsIsolatedPoints = plotsIsolatedPoints
         self.inspected = inspected; self.inspectedSpan = inspectedSpan
         self.interactive = interactive; self.onPointerTime = onPointerTime
         self.summaryValueText = summaryValueText
         self.axisTickText = axisTickText
+        self.lineDash = lineDash
     }
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.segments == rhs.segments && lhs.title == rhs.title && lhs.color == rhs.color &&
         lhs.band == rhs.band && lhs.domain == rhs.domain &&
         lhs.plotsIsolatedPoints == rhs.plotsIsolatedPoints &&
         lhs.inspected == rhs.inspected && lhs.inspectedSpan == rhs.inspectedSpan &&
-        lhs.interactive == rhs.interactive
+        lhs.interactive == rhs.interactive && lhs.lineDash == rhs.lineDash
     }
     /// Bounds of a shaded span. An open side reaches the fixed domain edge when there is one,
     /// otherwise the outermost plotted sample; with neither, only the known bound is drawn.
@@ -114,7 +118,7 @@ struct TelemetryChart: View, Equatable {
                             .interpolationMethod(.linear)
                         LineMark(x: .value(AppText.WidgetsChartsTelemetryChart.time, sample.time), y: .value(title, sample.value), series: .value(AppText.WidgetsChartsTelemetryChart.segment, index))
                             .foregroundStyle(color)
-                            .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                            .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round, dash: lineDash))
                             .interpolationMethod(.linear)
                     }
                 }

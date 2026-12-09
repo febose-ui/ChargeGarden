@@ -138,6 +138,49 @@ final class ReadOnlyHelper: ChargingBackend {
             exit(0)
         }
 
+
+        // Focused chart evidence: enough one-minute samples to force the bounded sampler, with
+        // narrow one-sample spikes/troughs that plain striding could erase. The five cards also
+        // make each metric's non-colour stroke rhythm reviewable in one image.
+        if only == ["chartpeak"] {
+            var dense: [TelemetryPoint] = []
+            for index in 0..<1_000 {
+                let t = now.addingTimeInterval(Double(index - 999) * 60)
+                var percent = 58 + sin(Double(index) / 31) * 9
+                if index == 317 { percent = 96 }
+                if index == 731 { percent = 4 }
+                var watts = 8 + sin(Double(index) / 19) * 5
+                if index == 517 { watts = 38 }
+                let reportedHealth = index % 173 < 160 ? 79 - Double(index) / 2_000 : nil
+                let reportedCycles = index % 211 < 190 ? 676 + index / 300 : nil
+                dense.append(TelemetryPoint(time: t, percent: percent,
+                                            temperature: 28 + sin(Double(index) / 43) * 3,
+                                            batteryWatts: watts, systemWatts: watts + 4,
+                                            health: reportedHealth, cycles: reportedCycles,
+                                            healthAvailable: reportedHealth != nil, cyclesAvailable: reportedCycles != nil,
+                                            plugged: true))
+            }
+            model.telemetry.points = dense
+            model.state.preferences.graphMinutes = 1_000
+            for theme in ["light", "dark"] {
+                model.state.preferences.theme = theme
+                let dark = theme == "dark"
+                await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                    VStack(spacing: 16) {
+                        TelemetryGraph(model: model, history: model.telemetry, kind: "levelGraph", endTime: now)
+                        TelemetryGraph(model: model, history: model.telemetry, kind: "powerGraph", endTime: now)
+                        TelemetryGraph(model: model, history: model.telemetry, kind: "temperatureGraph", endTime: now)
+                        TelemetryGraph(model: model, history: model.telemetry, kind: "healthGraph", endTime: now)
+                        TelemetryGraph(model: model, history: model.telemetry, kind: "cyclesGraph", endTime: now)
+                    }
+                    .padding(18)
+                }, size: CGSize(width: 620, height: 1_460), dark: dark,
+                            to: out.appendingPathComponent("\(theme)-chartpeak.png"))
+            }
+            print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
+            exit(0)
+        }
+
         // Focused evidence for settings search's exact-control jump. These are interaction-state
         // captures, not part of the standard visual matrix: the target is set before hosting, the
         // offscreen window is given time for ScrollViewReader to consume it, and the captured page

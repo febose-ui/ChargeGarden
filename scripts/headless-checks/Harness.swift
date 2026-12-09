@@ -34,6 +34,7 @@ import AppKit
         chartAccessibilitySummaryChecks()
         contrastProperties()
         levelGapRegression()
+        chartPeakSamplingRegression()
         chartSeriesCacheRegression()
         await idleCostRegression()
         menuBarRedrawKeyChecks()
