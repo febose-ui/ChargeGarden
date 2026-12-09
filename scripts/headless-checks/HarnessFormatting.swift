@@ -110,3 +110,94 @@ import AppKit
         }
     }
 }
+
+
+// MARK: - User-facing copy source audit
+
+/// Removes Swift interpolation segments from a source string literal. The audit only classifies
+/// the literal text around them; nested parentheses inside the expression are skipped balancedly.
+func copyAuditRemovingInterpolations(_ literal: String) -> String {
+    var result = ""
+    var index = literal.startIndex
+    while index < literal.endIndex {
+        let next = literal.index(after: index)
+        if literal[index] == "\\", next < literal.endIndex, literal[next] == "(" {
+            var depth = 1
+            index = literal.index(after: next)
+            while index < literal.endIndex && depth > 0 {
+                if literal[index] == "(" { depth += 1 }
+                if literal[index] == ")" { depth -= 1 }
+                index = literal.index(after: index)
+            }
+        } else {
+            result.append(literal[index])
+            index = next
+        }
+    }
+    return result
+}
+
+/// Conservative natural-language classifier for strings in view sources. Lower-case identifiers,
+/// keys, paths and SF symbols (no spaces and no capitals) are technical. Caplitalized one-word
+/// buttons, lowercase common actions and multiword prose are user copy and belong in AppText.
+func copyAuditLooksLikeUserCopy(_ literal: String, prefix: String = "") -> Bool {
+    if literal == "ChargeGarden.Main" { return false } // frame autosave identifier, never shown
+    let trimmed = copyAuditRemovingInterpolations(literal).trimmingCharacters(in: .whitespacesAndNewlines)
+    guard trimmed.range(of: "[A-Za-z]", options: .regularExpression) != nil else { return false }
+    if ["W", "V", "A", "h", "s"].contains(trimmed) { return false } // unit suffixes, not prose
+    let common: Set<String> = ["cancel", "done", "open", "apply", "save", "reset", "clear", "back", "start", "stop", "edit", "quit", "settings…", "automatic", "enabled", "disabled", "prevent", "target", "name", "allow", "now", "today", "yesterday", "unknown", "other", "idle", "none"]
+    let lower = trimmed.lowercased()
+    let wordCount = trimmed.range(of: "[A-Za-z]+", options: .regularExpression) != nil ? (try? NSRegularExpression(pattern: "[A-Za-z]+"))?.numberOfMatches(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)) ?? 0 : 0
+    // Lowercase action words are also common wire/config values ("cancel", "automatic", "open").
+    // Treat them as copy only when the immediately preceding syntax presents them to a person.
+    if !trimmed.contains(" "), lower == trimmed {
+        guard common.contains(lower) else { return false }
+        let presentation = #"(?:Button|Text|Label|Picker|Toggle|Menu|DatePicker|TextField)\(\s*$|(?:title|message|detail|hint|withTitle)\s*:\s*$|\.(?:help|accessibilityLabel|accessibilityValue|accessibilityHint)\(\s*$"#
+        return prefix.range(of: presentation, options: .regularExpression) != nil
+    }
+    if wordCount >= 2, trimmed.range(of: #"\s|[…→/:;,.]"#, options: .regularExpression) != nil { return true }
+    if wordCount == 1, common.contains(lower) || trimmed.first?.isUppercase == true { return true }
+    return false
+}
+
+/// Broad copy ratchet for view sources: any natural-language string literal in a SwiftUI/AppKit
+/// view file is user-facing, whether it is a label, explanation, help string, accessibility value,
+/// alert, menu item or feature-catalog detail. Moving it to AppText keeps wording consistent and
+/// makes future translation extraction possible. Model files are deliberately out of scope here;
+/// their state-dependent sentences are separate, typed copy.
+func userFacingStringSourceAudit() {
+    let appDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("NativeApp")
+    let names = ((try? FileManager.default.contentsOfDirectory(atPath: appDirectory.path)) ?? []).sorted()
+    expect(!names.isEmpty, "user copy audit: NativeApp sources are readable")
+    let stringPattern = #""((?:[^"\\]|\\.)*)""#
+    guard let stringRegex = try? NSRegularExpression(pattern: stringPattern) else {
+        expect(false, "user copy audit: regex should compile")
+        return
+    }
+    var offenders: [String] = []
+    for name in names where name.hasSuffix(".swift") && !name.hasPrefix("Checks") && !name.hasPrefix("ParityChecks") && name != "Localisation.swift" && name != "AppTextCopy.swift" {
+        let url = appDirectory.appendingPathComponent(name)
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else {
+            expect(false, "user copy audit: cannot read \(name)")
+            continue
+        }
+        let isViewSource = text.range(of: #": View\b|some View\b|View \{|NSViewRepresentable|NSHosting"#, options: .regularExpression) != nil
+        guard isViewSource else { continue }
+        for (index, lineSubsequence) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            let line = String(lineSubsequence)
+            if line.trimmingCharacters(in: .whitespaces).hasPrefix("//") { continue }
+            let nsLine = line as NSString
+            for match in stringRegex.matches(in: line, range: NSRange(line.startIndex..., in: line)) {
+                guard match.numberOfRanges > 1 else { continue }
+                let literal = nsLine.substring(with: match.range(at: 1))
+                let prefix = match.range.location > 0 ? nsLine.substring(to: match.range.location) : ""
+                let technicalContext = line.contains("perfLog.") || line.contains("Logger(") || line.contains("closePopover(reason:") || line.contains("URL(fileURLWithPath:") || line.contains("forClassName:") || line.contains("formatter.dateFormat") || line.contains("calibration[\"phase\"]") || line.trimmingCharacters(in: .whitespaces).hasPrefix("case ")
+                if !technicalContext, copyAuditLooksLikeUserCopy(literal, prefix: prefix) {
+                    let preview = copyAuditRemovingInterpolations(literal).prefix(48)
+                    offenders.append("\(name):\(index + 1) ‘\(preview)’")
+                }
+            }
+        }
+    }
+    expect(offenders.isEmpty, "user copy audit: \(offenders.count) hard-coded user-facing string(s), first: \(offenders.prefix(18).joined(separator: " | "))")
+}

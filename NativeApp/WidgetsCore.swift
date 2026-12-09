@@ -7,22 +7,22 @@ struct WidgetDefinition: Identifiable {
     let title: String
     let symbol: String
     static let all: [Self] = [
-        .init(id: "charge", title: "Charge control", symbol: "battery.75percent"),
-        .init(id: "status", title: "Status", symbol: "leaf"),
-        .init(id: "specs", title: "Specifications", symbol: "bolt"),
-        .init(id: "health", title: "Battery Health", symbol: "heart"),
-        .init(id: "healthGauge", title: "Health Gauge", symbol: "heart.circle"),
-        .init(id: "adapter", title: "Power Adapter Specs", symbol: "powerplug"),
-        .init(id: "flow", title: "Power Flow", symbol: "arrow.triangle.branch"),
-        .init(id: "powerMode", title: "Energy Mode", symbol: "leaf"),
-        .init(id: "levelGraph", title: "Battery Level", symbol: "battery.75percent"),
-        .init(id: "cyclesGraph", title: "Battery Cycles", symbol: "clock.arrow.circlepath"),
-        .init(id: "temperatureGraph", title: "Battery Temperature", symbol: "thermometer.medium"),
-        .init(id: "powerGraph", title: "Power Consumption", symbol: "bolt"),
-        .init(id: "healthGraph", title: "Maximum Capacity", symbol: "heart.fill"),
-        .init(id: "activity", title: "High Usage Apps", symbol: "waveform.path.ecg"),
-        .init(id: "calibration", title: "Calibration Mode", symbol: "slider.vertical.3"),
-        .init(id: "sleep", title: "Sleep Control", symbol: "moon")
+        .init(id: "charge", title: AppText.WidgetsCore.chargeControl, symbol: "battery.75percent"),
+        .init(id: "status", title: AppText.WidgetsCore.status, symbol: "leaf"),
+        .init(id: "specs", title: AppText.WidgetsCore.specifications, symbol: "bolt"),
+        .init(id: "health", title: AppText.WidgetsCore.batteryHealth, symbol: "heart"),
+        .init(id: "healthGauge", title: AppText.WidgetsCore.healthGauge, symbol: "heart.circle"),
+        .init(id: "adapter", title: AppText.WidgetsCore.powerAdapterSpecs, symbol: "powerplug"),
+        .init(id: "flow", title: AppText.WidgetsCore.powerFlow, symbol: "arrow.triangle.branch"),
+        .init(id: "powerMode", title: AppText.WidgetsCore.energyMode, symbol: "leaf"),
+        .init(id: "levelGraph", title: AppText.WidgetsCore.batteryLevel, symbol: "battery.75percent"),
+        .init(id: "cyclesGraph", title: AppText.WidgetsCore.batteryCycles, symbol: "clock.arrow.circlepath"),
+        .init(id: "temperatureGraph", title: AppText.WidgetsCore.batteryTemperature, symbol: "thermometer.medium"),
+        .init(id: "powerGraph", title: AppText.WidgetsCore.powerConsumption, symbol: "bolt"),
+        .init(id: "healthGraph", title: AppText.WidgetsCore.maximumCapacity, symbol: "heart.fill"),
+        .init(id: "activity", title: AppText.WidgetsCore.highUsageApps, symbol: "waveform.path.ecg"),
+        .init(id: "calibration", title: AppText.WidgetsCore.calibrationMode, symbol: "slider.vertical.3"),
+        .init(id: "sleep", title: AppText.WidgetsCore.sleepControl, symbol: "moon")
     ]
 }
 
@@ -65,23 +65,23 @@ struct WidgetEditRow: View {
                 .padding(DS.Inset.badge)
                 .contentShape(Rectangle())
                 .draggable(id)
-                .help("Drag to reorder")
-                .accessibilityLabel("Drag to reorder")
+                .help(AppText.WidgetsCore.dragToReorder)
+                .accessibilityLabel(AppText.WidgetsCore.dragToReorder)
             Text(title)
                 .dsFont(size: DS.Font.captionSize, weight: .medium)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button { if let previous { move(id, previous) } } label: { Image(systemName: "chevron.up") }
                 .disabled(previous == nil)
-                .accessibilityLabel("Move \(title) up")
-                .help("Move up")
+                .accessibilityLabel(AppText.WidgetsCore.moveUp(title))
+                .help(AppText.WidgetsCore.moveUp)
             Button { if let next { move(next, id) } } label: { Image(systemName: "chevron.down") }
                 .disabled(next == nil)
-                .accessibilityLabel("Move \(title) down")
-                .help("Move down")
+                .accessibilityLabel(AppText.WidgetsCore.moveDown(title))
+                .help(AppText.WidgetsCore.moveDown)
             Button(action: remove) { Image(systemName: "minus.circle") }
-                .accessibilityLabel("Remove \(title)")
-                .help("Remove widget")
+                .accessibilityLabel(AppText.WidgetsCore.remove(title))
+                .help(AppText.WidgetsCore.removeWidget)
         }
         .buttonStyle(.borderless)
         .controlSize(density == .compact ? .small : .regular)
@@ -116,18 +116,18 @@ struct WidgetDashboard: View {
     var body: some View {
         let available = Self.editable.filter { !widgetOrder.contains($0.id) }
         VStack(alignment: .leading, spacing: DS.Space.l) {
-            PageHeader(title: "Dashboard", subtitle: nil) {
+            PageHeader(title: AppText.WidgetsCore.dashboard, subtitle: nil) {
                 Menu {
                     ForEach(available) { item in
                         Button { show(item.id) } label: { Label(item.title, systemImage: item.symbol) }
                     }
-                } label: { Label("Add Widget", systemImage: "plus") }
+                } label: { Label(AppText.WidgetsCore.addWidget, systemImage: "plus") }
                 .disabled(available.isEmpty)
                 .fixedSize()
                 if editing {
-                    Button("Done") { toggleEditing() }.buttonStyle(.borderedProminent)
+                    Button(AppText.Common.done) { toggleEditing() }.buttonStyle(.borderedProminent)
                 } else {
-                    Button { toggleEditing() } label: { Label("Edit Layout", systemImage: "slider.horizontal.3") }
+                    Button { toggleEditing() } label: { Label(AppText.WidgetsCore.editLayout, systemImage: "slider.horizontal.3") }
                 }
             }
             HelperMissingBanner(model: model)
@@ -136,11 +136,11 @@ struct WidgetDashboard: View {
             ChargeWidget(model: model, hero: true)
             PowerFlowBar(model: model)
             if !shown.isEmpty {
-                HeroSectionLabel(title: "Widgets", onWindow: true).padding(.top, DS.Space.xs)
+                HeroSectionLabel(title: AppText.WidgetsCore.widgets, onWindow: true).padding(.top, DS.Space.xs)
             }
             if shown.isEmpty {
-                CareCard(title: "Your dashboard is empty", symbol: "square.grid.2x2") {
-                    Text("Use Add Widget to choose what to show.").foregroundStyle(.secondary)
+                CareCard(title: AppText.WidgetsCore.yourDashboardIsEmpty, symbol: "square.grid.2x2") {
+                    Text(AppText.WidgetsCore.useAddWidgetToChooseWhatTo).foregroundStyle(.secondary)
                 }
             }
             MasonryLayout(columns: 2, spacing: DS.Space.l) {

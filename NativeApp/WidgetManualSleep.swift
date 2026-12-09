@@ -12,32 +12,32 @@ struct ManualSleepWidget: View {
         return date
     }
     var body: some View {
-        CareCard(title: "Sleep Control", symbol: active ? "cup.and.saucer.fill" : "moon") {
+        CareCard(title: AppText.WidgetManualSleep.sleepControl, symbol: active ? "cup.and.saucer.fill" : "moon") {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(active ? "Preventing Sleep" : "Sleep").font(.title3.weight(.semibold))
+                    Text(active ? AppText.WidgetManualSleep.preventingSleep : AppText.WidgetManualSleep.sleep).font(.title3.weight(.semibold))
                     if active {
-                        if let until { Text("\(Text(until, style: .timer)) left").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
-                        else { Text("Until you stop it (∞)").font(.caption).foregroundStyle(.secondary) }
-                    } else { Text("Your Mac sleeps normally.").font(.caption).foregroundStyle(.secondary) }
+                        if let until { AppText.WidgetManualSleep.timeLeft(until: until).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+                        else { Text(AppText.WidgetManualSleep.untilYouStopIt).font(.caption).foregroundStyle(.secondary) }
+                    } else { Text(AppText.WidgetManualSleep.yourMacSleepsNormally).font(.caption).foregroundStyle(.secondary) }
                 }
                 Spacer()
-                if active { Button("Stop") { Task { await model.manualSleep(false) } }.disabled(!model.gardenReady || model.busy) }
+                if active { Button(AppText.Common.stop) { Task { await model.manualSleep(false) } }.disabled(!model.gardenReady || model.busy) }
                 else {
-                    Menu("Prevent") {
+                    Menu(AppText.WidgetManualSleep.prevent) {
                         Button("30 minutes") { start(30) }; Button("1 hour") { start(60) }; Button("3 hours") { start(180) }
-                        Button("Indefinitely (∞)") { start(0) }
-                        Divider(); Button("Custom…") { choosingCustom = true }
+                        Button(AppText.WidgetManualSleep.indefinitely) { start(0) }
+                        Divider(); Button(AppText.WidgetManualSleep.custom) { choosingCustom = true }
                     }.fixedSize().disabled(!model.gardenReady || model.busy)
                 }
             }
-            Text("Sleep comes back at \(model.state.preferences.sleepBatteryThreshold)%" + (model.state.preferences.sleepOnUnplug ? " or when you unplug." : ".")).font(.caption2).foregroundStyle(.secondary)
+            Text(AppText.WidgetManualSleep.sleepReturns(at: model.state.preferences.sleepBatteryThreshold, unplug: model.state.preferences.sleepOnUnplug)).font(.caption2).foregroundStyle(.secondary)
         }
         .popover(isPresented: $choosingCustom) {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Prevent sleep for").font(.headline)
-                Stepper("\(customMinutes / 60) h \(customMinutes % 60) min", value: $customMinutes, in: 5...1440, step: 5)
-                HStack { Spacer(); Button("Cancel") { choosingCustom = false }; Button("Start") { choosingCustom = false; start(customMinutes) }.buttonStyle(.borderedProminent) }
+                Text(AppText.WidgetManualSleep.preventSleepFor).font(.headline)
+                Stepper(AppText.WidgetManualSleep.customDuration(minutes: customMinutes), value: $customMinutes, in: 5...1440, step: 5)
+                HStack { Spacer(); Button(AppText.Common.cancel) { choosingCustom = false }; Button(AppText.WidgetManualSleep.start) { choosingCustom = false; start(customMinutes) }.buttonStyle(.borderedProminent) }
             }.padding(DS.Space.l).frame(width: 260)
         }
     }

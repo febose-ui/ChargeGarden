@@ -271,7 +271,7 @@ import os
                 if let button = item.button {
                     button.target = self; button.action = #selector(clicked(_:))
                     button.imagePosition = .noImage
-                    button.toolTip = "ChargeGarden · " + (MenuMetric.catalog.first { $0.id == key }?.title ?? key)
+                    button.toolTip = AppText.StatusBarController.chargeGardenPrefix + (MenuMetric.catalog.first { $0.id == key }?.title ?? key)
                 }
                 valueItems[key] = item
             }
@@ -414,8 +414,8 @@ import os
             menu.addItem(retry)
             menu.addItem(.separator())
         }
-        let charging = model.care?.paused == true ? "Start Charging" : "Stop Charging"
-        for (title, selector) in [("Top Up", #selector(topUp)), (charging, #selector(toggleChargingAction)), ("Turn Low Power Mode \(lowPowerActive ? "Off" : "On")", #selector(toggleLowPowerAction)), ("Dashboard", #selector(showMain)), ("Quit", #selector(quit))] {
+        let charging = model.care?.paused == true ? AppText.StatusBarController.startCharging : AppText.StatusBarController.stopCharging
+        for (title, selector) in [(AppText.StatusBarController.topUp, #selector(topUp)), (charging, #selector(toggleChargingAction)), (AppText.StatusBarController.turnLowPowerMode(active: lowPowerActive), #selector(toggleLowPowerAction)), (AppText.StatusBarController.dashboard, #selector(showMain)), (AppText.StatusBarController.quit, #selector(quit))] {
             let action = NSMenuItem(title: title, action: selector, keyEquivalent: ""); action.target = self; menu.addItem(action)
         }
         return menu

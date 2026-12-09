@@ -255,12 +255,12 @@ struct PopoverAddSection: View {
                             model.customize { $0.popoverWidgets = preset.widgets; $0.popoverPreset = preset.id }
                         }
                     })) {
-                        Text("Choose…").tag(""); ForEach(PopoverPreset.all) { Text($0.title).tag($0.id) }
+                        Text(AppText.Popover.choose).tag(""); ForEach(PopoverPreset.all) { Text($0.title).tag($0.id) }
                     }
                     .pickerStyle(.menu)
                     .labelsHidden()
                     .controlSize(.small)
-                    .accessibilityLabel("Start from a style")
+                    .accessibilityLabel(AppText.Popover.startFromAStyle)
                 }
             }
         }
@@ -280,7 +280,7 @@ struct PopoverAddSection: View {
                 }
                 .controlSize(.small)
             }
-            if missing.isEmpty { Text("All added").dsFont(size: DS.Font.captionSize).foregroundStyle(.secondary) }
+            if missing.isEmpty { Text(AppText.Popover.allAdded).dsFont(size: DS.Font.captionSize).foregroundStyle(.secondary) }
         }
     }
 }
@@ -303,7 +303,7 @@ private struct PopoverEditorSection<Content: View>: View {
 struct SpecificationRowsEditor: View {
     @ObservedObject var model: BatteryModel
     var body: some View {
-        DisclosureGroup("Rows shown") {
+        DisclosureGroup(AppText.Popover.rowsShown) {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading) {
                 ForEach(MenuMetric.catalog.filter { !["topUp", "heat", "sailing", "calibration"].contains($0.id) }) { item in
                     Toggle(item.title, isOn: Binding(get: { model.state.preferences.specificationFields.contains(item.id) }, set: { value in model.customize { if value { $0.specificationFields.append(item.id) } else { $0.specificationFields.removeAll { $0 == item.id } } } })).toggleStyle(.checkbox)
@@ -348,7 +348,7 @@ struct BatteryReadoutLine: View {
                 .help(BatteryReadoutCopy.accessibilityHint(refreshing: refreshing))
                 .accessibilityLabel(BatteryReadoutCopy.accessibilityLabel(refreshing: refreshing))
                 .accessibilityHint(BatteryReadoutCopy.accessibilityHint(refreshing: refreshing))
-                .accessibilityValue(refreshing ? "Read in progress" : failed ? "Latest refresh failed" : status.title)
+                .accessibilityValue(refreshing ? AppText.Popover.readInProgress : failed ? AppText.Popover.latestRefreshFailed : status.title)
             }
         }
     }
@@ -385,7 +385,7 @@ struct StatusWidget: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardSurface(hue: model.stateHue)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Status. \(status.title). \(status.explanation)")
+        .accessibilityLabel(AppText.Popover.statusAccessibility(title: status.title, explanation: status.explanation))
     }
     @ViewBuilder private var regularBody: some View {
         let state = model.liveState
@@ -393,7 +393,7 @@ struct StatusWidget: View {
         let status = model.statusReadout
         let symbols = StatusIcon.symbol(for: state, powerSource: powerSource)
         let activePulse = model.uiVisible && !reduce && !powerSource.isNeutral && (state == .charging || model.care?.topUp == true || model.calibrationActive)
-        CareCard(title: "Status", symbol: "leaf") {
+        CareCard(title: AppText.Popover.status, symbol: "leaf") {
             HStack(alignment: .top, spacing: 12) {
                 ZStack(alignment: .bottomTrailing) {
                     ZStack {
@@ -425,7 +425,7 @@ struct StatusWidget: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Status. \(status.title). \(status.explanation)")
+        .accessibilityLabel(AppText.Popover.statusAccessibility(title: status.title, explanation: status.explanation))
     }
 }
 

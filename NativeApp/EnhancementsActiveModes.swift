@@ -19,8 +19,8 @@ enum ActiveModes {
     }
     static func title(_ key: String) -> String {
         switch key {
-        case "calibration": return "Calibrating"; case "heat": return "Heat Protection"; case "topUp": return "Top Up"
-        case "discharge": return "Discharging"; case "sailing": return "Sailing"; case "paused": return "Paused"; case "lowPower": return "Low Power"
+        case "calibration": return AppText.EnhancementsActiveModes.calibrating; case "heat": return AppText.EnhancementsActiveModes.heatProtection; case "topUp": return AppText.EnhancementsActiveModes.topUp
+        case "discharge": return AppText.EnhancementsActiveModes.discharging; case "sailing": return AppText.EnhancementsActiveModes.sailing; case "paused": return AppText.EnhancementsActiveModes.paused; case "lowPower": return AppText.EnhancementsActiveModes.lowPower
         default: return key.capitalized
         }
     }
@@ -65,7 +65,7 @@ struct ActiveModesStrip: View {
             }
             .animation(reduce ? nil : Motion.gentle, value: keys)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Active modes: " + keys.map(ActiveModes.title).joined(separator: ", "))
+            .accessibilityLabel(AppText.EnhancementsActiveModes.activeModes + keys.map(ActiveModes.title).joined(separator: ", "))
         }
     }
 

@@ -14,23 +14,23 @@ struct SpecificationsWidget: View {
             // 0 W as if they were. Keep cached identity, mark live values as unavailable.
             let available = model.battery.available
             let plugged = available && model.battery.plugged
-            return [("Name", model.battery.adapterName), ("Manufacturer", model.battery.adapterManufacturer), ("Adapter Firmware", model.battery.adapterFirmware ?? "Unavailable"),
-                    ("Current", plugged ? model.metric("adapterCurrent") : "—"), ("Voltage", plugged ? model.metric("adapterVoltage") : "—"), ("Power", plugged ? model.metric("adapterPower") : "—"),
-                    ("Rated Power", model.battery.adapterMaxWatts > 0 ? DisplayFormat.watts(model.battery.adapterMaxWatts, digits: 0) : "—")]
+            return [(AppText.WidgetSpecifications.name, model.battery.adapterName), (AppText.WidgetSpecifications.manufacturer, model.battery.adapterManufacturer), (AppText.WidgetSpecifications.adapterFirmware, model.battery.adapterFirmware ?? AppText.WidgetSpecifications.unavailable),
+                    (AppText.WidgetSpecifications.current, plugged ? model.metric("adapterCurrent") : "—"), (AppText.WidgetSpecifications.voltage, plugged ? model.metric("adapterVoltage") : "—"), (AppText.WidgetSpecifications.power, plugged ? model.metric("adapterPower") : "—"),
+                    (AppText.WidgetSpecifications.ratedPower, model.battery.adapterMaxWatts > 0 ? DisplayFormat.watts(model.battery.adapterMaxWatts, digits: 0) : "—")]
         default: return model.state.preferences.specificationFields.map { key in (MenuMetric.catalog.first(where: { $0.id == key })?.title ?? key.capitalized, model.metric(key)) }
         }
     }
     var healthNote: String? { type == "health" ? healthReadout.note : nil }
     var adapterNote: String? {
         guard type == "adapter" else { return nil }
-        if !model.battery.available { return "Power source not yet read — adapter readings will appear after the first battery reading." }
-        if model.readoutAttemptFailed { return "Last known adapter readings — the latest refresh failed." }
-        if !model.battery.plugged { return "Unplugged — connect a charger to see live adapter readings." }
+        if !model.battery.available { return AppText.WidgetSpecifications.powerSourceNotYetReadAdapterReadings }
+        if model.readoutAttemptFailed { return AppText.WidgetSpecifications.lastKnownAdapterReadingsTheLatestRefresh }
+        if !model.battery.plugged { return AppText.WidgetSpecifications.unpluggedConnectAChargerToSeeLive }
         return nil
     }
     var cardNote: String? { healthNote ?? adapterNote }
     var body: some View {
-        CareCard(title: type == "health" ? "Battery Health" : type == "adapter" ? "Power Adapter Specs" : "Battery Specs", symbol: type == "health" ? "heart" : type == "adapter" ? "powerplug" : "bolt") {
+        CareCard(title: type == "health" ? AppText.WidgetSpecifications.batteryHealth : type == "adapter" ? AppText.WidgetSpecifications.powerAdapterSpecs : AppText.WidgetSpecifications.batterySpecs, symbol: type == "health" ? "heart" : type == "adapter" ? "powerplug" : "bolt") {
             SpecRows(rows: fields)
             if let note = cardNote { Text(note).font(.caption2).foregroundStyle(.secondary) }
         }

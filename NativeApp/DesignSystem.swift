@@ -237,11 +237,11 @@ enum Hue {
     /// The colour of a card from what it shows. Titles disambiguate shared symbols.
     static func of(title: String, symbol: String) -> Color {
         switch title {
-        case "Battery Cycles", "Cycle Count": return cycles
-        case "Task history", "Schedules": return automation
-        case "Charging Helper": return settings
-        case "Charging Today": return charge
-        case "Energy Use", "Apps Using Significant Energy", "High Usage Apps": return power
+        case AppText.DesignSystem.batteryCycles, AppText.DesignSystem.cycleCount: return cycles
+        case AppText.DesignSystem.taskHistory, AppText.DesignSystem.schedules: return automation
+        case AppText.DesignSystem.chargingHelper: return settings
+        case AppText.DesignSystem.chargingToday: return charge
+        case AppText.DesignSystem.energyUse, AppText.DesignSystem.appsUsingSignificantEnergy, AppText.DesignSystem.highUsageApps: return power
         default: break
         }
         let rules: [(String, Color)] = [

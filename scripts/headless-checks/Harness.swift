@@ -21,6 +21,7 @@ import AppKit
         readoutStateMachine()
         parserRobustness()
         metricFormattingProperties()
+        userFacingStringSourceAudit()
         do { try settingsMigration() } catch { expect(false, "settings migration threw: \(error)") }
         insightsRegression()
         masonryProperties()

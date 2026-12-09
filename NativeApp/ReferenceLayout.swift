@@ -186,7 +186,7 @@ struct ReferenceAppView: View {
         VStack(alignment: .leading, spacing: 6) {
             Divider().opacity(0.6)
             if model.competingController {
-                Label("AlDente is also running. Quit it so ChargeGarden can control charging reliably.", systemImage: "exclamationmark.triangle.fill")
+                Label(AppText.ReferenceLayout.aldenteIsAlsoRunningQuitItSo, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption).foregroundStyle(.orange).padding(.horizontal, DS.Layout.footerHorizontal)
             }
             HStack(alignment: .center, spacing: 8) {
@@ -197,11 +197,11 @@ struct ReferenceAppView: View {
                 Text(model.message).font(.caption).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
                 Spacer()
                 if model.busy { ProgressView().controlSize(.small) }
-                if !model.helperCurrent { Button(model.ready ? "Update helper…" : "Install helper…") { confirmingHelperUpdate = true }.controlSize(.small).disabled(model.busy || !model.battery.available) }
+                if !model.helperCurrent { Button(model.ready ? AppText.ReferenceLayout.updateHelper : AppText.ReferenceLayout.installHelper) { confirmingHelperUpdate = true }.controlSize(.small).disabled(model.busy || !model.battery.available) }
             }.padding(.horizontal, DS.Layout.footerHorizontal).padding(.bottom, DS.Layout.footerBottom).padding(.top, DS.Layout.footerTop)
-            .alert("Install or Update Charging Helper?", isPresented: $confirmingHelperUpdate) {
-                Button("Cancel", role: .cancel) {}
-                Button("Install / Update") { Task { await model.install() } }
+            .alert(AppText.ReferenceLayout.installOrUpdateChargingHelper, isPresented: $confirmingHelperUpdate) {
+                Button(AppText.Common.cancel, role: .cancel) {}
+                Button(AppText.Common.installUpdate) { Task { await model.install() } }
             } message: { Text(BatteryModel.helperV4Explanation) }
         }
     }
@@ -227,7 +227,7 @@ struct SidebarBrand: View {
                             in: RoundedRectangle(cornerRadius: DS.Radius.inset, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text("ChargeGarden").font(DS.Font.cardTitle)
+                Text(AppText.ReferenceLayout.chargegarden).font(DS.Font.cardTitle)
                 Text(BatteryReadoutCopy.percentageText(percent: model.battery.percent, available: model.battery.available) + " · " + model.statusTitle)
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     .contentTransition(.numericText())
@@ -259,46 +259,46 @@ struct ChargeReferenceSettings: View {
     }
     var body: some View {
         ChargeWidget(model: model)
-        CareCard(title: "Battery Longevity", symbol: "heart.fill") {
+        CareCard(title: AppText.ReferenceLayout.batteryLongevity, symbol: "heart.fill") {
             let active = model.longevityProfileActive
-            Label(active ? "Longevity profile active" : "Prioritize battery longevity", systemImage: active ? "checkmark.circle.fill" : "leaf")
+            Label(active ? AppText.ReferenceLayout.longevityProfileActive : AppText.ReferenceLayout.prioritizeBatteryLongevity, systemImage: active ? "checkmark.circle.fill" : "leaf")
             VStack(alignment: .leading, spacing: DS.Space.s) {
-                Self.longevityFact(symbol: "battery.75percent", color: Hue.charge, text: "50% charge limit")
+                Self.longevityFact(symbol: "battery.75percent", color: Hue.charge, text: AppText.ReferenceLayout.text50chargelimit)
                 Self.longevityFact(symbol: "paperplane", color: Hue.adapter, text: "45–50% sailing")
-                Self.longevityFact(symbol: "thermometer.medium", color: Hue.heat, text: "35 °C heat protection")
-                Self.longevityFact(symbol: "leaf.fill", color: Hue.power, text: "Low Power Mode on battery and adapter")
+                Self.longevityFact(symbol: "thermometer.medium", color: Hue.heat, text: AppText.ReferenceLayout.text35cheatprotection)
+                Self.longevityFact(symbol: "leaf.fill", color: Hue.power, text: AppText.ReferenceLayout.lowPowerModeOnBatteryAndAdapter)
             }
-            Text("Normal sleep stays available. The battery reaches the lower range through normal use; forced discharge stays off.").font(.caption).foregroundStyle(.secondary)
-            Text("This trades portable runtime and peak performance for lower charge exposure and energy use. It cannot repair existing battery wear or guarantee a specific health percentage. Use Top Up before a trip; calibration is for gauge accuracy, not restoring capacity.").font(.caption).foregroundStyle(.secondary)
+            Text(AppText.ReferenceLayout.normalSleepStaysAvailableTheBatteryReaches).font(.caption).foregroundStyle(.secondary)
+            Text(AppText.ReferenceLayout.thisTradesPortableRuntimeAndPeakPerformance).font(.caption).foregroundStyle(.secondary)
             if !active {
-                Button("Apply Longevity Profile") { Task { await model.enableLongevityProfile() } }.disabled(!model.gardenReady || !model.directControl || model.busy || model.calibrationActive)
+                Button(AppText.ReferenceLayout.applyLongevityProfile) { Task { await model.enableLongevityProfile() } }.disabled(!model.gardenReady || !model.directControl || model.busy || model.calibrationActive)
             }
         }
-        CareCard(title: "Charge Control", symbol: "bolt.badge.a") {
+        CareCard(title: AppText.ReferenceLayout.chargeControl, symbol: "bolt.badge.a") {
             MacOSPolicyStatus(model: model)
-            Toggle("Allow Charge Limits Below 80%", isOn: model.preference(\.allowBelow80))
-            Text("Allows lower limits that further reduce charge exposure, at the cost of portable runtime.").font(.caption).foregroundStyle(.secondary)
-            Toggle("Automatic Discharge", isOn: Binding(get: { model.care?.automaticDischarge ?? false }, set: { value in Task { await model.changeCare(["automaticDischarge": value]) } })).disabled(!model.gardenReady || !model.capabilities.adapterControl || model.busy)
-            Text("When the battery is above your limit, automatically runs on battery until the limit is reached.").font(.caption).foregroundStyle(.secondary)
-            Toggle("Sailing Mode", isOn: Binding(get: { (model.config["lowerLimitDelta"] as? Int ?? 0) > 0 }, set: { value in Task { await model.setSailing(value ? sailing : 0) } }))
+            Toggle(AppText.ReferenceLayout.allowChargeLimitsBelow80, isOn: model.preference(\.allowBelow80))
+            Text(AppText.ReferenceLayout.allowsLowerLimitsThatFurtherReduceCharge).font(.caption).foregroundStyle(.secondary)
+            Toggle(AppText.ReferenceLayout.automaticDischarge, isOn: Binding(get: { model.care?.automaticDischarge ?? false }, set: { value in Task { await model.changeCare(["automaticDischarge": value]) } })).disabled(!model.gardenReady || !model.capabilities.adapterControl || model.busy)
+            Text(AppText.ReferenceLayout.whenTheBatteryIsAboveYourLimit).font(.caption).foregroundStyle(.secondary)
+            Toggle(AppText.ReferenceLayout.sailingMode, isOn: Binding(get: { (model.config["lowerLimitDelta"] as? Int ?? 0) > 0 }, set: { value in Task { await model.setSailing(value ? sailing : 0) } }))
                 .disabled(!canEditSailing)
             HStack {
-                Stepper("Sailing Level: \(sailing)%", value: $sailing, in: 1...maximumSailing)
-                Button("Apply") { Task { await model.setSailing(sailing) } }
+                Stepper(AppText.ReferenceLayout.sailingLevel(sailing), value: $sailing, in: 1...maximumSailing)
+                Button(AppText.Common.apply) { Task { await model.setSailing(sailing) } }
                     .disabled(sailing == model.config["lowerLimitDelta"] as? Int)
             }
             .disabled(!canEditSailing)
-            Text("Sailing pauses micro-charging until the lower boundary is reached. Top Up and Calibration temporarily bypass it.").font(.caption).foregroundStyle(.secondary)
-            Toggle("Heat Protection", isOn: Binding(get: { model.care?.heatEnabled ?? false }, set: { value in Task { await model.changeCare(["heatEnabled": value, "maxTemperature": maxTemperature]) } })).disabled(!model.gardenReady || !model.directControl || model.busy)
-            Text("Pauses charging when the battery reaches your maximum temperature and resumes after it cools.").font(.caption).foregroundStyle(.secondary)
-            HStack { Stepper("Maximum Temperature: \(Int(maxTemperature)) °C", value: $maxTemperature, in: 25...45); Button("Save") { Task { await model.changeCare(["maxTemperature": maxTemperature]) } }.disabled(!model.gardenReady || model.busy) }
+            Text(AppText.ReferenceLayout.sailingPausesMicroChargingUntilTheLower).font(.caption).foregroundStyle(.secondary)
+            Toggle(AppText.ReferenceLayout.heatProtection, isOn: Binding(get: { model.care?.heatEnabled ?? false }, set: { value in Task { await model.changeCare(["heatEnabled": value, "maxTemperature": maxTemperature]) } })).disabled(!model.gardenReady || !model.directControl || model.busy)
+            Text(AppText.ReferenceLayout.pausesChargingWhenTheBatteryReachesYour).font(.caption).foregroundStyle(.secondary)
+            HStack { Stepper(AppText.ReferenceLayout.maximumTemperature(maxTemperature), value: $maxTemperature, in: 25...45); Button(AppText.Common.save) { Task { await model.changeCare(["maxTemperature": maxTemperature]) } }.disabled(!model.gardenReady || model.busy) }
         }
         CalibrationWidget(model: model)
-        CareCard(title: "After macOS Calibration", symbol: "apple.logo") {
-            Picker("When macOS finishes charging to full", selection: Binding(get: { model.careValues["afterMacOSCalibration"] as? String ?? "discharge" }, set: { mode in Task { await model.changeCare(["afterMacOSCalibration": mode]) } })) {
-                Text("Discharge to Charge Limit").tag("discharge"); Text("Continue Calibration").tag("continue")
+        CareCard(title: AppText.ReferenceLayout.afterMacosCalibration, symbol: "apple.logo") {
+            Picker(AppText.ReferenceLayout.whenMacosFinishesChargingToFull, selection: Binding(get: { model.careValues["afterMacOSCalibration"] as? String ?? "discharge" }, set: { mode in Task { await model.changeCare(["afterMacOSCalibration": mode]) } })) {
+                Text(AppText.ReferenceLayout.dischargeToChargeLimit).tag("discharge"); Text(AppText.ReferenceLayout.continueCalibration).tag("continue")
             }.disabled(!model.gardenReady || model.busy)
-            Text("macOS automatic calibration owns charging until its override ends. Charge changes are locked while that system override is active.").font(.caption).foregroundStyle(.secondary)
+            Text(AppText.ReferenceLayout.macOSAutomaticCalibrationOwnsChargingUntilIts).font(.caption).foregroundStyle(.secondary)
         }
         .task { maxTemperature = model.care?.maxTemperature ?? 35; syncSailing() }
         .onChange(of: model.care?.maxTemperature) { _, value in if let value { maxTemperature = value } }
@@ -317,33 +317,33 @@ struct AdvancedSleepSettings: View {
     @State private var showAdvanced = false
     func flag(_ key: String) -> Bool { model.config[key] as? Bool == true }
     var body: some View {
-        CareCard(title: "Sleep Behavior", symbol: "moon.zzz") {
-            Toggle("Stop Charging when Sleeping", isOn: Binding(get: { flag("disableChargingPreSleep") }, set: { on in Task { await model.backendSetting(["disable-charging-pre-sleep", on ? "enable" : "disable"]) } }))
+        CareCard(title: AppText.ReferenceLayout.sleepBehavior, symbol: "moon.zzz") {
+            Toggle(AppText.ReferenceLayout.stopChargingWhenSleeping, isOn: Binding(get: { flag("disableChargingPreSleep") }, set: { on in Task { await model.backendSetting(["disable-charging-pre-sleep", on ? "enable" : "disable"]) } }))
                 .disabled(!model.ready || !model.capabilities.sleepHooks || model.busy)
-            Text("Charging pauses right before the Mac sleeps, so it wakes at the same level instead of charging to 100%. It resumes after waking.").font(.caption).foregroundStyle(.secondary)
-            Toggle("Disable Sleep until Charge Limit", isOn: Binding(get: { flag("preventSystemSleep") }, set: { on in Task { await model.backendSetting(["prevent-system-sleep", on ? "enable" : "disable"]) } }))
+            Text(AppText.ReferenceLayout.chargingPausesRightBeforeTheMacSleeps).font(.caption).foregroundStyle(.secondary)
+            Toggle(AppText.ReferenceLayout.disableSleepUntilChargeLimit, isOn: Binding(get: { flag("preventSystemSleep") }, set: { on in Task { await model.backendSetting(["prevent-system-sleep", on ? "enable" : "disable"]) } }))
                 .disabled(!model.ready || !model.capabilities.sleepHooks || model.busy)
-            Text("While plugged in and charging toward your limit, the Mac stays awake (even with the lid closed). At the limit, or when you unplug, normal sleep comes back.").font(.caption).foregroundStyle(.secondary)
+            Text(AppText.ReferenceLayout.whilePluggedInAndChargingTowardYour).font(.caption).foregroundStyle(.secondary)
         }
         ManualSleepWidget(model: model)
-        CareCard(title: "Manual Sleep Control", symbol: "moon") {
-            Stepper("Re-enable Sleep at \(model.state.preferences.sleepBatteryThreshold)%", value: model.preference(\.sleepBatteryThreshold), in: 5...95)
-            Toggle("Re-enable Sleep when Unplugged", isOn: model.preference(\.sleepOnUnplug))
-            Text("With this on, Sleep Control ends as soon as you unplug and can't be started on battery.").font(.caption).foregroundStyle(.secondary)
+        CareCard(title: AppText.ReferenceLayout.manualSleepControl, symbol: "moon") {
+            Stepper(AppText.ReferenceLayout.reEnableSleep(at: model.state.preferences.sleepBatteryThreshold), value: model.preference(\.sleepBatteryThreshold), in: 5...95)
+            Toggle(AppText.ReferenceLayout.reEnableSleepWhenUnplugged, isOn: model.preference(\.sleepOnUnplug))
+            Text(AppText.ReferenceLayout.withThisOnSleepControlEndsAs).font(.caption).foregroundStyle(.secondary)
         }
-        CareCard(title: "Advanced", symbol: "slider.horizontal.3") {
-            DisclosureGroup("Show Advanced Settings", isExpanded: $showAdvanced) {
+        CareCard(title: AppText.ReferenceLayout.advanced, symbol: "slider.horizontal.3") {
+            DisclosureGroup(AppText.ReferenceLayout.showAdvancedSettings, isExpanded: $showAdvanced) {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("These apply whenever ChargeGarden keeps your Mac awake: Disable Sleep until Charge Limit, Sleep Control, Calibration Mode or Discharge with the lid closed.").font(.caption).foregroundStyle(.secondary)
-                    Picker("Allow Display Sleep and Screen Saver", selection: model.preference(\.keepDisplayAwake)) { Text("Follow macOS").tag(false); Text("Never").tag(true) }
-                    Toggle("Mute when Display is off and Sleep is Disabled", isOn: model.preference(\.muteDuringDisplaySleep))
-                    Toggle("Lock Screen when Lid Closed while Sleep Disabled", isOn: model.preference(\.lockWhenLidClosed))
-                    Text("Locks when you close the lid while plugged in, ChargeGarden is keeping the Mac awake and no external display is connected.").font(.caption).foregroundStyle(.secondary)
-                    Toggle("Stop Charging when App Closed", isOn: model.preference(\.stopOnQuit)).disabled(!model.directControl || !model.gardenReady)
-                    Text("On: quitting ChargeGarden stops charging at the current level until you open it again. Off: the helper keeps holding your charge limit while the app is closed, so the Mac never charges past it.").font(.caption).foregroundStyle(.secondary)
-                    Text("While the Mac is shut down, no software can limit charging. On Apple silicon the firmware resets the limit, so the battery can charge to 100%; ChargeGarden reapplies your saved limit once macOS boots. Intel Macs can keep the limit in hardware while off. This is an Apple firmware limitation the helper cannot change.").font(.caption).foregroundStyle(.secondary)
-                    Toggle("Discharge with Lid Closed", isOn: Binding(get: { model.care?.keepAwakeDuringDischarge ?? false }, set: { value in Task { await model.changeCare(["keepAwakeDuringDischarge": value]) } })).disabled(!model.gardenReady || !model.capabilities.adapterControl || model.busy)
-                    Text("Keeps the Mac awake during Discharge so it continues with the lid closed. In clamshell mode (external display) ChargeGarden does this automatically.").font(.caption).foregroundStyle(.secondary)
+                    Text(AppText.ReferenceLayout.theseApplyWheneverChargegardenKeepsYourMac).font(.caption).foregroundStyle(.secondary)
+                    Picker(AppText.ReferenceLayout.allowDisplaySleepAndScreenSaver, selection: model.preference(\.keepDisplayAwake)) { Text(AppText.ReferenceLayout.followMacos).tag(false); Text(AppText.ReferenceLayout.never).tag(true) }
+                    Toggle(AppText.ReferenceLayout.muteWhenDisplayIsOffAndSleep, isOn: model.preference(\.muteDuringDisplaySleep))
+                    Toggle(AppText.ReferenceLayout.lockScreenWhenLidClosedWhileSleep, isOn: model.preference(\.lockWhenLidClosed))
+                    Text(AppText.ReferenceLayout.locksWhenYouCloseTheLidWhile).font(.caption).foregroundStyle(.secondary)
+                    Toggle(AppText.ReferenceLayout.stopChargingWhenAppClosed, isOn: model.preference(\.stopOnQuit)).disabled(!model.directControl || !model.gardenReady)
+                    Text(AppText.ReferenceLayout.onQuittingChargegardenStopsChargingAtThe).font(.caption).foregroundStyle(.secondary)
+                    Text(AppText.ReferenceLayout.whileTheMacIsShutDownNo).font(.caption).foregroundStyle(.secondary)
+                    Toggle(AppText.ReferenceLayout.dischargeWithLidClosed, isOn: Binding(get: { model.care?.keepAwakeDuringDischarge ?? false }, set: { value in Task { await model.changeCare(["keepAwakeDuringDischarge": value]) } })).disabled(!model.gardenReady || !model.capabilities.adapterControl || model.busy)
+                    Text(AppText.ReferenceLayout.keepsTheMacAwakeDuringDischargeSo).font(.caption).foregroundStyle(.secondary)
                 }.padding(.top, DS.Inset.rowVertical)
             }
         }
@@ -352,36 +352,36 @@ struct AdvancedSleepSettings: View {
 struct EnergyOptions: View {
     @ObservedObject var model: BatteryModel
     var body: some View {
-        CareCard(title: "Energy Use", symbol: "waveform.path.ecg") {
-            Picker("Show Apps Above", selection: model.preference(\.energyUsageThreshold)) { Text("Low Usage").tag("low"); Text("Medium Usage (macOS default)").tag("medium"); Text("High Usage").tag("high") }
-            Text("Low lists apps with light energy use too; Medium is close to what macOS reports; High only shows the most demanding apps, such as video editors, 3D tools and games.").font(.caption).foregroundStyle(.secondary)
-            Toggle("Include Background Processes", isOn: model.preference(\.includeBackground))
-            Text("Also lists background processes and system services (for example mediaanalysisd). They usually can't be quit safely, so they have no Quit button.").font(.caption).foregroundStyle(.secondary)
-            Picker("Power Mode widget", selection: model.preference(\.compactPowerMode)) { Text("Full").tag(false); Text("Compact (only while Low or High Power Mode is on)").tag(true) }
-            Text("Full always shows power-mode controls; Compact hides the widget until Low or High Power Mode is active.").font(.caption).foregroundStyle(.secondary)
+        CareCard(title: AppText.ReferenceLayout.energyUse, symbol: "waveform.path.ecg") {
+            Picker(AppText.ReferenceLayout.showAppsAbove, selection: model.preference(\.energyUsageThreshold)) { Text(AppText.ReferenceLayout.lowUsage).tag("low"); Text(AppText.ReferenceLayout.mediumUsageMacosDefault).tag("medium"); Text(AppText.ReferenceLayout.highUsage).tag("high") }
+            Text(AppText.ReferenceLayout.lowListsAppsWithLightEnergyUse).font(.caption).foregroundStyle(.secondary)
+            Toggle(AppText.ReferenceLayout.includeBackgroundProcesses, isOn: model.preference(\.includeBackground))
+            Text(AppText.ReferenceLayout.alsoListsBackgroundProcessesAndSystemServices).font(.caption).foregroundStyle(.secondary)
+            Picker(AppText.ReferenceLayout.powerModeWidget, selection: model.preference(\.compactPowerMode)) { Text(AppText.Common.full).tag(false); Text(AppText.ReferenceLayout.compactOnlyWhileLowOrHighPower).tag(true) }
+            Text(AppText.ReferenceLayout.fullAlwaysShowsPowerModeControlsCompact).font(.caption).foregroundStyle(.secondary)
         }
     }
 }
 struct MenuBarSettings: View {
     @ObservedObject var model: BatteryModel
     let groups: [(String, [String])] = [
-        ("Battery Health", ["health", "capacity", "condition", "cycles"]),
-        ("Battery Specs", ["hardware", "temperature", "remaining", "current", "voltage", "power", "system"]),
-        ("Power Adapter Specs", ["adapterCurrent", "adapterVoltage", "adapterPower"]),
-        ("ChargeGarden Status (shown only while active)", ["calibration", "heat", "sailing", "topUp"])
+        (AppText.ReferenceLayout.batteryHealth, ["health", "capacity", "condition", "cycles"]),
+        (AppText.ReferenceLayout.batterySpecs, ["hardware", "temperature", "remaining", "current", "voltage", "power", "system"]),
+        (AppText.ReferenceLayout.powerAdapterSpecs, ["adapterCurrent", "adapterVoltage", "adapterPower"]),
+        (AppText.ReferenceLayout.chargegardenStatusShownOnlyWhileActive, ["calibration", "heat", "sailing", "topUp"])
     ]
     var body: some View {
-        CareCard(title: "Main Icon Style", symbol: "menubar.rectangle") {
-            Picker("Style", selection: model.preference(\.iconStyle)) {
-                Text("Live Status").tag("status"); Text("ChargeGarden Leaf").tag("leaf"); Text("Battery").tag("battery"); Text("Battery (coloured)").tag("colored"); Text("Don't Show").tag("none")
+        CareCard(title: AppText.ReferenceLayout.mainIconStyle, symbol: "menubar.rectangle") {
+            Picker(AppText.ReferenceLayout.style, selection: model.preference(\.iconStyle)) {
+                Text(AppText.ReferenceLayout.liveStatus).tag("status"); Text(AppText.ReferenceLayout.chargegardenLeaf).tag("leaf"); Text(AppText.ReferenceLayout.battery).tag("battery"); Text(AppText.ReferenceLayout.batteryColoured).tag("colored"); Text(AppText.ReferenceLayout.donTShow).tag("none")
             }
-            Text("Live Status shows what the Mac is doing: leaf + bolt = charging, leaf + pause = holding at the limit, leaf + arrow = plugged in but running on battery, outline leaf = unplugged. Heat Protection, Top Up and Calibration add their own badge.").font(.caption).foregroundStyle(.secondary)
-            Toggle("Show Percentage", isOn: Binding(get: { model.state.preferences.menuItems.contains("percentage") }, set: { on in model.customize { p in p.menuItems.removeAll { $0 == "percentage" }; if on { p.menuItems.insert("percentage", at: 0) } } }))
-            Toggle("Low Power Mode Tint", isOn: model.preference(\.lowPowerTint))
-            Text("Tints the menu bar icon yellow while Low Power Mode is active.").font(.caption).foregroundStyle(.secondary)
+            Text(AppText.ReferenceLayout.liveStatusShowsWhatTheMacIs).font(.caption).foregroundStyle(.secondary)
+            Toggle(AppText.ReferenceLayout.showPercentage, isOn: Binding(get: { model.state.preferences.menuItems.contains("percentage") }, set: { on in model.customize { p in p.menuItems.removeAll { $0 == "percentage" }; if on { p.menuItems.insert("percentage", at: 0) } } }))
+            Toggle(AppText.ReferenceLayout.lowPowerModeTint, isOn: model.preference(\.lowPowerTint))
+            Text(AppText.ReferenceLayout.tintsTheMenuBarIconYellowWhile).font(.caption).foregroundStyle(.secondary)
         }
-        CareCard(title: "Menu Bar Item Catalog", symbol: "square.grid.3x3") {
-            Text("Click an item to add it; click it again to remove it.").font(.caption).foregroundStyle(.secondary)
+        CareCard(title: AppText.ReferenceLayout.menuBarItemCatalog, symbol: "square.grid.3x3") {
+            Text(AppText.ReferenceLayout.clickAnItemToAddItClick).font(.caption).foregroundStyle(.secondary)
             ForEach(groups, id: \.0) { group in
                 Text(group.0).font(.caption.weight(.semibold))
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 6) {
@@ -394,9 +394,9 @@ struct MenuBarSettings: View {
                 }
             }
         }
-        CareCard(title: "Selected Menu Bar Items", symbol: "line.3.horizontal") {
-            Text("Drag to reorder. Click an item to hide or show the icon next to its value.").font(.caption).foregroundStyle(.secondary)
-            if model.state.preferences.menuItems.isEmpty { EmptyState(symbol: "line.3.horizontal", message: "No items selected.") }
+        CareCard(title: AppText.ReferenceLayout.selectedMenuBarItems, symbol: "line.3.horizontal") {
+            Text(AppText.ReferenceLayout.dragToReorderClickAnItemTo).font(.caption).foregroundStyle(.secondary)
+            if model.state.preferences.menuItems.isEmpty { EmptyState(symbol: "line.3.horizontal", message: AppText.ReferenceLayout.noItemsSelected) }
             ForEach(model.state.preferences.menuItems, id: \.self) { id in
                 let metric = MenuMetric.catalog.first(where: { $0.id == id })
                 let iconHidden = id == "percentage" || model.state.preferences.hiddenItemIcons.contains(id)
@@ -411,33 +411,33 @@ struct MenuBarSettings: View {
                             Text(model.metric(id).isEmpty ? (metric?.title ?? id) : model.metric(id)).monospacedDigit()
                             Text(metric?.title ?? id).foregroundStyle(.secondary)
                         }
-                    }.buttonStyle(.plain).help(id == "percentage" ? "The percentage sits next to the main icon" : iconHidden ? "Show icon" : "Hide icon")
+                    }.buttonStyle(.plain).help(id == "percentage" ? AppText.ReferenceLayout.thePercentageSitsNextToTheMain : iconHidden ? AppText.ReferenceLayout.showIcon : AppText.ReferenceLayout.hideIcon)
                     Spacer()
-                    Button { model.customize { $0.menuItems.removeAll { $0 == id } } } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless).accessibilityLabel("Remove \(metric?.title ?? id)")
+                    Button { model.customize { $0.menuItems.removeAll { $0 == id } } } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless).accessibilityLabel(AppText.ReferenceLayout.removeMetric(metric?.title ?? id))
                 }.font(.caption).padding(.vertical, DS.Inset.rowVerticalTight).draggable(id).dropDestination(for: String.self) { items, _ in
                     guard let source = items.first, source != id, let from = model.state.preferences.menuItems.firstIndex(of: source) else { return false }
                     model.customize { $0.menuItems.remove(at: from); $0.menuItems.insert(source, at: $0.menuItems.firstIndex(of: id) ?? 0) }; return true
                 }
             }
             HStack {
-                Button("Reset") { model.customize { $0.iconStyle = "status"; $0.menuItems = ["percentage"]; $0.hiddenItemIcons = []; $0.lowPowerTint = true; $0.separateMenuItems = false } }
-                Button("Clear All", role: .destructive) { model.customize { $0.menuItems = [] } }
+                Button(AppText.Common.reset) { model.customize { $0.iconStyle = "status"; $0.menuItems = ["percentage"]; $0.hiddenItemIcons = []; $0.lowPowerTint = true; $0.separateMenuItems = false } }
+                Button(AppText.ReferenceLayout.clearAll, role: .destructive) { model.customize { $0.menuItems = [] } }
             }
         }
         CareCard(title: "Fine-tune", symbol: "slider.horizontal.3") {
-            Toggle("Separate Menu Bar Items", isOn: model.preference(\.separateMenuItems))
+            Toggle(AppText.ReferenceLayout.separateMenuBarItems, isOn: model.preference(\.separateMenuItems))
             Text(model.state.preferences.separateMenuItems
-                 ? "Each value is its own menu bar item, left of the icon: ⌘-drag it anywhere and it stays there after a relaunch. Changing the list here lines them up in list order again. The percentage stays with the icon."
-                 : "All values share the icon's menu bar item, which redraws the least.").font(.caption).foregroundStyle(.secondary)
-            Slider(value: model.preference(\.menuSpacing), in: 0...20, step: 1) { Text("Menu Bar Item Spacing").padding(.trailing, DS.Inset.chipHorizontal) }
+                 ? AppText.ReferenceLayout.eachValueIsItsOwnMenuBar
+                 : AppText.ReferenceLayout.allValuesShareTheIconSMenu).font(.caption).foregroundStyle(.secondary)
+            Slider(value: model.preference(\.menuSpacing), in: 0...20, step: 1) { Text(AppText.ReferenceLayout.menuBarItemSpacing).padding(.trailing, DS.Inset.chipHorizontal) }
                 .disabled(model.state.preferences.separateMenuItems)
-            Text(model.state.preferences.separateMenuItems ? "macOS spaces separate items itself." : "Gap between items: \(Int(model.state.preferences.menuSpacing)) pt (needs at least two items)").font(.caption)
-            Slider(value: model.preference(\.updateInterval), in: 2...20, step: 1) { Text("Menu Bar Update Interval").padding(.trailing, DS.Inset.chipHorizontal) }
-            Text("Values refresh every \(Int(model.state.preferences.updateInterval)) s (5–10 s recommended). State changes update the menu bar immediately.").font(.caption)
-            Picker("Menu Bar Right-Click", selection: model.preference(\.rightClickAction)) {
-                Text("Do Nothing").tag("none"); Text("Start/Stop Charging").tag("toggleCharging")
-                if model.lowPowerSupported { Text("Turn Low Power Mode On/Off").tag("toggleLowPower") }
-                Text("Like Left Click").tag("popover"); Text("Open Dashboard").tag("dashboard"); Text("Quick Actions Menu").tag("context")
+            Text(model.state.preferences.separateMenuItems ? AppText.ReferenceLayout.macOSSpacesSeparateItems : AppText.ReferenceLayout.menuSpacingGap(points: Int(model.state.preferences.menuSpacing))).font(.caption)
+            Slider(value: model.preference(\.updateInterval), in: 2...20, step: 1) { Text(AppText.ReferenceLayout.menuBarUpdateInterval).padding(.trailing, DS.Inset.chipHorizontal) }
+            Text(AppText.ReferenceLayout.menuUpdateInterval(seconds: Int(model.state.preferences.updateInterval))).font(.caption)
+            Picker(AppText.ReferenceLayout.menuBarRightClick, selection: model.preference(\.rightClickAction)) {
+                Text(AppText.ReferenceLayout.doNothing).tag("none"); Text(AppText.ReferenceLayout.startStopCharging).tag("toggleCharging")
+                if model.lowPowerSupported { Text(AppText.ReferenceLayout.turnLowPowerModeOnOff).tag("toggleLowPower") }
+                Text(AppText.ReferenceLayout.likeLeftClick).tag("popover"); Text(AppText.ReferenceLayout.openDashboard).tag("dashboard"); Text(AppText.ReferenceLayout.quickActionsMenu).tag("context")
             }
         }
     }
@@ -445,67 +445,67 @@ struct MenuBarSettings: View {
 struct WidgetSettings: View {
     @ObservedObject var model: BatteryModel
     var body: some View {
-        CareCard(title: "Menu Bar Popover", symbol: "rectangle.3.group") {
-            Button("Open in Edit Mode") { model.popoverEditing = true; NotificationCenter.default.post(name: .chargeGardenShowPopover, object: nil) }
-            Text("You can also press and hold the bottom edge of the popover to start editing. In edit mode you add widgets and graphs, remove them, drag them into order and pick the Specifications rows.").font(.caption).foregroundStyle(.secondary)
-            Toggle("Show Percentage", isOn: model.preference(\.popoverShowPercentage))
-            Text("Shows the large charge percentage in the popover header.").font(.caption).foregroundStyle(.secondary)
-            Toggle("Show on Startup", isOn: model.preference(\.showOnStartup))
-            Text("Opens the popover once after ChargeGarden launches.").font(.caption).foregroundStyle(.secondary)
-            Toggle("Popup Animation", isOn: model.preference(\.popupAnimation))
-            Text("Animates the popover as it opens and closes.").font(.caption).foregroundStyle(.secondary)
-            Picker("Graph History", selection: model.preference(\.graphMinutes)) { Text("15 minutes").tag(15); Text("1 hour").tag(60); Text("6 hours").tag(360); Text("24 hours").tag(1440) }
-            Text("Sets how much history the popover and dashboard graphs show.").font(.caption).foregroundStyle(.secondary)
+        CareCard(title: AppText.ReferenceLayout.menuBarPopover, symbol: "rectangle.3.group") {
+            Button(AppText.ReferenceLayout.openInEditMode) { model.popoverEditing = true; NotificationCenter.default.post(name: .chargeGardenShowPopover, object: nil) }
+            Text(AppText.ReferenceLayout.youCanAlsoPressAndHoldThe).font(.caption).foregroundStyle(.secondary)
+            Toggle(AppText.ReferenceLayout.showPercentage, isOn: model.preference(\.popoverShowPercentage))
+            Text(AppText.ReferenceLayout.showsTheLargeChargePercentageInThe).font(.caption).foregroundStyle(.secondary)
+            Toggle(AppText.ReferenceLayout.showOnStartup, isOn: model.preference(\.showOnStartup))
+            Text(AppText.ReferenceLayout.opensThePopoverOnceAfterChargegardenLaunches).font(.caption).foregroundStyle(.secondary)
+            Toggle(AppText.ReferenceLayout.popupAnimation, isOn: model.preference(\.popupAnimation))
+            Text(AppText.ReferenceLayout.animatesThePopoverAsItOpensAnd).font(.caption).foregroundStyle(.secondary)
+            Picker(AppText.ReferenceLayout.graphHistory, selection: model.preference(\.graphMinutes)) { Text("15 minutes").tag(15); Text("1 hour").tag(60); Text("6 hours").tag(360); Text("24 hours").tag(1440) }
+            Text(AppText.ReferenceLayout.setsHowMuchHistoryThePopoverAnd).font(.caption).foregroundStyle(.secondary)
         }
-        CareCard(title: "Popover Styles", symbol: "rectangle.on.rectangle") {
+        CareCard(title: AppText.ReferenceLayout.popoverStyles, symbol: "rectangle.on.rectangle") {
             ForEach(PopoverPreset.all) { preset in
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2) { Text(preset.title).font(.subheadline.weight(.semibold)); Text(preset.detail).font(.caption).foregroundStyle(.secondary) }
                     Spacer()
-                    Button(model.state.preferences.popoverWidgets == preset.widgets ? "In use" : "Use") { model.customize { $0.popoverWidgets = preset.widgets; $0.popoverPreset = preset.id } }.disabled(model.state.preferences.popoverWidgets == preset.widgets)
+                    Button(model.state.preferences.popoverWidgets == preset.widgets ? AppText.ReferenceLayout.inUse : AppText.ReferenceLayout.use) { model.customize { $0.popoverWidgets = preset.widgets; $0.popoverPreset = preset.id } }.disabled(model.state.preferences.popoverWidgets == preset.widgets)
                 }
             }
-            Text("A style only fills the popover's widget list; edit it freely afterwards.").font(.caption).foregroundStyle(.secondary)
+            Text(AppText.ReferenceLayout.aStyleOnlyFillsThePopoverS).font(.caption).foregroundStyle(.secondary)
         }
     }
 }
 struct AppearanceSettings: View {
     @ObservedObject var model: BatteryModel
     var body: some View {
-        CareCard(title: "Appearance", symbol: "paintpalette") {
-            Toggle("Show Dock Icon", isOn: model.preference(\.showDockIcon))
-            Text("Keeps ChargeGarden visible in the Dock while it is running.").font(.caption).foregroundStyle(.secondary)
-            Toggle("Reduce Transparency", isOn: model.preference(\.reduceTransparency))
-            Text("Uses more solid window and sidebar backgrounds.").font(.caption).foregroundStyle(.secondary)
-            Toggle("Restore Window Layout on Relaunch", isOn: model.preference(\.restoreWindowLayout))
-            Text("Reopens the dashboard at its previous size and position.").font(.caption).foregroundStyle(.secondary)
-            Picker("Appearance Mode", selection: model.preference(\.theme)) { Text("System").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark") }
-            Picker("Accent Color", selection: model.preference(\.accent)) { Text("Blue").tag("blue"); Text("Green").tag("green"); Text("Orange").tag("orange"); Text("Purple").tag("purple") }
+        CareCard(title: AppText.ReferenceLayout.appearance, symbol: "paintpalette") {
+            Toggle(AppText.ReferenceLayout.showDockIcon, isOn: model.preference(\.showDockIcon))
+            Text(AppText.ReferenceLayout.keepsChargegardenVisibleInTheDockWhile).font(.caption).foregroundStyle(.secondary)
+            Toggle(AppText.ReferenceLayout.reduceTransparency, isOn: model.preference(\.reduceTransparency))
+            Text(AppText.ReferenceLayout.usesMoreSolidWindowAndSidebarBackgrounds).font(.caption).foregroundStyle(.secondary)
+            Toggle(AppText.ReferenceLayout.restoreWindowLayoutOnRelaunch, isOn: model.preference(\.restoreWindowLayout))
+            Text(AppText.ReferenceLayout.reopensTheDashboardAtItsPreviousSize).font(.caption).foregroundStyle(.secondary)
+            Picker(AppText.ReferenceLayout.appearanceMode, selection: model.preference(\.theme)) { Text(AppText.ReferenceLayout.system).tag("system"); Text(AppText.ReferenceLayout.light).tag("light"); Text(AppText.ReferenceLayout.dark).tag("dark") }
+            Picker(AppText.ReferenceLayout.accentColor, selection: model.preference(\.accent)) { Text(AppText.ReferenceLayout.blue).tag("blue"); Text(AppText.ReferenceLayout.green).tag("green"); Text(AppText.ReferenceLayout.orange).tag("orange"); Text(AppText.ReferenceLayout.purple).tag("purple") }
         }
-        CareCard(title: "Dashboard Layout", symbol: "square.grid.2x2") {
-            Toggle("Compact Spacing", isOn: model.preference(\.compact))
-            Text("Uses tighter gaps and smaller cards in the dashboard grid.").font(.caption).foregroundStyle(.secondary)
-            Text("Add, remove and reorder widgets with Edit layout on the Dashboard.").font(.caption).foregroundStyle(.secondary)
+        CareCard(title: AppText.ReferenceLayout.dashboardLayout, symbol: "square.grid.2x2") {
+            Toggle(AppText.ReferenceLayout.compactSpacing, isOn: model.preference(\.compact))
+            Text(AppText.ReferenceLayout.usesTighterGapsAndSmallerCardsIn).font(.caption).foregroundStyle(.secondary)
+            Text(AppText.ReferenceLayout.addRemoveAndReorderWidgetsWithEdit).font(.caption).foregroundStyle(.secondary)
         }
     }
 }
 struct MagSafeSettingsPage: View {
     @ObservedObject var model: BatteryModel
     var body: some View {
-        CareCard(title: "MagSafe LED", symbol: "lightbulb") {
+        CareCard(title: AppText.ReferenceLayout.magSafeLed, symbol: "lightbulb") {
             let mode = model.config["controlMagSafeLED"] as? String ?? "disabled"
             let setting = MagSafeSettings.setting(mode: mode, offDuringSleep: model.care?.magSafeOffDuringSleep ?? false)
             let indicate = MagSafeSettings.indicate(mode: mode, remembered: model.state.preferences.magSafeIndicate)
             let unavailable = !model.capabilities.magSafeLED || model.busy
-            Toggle("Indicate Charge Limit", isOn: Binding(get: { indicate }, set: { value in Task { await model.applyMagSafeSettings(indicate: value, setting: setting) } })).disabled(unavailable)
-            Text("Green once your charge limit is reached; orange while charging or discharging toward it. Off: macOS controls the LED.").font(.caption).foregroundStyle(.secondary)
-            Toggle("Blink Orange during Discharge", isOn: Binding(get: { model.care?.blinkDuringDischarge ?? false }, set: { value in Task { await model.changeCare(["blinkDuringDischarge": value]) } })).disabled(!model.gardenReady || unavailable || !indicate)
-            Text("Blinks orange while a controlled discharge is moving the battery toward its target.").font(.caption).foregroundStyle(.secondary)
-            Picker("LED Setting", selection: Binding(get: { setting }, set: { value in Task { await model.applyMagSafeSettings(indicate: indicate, setting: value) } })) {
+            Toggle(AppText.ReferenceLayout.indicateChargeLimit, isOn: Binding(get: { indicate }, set: { value in Task { await model.applyMagSafeSettings(indicate: value, setting: setting) } })).disabled(unavailable)
+            Text(AppText.ReferenceLayout.greenOnceYourChargeLimitIsReached).font(.caption).foregroundStyle(.secondary)
+            Toggle(AppText.ReferenceLayout.blinkOrangeDuringDischarge, isOn: Binding(get: { model.care?.blinkDuringDischarge ?? false }, set: { value in Task { await model.changeCare(["blinkDuringDischarge": value]) } })).disabled(!model.gardenReady || unavailable || !indicate)
+            Text(AppText.ReferenceLayout.blinksOrangeWhileAControlledDischargeIs).font(.caption).foregroundStyle(.secondary)
+            Picker(AppText.ReferenceLayout.ledSetting, selection: Binding(get: { setting }, set: { value in Task { await model.applyMagSafeSettings(indicate: indicate, setting: value) } })) {
                 ForEach(MagSafeSettings.LEDSetting.allCases, id: \.self) { Text($0.title).tag($0) }
             }.disabled(unavailable || !model.gardenReady)
-            if !model.capabilities.magSafeLED { Text("This Mac has no MagSafe LED ChargeGarden can control.").font(.caption).foregroundStyle(.secondary) }
-            else if !model.helperCurrent { Text("Update the helper for the full colour rules (sleep, Top Up, Heat Protection and Calibration).").font(.caption).foregroundStyle(.orange) }
+            if !model.capabilities.magSafeLED { Text(AppText.ReferenceLayout.thisMacHasNoMagsafeLedChargegarden).font(.caption).foregroundStyle(.secondary) }
+            else if !model.helperCurrent { Text(AppText.ReferenceLayout.updateTheHelperForTheFullColour).font(.caption).foregroundStyle(.orange) }
         }
     }
 }
@@ -516,70 +516,70 @@ struct GeneralSettings: View {
     @State private var confirmingRemoveHelper = false
     @State private var alsoDeleteHelperSettings = false
     private var removalDetail: String {
-        var text = "Stops and removes ChargeGarden's charging helper: its launch daemon (plist) and its binary. Charging returns to normal macOS control and may charge to 100%. ChargeGarden can no longer control charging until you reinstall the helper."
+        var text = AppText.ReferenceLayout.stopsAndRemovesChargegardenSChargingHelper
         text += alsoDeleteHelperSettings
-            ? " The helper's saved settings (charge limit, sailing, heat protection and MagSafe LED preferences) will also be deleted."
-            : " The helper's saved settings are kept, so reinstalling restores your preferences."
-        return text + " Your ChargeGarden settings, schedules, task history and backups are never touched."
+            ? AppText.ReferenceLayout.theHelperSSavedSettingsChargeLimit
+            : AppText.ReferenceLayout.theHelperSSavedSettingsAreKept
+        return text + AppText.ReferenceLayout.yourChargegardenSettingsSchedulesTaskHistoryAnd
     }
     var body: some View {
-        CareCard(title: "Startup & Updates", symbol: "gearshape") {
-            Toggle("Launch at Login", isOn: Binding(get: { model.loginEnabled }, set: { model.toggleLogin($0) }))
-            Text("Starts ChargeGarden automatically when you log in.").font(.caption).foregroundStyle(.secondary)
-            Toggle("Apply My Limit on User Switching", isOn: model.preference(\.perUserLimits))
-            Text("Keeps your charge limit when another user account becomes active.").font(.caption).foregroundStyle(.secondary)
-            Toggle("Background Dashboard Updates", isOn: model.preference(\.backgroundDashboardUpdates))
-            Text("Keeps dashboard values current while the window is not visible.").font(.caption).foregroundStyle(.secondary)
+        CareCard(title: AppText.ReferenceLayout.startupUpdates, symbol: "gearshape") {
+            Toggle(AppText.ReferenceLayout.launchAtLogin, isOn: Binding(get: { model.loginEnabled }, set: { model.toggleLogin($0) }))
+            Text(AppText.ReferenceLayout.startsChargegardenAutomaticallyWhenYouLogIn).font(.caption).foregroundStyle(.secondary)
+            Toggle(AppText.ReferenceLayout.applyMyLimitOnUserSwitching, isOn: model.preference(\.perUserLimits))
+            Text(AppText.ReferenceLayout.keepsYourChargeLimitWhenAnotherUser).font(.caption).foregroundStyle(.secondary)
+            Toggle(AppText.ReferenceLayout.backgroundDashboardUpdates, isOn: model.preference(\.backgroundDashboardUpdates))
+            Text(AppText.ReferenceLayout.keepsDashboardValuesCurrentWhileTheWindow).font(.caption).foregroundStyle(.secondary)
         }
-        CareCard(title: "Units & Feedback", symbol: "textformat") {
-            Toggle("Show Temperatures in Fahrenheit", isOn: model.preference(\.temperatureFahrenheit))
-            Text("Uses Fahrenheit everywhere temperatures are shown; exports stay exact.").font(.caption).foregroundStyle(.secondary)
-            Toggle("macOS Notifications", isOn: model.preference(\.systemNotifications))
-            Text("Tells you when an action isn't possible (for example Top Up while unplugged), when the Mac charged above your limit and when macOS calibration needs the cable reconnected.").font(.caption).foregroundStyle(.secondary)
+        CareCard(title: AppText.ReferenceLayout.unitsFeedback, symbol: "textformat") {
+            Toggle(AppText.ReferenceLayout.showTemperaturesInFahrenheit, isOn: model.preference(\.temperatureFahrenheit))
+            Text(AppText.ReferenceLayout.usesFahrenheitEverywhereTemperaturesAreShownExports).font(.caption).foregroundStyle(.secondary)
+            Toggle(AppText.ReferenceLayout.macOSNotifications, isOn: model.preference(\.systemNotifications))
+            Text(AppText.ReferenceLayout.tellsYouWhenAnActionIsnT).font(.caption).foregroundStyle(.secondary)
         }
-        CareCard(title: "Settings Backup", symbol: "externaldrive") {
-            Text("Saves or restores preferences, schedules and task history as one JSON file. Helper-owned battery settings are not included.").font(.caption).foregroundStyle(.secondary)
-            Button("Back Up Settings…") { model.backupSettings() }
-            Button("Restore Settings…") { model.restoreSettings() }
+        CareCard(title: AppText.ReferenceLayout.settingsBackup, symbol: "externaldrive") {
+            Text(AppText.ReferenceLayout.savesOrRestoresPreferencesSchedulesAndTask).font(.caption).foregroundStyle(.secondary)
+            Button(AppText.ReferenceLayout.backUpSettings) { model.backupSettings() }
+            Button(AppText.ReferenceLayout.restoreSettings) { model.restoreSettings() }
         }
-        CareCard(title: "Charging Helper", symbol: "bolt.shield") {
-            Text("The small privileged helper applies charge-control settings; ChargeGarden itself cannot write charging state.").font(.caption).foregroundStyle(.secondary)
-            Button("Install / Update Helper…") { confirmingHelperUpdate = true }.disabled(model.busy)
-            Toggle("Also delete helper settings when removing", isOn: $alsoDeleteHelperSettings).font(.caption)
-            Text("Off by default: removing the helper keeps its saved settings so reinstalling restores them.").font(.caption2).foregroundStyle(.secondary)
-            Button("Remove charging helper…", role: .destructive) { confirmingRemoveHelper = true }.disabled(model.busy)
+        CareCard(title: AppText.ReferenceLayout.chargingHelper, symbol: "bolt.shield") {
+            Text(AppText.ReferenceLayout.theSmallPrivilegedHelperAppliesChargeControl).font(.caption).foregroundStyle(.secondary)
+            Button(AppText.ReferenceLayout.installUpdateHelper) { confirmingHelperUpdate = true }.disabled(model.busy)
+            Toggle(AppText.ReferenceLayout.alsoDeleteHelperSettingsWhenRemoving, isOn: $alsoDeleteHelperSettings).font(.caption)
+            Text(AppText.ReferenceLayout.offByDefaultRemovingTheHelperKeeps).font(.caption2).foregroundStyle(.secondary)
+            Button(AppText.ReferenceLayout.removeChargingHelper, role: .destructive) { confirmingRemoveHelper = true }.disabled(model.busy)
         }
-        CareCard(title: "Setup", symbol: "sparkles") {
-            Text("Revisit the first-run guide or return ChargeGarden's own settings to their defaults.").font(.caption).foregroundStyle(.secondary)
-            Button("Onboarding and Quick Setup Survey…") { model.customize { $0.onboardingCompleted = false }; model.selectedTab = "dashboard" }
-            Toggle("Show Onboarding After Reset", isOn: model.preference(\.showOnboardingAfterReset))
-            Button("Reset Settings…", role: .destructive) { confirmingReset = true }
+        CareCard(title: AppText.ReferenceLayout.setup, symbol: "sparkles") {
+            Text(AppText.ReferenceLayout.revisitTheFirstRunGuideOrReturn).font(.caption).foregroundStyle(.secondary)
+            Button(AppText.ReferenceLayout.onboardingAndQuickSetupSurvey) { model.customize { $0.onboardingCompleted = false }; model.selectedTab = "dashboard" }
+            Toggle(AppText.ReferenceLayout.showOnboardingAfterReset, isOn: model.preference(\.showOnboardingAfterReset))
+            Button(AppText.ReferenceLayout.resetSettings, role: .destructive) { confirmingReset = true }
         }
-        .alert("Reset Settings?", isPresented: $confirmingReset) {
-            Button("Cancel", role: .cancel) {}
-            Button("Reset", role: .destructive) { model.resetSettings() }
-        } message: { Text("All ChargeGarden settings go back to their defaults. Your charge limit, schedules and task history are kept, and the helper's battery-care settings don't change. A copy of the current settings is saved next to them as state.json.before-reset.") }
-        .alert("Install or Update Charging Helper?", isPresented: $confirmingHelperUpdate) {
-            Button("Cancel", role: .cancel) {}
-            Button("Install / Update") { Task { await model.install() } }
+        .alert(AppText.ReferenceLayout.resetSettingsConfirmation, isPresented: $confirmingReset) {
+            Button(AppText.Common.cancel, role: .cancel) {}
+            Button(AppText.Common.reset, role: .destructive) { model.resetSettings() }
+        } message: { Text(AppText.ReferenceLayout.allChargegardenSettingsGoBackToTheir) }
+        .alert(AppText.ReferenceLayout.installOrUpdateChargingHelper, isPresented: $confirmingHelperUpdate) {
+            Button(AppText.Common.cancel, role: .cancel) {}
+            Button(AppText.Common.installUpdate) { Task { await model.install() } }
         } message: { Text(BatteryModel.helperV4Explanation) }
-        .alert("Remove charging helper?", isPresented: $confirmingRemoveHelper) {
-            Button("Cancel", role: .cancel) {}
-            Button("Remove", role: .destructive) { Task { await model.removeHelper(alsoDeleteSettings: alsoDeleteHelperSettings) } }
+        .alert(AppText.ReferenceLayout.removeHelperConfirmation, isPresented: $confirmingRemoveHelper) {
+            Button(AppText.Common.cancel, role: .cancel) {}
+            Button(AppText.ReferenceLayout.remove, role: .destructive) { Task { await model.removeHelper(alsoDeleteSettings: alsoDeleteHelperSettings) } }
         } message: { Text(removalDetail) }
     }
 }
 struct SupportSettings: View {
     @ObservedObject var model: BatteryModel
     var body: some View {
-        CareCard(title: "Help & Diagnostics", symbol: "questionmark.circle") {
-            Text("ChargeGarden is an independent battery-care app. Full source is included in the app's Resources folder.")
-            Text("Hardware backend: " + model.capabilities.chargeControlMode).font(.caption)
-            Button("Export Debug File…") { model.exportDiagnostics() }
-            Toggle("Detailed Helper Logging", isOn: Binding(get: { model.helperDebugLogging }, set: { value in Task { await model.changeCare(["logLevel": value ? "debug" : "info"]) } })).disabled(!model.helperCurrent || model.busy)
-            Text("Detailed logging records charging decisions for troubleshooting. The helper caps the log at 2 MB and keeps one older copy.").font(.caption).foregroundStyle(.secondary)
-            DisclosureGroup("Diagnostics") { Text(model.details).font(DS.Font.diagnostics).textSelection(.enabled) }
-            Link("Battery backend community", destination: URL(string: "https://github.com/charlie0129/batt")!)
+        CareCard(title: AppText.ReferenceLayout.helpDiagnostics, symbol: "questionmark.circle") {
+            Text(AppText.ReferenceLayout.chargegardenIsAnIndependentBatteryCareApp)
+            Text(AppText.ReferenceLayout.hardwareBackend + model.capabilities.chargeControlMode).font(.caption)
+            Button(AppText.ReferenceLayout.exportDebugFile) { model.exportDiagnostics() }
+            Toggle(AppText.ReferenceLayout.detailedHelperLogging, isOn: Binding(get: { model.helperDebugLogging }, set: { value in Task { await model.changeCare(["logLevel": value ? "debug" : "info"]) } })).disabled(!model.helperCurrent || model.busy)
+            Text(AppText.ReferenceLayout.detailedLoggingRecordsChargingDecisionsForTroubleshooting).font(.caption).foregroundStyle(.secondary)
+            DisclosureGroup(AppText.ReferenceLayout.diagnostics) { Text(model.details).font(DS.Font.diagnostics).textSelection(.enabled) }
+            Link(AppText.ReferenceLayout.batteryBackendCommunity, destination: URL(string: "https://github.com/charlie0129/batt")!)
         }
     }
 }

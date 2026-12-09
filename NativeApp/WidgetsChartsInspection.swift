@@ -31,13 +31,13 @@ struct ChartInspectionBar: View {
             Button(action: onPrevious) { Image(systemName: "chevron.left").frame(width: 14, height: 14) }
                 .buttonStyle(.borderless)
                 .disabled(!canPrevious)
-                .help("Previous sample (Left Arrow while the chart is focused)")
-                .accessibilityLabel("Previous sample")
+                .help(AppText.WidgetsChartsInspection.previousSampleLeftArrowWhileTheChart)
+                .accessibilityLabel(AppText.WidgetsChartsInspection.previousSample)
             Button(action: onNext) { Image(systemName: "chevron.right").frame(width: 14, height: 14) }
                 .buttonStyle(.borderless)
                 .disabled(!canNext)
-                .help("Next sample (Right Arrow while the chart is focused)")
-                .accessibilityLabel("Next sample")
+                .help(AppText.WidgetsChartsInspection.nextSampleRightArrowWhileTheChart)
+                .accessibilityLabel(AppText.WidgetsChartsInspection.nextSample)
             Image(systemName: glyph)
                 .font(.caption)
                 .foregroundStyle(state == .measured ? AnyShapeStyle(accent) : AnyShapeStyle(.secondary))
@@ -50,7 +50,7 @@ struct ChartInspectionBar: View {
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Sample inspection")
+            .accessibilityLabel(AppText.WidgetsChartsInspection.sampleInspection)
             .accessibilityValue(accessibilityText)
             .accessibilityAdjustableAction { direction in
                 switch direction {
@@ -62,8 +62,8 @@ struct ChartInspectionBar: View {
             Spacer(minLength: 4)
             Button(action: onEnd) { Image(systemName: "xmark.circle.fill").frame(width: 14, height: 14) }
                 .buttonStyle(.borderless)
-                .help("Stop inspecting (Escape while the chart is focused)")
-                .accessibilityLabel("Stop inspecting samples")
+                .help(AppText.WidgetsChartsInspection.stopInspectingEscapeWhileTheChartIs)
+                .accessibilityLabel(AppText.WidgetsChartsInspection.stopInspectingSamples)
         }
     }
 }

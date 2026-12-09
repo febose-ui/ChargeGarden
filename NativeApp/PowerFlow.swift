@@ -53,7 +53,7 @@ struct PowerFlowModel: Equatable {
     static let threshold = 1.0
     var visibleBreakdown: [Stream] { breakdown.filter { $0.watts >= Self.threshold } }
     var mainStreams: [Stream] {
-        [Stream(id: "adapterMac", title: "Adapter → Mac", watts: adapterToMac), Stream(id: "adapterBattery", title: "Adapter → Battery", watts: adapterToBattery), Stream(id: "batteryMac", title: "Battery → Mac", watts: batteryToMac)].filter { $0.watts >= Self.threshold }
+        [Stream(id: "adapterMac", title: AppText.PowerFlow.adapterMac, watts: adapterToMac), Stream(id: "adapterBattery", title: AppText.PowerFlow.adapterBattery, watts: adapterToBattery), Stream(id: "batteryMac", title: AppText.PowerFlow.batteryMac, watts: batteryToMac)].filter { $0.watts >= Self.threshold }
     }
     /// A retained or pre-event sample, as opposed to a current one.
     var lastKnown: Bool {
@@ -78,9 +78,9 @@ struct PowerFlowModel: Equatable {
     }
     var neutralTitle: String {
         switch flowCase {
-        case .notRead: return "Power source not yet read"
-        case .sourceUnknown: return "Power source not reported"
-        case .adapterUnmeasured: return "Plugged in · adapter power not reported"
+        case .notRead: return AppText.PowerFlow.powerSourceNotYetRead
+        case .sourceUnknown: return AppText.PowerFlow.powerSourceNotReported
+        case .adapterUnmeasured: return AppText.PowerFlow.pluggedInAdapterPowerNotReported
         default: return ""
         }
     }
@@ -91,27 +91,27 @@ struct PowerFlowModel: Equatable {
     var freshnessChip: String? {
         switch freshness {
         case .current, .unavailable: return nil
-        case .lastKnown(let failed): return failed ? "last known · failed" : "last known"
+        case .lastKnown(let failed): return failed ? AppText.PowerFlow.lastKnownFailed : AppText.PowerFlow.lastKnown
         case .waiting(let kind, let failed):
-            let waiting = kind == .wake ? "waiting after wake" : "waiting after power change"
+            let waiting = kind == .wake ? AppText.PowerFlow.waitingAfterWake : AppText.PowerFlow.waitingAfterPowerChange
             return failed ? waiting + " · failed" : waiting
         }
     }
     var caption: String {
         switch flowCase {
-        case .notRead: return "Power source not yet read."
-        case .sourceUnknown: return "Power source not reported: this reading didn't say whether the charger is connected."
-        case .adapterUnmeasured: return "Plugged in: the charger is connected, but adapter power isn't reported yet."
+        case .notRead: return AppText.PowerFlow.powerSourceNotYetReadSentence
+        case .sourceUnknown: return AppText.PowerFlow.powerSourceNotReportedThisReadingDidn
+        case .adapterUnmeasured: return AppText.PowerFlow.pluggedInTheChargerIsConnectedBut
         case .pluggedIdle:
-            return batteryWatts == nil ? "Plugged in: battery power isn't reported for this reading."
-                                       : "Plugged in: the battery is idle; no charge or discharge is measured."
-        case .atLimit: return "At your limit: the charger powers the Mac directly and the battery rests."
-        case .charging: return "Charging: the charger runs the Mac and the rest goes into the battery."
+            return batteryWatts == nil ? AppText.PowerFlow.pluggedInBatteryPowerIsnTReported
+                                       : AppText.PowerFlow.pluggedInTheBatteryIsIdleNo
+        case .atLimit: return AppText.PowerFlow.atYourLimitTheChargerPowersThe
+        case .charging: return AppText.PowerFlow.chargingTheChargerRunsTheMacAnd
         case .onBattery:
-            return batteryWatts == nil ? "On battery: the battery is the only source, but its power isn't reported."
-                                       : "On battery: the battery is the only source."
-        case .batterySupplement: return "Plugged in: the battery is supplying some of the power right now."
-        case .chargerTooWeak: return "Charger too weak: the battery covers what the charger can't."
+            return batteryWatts == nil ? AppText.PowerFlow.onBatteryTheBatteryIsTheOnly
+                                       : AppText.PowerFlow.onBatteryTheBatteryIsTheOnlySource
+        case .batterySupplement: return AppText.PowerFlow.pluggedInTheBatteryIsSupplyingSome
+        case .chargerTooWeak: return AppText.PowerFlow.chargerTooWeakTheBatteryCoversWhat
         }
     }
     /// The freshness clause shared by the visible card and the accessibility label.
@@ -119,14 +119,14 @@ struct PowerFlowModel: Equatable {
         switch freshness {
         case .current, .unavailable: return nil
         case .lastKnown(let failed):
-            return failed ? "Last known power flow; the latest refresh failed" : "Last known power flow"
+            return failed ? AppText.PowerFlow.lastKnownPowerFlowTheLatestRefresh : AppText.PowerFlow.lastKnownPowerFlow
         case .waiting(let kind, let failed):
-            let waiting = "Last known power flow " + kind.afterText + ", waiting for a fresh reading"
-            return failed ? waiting + "; the latest refresh failed" : waiting
+            let waiting = AppText.PowerFlow.lastKnownPowerFlowPrefix + kind.afterText + AppText.PowerFlow.waitingForAFreshReading
+            return failed ? waiting + AppText.PowerFlow.theLatestRefreshFailed : waiting
         }
     }
     var displayCaption: String { freshnessNote.map { $0 + ". " + caption } ?? caption }
-    var accessibilityCaption: String { freshnessNote == nil ? "Power flow. " + caption : displayCaption }
+    var accessibilityCaption: String { freshnessNote == nil ? AppText.PowerFlow.powerFlow + caption : displayCaption }
 
     /// - Parameters:
     ///   - adapter: SystemPowerIn (W). Nil, negative or non-finite means unmeasured.
@@ -177,10 +177,10 @@ struct PowerFlowModel: Equatable {
         var measuredParts = 0.0
         let socValue = measured(soc)
         m.socWatts = socValue
-        if let socValue { parts.append(.init(id: "soc", title: "SoC", watts: socValue)); measuredParts += socValue }
-        if let display = measured(display) { parts.append(.init(id: "display", title: "Display", watts: display)); measuredParts += display }
-        if let usb = measured(usb) { parts.append(.init(id: "usb", title: "USB", watts: usb)); measuredParts += usb }
-        if !parts.isEmpty { parts.append(.init(id: "other", title: "Other", watts: max(0, load - measuredParts))) }
+        if let socValue { parts.append(.init(id: "soc", title: AppText.PowerFlow.soc, watts: socValue)); measuredParts += socValue }
+        if let display = measured(display) { parts.append(.init(id: "display", title: AppText.PowerFlow.display, watts: display)); measuredParts += display }
+        if let usb = measured(usb) { parts.append(.init(id: "usb", title: AppText.PowerFlow.usb, watts: usb)); measuredParts += usb }
+        if !parts.isEmpty { parts.append(.init(id: "other", title: AppText.PowerFlow.other, watts: max(0, load - measuredParts))) }
         m.breakdown = parts
         return m
     }
@@ -198,8 +198,8 @@ struct PowerFlowModel: Equatable {
 }
 
 enum PowerFlowCopy {
-    static func expandLabel(expanded: Bool) -> String { expanded ? "Hide Power Flow" : "Show Power Flow" }
-    static func breakdownLabel(details: Bool) -> String { details ? "Hide what is using the power" : "Show what is using the power" }
+    static func expandLabel(expanded: Bool) -> String { expanded ? AppText.PowerFlow.hidePowerFlow : AppText.PowerFlow.showPowerFlow }
+    static func breakdownLabel(details: Bool) -> String { details ? AppText.PowerFlow.hideWhatIsUsingThePower : AppText.PowerFlow.showWhatIsUsingThePower }
 }
 
 extension BatteryModel {
@@ -237,19 +237,19 @@ struct PowerFlowView: View {
     var body: some View {
         let flow = model.powerFlow
         let symbol = flow.isNeutral ? flow.neutralSymbol : "point.3.connected.trianglepath.dotted"
-        CareCard(title: "Power Flow", symbol: symbol, hue: Hue.power) {
-            PowerFlowDiagram(flow: flow, details: details, accent: model.accentColor, adapterName: model.battery.available ? (model.battery.sourceKnown ? (model.battery.plugged ? "Adapter" : "Unplugged") : "Unknown") : "Not read", animate: model.uiVisible && !reduceMotion && !flow.lastKnown) { details.toggle() }
+        CareCard(title: AppText.PowerFlow.powerFlowTitle, symbol: symbol, hue: Hue.power) {
+            PowerFlowDiagram(flow: flow, details: details, accent: model.accentColor, adapterName: model.battery.available ? (model.battery.sourceKnown ? (model.battery.plugged ? AppText.PowerFlow.adapter : AppText.PowerFlow.unplugged) : AppText.PowerFlow.unknown) : AppText.PowerFlow.notRead, animate: model.uiVisible && !reduceMotion && !flow.lastKnown) { details.toggle() }
                 .frame(height: details && !flow.isNeutral ? 190 : 130)
             Text(flow.displayCaption).font(.caption).foregroundStyle(.secondary)
             if details && !flow.isNeutral {
                 ForEach(flow.visibleBreakdown) { part in
                     HStack { Text(part.title).foregroundStyle(.secondary); Spacer(); Text(DisplayFormat.watts(part.watts)).monospacedDigit() }.font(.caption)
                 }
-                if flow.breakdown.isEmpty { Text(flow.lastKnown ? "The last known reading didn't include a power breakdown." : model.socSampler.knownUnavailable ? "This Mac doesn't report a power breakdown." : "Measuring…").font(.caption).foregroundStyle(.secondary) }
+                if flow.breakdown.isEmpty { Text(flow.lastKnown ? AppText.PowerFlow.theLastKnownReadingDidnTInclude : model.socSampler.knownUnavailable ? AppText.PowerFlow.thisMacDoesnTReportAPower : AppText.PowerFlow.measuring).font(.caption).foregroundStyle(.secondary) }
                 if let loss = model.battery.adapterLossWatts, model.battery.sourceKnown, model.battery.plugged, loss >= PowerFlowModel.threshold {
-                    HStack { Text("Charger conversion loss").foregroundStyle(.secondary); Spacer(); Text(DisplayFormat.watts(loss)).monospacedDigit() }.font(.caption)
+                    HStack { Text(AppText.PowerFlow.chargerConversionLoss).foregroundStyle(.secondary); Spacer(); Text(DisplayFormat.watts(loss)).monospacedDigit() }.font(.caption)
                 }
-                Text("SoC is the chip (CPU, GPU, Neural Engine, memory). Display and USB appear when the Mac reports them; Other is everything not measured separately. Streams under 1 W are hidden.").font(.caption2).foregroundStyle(.secondary)
+                Text(AppText.PowerFlow.socIsTheChipCpuGpuNeural).font(.caption2).foregroundStyle(.secondary)
             }
         }.onAppear { if tracksVisibility { model.widgetAppeared("flow") } }.onDisappear { if tracksVisibility { model.widgetDisappeared("flow") } }
     }
@@ -350,11 +350,11 @@ struct PowerFlowDiagram: View {
                             }
                         }
                     }
-                    node(adapterName == "Unplugged" ? "powerplug" : "powerplug.fill", adapterName, flow.adapterToMac + flow.adapterToBattery, highlight: flow.adapterToMac + flow.adapterToBattery >= PowerFlowModel.threshold ? accent : nil).position(adapter)
-                    node("battery.75percent", "Battery", batteryNodeWatts, signed: true, highlight: flow.adapterToBattery >= PowerFlowModel.threshold ? accent : flow.batteryToMac >= PowerFlowModel.threshold ? .orange : nil).position(battery)
+                    node(adapterName == AppText.PowerFlow.unplugged ? "powerplug" : "powerplug.fill", adapterName, flow.adapterToMac + flow.adapterToBattery, highlight: flow.adapterToMac + flow.adapterToBattery >= PowerFlowModel.threshold ? accent : nil).position(adapter)
+                    node("battery.75percent", AppText.PowerFlow.battery, batteryNodeWatts, signed: true, highlight: flow.adapterToBattery >= PowerFlowModel.threshold ? accent : flow.batteryToMac >= PowerFlowModel.threshold ? .orange : nil).position(battery)
                     Button(action: toggle) {
                         ZStack(alignment: .topTrailing) {
-                            node("laptopcomputer", "Mac", macNodeWatts, highlight: flow.macWatts >= PowerFlowModel.threshold ? Color.primary.opacity(0.25) : nil)
+                            node("laptopcomputer", AppText.PowerFlow.mac, macNodeWatts, highlight: flow.macWatts >= PowerFlowModel.threshold ? Color.primary.opacity(0.25) : nil)
                             if !details && !flow.visibleBreakdown.isEmpty {
                                 Text("\(flow.visibleBreakdown.count)").font(.caption2.bold()).foregroundStyle(.white).padding(DS.Inset.badge).background(Circle().fill(accent)).offset(x: 8, y: -6)
                             }
@@ -408,15 +408,15 @@ struct PowerFlowBar: View {
                         // Wide: three coloured nodes joined by connectors. Narrow: the plain one-line summary.
                         ViewThatFits(in: .horizontal) {
                             HStack(spacing: 10) {
-                                FlowNode(symbol: model.battery.plugged ? "powerplug.fill" : "powerplug", title: "Adapter", value: flow.adapterWattsText,
+                                FlowNode(symbol: model.battery.plugged ? "powerplug.fill" : "powerplug", title: AppText.PowerFlow.adapter, value: flow.adapterWattsText,
                                          color: Hue.adapter, active: model.battery.plugged)
                                 FlowConnector(color: Hue.adapter, active: adapterFlows)
-                                FlowNode(symbol: batterySymbol(watts), title: watts > 0.5 ? "Charging" : watts < -0.5 ? "Discharging" : "Battery",
+                                FlowNode(symbol: batterySymbol(watts), title: watts > 0.5 ? AppText.PowerFlow.charging : watts < -0.5 ? AppText.PowerFlow.discharging : AppText.PowerFlow.battery,
                                          value: flow.batteryWattsText, color: nodeBatteryColor(watts), active: abs(watts) > 0.5 || model.battery.available)
                                 FlowConnector(color: nodeBatteryColor(watts), active: abs(watts) > 0.5 || adapterFlows)
-                                FlowNode(symbol: "laptopcomputer", title: "Mac", value: flow.macWattsText, color: Hue.time, active: true)
+                                FlowNode(symbol: "laptopcomputer", title: AppText.PowerFlow.mac, value: flow.macWattsText, color: Hue.time, active: true)
                                 if let soc = flow.socWatts {
-                                    Text("SoC " + DisplayFormat.watts(soc)).font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                                    Text(AppText.PowerFlow.socPrefix + DisplayFormat.watts(soc)).font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
                                 }
                             }
                             compactSummary(flow: flow, batColor: batColor, spacing: 14, showSoC: true)
@@ -478,7 +478,7 @@ struct PowerFlowBar: View {
                 .foregroundStyle(batColor.opacity(0.85))
             Label(flow.macWattsText, systemImage: "laptopcomputer")
                 .fixedSize()
-            if showSoC, let soc = flow.socWatts { Text("SoC " + DisplayFormat.watts(soc)).foregroundStyle(.secondary).fixedSize() }
+            if showSoC, let soc = flow.socWatts { Text(AppText.PowerFlow.socPrefix + DisplayFormat.watts(soc)).foregroundStyle(.secondary).fixedSize() }
         }
     }
 }
@@ -519,8 +519,8 @@ struct FlowNode: View {
         .accessibilityValue(Self.spokenValue(value: value, active: active))
     }
     static func spokenValue(value: String, active: Bool) -> String {
-        let spoken = value == "—" || value.isEmpty ? "not measured" : value.replacingOccurrences(of: " W", with: " watts")
-        return active ? spoken : spoken + ", idle"
+        let spoken = value == "—" || value.isEmpty ? AppText.PowerFlow.notMeasured : value.replacingOccurrences(of: " W", with: " watts")
+        return AppText.PowerFlow.spokenValue(spoken, active: active)
     }
 }
 

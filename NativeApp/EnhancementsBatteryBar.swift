@@ -303,7 +303,7 @@ struct AnimatedBatteryBar: View {
 
                         Spacer()
                         if !compact {
-                            Text("Limit \(Int(limit.rounded()))%")
+                            Text(AppText.EnhancementsBatteryBar.limit(limit))
                                 .dsFont(size: DS.Font.batteryBadgeSize, weight: .medium)
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
@@ -311,7 +311,7 @@ struct AnimatedBatteryBar: View {
                                 .padding(.vertical, BatteryBarLayout.badgeVerticalInset)
                                 .background(Color.primary.opacity(0.06), in: Capsule())
                         } else {
-                            Text(sailingLower.map { "\(Int($0.rounded()))–\(Int(limit.rounded()))%" } ?? "Limit \(Int(limit.rounded()))%")
+                            Text(sailingLower.map { AppText.EnhancementsBatteryBar.sailingRange(lower: $0, limit: limit) } ?? AppText.EnhancementsBatteryBar.limit(limit))
                                 .dsFont(size: DS.Font.batteryBadgeCompactSize, weight: .medium)
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
