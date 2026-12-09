@@ -293,12 +293,17 @@ struct NoticeBanners: View {
 }
 struct MacOSPolicyStatus: View {
     @ObservedObject var model: BatteryModel
+    @Environment(\.colorScheme) private var colorScheme
     var body: some View {
         if let policy = model.macOSPolicy {
             Label(AppText.Guidance.macOSLimitingInline(limit: policy.limit, source: policy.source), systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(model.macOSLimitConflict == nil ? Color.secondary : Color.orange)
             if model.macOSLimitConflict == nil { Text(AppText.Guidance.macOSOverrideExplanation(currentLimit: model.currentLimit, policyLimit: policy.limit)).font(.caption).foregroundStyle(.secondary) }
         } else {
-            Label(AppText.Guidance.macOSIsnTLimitingChargingRightNow, systemImage: "checkmark.circle").font(.caption).foregroundStyle(model.accentColor)
+            // Small coloured status text on a card: the raw accent is a light fill colour that
+            // falls well below readable contrast on light cards, so this goes through the same
+            // contrast-checked ink path as every tinted pill.
+            Label(AppText.Guidance.macOSIsnTLimitingChargingRightNow, systemImage: "checkmark.circle").font(.caption)
+                .foregroundStyle(Contrast.ink(model.accentColor, on: Contrast.card(dark: colorScheme == .dark), dark: colorScheme == .dark).color)
         }
         Text(AppText.Guidance.macOSRecordsOptimizedBatteryChargingOnlyWhile).font(.caption).foregroundStyle(.secondary)
         Button(AppText.Common.openBatterySettings) { model.openBatterySettings() }

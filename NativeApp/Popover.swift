@@ -47,6 +47,7 @@ struct PopoverRoot: View {
 /// bar shows: before the first successful sample it is an explicit placeholder, not the
 /// zeroed default snapshot, while a real 0% still renders as "0%".
 struct PopoverHeader: View {
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var model: BatteryModel
     @Environment(\.accessibilityReduceMotion) private var reduce
     private var editing: Bool { model.popoverEditing }
@@ -91,12 +92,12 @@ struct PopoverHeader: View {
                         Text(DisplayFormat.watts(watts, digits: abs(watts) >= 100 ? 0 : 1, signed: true))
                             .dsFont(size: DS.Font.caption2Size, weight: .semibold)
                             .monospacedDigit()
-                            .foregroundStyle(watts > 0 ? model.accentColor : .orange)
+                            .foregroundStyle(Contrast.ink(watts > 0 ? model.accentColor : .orange, on: Contrast.tinted(watts > 0 ? model.accentColor : .orange, alpha: Contrast.pillAlpha, context: nil, dark: colorScheme == .dark), dark: colorScheme == .dark).color)
                             .lineLimit(1)
                             .fixedSize()
                             .padding(.horizontal, DS.Inset.miniChipHorizontal)
                             .padding(.vertical, DS.Inset.miniChipVertical)
-                            .background((watts > 0 ? model.accentColor : Color.orange).opacity(0.14), in: Capsule())
+                            .background(Contrast.tinted(watts > 0 ? model.accentColor : .orange, alpha: Contrast.pillAlpha, context: nil, dark: colorScheme == .dark).color, in: Capsule())
                             .contentTransition(.numericText())
                     }
                 }

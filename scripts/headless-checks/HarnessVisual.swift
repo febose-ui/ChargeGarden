@@ -39,6 +39,10 @@ func contrastProperties() {
             }
             let card = Contrast.cardBackground(hue: index < Hue.all.count ? color : nil, dark: dark)
             check("\(mode) section label on card", Contrast.muted(on: card, dark: dark), card, Contrast.text)
+            // Small coloured status text on a plain card (the macOS-policy caption and watts pill
+            // readouts): the ink path must hold 4.5:1 even for the light green accent.
+            let plainCard = Contrast.card(dark: dark)
+            check("\(mode) accent status text on card", Contrast.ink(color, on: plainCard, dark: dark), plainCard, Contrast.text)
             check("\(mode) bar or progress fill on card", Contrast.readable(RGB(color), on: card, minimum: Contrast.graphic, dark: dark), card, Contrast.graphic)
         }
         let window = Contrast.window(dark: dark)
