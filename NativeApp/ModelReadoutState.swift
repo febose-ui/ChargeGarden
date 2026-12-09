@@ -1,0 +1,169 @@
+import SwiftUI
+import AppKit
+import ServiceManagement
+
+// Split from Model.swift (relay3 item 3): the shared battery-readout state machine, flight coalescing and freshness presentation.
+extension BatteryModel {
+    /// One read shared by every overlapping trigger (menu timer, popover retry, visibility refresh).
+    /// It runs off the main actor so a slow provider cannot freeze either surface. `generation` is
+    /// the transition generation at the moment the read began: a read that started before a wake
+    /// or unplug event cannot clear that event when it completes.
+    final class BatteryReadFlight {
+        let generation: Int
+        let startedAt: Date
+        let task: Task<BatterySnapshot, Never>
+        init(generation: Int, startedAt: Date, reader: @escaping @Sendable () async -> BatterySnapshot) {
+            self.generation = generation
+            self.startedAt = startedAt
+            self.task = Task.detached(priority: .utility) { await reader() }
+        }
+    }
+
+    /// True while the one shared provider read is pending. Both surfaces read this same value, so
+    /// the popover control and the menu tooltip cannot disagree about whether a click registered.
+    /// It is computed from the flight rather than stored, so overlapping triggers cannot leave a
+    /// stale "refreshing" flag behind.
+    var readoutRefreshing: Bool { inFlightRead != nil }
+
+    func showReadoutForChecks() {
+        readoutVisibleForChecks = true
+        visibleUI = true
+        visibilityRevision += 1
+        readoutRevision += 1
+    }
+
+    func invalidateVisibleReadout() {
+        guard uiVisible else { return }
+        readoutRevision += 1
+    }
+
+    /// A read started or the last shared flight finished. Both surfaces describe this one state:
+    /// the menu bar redraws its tooltip and the visible popover invalidates its Retry control.
+    func readoutRefreshStateChanged() {
+        invalidateVisibleReadout()
+        readoutDidChange?()
+    }
+
+    /// Records a wake or power-source transition before the coalesced refresh runs. Until a
+    /// successful reading post-dates it, both menu bar and popover must describe the old values
+    /// as delayed rather than treating them as a new power state.
+    func noteReadoutEvent(_ kind: BatteryReadoutEvent.Kind, at time: Date? = nil) {
+        readout.note(kind, at: time ?? now())
+        // A pre-transition successful read is never reusable after wake or a power-source change,
+        // even when it is still inside the short duplicate-read window.
+        lastReusableRead = nil
+        invalidateVisibleReadout()
+        readoutDidChange?()
+    }
+
+    @discardableResult
+    func recordBatterySnapshot(_ reading: BatterySnapshot, at time: Date? = nil, generation: Int? = nil, background: Bool = true) -> BatterySnapshot {
+        readout.record(reading, at: time ?? now(), generation: generation)
+        let canonical = readout.snapshot
+        if canonical != battery && (!background || uiVisible || canonical.menuFingerprint != battery.menuFingerprint) {
+            battery = canonical
+        }
+        invalidateVisibleReadout()
+        readoutDidChange?()
+        return reading
+    }
+
+    /// Completes one shared provider flight and records whether its result may be reused by a
+    /// duplicate automatic trigger. Failed and pre-transition reads deliberately clear the reusable
+    /// value: they never masquerade as a fresh successful post-transition snapshot.
+    func completeReadoutFlight(_ flight: BatteryReadFlight, reading: BatterySnapshot, background: Bool) {
+        recordBatterySnapshot(reading, at: flight.startedAt, generation: flight.generation, background: background)
+        let postTransition = flight.generation >= readout.generation
+        lastReusableRead = reading.available && postTransition ? (monotonicNow(), reading) : nil
+        finishRead(flight)
+    }
+
+    @discardableResult
+    func refreshBatteryReadout(background: Bool = true, allowReuse: Bool = true) async -> BatterySnapshot {
+        var readsStarted = 0
+        var lastReading = readout.snapshot
+        while true {
+            if let flight = inFlightRead {
+                let reading = await flight.task.value
+                lastReading = reading
+                completeReadoutFlight(flight, reading: reading, background: background)
+                if flight.generation >= readout.generation { return reading }
+                continue
+            }
+            if allowReuse, let reusable = lastReusableRead {
+                let age = monotonicNow() - reusable.uptime
+                if age >= 0 && age <= Self.automaticReadoutReuseWindow { return reusable.snapshot }
+            }
+            guard readsStarted < 2 else { return lastReading }
+            let flight = BatteryReadFlight(generation: readout.generation, startedAt: now(), reader: batteryReader)
+            inFlightRead = flight
+            readoutRefreshStateChanged()
+            readsStarted += 1
+            let reading = await flight.task.value
+            lastReading = reading
+            completeReadoutFlight(flight, reading: reading, background: background)
+            if flight.generation >= readout.generation { return reading }
+        }
+    }
+
+    /// Clears only the flight that is still current. A caller that joined a flight and resumes
+    /// after its owner has already cleared it must not clear a newer read or report it finished.
+    func finishRead(_ flight: BatteryReadFlight) {
+        guard inFlightRead === flight else { return }
+        inFlightRead = nil
+        readoutRefreshStateChanged()
+    }
+
+    @discardableResult
+    func requestBatteryRetry() -> Task<BatterySnapshot, Never>? {
+#if SELF_TEST
+        manualRetryRequests += 1
+#endif
+        guard !readoutRefreshing else { return nil }
+        return Task { @MainActor in await self.retryBatteryRead() }
+    }
+
+    @discardableResult
+    func retryBatteryRead() async -> BatterySnapshot {
+        await refreshBatteryReadout(background: false, allowReuse: false)
+    }
+
+    func readoutStatus(now: Date? = nil) -> BatteryReadoutStatus {
+        readout.status(now: now ?? self.now(), expectedInterval: pollInterval)
+    }
+
+    /// The latest refresh outcome, independent of the retained sample's age.
+    var readoutAttempt: BatteryReadoutAttempt { readout.lastAttempt }
+
+    var readoutAttemptFailed: Bool { readout.lastAttemptFailed }
+
+    /// Presentation-only power source from the explicit availability/source/charging flags. It
+    /// never feeds liveState, policy inputs or any action condition.
+    var powerSourceReadout: PowerSourceReadout {
+        PowerSourceReadout(available: battery.available, sourceKnown: battery.sourceKnown, charging: battery.charging,
+                           chargingKnown: battery.chargingKnown, plugged: battery.plugged, batteryWatts: battery.watts,
+                           lastKnown: battery.available && readoutAttemptFailed)
+    }
+
+    /// Presentation-only system time estimate from the shared readout. It never reads the battery,
+    /// starts a poll or feeds a policy/action; it only decides whether the retained OS value is
+    /// live, last known, waiting for a post-event read, or unavailable.
+    func systemTimeEstimateReadout(now: Date? = nil) -> BatterySystemTimeEstimateReadout {
+        BatterySystemTimeEstimateReadout(readout: readout, status: readoutStatus(now: now ?? self.now()))
+    }
+
+    var systemTimeEstimateText: String { systemTimeEstimateReadout().text }
+
+    /// Both surfaces offer the read-only retry for a stale sample or a failed latest attempt.
+    /// A failed attempt does not become current just because the retained sample is recent.
+    func readoutNeedsRetry(now: Date? = nil) -> Bool {
+        readout.needsRetry(now: now ?? self.now(), expectedInterval: pollInterval)
+    }
+
+    /// One exact freshness sentence for every surface. The menu bar puts it in the tooltip;
+    /// the popover displays it verbatim and offers the safe retry whenever the readout needs one.
+    func readoutLine(now: Date? = nil) -> String {
+        let now = now ?? self.now()
+        return BatteryReadout.line(status: readoutStatus(now: now), lastSuccessfulAt: readout.lastSuccessfulAt, event: readout.eventAwaitingRefresh, refreshing: readoutRefreshing, attemptFailed: readout.lastAttemptFailed)
+    }
+}
