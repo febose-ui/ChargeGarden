@@ -8,9 +8,9 @@ enum BatteryReadoutStatus: String, Equatable {
     case current, delayed, unavailable
     var title: String {
         switch self {
-        case .current: return "current"
-        case .delayed: return "delayed"
-        case .unavailable: return "unavailable"
+        case .current: return CopyText.tr("current")
+        case .delayed: return CopyText.tr("delayed")
+        case .unavailable: return CopyText.tr("unavailable")
         }
     }
     var symbol: String {
@@ -27,8 +27,8 @@ struct BatteryReadoutEvent: Equatable {
         case powerSource, wake
         var afterText: String {
             switch self {
-            case .powerSource: return "after a power-source change"
-            case .wake: return "after wake"
+            case .powerSource: return CopyText.tr("after a power-source change")
+            case .wake: return CopyText.tr("after wake")
             }
         }
     }
@@ -147,12 +147,12 @@ struct BatteryReadout: Equatable {
     /// never erases honest data or invents a charge reason.
     static func line(status: BatteryReadoutStatus, lastSuccessfulAt: Date?, event: BatteryReadoutEvent?, refreshing: Bool = false, attemptFailed: Bool = false) -> String {
         let eventText = status == .current ? "" : event.map { " " + $0.kind.afterText } ?? ""
-        let failureText = attemptFailed ? " · latest refresh failed" : ""
-        let refreshText = refreshing ? " · refreshing now" : ""
+        let failureText = attemptFailed ? CopyText.tr(" · latest refresh failed") : ""
+        let refreshText = refreshing ? CopyText.tr(" · refreshing now") : ""
         if let lastSuccessfulAt {
-            let time = lastSuccessfulAt.formatted(date: .omitted, time: .standard)
-            return "Battery reading \(status.title)\(eventText)\(failureText)\(refreshText) · last successful refresh \(time)"
+            let time = DisplayFormat.time(lastSuccessfulAt)
+            return CopyText.format("Battery reading {status}{event}{failure}{refresh} · last successful refresh {time}", values: ["status": status.title, "event": eventText, "failure": failureText, "refresh": refreshText, "time": time])
         }
-        return "Battery reading \(status.title)\(eventText)\(failureText)\(refreshText) · no successful refresh yet"
+        return CopyText.format("Battery reading {status}{event}{failure}{refresh} · no successful refresh yet", values: ["status": status.title, "event": eventText, "failure": failureText, "refresh": refreshText])
     }
 }

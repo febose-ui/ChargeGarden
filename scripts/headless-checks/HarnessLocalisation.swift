@@ -23,8 +23,11 @@ import Foundation
         }
     }
 
+    // Scan every production Swift source rather than only the copy tables: dynamic readout,
+    // specification and policy copy is user-facing too, and routing it through CopyText must
+    // make the Portuguese table incomplete instead of silently falling back to English.
     let files = ((try? fm.contentsOfDirectory(atPath: native.path)) ?? []).filter {
-        ($0.hasPrefix("AppTextCopy") && $0.hasSuffix(".swift")) || $0 == "AppTextDynamic.swift" || $0 == "Localisation.swift" || $0 == "SettingsSearch.swift"
+        $0.hasSuffix(".swift") && !$0.hasPrefix("Checks") && !$0.hasPrefix("ParityChecks")
     }
     expect(!files.isEmpty, "localisation: copy sources found")
     for file in files {

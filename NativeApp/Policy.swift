@@ -17,10 +17,10 @@ enum ChargePolicy {
         case onBattery         // unplugged
         var title: String {
             switch self {
-            case .charging: return "Plugged in · charging"
-            case .holding: return "Plugged in · holding charge"
-            case .pluggedDischarging: return "Plugged in · running on battery"
-            case .onBattery: return "On battery"
+            case .charging: return CopyText.tr("Plugged in · charging")
+            case .holding: return CopyText.tr("Plugged in · holding charge")
+            case .pluggedDischarging: return CopyText.tr("Plugged in · running on battery")
+            case .onBattery: return CopyText.tr("On battery")
             }
         }
     }
@@ -103,27 +103,27 @@ enum ChargePolicy {
     /// "charger can't keep up" only when a measured system load exceeds the adapter's reported
     /// capacity. Otherwise the same readings get neutral, setting-versus-measurement wording.
     static func explanation(_ s: Inputs) -> String {
-        if !s.helperAvailable { return "The charging helper isn't connected, so ChargeGarden is only watching the battery." }
-        if s.calibrating { return "Calibration Mode is running. It charges to full, discharges to 10%, charges to full again and then returns to your \(s.limit)% limit." }
-        if s.heatHeld { return "The battery is too warm, so charging is paused until it cools down (checked every 5 minutes)." }
-        if s.topUp { return s.percent >= 100 ? "Top Up reached 100% and holds it while you stay plugged in. Unplug to go back to your usual limit." : "Top Up is charging to 100% once. When you unplug, your usual limit comes back." }
-        if s.discharging { return "Discharging to \(s.limit)% while plugged in: the adapter is switched off until the battery gets there." }
-        if s.paused { return "Charging is stopped. Start charging again from the popover or menu bar." }
-        if s.chargingKnown && sailingActive(s) { return "Sailing: the battery rests between \(max(20, s.limit - s.sailingDelta))% and \(s.limit)% and only charges again at the lower edge." }
-        guard s.available else { return "The power source has not been read yet. ChargeGarden will update it when a battery reading succeeds." }
-        guard s.sourceKnown else { return "This reading didn't report whether the charger is connected, so ChargeGarden won't guess the power source." }
-        if !s.externalPower && s.chargingKnown && s.charging { return "This reading says the Mac is unplugged but also charging, so ChargeGarden won't guess the power source." }
-        if !s.externalPower { return "Running on battery. Your \(s.limit)% limit applies again when you plug in." }
-        if s.chargingKnown && s.charging { return s.limit >= 100 ? "Charging to 100%." : "Charging to your \(s.limit)% limit." }
+        if !s.helperAvailable { return CopyText.tr("The charging helper isn't connected, so ChargeGarden is only watching the battery.") }
+        if s.calibrating { return CopyText.format("Calibration Mode is running. It charges to full, discharges to 10%, charges to full again and then returns to your {limit}% limit.", values: ["limit": String(s.limit)]) }
+        if s.heatHeld { return CopyText.tr("The battery is too warm, so charging is paused until it cools down (checked every 5 minutes).") }
+        if s.topUp { return s.percent >= 100 ? CopyText.tr("Top Up reached 100% and holds it while you stay plugged in. Unplug to go back to your usual limit.") : CopyText.tr("Top Up is charging to 100% once. When you unplug, your usual limit comes back.") }
+        if s.discharging { return CopyText.format("Discharging to {limit}% while plugged in: the adapter is switched off until the battery gets there.", values: ["limit": String(s.limit)]) }
+        if s.paused { return CopyText.tr("Charging is stopped. Start charging again from the popover or menu bar.") }
+        if s.chargingKnown && sailingActive(s) { return CopyText.format("Sailing: the battery rests between {lower}% and {limit}% and only charges again at the lower edge.", values: ["lower": String(max(20, s.limit - s.sailingDelta)), "limit": String(s.limit)]) }
+        guard s.available else { return CopyText.tr("The power source has not been read yet. ChargeGarden will update it when a battery reading succeeds.") }
+        guard s.sourceKnown else { return CopyText.tr("This reading didn't report whether the charger is connected, so ChargeGarden won't guess the power source.") }
+        if !s.externalPower && s.chargingKnown && s.charging { return CopyText.tr("This reading says the Mac is unplugged but also charging, so ChargeGarden won't guess the power source.") }
+        if !s.externalPower { return CopyText.format("Running on battery. Your {limit}% limit applies again when you plug in.", values: ["limit": String(s.limit)]) }
+        if s.chargingKnown && s.charging { return s.limit >= 100 ? CopyText.tr("Charging to 100%.") : CopyText.format("Charging to your {limit}% limit.", values: ["limit": String(s.limit)]) }
         if s.batteryWatts < -0.5 {
             return chargerCapacityExceeded(s)
-                ? "Plugged in, but the charger can't keep up, so the battery is helping power your Mac."
-                : "Plugged in, and the battery is supplying some of the power right now."
+                ? CopyText.tr("Plugged in, but the charger can't keep up, so the battery is helping power your Mac.")
+                : CopyText.tr("Plugged in, and the battery is supplying some of the power right now.")
         }
-        guard s.chargingKnown else { return "Plugged in, but this reading didn't report whether the battery is charging. Your \(s.limit)% limit is the configured setting." }
-        if s.percent > s.limit { return "Above your \(s.limit)% limit; charging is stopped. Use Discharge to bring it down." }
-        if s.percent == s.limit { return "At your \(s.limit)% limit. Your Mac runs on adapter power and the battery rests." }
-        return "Plugged in, not charging. Your \(s.limit)% limit is the configured setting; this reading doesn't confirm why charging stopped."
+        guard s.chargingKnown else { return CopyText.format("Plugged in, but this reading didn't report whether the battery is charging. Your {limit}% limit is the configured setting.", values: ["limit": String(s.limit)]) }
+        if s.percent > s.limit { return CopyText.format("Above your {limit}% limit; charging is stopped. Use Discharge to bring it down.", values: ["limit": String(s.limit)]) }
+        if s.percent == s.limit { return CopyText.format("At your {limit}% limit. Your Mac runs on adapter power and the battery rests.", values: ["limit": String(s.limit)]) }
+        return CopyText.format("Plugged in, not charging. Your {limit}% limit is the configured setting; this reading doesn't confirm why charging stopped.", values: ["limit": String(s.limit)])
     }
 
     /// A measured system load above the adapter's own reported rated watts is the only evidence

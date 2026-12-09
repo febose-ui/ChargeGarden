@@ -2,6 +2,13 @@ import SwiftUI
 import AppKit
 import ServiceManagement
 
+/// Which family the status line currently belongs to. Connection states are regenerated in the
+/// active copy language on each helper poll; every action/error message marks itself transient so
+/// a later connection refresh cannot silently overwrite it.
+enum HelperConnectionMessage: Equatable {
+    case connecting, helperError, connected, updateAvailable, needsUpdate, installOrReconnect, transient
+}
+
 @MainActor final class BatteryModel: ObservableObject {
     static let shared = BatteryModel()
     @Published var battery = BatterySnapshot()
@@ -52,7 +59,13 @@ import ServiceManagement
     let expectedHelperRelease: String?
     @Published var competingController = false
     @Published var busy = false
-    @Published var message = "Connecting to charging helper…"
+    var helperMessageKind: HelperConnectionMessage = .connecting
+    var helperErrorDetail = ""
+    @Published var message = CopyText.tr("Connecting to charging helper…") {
+        didSet {
+            if message != helperConnectionMessageText(helperMessageKind) { helperMessageKind = .transient }
+        }
+    }
     @Published var capabilities = Capabilities()
     @Published var care: GardenStatus?
     @Published var config: [String: Any] = [:]
@@ -147,6 +160,35 @@ import ServiceManagement
     /// precondition checks, which must not use a stale successful value as if it were live.
     /// Reads the battery through the injected source and records it in the shared readout.
     /// Overlapping triggers await one in-flight provider call instead of issuing another, and the
+
+    /// Assign one of the helper-connection status lines without letting the `message` observer
+    /// misclassify it as an action result. The observer compares against the current kind, so an
+    /// action message automatically becomes transient even when assigned in another file.
+    func setHelperConnectionMessage(_ kind: HelperConnectionMessage, errorDetail: String = "") {
+        helperErrorDetail = errorDetail
+        helperMessageKind = kind
+        message = helperConnectionMessageText(kind)
+    }
+
+    func helperConnectionMessageText(_ kind: HelperConnectionMessage) -> String {
+        switch kind {
+        case .connecting:
+            return CopyText.tr("Connecting to charging helper…")
+        case .helperError:
+            return CopyText.format("Helper: {error}", values: ["error": helperErrorDetail])
+        case .connected:
+            return CopyText.tr("Charging helper connected")
+        case .updateAvailable:
+            return CopyText.tr("Charging helper connected · an update is available.")
+        case .needsUpdate:
+            return CopyText.tr("Update the helper to enable the new battery-care features.")
+        case .installOrReconnect:
+            return CopyText.tr("Install or reconnect the charging helper to enable controls.")
+        case .transient:
+            return ""
+        }
+    }
+
     /// read runs off the main actor so a held or slow provider cannot block either surface.
     /// Automatic triggers within `automaticReadoutReuseWindow` reuse the successful read they
     /// already share; wake and power-source transitions invalidate it immediately, and explicit

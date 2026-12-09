@@ -184,8 +184,11 @@ extension BatteryModel {
                     calibration = object["calibration"] as? [String: Any] ?? [:]; lastCalibrationData = data
                 }
             }
-            if let error = care?.lastError, !error.isEmpty { update(\.message, "Helper: " + error) }
-            else if message == "Connecting to charging helper…" || message.hasPrefix("Install") || message.hasPrefix("Helper: ") || message.hasPrefix("Charging helper connected") { update(\.message, helperCurrent ? "Charging helper connected" : gardenReady ? "Charging helper connected · an update is available." : "Update the helper to enable the new battery-care features.") }
+            if let error = care?.lastError, !error.isEmpty {
+                setHelperConnectionMessage(.helperError, errorDetail: error)
+            } else if helperMessageKind != .transient {
+                setHelperConnectionMessage(helperCurrent ? .connected : gardenReady ? .updateAvailable : .needsUpdate)
+            }
             if polling {
                 updateDisplayAssertion()
                 sleepExtras.synchronize(model: self)
@@ -199,7 +202,7 @@ extension BatteryModel {
             update(\.helperUnreachable, true)
             clearHelperReadings()
             lastCompatibilityRead = .distantPast
-            if message == "Connecting to charging helper…" || message.hasPrefix("Charging helper connected") || message.hasPrefix("Helper: ") { message = "Install or reconnect the charging helper to enable controls." }
+            if helperMessageKind != .transient { setHelperConnectionMessage(.installOrReconnect) }
             lastDetailsError = error.localizedDescription
         }
         // Energy modes and Low Power state change rarely (and NSProcessInfoPowerStateDidChange forces

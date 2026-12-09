@@ -262,12 +262,12 @@ struct InsightsPage: View {
                 if !plan.meetsDeadline { Text(AppText.Insights.startingNowStillMissesThatTimeThe).font(.caption).foregroundStyle(.orange) }
                 Button(AppText.Insights.scheduleOneShotTopUp) {
                     var task = ScheduledTask()
-                    task.name = AppText.Insights.topUpBefore + deadline.formatted(date: .abbreviated, time: .shortened)
+                    task.name = AppText.Insights.topUpBefore + DisplayFormat.abbreviatedDateTime(deadline)
                     task.action = .topUp
                     task.start = plan.start
                     task.repeatRule = .once
                     model.saveSchedule(task)
-                    model.message = AppText.Insights.scheduledTopUpAt + plan.start.formatted(date: .abbreviated, time: .shortened) + AppText.Insights.itChargesTo100AndHoldsUntil
+                    model.message = AppText.Insights.scheduledTopUpAt + DisplayFormat.abbreviatedDateTime(plan.start) + AppText.Insights.itChargesTo100AndHoldsUntil
                     model.selectedTab = "schedule"
                 }.disabled(!model.ready || model.busy || model.calibrationActive)
                 Text(AppText.Insights.topUpReturnsLimit(chargeLimit)).font(.caption2).foregroundStyle(.secondary)

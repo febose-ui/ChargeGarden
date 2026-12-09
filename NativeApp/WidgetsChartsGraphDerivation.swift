@@ -392,13 +392,13 @@ extension TelemetryGraph {
     }
     func headlineDetailText(_ headline: TelemetryGraphHeadline) -> String? {
         guard headline.lastKnown, let measuredAt = headline.measuredAt else { return nil }
-        return "Last known: " + DisplayFormat.time(measuredAt)
+        return CopyText.format("Last known: {time}", values: ["time": DisplayFormat.time(measuredAt)])
     }
     func headlineEmptyText(_ headline: TelemetryGraphHeadline) -> String? {
         guard Self.breaksOnMissing(kind), headline.value == nil else { return nil }
-        return kind == "healthGraph" ? "No measured health in this window" : "No measured cycles in this window"
+        return kind == "healthGraph" ? CopyText.tr("No measured health in this window") : CopyText.tr("No measured cycles in this window")
     }
-    var unit: String { kind == "temperatureGraph" ? (model.state.preferences.temperatureFahrenheit ? "°F" : "°C") : kind == "powerGraph" ? "W" : kind == "cyclesGraph" ? "Cycles" : "%" }
+    var unit: String { kind == "temperatureGraph" ? (model.state.preferences.temperatureFahrenheit ? "°F" : "°C") : kind == "powerGraph" ? "W" : kind == "cyclesGraph" ? CopyText.tr("Cycles") : "%" }
     /// Cache key for one chart's derived series: history identity and mutation revision, the
     /// selected domain and the metric. The revision changes on every array rewrite, including
     /// compaction and same-shape restoration, so stale presentation can never be served.

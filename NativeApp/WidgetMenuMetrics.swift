@@ -4,13 +4,13 @@ import AppKit
 
 struct MenuMetric: Identifiable {
     let id: String; let title: String; let symbol: String
-    static let catalog: [Self] = [
-        .init(id: "percentage", title: "Battery Percentage", symbol: "percent"), .init(id: "hardware", title: "Hardware Percentage", symbol: "gauge"), .init(id: "temperature", title: "Temperature", symbol: "thermometer"), .init(id: "remaining", title: "Time to Full / Remaining", symbol: "clock"),
-        .init(id: "health", title: "Maximum Capacity", symbol: "heart"), .init(id: "capacity", title: "macOS Capacity", symbol: "battery.100percent"), .init(id: "condition", title: "macOS Condition", symbol: "cross.case"), .init(id: "cycles", title: "Cycle Count", symbol: "clock.arrow.circlepath"),
-        .init(id: "current", title: "Battery Current", symbol: "bolt"), .init(id: "voltage", title: "Battery Voltage", symbol: "bolt"), .init(id: "power", title: "Battery Power", symbol: "bolt.fill"), .init(id: "system", title: "System Load", symbol: "laptopcomputer"),
-        .init(id: "adapterCurrent", title: "Adapter Current", symbol: "powerplug"), .init(id: "adapterVoltage", title: "Adapter Voltage", symbol: "powerplug"), .init(id: "adapterPower", title: "Adapter Power", symbol: "powerplug"),
-        .init(id: "calibration", title: "Calibration Status", symbol: "slider.vertical.3"), .init(id: "heat", title: "Heat Protection Status", symbol: "thermometer.sun"), .init(id: "sailing", title: "Sailing Status", symbol: "paperplane"), .init(id: "topUp", title: "Top Up Status", symbol: "plus.circle")
-    ]
+    static var catalog: [Self] { [
+        .init(id: "percentage", title: CopyText.tr("Battery Percentage"), symbol: "percent"), .init(id: "hardware", title: CopyText.tr("Hardware Percentage"), symbol: "gauge"), .init(id: "temperature", title: CopyText.tr("Temperature"), symbol: "thermometer"), .init(id: "remaining", title: CopyText.tr("Time to Full / Remaining"), symbol: "clock"),
+        .init(id: "health", title: CopyText.tr("Maximum Capacity"), symbol: "heart"), .init(id: "capacity", title: CopyText.tr("macOS Capacity"), symbol: "battery.100percent"), .init(id: "condition", title: CopyText.tr("macOS Condition"), symbol: "cross.case"), .init(id: "cycles", title: CopyText.tr("Cycle Count"), symbol: "clock.arrow.circlepath"),
+        .init(id: "current", title: CopyText.tr("Battery Current"), symbol: "bolt"), .init(id: "voltage", title: CopyText.tr("Battery Voltage"), symbol: "bolt"), .init(id: "power", title: CopyText.tr("Battery Power"), symbol: "bolt.fill"), .init(id: "system", title: CopyText.tr("System Load"), symbol: "laptopcomputer"),
+        .init(id: "adapterCurrent", title: CopyText.tr("Adapter Current"), symbol: "powerplug"), .init(id: "adapterVoltage", title: CopyText.tr("Adapter Voltage"), symbol: "powerplug"), .init(id: "adapterPower", title: CopyText.tr("Adapter Power"), symbol: "powerplug"),
+        .init(id: "calibration", title: CopyText.tr("Calibration Status"), symbol: "slider.vertical.3"), .init(id: "heat", title: CopyText.tr("Heat Protection Status"), symbol: "thermometer.sun"), .init(id: "sailing", title: CopyText.tr("Sailing Status"), symbol: "paperplane"), .init(id: "topUp", title: CopyText.tr("Top Up Status"), symbol: "plus.circle")
+    ] }
 }
 
 

@@ -36,7 +36,7 @@ struct AutomationSettings: View {
                             Label(task.repeatSummary, systemImage: "repeat")
                             Label(task.catchUpSummary, systemImage: task.catchUp ? "clock.arrow.circlepath" : "clock")
                         }.font(.caption2).foregroundStyle(.secondary)
-                        if task.enabled { Text(AppText.SettingsViews.next + task.nextRun.formatted(date: .abbreviated, time: .shortened)).font(.caption2).foregroundStyle(model.accentColor) }
+                        if task.enabled { Text(AppText.SettingsViews.next + DisplayFormat.abbreviatedDateTime(task.nextRun)).font(.caption2).foregroundStyle(model.accentColor) }
                     }.padding(.vertical, DS.Inset.rowVertical)
                     if index < model.state.schedules.count - 1 {
                         Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1)
@@ -85,7 +85,7 @@ struct AutomationSettings: View {
             ForEach(Array(model.state.history.prefix(showAllHistory ? 100 : 8))) { item in
                 HStack(alignment: .top) {
                     Image(systemName: item.success ? "checkmark.circle" : "exclamationmark.circle").foregroundStyle(item.success ? model.accentColor : .orange).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 3) { Text(item.title).font(.caption.bold()); Text(item.result).font(.caption).foregroundStyle(.secondary); Text(item.date.formatted()).font(.caption2).foregroundStyle(.secondary) }
+                    VStack(alignment: .leading, spacing: 3) { Text(item.title).font(.caption.bold()); Text(item.result).font(.caption).foregroundStyle(.secondary); Text(DisplayFormat.abbreviatedDateTime(item.date)).font(.caption2).foregroundStyle(.secondary) }
                 }
             }
             HStack {

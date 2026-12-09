@@ -31,7 +31,7 @@ extension AppText.EnhancementsHealth {
         CopyText.format("{cycles} charge cycles", values: ["cycles": DisplayFormat.decimal(Double(cycles), digits: 0, grouped: true)])
     }
     static func macOSCondition(_ condition: String) -> String {
-        CopyText.format("macOS condition: {condition}", values: ["condition": condition])
+        CopyText.format("macOS condition: {condition}", values: ["condition": MetricFormatting.conditionText(condition, reported: true)])
     }
     static func fullCharge(_ date: Date) -> String {
         CopyText.format("Full charge {date}", values: ["date": date.formatted(.dateTime.month(.abbreviated).day().hour().minute().locale(CopyText.locale))])

@@ -63,21 +63,21 @@ extension BatteryModel {
         let battery = b ?? self.battery
         if let pure = MetricFormatting.text(key, battery: battery, fahrenheit: state.preferences.temperatureFahrenheit) { return pure }
         switch key {
-        case "lastFull": return milestones.lastFullCharge?.formatted(date: .abbreviated, time: .shortened) ?? "Not observed yet"
+        case "lastFull": return milestones.lastFullCharge.map { DisplayFormat.abbreviatedDateTime($0) } ?? CopyText.tr("Not observed yet")
         // The OS time estimate is directional and only valid for the condition it describes.
         // A retained value is withheld here (the graph names it last known) so the menu bar
         // cannot present a pre-wake, pre-unplug or failed-refresh estimate as live.
         case "remaining": return systemTimeEstimateReadout().menuText
         // Status items appear only while the feature is actually doing something.
-        case "calibration": return calibrationActive ? "Calibrating" : ""
-        case "heat": return care?.heatHeld == true ? "Cooling" : ""
+        case "calibration": return calibrationActive ? CopyText.tr("Calibrating") : ""
+        case "heat": return care?.heatHeld == true ? CopyText.tr("Cooling") : ""
         case "sailing":
             // The only metric that needs the policy inputs; build them here instead of on
             // every menu-bar update for every item.
             var inputs = policyInputs; inputs.percent = battery.percent; inputs.charging = battery.charging
             inputs.physicalAdapter = battery.physicalAdapter; inputs.externalPower = battery.plugged; inputs.batteryWatts = battery.watts
-            return ChargePolicy.sailingActive(inputs) ? "Sailing" : ""
-        case "topUp": return care?.topUp == true ? "Top Up" : ""
+            return ChargePolicy.sailingActive(inputs) ? CopyText.tr("Sailing") : ""
+        case "topUp": return care?.topUp == true ? CopyText.tr("Top Up") : ""
         default: return "—"
         }
     }
