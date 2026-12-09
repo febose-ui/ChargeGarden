@@ -140,6 +140,43 @@ final class ReadOnlyHelper: ChargingBackend {
         }
 
 
+        // Conditional-state evidence: notice banners, active calibration and the schedule editor
+        // never appear in the baseline/page renders because the fixture has no notices, no
+        // calibration and no editor sheet. Each is a real interactive surface with dynamic copy,
+        // rendered here in light/dark and Portuguese for long-text review.
+        if only == ["states"] {
+            for theme in ["light", "dark"] {
+                model.state.preferences.theme = theme
+                let dark = theme == "dark"
+                for (langSuffix, lang) in [("", "english"), ("-pt", "portuguese")] {
+                    CopyText.setPreference(lang)
+                    // 1. Over-limit notice banner in dashboard context.
+                    model.launchNotice = model.overLimitNotice(percent: 84, limit: 80)
+                    model.selectedTab = "dashboard"
+                    await write(ReferenceAppView(model: model), size: CGSize(width: 920, height: 1100), dark: dark,
+                                to: out.appendingPathComponent("\(theme)-dashboard-overlimit\(langSuffix).png"))
+                    // 2. Calibration mid-discharge, hero widget in isolation.
+                    model.launchNotice = nil
+                    model.calibration = ["phase": "DischargeToThreshold", "paused": false]
+                    await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                        CalibrationWidget(model: model).padding(DS.Space.l).frame(width: 420)
+                    }, size: CGSize(width: 452, height: 260), dark: dark,
+                    to: out.appendingPathComponent("\(theme)-calibration-active\(langSuffix).png"))
+                    // 3. Schedule editor sheet content with a weekly catch-up task.
+                    var task = ScheduledTask()
+                    task.repeatRule = .weekly; task.weekdays = [2, 4, 6]; task.catchUp = true
+                    await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                        ScheduleEditor(task: task, highPower: true) { _ in }
+                    }, size: CGSize(width: 560, height: 720), dark: dark,
+                    to: out.appendingPathComponent("\(theme)-schedule-editor\(langSuffix).png"))
+                    model.calibration = [:]
+                }
+            }
+            CopyText.setPreference("system")
+            print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
+            exit(0)
+        }
+
         // Display-accessibility evidence (item 17): the system Increase Contrast and the app's
         // Reduce Transparency states. SwiftUI's accessibility environment keys are read-only, so
         // Increase Contrast renders drive the same production stroke-strengthening path through

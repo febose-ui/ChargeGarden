@@ -156,6 +156,15 @@ import Foundation
         expect(AppText.ActionCopy.calibrationPhase("UnknownFuturePhase") == AppText.ActionCopy.calibrationPhase("Idle"), "dynamic copy: unknown phases fall back to Idle in \(language)")
         expect(AppText.ActionCopy.batteryAboveLimitNotification(percent: 84, limit: 80).contains("84"), "dynamic copy: over-limit notification embeds the percent in \(language)")
         expect(AppText.ActionCopy.batteryAboveLimitNotification(percent: 84, limit: 80).contains("80"), "dynamic copy: over-limit notification embeds the limit in \(language)")
+        let weekdays = CopyCalendar.current.shortWeekdaySymbols
+        expect(weekdays.count == 7, "dynamic copy: weekday symbols exist in \(language)")
+        if language == .portuguese {
+            expect(!weekdays.contains("Mon"), "dynamic copy: Portuguese weekdays are not English (found \(weekdays))")
+            expect(weekdays.contains("seg") || weekdays.contains("seg."), "dynamic copy: Portuguese Monday is seg — \(weekdays)")
+        }
+        if language == .english {
+            expect(weekdays.contains("Mon"), "dynamic copy: English Monday is Mon — \(weekdays)")
+        }
     }
     CopyText.setPreference("system")
 }

@@ -105,6 +105,17 @@ enum CopyLanguage: String, Codable, CaseIterable, Identifiable {
 /// unique in the copy inventory, keeps every call site readable, and makes a missing translation
 /// an English fallback rather than a blank control. The setting is process-local state updated
 /// from Preferences; CG_COPY_LANGUAGE is a test/render override and never persists.
+enum CopyCalendar {
+    /// Calendar carrying the copy language's locale, so weekday/month names follow the app's
+    /// language choice rather than the system locale. `Calendar.current` otherwise renders
+    /// English weekday symbols inside a Portuguese UI.
+    static var current: Calendar {
+        var calendar = Calendar.current
+        calendar.locale = CopyText.locale
+        return calendar
+    }
+}
+
 enum CopyText {
     private static let lock = NSLock()
     private static var storedPreference = "system"

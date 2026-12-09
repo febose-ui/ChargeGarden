@@ -79,7 +79,7 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
         guard repeatRule == .weekly else { return repeatRule.title }
         let selected = weekdays.isEmpty ? [Calendar.current.component(.weekday, from: start)] : weekdays.sorted()
         let names = selected.compactMap { day in
-            (1...7).contains(day) ? Calendar.current.shortWeekdaySymbols[day - 1] : nil
+            (1...7).contains(day) ? CopyCalendar.current.shortWeekdaySymbols[day - 1] : nil
         }
         return names.isEmpty ? repeatRule.title : CopyText.format("Weekly · {days}", values: ["days": names.joined(separator: ", ")])
     }

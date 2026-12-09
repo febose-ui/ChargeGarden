@@ -106,6 +106,45 @@ struct AutomationSettings: View {
         .sheet(item: $editing) { task in ScheduleEditor(task: task, highPower: model.powerModes["highSupported"] as? Bool == true) { model.saveSchedule($0) } }
     }
 }
+/// One weekday in the repeat-rule picker. `.toggleStyle(.button)` rendered selected and
+/// unselected days as the same flat gray — invisible which days were on, worse under Increase
+/// Contrast or colour-blindness — so the selected state is an explicit solid accent fill with
+/// contrast-safe ink (the same engine as the preset badges) and the unselected state a quiet
+/// inset well. Button-based, so keyboard focus and VoiceOver selection work natively.
+struct WeekdayToggle: View {
+    var day: Int
+    @Binding var weekdays: Set<Int>
+    @Environment(\.colorScheme) private var colorScheme
+    var body: some View {
+        let on = weekdays.contains(day)
+        let dark = colorScheme == .dark
+        let accent = Hue.settings
+        let solid = Contrast.solid(Contrast.RGB(accent), minimum: Contrast.graphic)
+        Button {
+            if on { weekdays.remove(day) } else { weekdays.insert(day) }
+        } label: {
+            Text(CopyCalendar.current.shortWeekdaySymbols[day - 1])
+                .font(.caption.weight(on ? .semibold : .regular))
+                .foregroundStyle(on ? solid.ink.color : .primary)
+                .padding(.horizontal, DS.Space.s)
+                .padding(.vertical, DS.Inset.badge)
+                .frame(minWidth: 34)
+                .background {
+                    if on {
+                        RoundedRectangle(cornerRadius: DS.Radius.inset, style: .continuous)
+                            .fill(LinearGradient(colors: [solid.fill.color, Hue.deep(solid.fill.color)], startPoint: .top, endPoint: .bottom))
+                    } else {
+                        RoundedRectangle(cornerRadius: DS.Radius.inset, style: .continuous)
+                            .fill(DS.insetFill(dark: dark))
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityLabel(CopyCalendar.current.weekdaySymbols[day - 1])
+    }
+}
+
 struct ScheduleEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State var task: ScheduledTask
@@ -123,7 +162,7 @@ struct ScheduleEditor: View {
                 if task.repeatRule == .weekly {
                     HStack {
                         ForEach(1...7, id: \.self) { day in
-                            Toggle(Calendar.current.shortWeekdaySymbols[day - 1], isOn: Binding(get: { task.weekdays.contains(day) }, set: { value in if value { task.weekdays.insert(day) } else { task.weekdays.remove(day) } })).toggleStyle(.button)
+                            WeekdayToggle(day: day, weekdays: $task.weekdays)
                         }
                     }
                 }
