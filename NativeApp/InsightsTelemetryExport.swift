@@ -45,7 +45,34 @@ enum TelemetryExportOutcome: Equatable {
     case cancelled
     case empty(TelemetryExportRange)
     case saved(String)
-    case failed(String)
+    case failed(ExportFailure)
+}
+
+/// Why a file export failed, classified from the Cocoa error so the user gets a friendly
+/// explanation and a recovery step instead of a raw system error string. Shared by the
+/// telemetry/daily CSV exports, the diagnostics report and the settings backup.
+enum ExportFailure: Equatable {
+    /// macOS denied write access to the chosen folder.
+    case permission
+    /// The destination disk is full.
+    case noSpace
+    /// The destination folder vanished (ejected disk, removed network share).
+    case missingDestination
+    /// Anything else; the underlying detail is kept for diagnosis.
+    case other(String)
+
+    static func classify(_ error: Error) -> ExportFailure {
+        let ns = error as NSError
+        if ns.domain == NSCocoaErrorDomain {
+            switch ns.code {
+            case NSFileWriteNoPermissionError, NSFileReadNoPermissionError: return .permission
+            case NSFileWriteOutOfSpaceError: return .noSpace
+            case NSFileNoSuchFileError, NSFileReadNoSuchFileError: return .missingDestination
+            default: break
+            }
+        }
+        return .other(error.localizedDescription)
+    }
 }
 
 enum TelemetryExportCopy {
@@ -66,6 +93,22 @@ enum TelemetryExportCopy {
     static func empty(range: TelemetryExportRange) -> String {
         CopyText.format("No recorded samples in the last {range}. Nothing will be exported.", values: ["range": range.title])
     }
+    /// Friendly failure copy for every export/save path: what happened plus the recovery step,
+    /// never a raw Cocoa error on its own. Unexpected errors keep their detail in parentheses
+    /// because support may need it, but the recovery guidance always comes first in meaning.
+    static func failureMessage(_ failure: ExportFailure) -> String {
+        switch failure {
+        case .permission:
+            return CopyText.tr("macOS won't let ChargeGarden write to that folder. Choose a folder you own, such as Documents or Downloads, and export again.")
+        case .noSpace:
+            return CopyText.tr("The disk is full, so nothing was saved. Free up some space and export again.")
+        case .missingDestination:
+            return CopyText.tr("That folder is no longer available — the disk may have been ejected. Reconnect it or choose another folder, and export again.")
+        case .other(let detail):
+            return CopyText.format("The file could not be saved ({error}). Try a different folder, or export again.", values: ["error": detail])
+        }
+    }
+
     static func dailyCount(_ entries: [DailyStat]) -> String {
         if entries.isEmpty { return CopyText.tr("No daily rows recorded yet.") }
         let template = entries.count == 1 ? "{count} daily row recorded." : "{count} daily rows recorded."
@@ -83,8 +126,8 @@ extension InsightsMath {
             return CopyText.format("No recorded samples in the last {range}. Nothing was exported.", values: ["range": range.title])
         case .saved(let name):
             return CopyText.format("Saved {name}", values: ["name": name])
-        case .failed(let reason):
-            return CopyText.format("Could not save: {error}", values: ["error": reason])
+        case .failed(let failure):
+            return TelemetryExportCopy.failureMessage(failure)
         }
     }
 }

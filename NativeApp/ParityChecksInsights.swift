@@ -316,7 +316,7 @@ check(InsightsMath.telemetryExportMessage(.empty(.oneHour)) == "No recorded samp
 var exportMessage = InsightsMath.telemetryExportMessage(.saved("old.csv"))
 exportMessage = InsightsMath.telemetryExportMessage(.cancelled)
 check(exportMessage.isEmpty, "A cancelled Save panel clears the previous success instead of leaving a stale file name")
-check(InsightsMath.telemetryExportMessage(.failed("disk full")) == "Could not save: disk full", "A failed write keeps its reason")
+check(InsightsMath.telemetryExportMessage(.failed(.other("disk full"))) == "The file could not be saved (disk full). Try a different folder, or export again.", "A failed write keeps its reason and adds a recovery step")
 check(TelemetryExportCopy.preview(count: 1, range: .oneHour) == "1 raw sample in the last 1 hour — no chart thinning."
       && TelemetryExportCopy.preview(count: 1440, range: .day) == "1,440 raw samples in the last 24 hours — no chart thinning."
       && TelemetryExportCopy.empty(range: .fifteenMinutes) == "No recorded samples in the last 15 minutes. Nothing will be exported."

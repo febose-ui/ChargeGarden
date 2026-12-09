@@ -187,3 +187,43 @@ import AppKit
     expect(DailyStat.dayOffset("2026-03-10", from: "2026-03-07") == 3, "day offsets count calendar days across spring-forward")
     expect(DailyStat.dayOffset("2026-11-02", from: "2026-10-30") == 3, "day offsets count calendar days across fall-back")
 }
+
+/// Export and error-path evidence (item 18): the export failure classifier maps Cocoa errors to
+/// friendly kinds, every kind produces copy with a recovery step, and unexpected errors keep
+/// their detail. One headless check per user-visible failure path.
+func exportFailureChecks() {
+    // Classification: Cocoa file errors map to their friendly kind.
+    let permission = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError, userInfo: nil)
+    expect(ExportFailure.classify(permission) == .permission, "export failure: write-permission error classifies as permission")
+    let space = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError, userInfo: nil)
+    expect(ExportFailure.classify(space) == .noSpace, "export failure: out-of-space error classifies as noSpace")
+    let missing = NSError(domain: NSCocoaErrorDomain, code: NSFileNoSuchFileError, userInfo: nil)
+    expect(ExportFailure.classify(missing) == .missingDestination, "export failure: missing file error classifies as missingDestination")
+    let readMissing = NSError(domain: NSCocoaErrorDomain, code: NSFileReadNoSuchFileError, userInfo: nil)
+    expect(ExportFailure.classify(readMissing) == .missingDestination, "export failure: read-missing error classifies as missingDestination")
+    let unknown = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteUnknownError, userInfo: nil)
+    if case .other = ExportFailure.classify(unknown) {} else { expect(false, "export failure: unknown Cocoa error falls back to other") }
+    let posix = NSError(domain: NSPOSIXErrorDomain, code: 28, userInfo: [NSLocalizedDescriptionKey: "No space left on device"])
+    if case .other(let detail) = ExportFailure.classify(posix) {
+        expect(detail == "No space left on device", "export failure: non-Cocoa errors keep their detail")
+    } else { expect(false, "export failure: POSIX errors classify as other") }
+
+    // Copy: every kind is friendly (no raw codes) and carries a recovery step.
+    let recovery = "export again"
+    for failure in [ExportFailure.permission, .noSpace, .missingDestination, .other("boom")] {
+        let message = TelemetryExportCopy.failureMessage(failure)
+        expect(!message.isEmpty, "export failure: message is never empty")
+        expect(message.lowercased().contains(recovery) || message.contains("exporte novamente"), "export failure: \(failure) copy includes the recovery step")
+        expect(!message.contains("Error Domain"), "export failure: no raw NSError domain leaks into user copy")
+        expect(!message.contains("NSCocoaErrorDomain"), "export failure: no Cocoa domain leaks into user copy")
+    }
+    expect(TelemetryExportCopy.failureMessage(.other("disk full")).contains("(disk full)"), "export failure: unexpected errors keep their detail for support")
+    expect(TelemetryExportCopy.failureMessage(.permission).contains("Documents"), "export failure: permission copy names a folder the user owns")
+    expect(TelemetryExportCopy.failureMessage(.noSpace).contains("disk is full"), "export failure: no-space copy says what happened")
+    expect(TelemetryExportCopy.failureMessage(.missingDestination).contains("ejected"), "export failure: missing-destination copy explains the likely cause")
+
+    // The message composition path used by the Insights card.
+    expect(InsightsMath.telemetryExportMessage(.failed(.permission)) == TelemetryExportCopy.failureMessage(.permission), "export failure: telemetry export message routes through the shared copy")
+    expect(InsightsMath.telemetryExportMessage(.cancelled).isEmpty, "export failure: a cancelled save panel clears the message")
+    expect(InsightsMath.telemetryExportMessage(.saved("x.csv")).contains("x.csv"), "export failure: success names the written file")
+}

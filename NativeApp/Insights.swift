@@ -262,7 +262,7 @@ struct InsightsPage: View {
             try Data(csv().utf8).write(to: url)
             exportMessage = InsightsMath.telemetryExportMessage(.saved(url.lastPathComponent))
         } catch {
-            exportMessage = InsightsMath.telemetryExportMessage(.failed(error.localizedDescription))
+            exportMessage = InsightsMath.telemetryExportMessage(.failed(ExportFailure.classify(error)))
         }
     }
 }

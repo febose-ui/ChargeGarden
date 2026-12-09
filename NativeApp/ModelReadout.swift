@@ -92,12 +92,12 @@ extension BatteryModel {
         let panel = NSSavePanel(); panel.nameFieldStringValue = "ChargeGarden-Diagnostics.txt"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let report = DiagnosticsReport.make(osVersion: ProcessInfo.processInfo.operatingSystemVersionString, percent: battery.percent, temperature: temperatureText, details: details)
-        do { try report.write(to: url, atomically: true, encoding: .utf8); message = AppText.ActionCopy.diagnosticsSaved } catch { message = error.localizedDescription }
+        do { try report.write(to: url, atomically: true, encoding: .utf8); message = AppText.ActionCopy.diagnosticsSaved } catch { message = TelemetryExportCopy.failureMessage(ExportFailure.classify(error)) }
     }
     func backupSettings() {
         let panel = NSSavePanel(); panel.nameFieldStringValue = "ChargeGarden-Settings.json"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try StateStore(url: url).save(state, explicitlyReplacing: true); message = AppText.ActionCopy.settingsBackupSaved } catch { message = error.localizedDescription }
+        do { try StateStore(url: url).save(state, explicitlyReplacing: true); message = AppText.ActionCopy.settingsBackupSaved } catch { message = TelemetryExportCopy.failureMessage(ExportFailure.classify(error)) }
     }
     func restoreSettings() {
         let panel = NSOpenPanel(); panel.canChooseDirectories = false
