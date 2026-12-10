@@ -82,6 +82,7 @@ struct InsightsPage: View {
                             if let watts = session.averageChargeWatts { Text(DisplayFormat.watts(watts, digits: 0)).monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 38, alignment: .trailing) }
                         }
                         .dsFont(style: .callout)
+                        .accessibilityElement(children: .combine)
                         .padding(.vertical, DS.Inset.rowVertical)
                         if index < list.count - 1 {
                             Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1).padding(.leading, Self.sessionSeparatorLeading)

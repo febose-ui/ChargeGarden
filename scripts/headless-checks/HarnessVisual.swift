@@ -320,6 +320,9 @@ func enhancementContrastChecks() {
     let features = (try? String(contentsOf: directory.appendingPathComponent("FeatureDirectory.swift"), encoding: .utf8)) ?? ""
     expect(features.contains(".accessibilityLabel(AppText.FeatureDirectory.openFeature(feature.title))"), "accessibility: Feature Finder rows label their Open button with the feature")
     let scheduleRows = (try? String(contentsOf: directory.appendingPathComponent("SettingsViews.swift"), encoding: .utf8)) ?? ""
+    let insightsSource = (try? String(contentsOf: directory.appendingPathComponent("Insights.swift"), encoding: .utf8)) ?? ""
+    expect(insightsSource.contains(".dsFont(style: .callout)\n                        .accessibilityElement(children: .combine)"),
+           "accessibility: a session's time, gain and watts read as one element")
     expect(scheduleRows.contains(".accessibilityLabel(AppText.SettingsViews.editTask(task.name))"), "accessibility: schedule rows label their Edit button with the task")
     let general = (try? String(contentsOf: directory.appendingPathComponent("SettingsGeneral.swift"), encoding: .utf8)) ?? ""
     expect(general.contains(".accessibilityLabel(AppText.ReferenceLayout.useStyle(preset.title))"), "accessibility: popover style rows label their Use button with the style")
