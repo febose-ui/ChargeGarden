@@ -200,8 +200,11 @@ func value(_ p: TelemetryPoint) -> Double? {
     /// this metric was never reported in them. The distinction keeps missing health/cycle fields
     /// honest instead of looking like a gap in recording.
     static func contentState(windowCount: Int, segmentCount: Int, field: String) -> (message: String, hint: String)? {
-        if windowCount == 0 { return ("No readings in this time range", "Telemetry appears after ChargeGarden records samples.") }
-        if segmentCount == 0 { return ("No \(field) measurements in this time range", "The recorded samples did not report this field; missing values are never charted as zero.") }
+        if windowCount == 0 { return (CopyText.tr("No readings in this time range"), CopyText.tr("Telemetry appears after ChargeGarden records samples.")) }
+        if segmentCount == 0 {
+            return (CopyText.format("No {field} measurements in this time range", values: ["field": field]),
+                    CopyText.tr("The recorded samples did not report this field; missing values are never charted as zero."))
+        }
         return nil
     }
 }

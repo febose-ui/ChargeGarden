@@ -19,9 +19,15 @@ struct MenuBarReadoutText: Equatable {
         // reading freshness, so the percentage itself is marked whenever the reading is retained,
         // not only after a failed refresh.
         let retained: Bool = { if case .lastKnown = status.freshness { return true } else { return false } }()
-        let retainedPrefix = retained && hasReading && !status.isPowerSource ? "Last known " : ""
+        let percentage = BatteryReadoutCopy.percentageAccessibility(percent: battery.percent, available: hasReading)
+        // Every fragment goes through the copy table: VoiceOver reads this whole sentence, and
+        // before relay5 the freshness clauses were spliced in as raw English inside Portuguese.
+        let reading = retained && hasReading && !status.isPowerSource
+            ? CopyText.format("Last known {percentage}", values: ["percentage": percentage]) : percentage
         let notEnforced = model.limitEnforcement == .notEnforced
-        description = "ChargeGarden · " + model.statusAccessibilityTitle + (notEnforced ? " · " + LimitEnforcementCopy.menuDescription : "") + " · " + retainedPrefix + BatteryReadoutCopy.percentageAccessibility(percent: battery.percent, available: hasReading) + " · battery reading " + freshness.title + (failed ? " · latest refresh failed" : "") + (refreshing ? " · refreshing" : "")
+        description = "ChargeGarden · " + model.statusAccessibilityTitle + (notEnforced ? " · " + LimitEnforcementCopy.menuDescription : "") + " · " + reading
+            + CopyText.format(" · battery reading {status}", values: ["status": freshness.title])
+            + (failed ? CopyText.tr(" · latest refresh failed") : "") + (refreshing ? CopyText.tr(" · refreshing") : "")
         var tipParts = ["ChargeGarden · " + status.title]
         if hasReading {
             tipParts.append(BatteryReadoutCopy.percentageText(percent: battery.percent, available: hasReading))

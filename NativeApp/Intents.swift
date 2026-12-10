@@ -19,7 +19,7 @@ struct BatteryCareIntent: AppIntent {
         let model = BatteryModel.shared
         await model.refresh()
         try await model.perform(.init(action: CareAction(rawValue: action.rawValue)!, target: target))
-        model.log("Shortcut · " + action.rawValue, "Completed", success: true)
+        model.log(AppText.ActionCopy.shortcutHistoryTitle(CareAction(rawValue: action.rawValue)!.title), AppText.ActionCopy.completed, success: true)
         await model.refresh()
         return .result()
     }
@@ -46,7 +46,7 @@ struct ChargeGardenShortcuts: AppShortcutsProvider {
 @MainActor private func runBatteryShortcut(_ action: CareAction, target: Int = 80) async throws {
     let model = BatteryModel.shared
     await model.refresh(); try await model.perform(.init(action: action, target: target))
-    model.log("Shortcut · " + action.title, "Completed", success: true); await model.refresh()
+    model.log(AppText.ActionCopy.shortcutHistoryTitle(action.title), AppText.ActionCopy.completed, success: true); await model.refresh()
 }
 struct PauseChargingIntent: AppIntent {
     static var title: LocalizedStringResource = "Pause Charging"

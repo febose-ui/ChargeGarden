@@ -7,7 +7,7 @@ extension BatteryModel {
     var details: String {
         if let lastDetailsError { return lastDetailsError }
         guard let lastConfigData else { return "" }
-        return String(decoding: lastConfigData, as: UTF8.self) + (lastCareData.map { "\n\nCare policy:\n" + String(decoding: $0, as: UTF8.self) } ?? "")
+        return String(decoding: lastConfigData, as: UTF8.self) + (lastCareData.map { "\n\n" + CopyText.tr("Care policy:") + "\n" + String(decoding: $0, as: UTF8.self) } ?? "")
     }
 
     /// Drops every reading that came from the helper. Used when the socket dies or the helper is

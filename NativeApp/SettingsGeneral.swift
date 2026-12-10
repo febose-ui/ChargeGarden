@@ -64,7 +64,7 @@ struct MenuBarSettings: View {
                 Button(AppText.ReferenceLayout.clearAll, role: .destructive) { model.customize { $0.menuItems = [] } }
             }
         }
-        CareCard(title: "Fine-tune", symbol: "slider.horizontal.3") {
+        CareCard(title: AppText.ReferenceLayout.fineTune, symbol: "slider.horizontal.3") {
             Toggle(AppText.ReferenceLayout.separateMenuBarItems, isOn: model.preference(\.separateMenuItems))
             Text(model.state.preferences.separateMenuItems
                  ? AppText.ReferenceLayout.eachValueIsItsOwnMenuBar

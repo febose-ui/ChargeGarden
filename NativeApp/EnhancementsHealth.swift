@@ -61,7 +61,7 @@ struct BatteryHealthGauge: View {
                         Circle().stroke(Color.secondary.opacity(0.25), style: StrokeStyle(lineWidth: 9, lineCap: .round))
                     }
                     VStack(spacing: DS.Space.none) {
-                        Text(available ? "\(health)%" : "—")
+                        Text(available ? DisplayFormat.percent(Double(health)) : "—")
                             .dsFont(style: .title2, weight: .semibold).monospacedDigit()
                             .contentTransition(.numericTextUnlessReduced(reduce))
                         Text(AppText.EnhancementsHealth.capacityLabel).dsFont(style: .caption2).foregroundStyle(.secondary)

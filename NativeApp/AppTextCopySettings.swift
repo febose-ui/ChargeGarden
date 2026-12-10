@@ -92,6 +92,7 @@ extension AppText {
         static var hideIcon: String { CopyText.tr("Hide icon") }
         static var clearAll: String { CopyText.tr("Clear All") }
         static var separateMenuBarItems: String { CopyText.tr("Separate Menu Bar Items") }
+        static var fineTune: String { CopyText.tr("Fine-tune") }
         static var eachValueIsItsOwnMenuBar: String { CopyText.tr("Each value is its own menu bar item, left of the icon: ⌘-drag it anywhere and it stays there after a relaunch. Changing the list here lines them up in list order again. The percentage stays with the icon.") }
         static var allValuesShareTheIconSMenu: String { CopyText.tr("All values share the icon's menu bar item, which redraws the least.") }
         static var menuBarItemSpacing: String { CopyText.tr("Menu Bar Item Spacing") }

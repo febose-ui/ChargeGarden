@@ -78,7 +78,7 @@ struct InsightsPage: View {
                                 .accessibilityHidden(true)
                             Text(Self.timeRange(session)).monospacedDigit()
                             Spacer()
-                            if let gained = session.gainedPercent { Text((gained >= 0 ? "+" : "") + "\(Int(gained))%").monospacedDigit().foregroundStyle(model.accentColor) }
+                            if let gained = session.gainedPercent { Text(DisplayFormat.percent(Double(Int(gained)), signed: true)).monospacedDigit().foregroundStyle(model.accentColor) }
                             if let watts = session.averageChargeWatts { Text(DisplayFormat.watts(watts, digits: 0)).monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 38, alignment: .trailing) }
                         }
                         .dsFont(style: .callout)

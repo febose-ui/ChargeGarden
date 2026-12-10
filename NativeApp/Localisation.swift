@@ -45,11 +45,12 @@ enum DisplayFormat {
 
     /// `value` is already a percentage (0…100), not a fraction. NumberFormatter's percent style
     /// owns the sign's position and spacing instead of hard-coding one language's convention.
-    static func percent(_ value: Double, digits: Int = 0, locale: Locale = CopyText.locale) -> String {
+    static func percent(_ value: Double, digits: Int = 0, signed: Bool = false, locale: Locale = CopyText.locale) -> String {
         guard value.isFinite else { return "—" }
         let key = Key(locale: locale.identifier, minimumFractionDigits: digits, maximumFractionDigits: digits,
                       minimumIntegerDigits: 1, percent: true, grouped: false)
-        return number(value / 100, key: key)
+        let text = number(value / 100, key: key)
+        return signed && value.sign == .plus ? "+" + text : text
     }
 
     static func watts(_ value: Double, digits: Int = 1, signed: Bool = false, locale: Locale = CopyText.locale) -> String {

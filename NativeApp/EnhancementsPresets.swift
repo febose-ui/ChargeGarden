@@ -7,7 +7,7 @@ enum ChargePreset: CaseIterable, Identifiable {
     case longevity, daily, full
     var id: Self { self }
     var target: Int { switch self { case .longevity: return 50; case .daily: return 80; case .full: return 100 } }
-    var title: String { "\(target)%" }
+    var title: String { DisplayFormat.percent(Double(target)) }
     var caption: String { switch self { case .longevity: return AppText.EnhancementsPresets.storage; case .daily: return AppText.EnhancementsPresets.everyday; case .full: return AppText.EnhancementsPresets.travel } }
     var symbol: String { switch self { case .longevity: return "leaf.fill"; case .daily: return "sun.max.fill"; case .full: return "airplane" } }
     var color: Color { switch self { case .longevity: return Hue.adapter; case .daily: return Hue.charge; case .full: return Hue.time } }

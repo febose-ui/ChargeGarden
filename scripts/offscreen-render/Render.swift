@@ -379,6 +379,32 @@ final class ReadOnlyHelper: ChargingBackend {
             exit(0)
         }
 
+        // Chart empty and unavailable states (relay5 R5-1): no telemetry in the window, and
+        // telemetry that never reported the plotted metric. Before R5-1 these were the only chart
+        // copy still hard-coded in English, so a Portuguese render showed English here.
+        if only == ["emptycharts"] {
+            let emptyHistory = TelemetryHistory(file: temp.appendingPathComponent("empty-\(UUID().uuidString).json"))
+            let unreported = TelemetryHistory(file: temp.appendingPathComponent("unreported-\(UUID().uuidString).json"))
+            unreported.points = points.map { point in
+                TelemetryPoint(time: point.time, percent: point.percent, temperature: point.temperature, batteryWatts: point.batteryWatts,
+                               systemWatts: point.systemWatts, health: nil, cycles: nil, healthAvailable: false, cyclesAvailable: false, plugged: point.plugged)
+            }
+            for theme in ["light", "dark"] {
+                model.state.preferences.theme = theme
+                await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                    VStack(spacing: 16) {
+                        TelemetryGraph(model: model, history: emptyHistory, kind: "levelGraph", endTime: now)
+                        TelemetryGraph(model: model, history: unreported, kind: "healthGraph", endTime: now)
+                        TelemetryGraph(model: model, history: unreported, kind: "cyclesGraph", endTime: now)
+                    }
+                    .padding(18)
+                }, size: CGSize(width: 620, height: 640), dark: theme == "dark",
+                            to: out.appendingPathComponent("\(theme)-emptycharts.png"))
+            }
+            print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
+            exit(0)
+        }
+
         // Focused before/after evidence for the popover and charge-control state pass. Five
         // independent models are required: rendering one contact sheet would otherwise show the
         // same mutated model in every row. No helper write is possible through ReadOnlyHelper.
@@ -524,7 +550,10 @@ final class ReadOnlyHelper: ChargingBackend {
             for page in ["dashboard", "insights", "charge", "energy", "sleep", "schedule", "shortcuts", "general", "appearance", "menubar", "popover", "magsafe", "features", "help"] {
                 guard only == nil || only!.contains(page) else { continue }
                 model.selectedTab = page
-                await write(ReferenceAppView(model: model), size: CGSize(width: 1000, height: page == "dashboard" ? 1300 : 900), dark: dark,
+                // `tall` in the page list renders whole settings pages for review (relay5), not
+                // just the first 900 pt the docs set shows.
+                let tall = only?.contains("tall") == true
+                await write(ReferenceAppView(model: model), size: CGSize(width: 1000, height: tall ? 2600 : page == "dashboard" ? 1300 : 900), dark: dark,
                             to: out.appendingPathComponent("\(theme)-\(page).png"))
             }
             if only == nil || only!.contains("window") {

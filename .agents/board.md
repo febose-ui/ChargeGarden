@@ -2,6 +2,7 @@
 | Agent | Files | Since |
 |---|---|---|
 | relay4 continuation 2 (T3 thread, this worktree only) | NativeApp/*.swift, scripts/headless-checks/*, docs/** — continuing remaining relay4 backlog on branch relay4/chargegarden-dec09 | 2026-12-09 13:45 |
+| relay5 (T3 thread, worktree relay5-chargegarden-dec-4fe6e86e032a5354, branch relay5/chargegarden-dec10) | NativeApp/*.swift, scripts/headless-checks/*, scripts/offscreen-render/*, docs/handoff-relay5-dec10.md, docs/snapshots/relay5/** | 2026-12-10 00:26 |
 
 - relay4 note (2026-12-09 08:39): the previous relay1b and relay3 claim rows were stale session leftovers; relay3 is completed and pushed per its handoff, so relay4 is taking over the board for this worktree only.
 

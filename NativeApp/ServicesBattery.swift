@@ -42,7 +42,8 @@ struct BatterySnapshot: Equatable {
     /// Power lost converting adapter input for the Mac (charger/regulator inefficiency).
     var adapterLossWatts: Double?
     var available = false
-    var adapterName = "Power adapter"
+    /// nil when macOS did not report a name; the view chooses localised fallback copy.
+    var adapterName: String?
     var voltage = 0.0
     var capacity = 0
     var design = 0
@@ -228,7 +229,7 @@ struct BatterySnapshot: Equatable {
         }
         if let adapter = values["AdapterDetails"] as? [String: Any] {
             s.adapterFirmware = adapter["FwVersion"] as? String
-            s.adapterName = adapter["Name"] as? String ?? "Power adapter"
+            s.adapterName = adapter["Name"] as? String
             s.adapterManufacturer = adapter["Manufacturer"] as? String ?? "—"
             s.adapterVoltage = (number(adapter["AdapterVoltage"], in: 0...60_000) ?? 0) / 1000
             s.adapterCurrent = (number(adapter["Current"], in: 0...30_000) ?? 0) / 1000

@@ -78,11 +78,11 @@ extension NativeCheckContext {
         measuredHealth = recordHealth("measured data and a real 0 cycles")
         check(measuredHealthCalls == 3 && healthModel.battery.available && healthModel.battery.cycles == 0 && healthModel.battery.cycleCountAvailable,
               "The measured snapshot reports a real zero CycleCount")
-        check(measuredHealth.readout.designCapacity == "5000 mAh" && measuredHealth.readout.maximumCapacity == "4700 mAh" && measuredHealth.readout.macOSCapacity == "4600 mAh" && measuredHealth.readout.condition == "Good",
+        check(measuredHealth.readout.designCapacity == DisplayFormat.milliampHours(5000) && measuredHealth.readout.maximumCapacity == DisplayFormat.milliampHours(4700) && measuredHealth.readout.macOSCapacity == DisplayFormat.milliampHours(4600) && measuredHealth.readout.condition == "Good",
               "The measured Battery Health card shows the reported capacities and condition")
-        check(measuredHealth.readout.cycleCount == "0" && measuredHealth.readout.healthPercent == "94%" && measuredHealth.readout.note == nil,
+        check(measuredHealth.readout.cycleCount == "0" && measuredHealth.readout.healthPercent == DisplayFormat.percent(94) && measuredHealth.readout.note == nil,
               "A real 0 cycles stays 0, health is calculated only from the reported operands, and no note is shown")
-        check(healthModel.metric("cycles") == "0" && healthModel.metric("health") == "94%" && healthModel.metric("capacity") == "4600 mAh" && healthModel.metric("condition") == "Good",
+        check(healthModel.metric("cycles") == "0" && healthModel.metric("health") == DisplayFormat.percent(94) && healthModel.metric("capacity") == DisplayFormat.milliampHours(4600) && healthModel.metric("condition") == "Good",
               "The existing menu-metric conventions agree with the measured health card")
         _ = await healthModel.refreshBatteryReadout()
         let failedHealthCalls = await healthReader.callCount()

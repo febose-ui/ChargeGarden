@@ -41,7 +41,7 @@ import SwiftUI
                 if let pointer = dlsym(library, "SACLockScreenImmediate") {
                     typealias LockScreen = @convention(c) () -> Int32
                     _ = unsafeBitCast(pointer, to: LockScreen.self)()
-                    model.log("Lock Screen", "Locked because the lid closed while ChargeGarden kept the Mac awake.", success: true)
+                    model.log(AppText.ActionCopy.lockScreenHistoryTitle, AppText.ActionCopy.lockedBecauseLidClosed, success: true)
                 } else { model.message = AppText.ActionCopy.screenLockUnavailableVersion }
             } else { model.message = AppText.ActionCopy.screenLockFrameworkUnavailable }
         }

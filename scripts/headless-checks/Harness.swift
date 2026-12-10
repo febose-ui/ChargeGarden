@@ -22,6 +22,8 @@ import AppKit
         parserRobustness()
         metricFormattingProperties()
         userFacingStringSourceAudit()
+        rawCopySourceAudit()
+        rawCopyBehaviourChecks()
         do { try settingsMigration() } catch { expect(false, "settings migration threw: \(error)") }
         insightsRegression()
         exportFailureChecks()

@@ -1,0 +1,156 @@
+import Foundation
+
+/// Whole-app raw-copy audit (relay5 R5-1). `userFacingStringSourceAudit` only reads view files,
+/// and the localisation contract only sees strings that already go through `CopyText`. Copy built
+/// in model/presentation files — chart empty states, the menu bar's VoiceOver sentence, task-
+/// history titles, rollback error fragments — was invisible to both and shipped as raw English
+/// inside the Portuguese UI. This audit closes that gap with one rule that needs no knowledge of
+/// the call site: every prose-looking literal in production code must be a key of the Portuguese
+/// table (so it is looked up), or sit in a line the allowlist proves is technical. Raw unit
+/// interpolation (`"\(x)%"`, `"\(x) mAh"`) is flagged too, because it hard-codes one locale's
+/// spacing and grouping instead of using `DisplayFormat`.
+@MainActor func rawCopySourceAudit() {
+    let appDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("NativeApp")
+    let names = ((try? FileManager.default.contentsOfDirectory(atPath: appDirectory.path)) ?? []).sorted()
+    expect(names.count > 50, "raw copy audit: NativeApp sources are readable")
+    let keys = Set(PortugueseCopy.table.keys)
+    var offenders: [String] = []
+    for name in names where name.hasSuffix(".swift") && !name.hasPrefix("Checks") && !name.hasPrefix("ParityChecks") && name != "AppTextPortuguese.swift" {
+        guard let text = try? String(contentsOf: appDirectory.appendingPathComponent(name), encoding: .utf8) else {
+            expect(false, "raw copy audit: cannot read \(name)")
+            continue
+        }
+        offenders += rawCopyOffenders(file: name, text: text, keys: keys)
+    }
+    expect(offenders.isEmpty, "raw copy audit: \(offenders.count) raw-English or raw-unit literal(s) outside the copy table, first: \(offenders.prefix(12).joined(separator: " | "))")
+
+    // Self-test: the audit must catch each shape that actually shipped before relay5, and must
+    // not flag table keys, identifiers, log lines or App Intents metadata.
+    let probeKeys: Set<String> = ["Known key with words"]
+    func flags(_ line: String, file: String = "Probe.swift") -> Bool { !rawCopyOffenders(file: file, text: line, keys: probeKeys).isEmpty }
+    expect(flags(#"if windowCount == 0 { return ("No readings in this time range", hint) }"#), "raw copy audit self-test: model-file empty-state prose is flagged")
+    expect(flags(#"let d = percent + " · battery reading " + title"#), "raw copy audit self-test: spliced accessibility fragment is flagged")
+    expect(flags(#"Text(available ? "\(health)%" : "—")"#), "raw copy audit self-test: raw percent interpolation is flagged")
+    expect(flags(#"designCapacity = "\(snapshot.design) mAh""#), "raw copy audit self-test: raw mAh interpolation is flagged")
+    expect(flags(#"model.log("Shortcut · " + action.rawValue, "Completed", success: true)"#, file: "Intents.swift"), "raw copy audit self-test: task-history lines in Intents.swift are still scanned")
+    expect(!flags(#"CopyText.tr("Known key with words")"#), "raw copy audit self-test: table keys pass")
+    expect(!flags(#"let id = "settings-search-\(id)""#), "raw copy audit self-test: identifiers pass")
+    expect(!flags(#"Self.perfLog.info("popover shown in \(ms) ms")"#), "raw copy audit self-test: log lines pass")
+    expect(!flags(#"@Parameter(title: "Target percentage", default: 80) var target: Int"#, file: "Intents.swift"), "raw copy audit self-test: App Intents metadata passes")
+    expect(!flags(#"// A comment with several english words"#), "raw copy audit self-test: comments pass")
+    expect(flags(#"CareCard(title: "Fine-tune", symbol: "slider.horizontal.3") {"#), "raw copy audit self-test: hyphenated card title is flagged")
+    expect(!flags(#"CareCard(title: AppText.Common.done, symbol: "slider.horizontal.3") {"#), "raw copy audit self-test: SF symbol names pass")
+}
+
+/// Lines whose literals are machine text, not copy: logging, AppleScript, popover-close reasons
+/// (debug log only) and App Intents metadata. App Intents titles are extracted at build time by
+/// the system metadata processor and localised through bundle string tables, not `CopyText`, so
+/// they are an honest, documented gap rather than something this audit can fix.
+func rawCopyTechnicalLine(file: String, line: String) -> Bool {
+    let markers = ["perfLog.", "Logger(", "logger.", "privacy:", "closePopover(reason:", "do shell script", "DispatchQueue(label:"]
+    if markers.contains(where: line.contains) { return true }
+    if file == "Intents.swift" && !line.contains("log(") { return true }
+    // InsightsMath trend reasons are being converted to a typed enum by the relay4 thread (A10);
+    // relay5 deliberately leaves that conversion alone. Remove this once A10 has landed.
+    if file == "InsightsMath.swift" && line.contains("Trend(") { return true }
+    return false
+}
+
+/// Literals that are protocol tokens for macOS rather than copy: file-system paths, pmset and
+/// IOReport channel names the parser must match byte-for-byte, AppKit's own defaults keys, and the
+/// power-assertion name (an identifier `pmset -g assertions` prints, never shown in the app).
+func rawCopyMachineLiteral(_ value: String) -> Bool {
+    if value.contains("Application Support/") { return true }
+    if value.hasPrefix("NSStatusItem ") { return true }
+    return ["AC Power:", "Energy Model", "CPU Energy", "ChargeGarden Sleep Control"].contains(value)
+}
+
+func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String] {
+    guard let literalRegex = try? NSRegularExpression(pattern: #""((?:[^"\\\n]|\\.)*)""#),
+          let proseRegex = try? NSRegularExpression(pattern: #"[A-Za-z]{2,} [A-Za-z]{2,}"#),
+          // A literal handed straight to something a person reads — a view initialiser, a
+          // title/message parameter, help/accessibility text or a task-history entry — is copy
+          // even as a single word ("Completed") or hyphenated ("Fine-tune").
+          let presentedRegex = try? NSRegularExpression(pattern: #"(?:\b(?:Text|Label|Button|Toggle|Picker|Menu|TextField)\(\s*|\b(?:title|message|detail|hint|caption|subtitle|withTitle)\s*:\s*|\.(?:help|accessibilityLabel|accessibilityValue|accessibilityHint)\(\s*|\blog\((?:[^"]*,\s*)?)$"#),
+          let unitRegex = try? NSRegularExpression(pattern: #"\\\([^"]*\)\s?(?:%|mAh)$"#) else {
+        return ["regex failed to compile"]
+    }
+    var offenders: [String] = []
+    for (index, sub) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+        let line = String(sub)
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        if trimmed.hasPrefix("//") || rawCopyTechnicalLine(file: file, line: line) { continue }
+        let ns = line as NSString
+        for match in literalRegex.matches(in: line, range: NSRange(location: 0, length: ns.length)) {
+            let raw = ns.substring(with: match.range(at: 1))
+            let value = raw.replacingOccurrences(of: "\\\"", with: "\"").replacingOccurrences(of: "\\n", with: "\n").replacingOccurrences(of: "\\\\", with: "\\")
+            if keys.contains(value) || rawCopyMachineLiteral(value) { continue }
+            let range = NSRange(location: 0, length: (raw as NSString).length)
+            let prose = proseRegex.firstMatch(in: copyAuditRemovingInterpolations(raw), range: NSRange(location: 0, length: (copyAuditRemovingInterpolations(raw) as NSString).length)) != nil
+            let rawUnit = unitRegex.firstMatch(in: raw, range: range) != nil
+            let prefix = ns.substring(to: match.range.location)
+            let presented = raw.range(of: "^[A-Z][A-Za-z]+", options: .regularExpression) != nil
+                && presentedRegex.firstMatch(in: prefix, range: NSRange(location: 0, length: (prefix as NSString).length)) != nil
+            if prose || rawUnit || presented { offenders.append("\(file):\(index + 1) ‘\(raw.prefix(48))’") }
+        }
+    }
+    return offenders
+}
+
+/// Behavioural pins for every surface R5-1 moved into the copy table: the Portuguese output must
+/// contain the translation and none of the English fragments that used to leak, and the English
+/// output must be byte-identical to what shipped before (so no existing check or habit breaks).
+@MainActor func rawCopyBehaviourChecks() {
+    let temp = FileManager.default.temporaryDirectory.appendingPathComponent("cg-harness-rawcopy-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: temp); CopyText.setPreference("system") }
+    let now = Date(timeIntervalSinceReferenceDate: 790_000_000)
+    var reading = BatterySnapshot(); reading.available = true; reading.percent = 77
+    reading.plugged = true; reading.sourceKnown = true; reading.charging = false; reading.chargingKnown = true
+    reading.design = 5_103; reading.rawMaximumCapacity = 4_797; reading.cycles = 1_204; reading.cycleCountAvailable = true
+    let fixed = reading
+    let model = BatteryModel(backend: RefusingHelper(), store: StateStore(url: temp.appendingPathComponent("state.json")), startPolling: false,
+                             batteryReader: { fixed }, now: { now },
+                             dailyStats: DailyStatsStore(url: temp.appendingPathComponent("daily.json")))
+    _ = model.recordBatterySnapshot(fixed, at: now)
+    // A failed refresh puts every optional fragment into the VoiceOver sentence at once.
+    model.readout.record(BatterySnapshot(), at: now.addingTimeInterval(1))
+    expect(model.readoutAttemptFailed, "raw copy: fixture has a failed latest refresh")
+
+    for language in ["english", "portuguese"] {
+        // Re-applied after model construction: BatteryModel re-syncs the copy preference.
+        CopyText.setPreference(language)
+        let pt = language == "portuguese"
+        let empty = TelemetryGraph.contentState(windowCount: 0, segmentCount: 0, field: "X")
+        let missing = TelemetryGraph.contentState(windowCount: 3, segmentCount: 0, field: CopyText.tr("Battery Health"))
+        let description = MenuBarReadoutText(model: model, battery: model.battery, now: now).description
+        let health = BatteryHealthReadout(snapshot: fixed, lastFullCharge: "—", lastKnown: false)
+        if pt {
+            expect(empty?.message == "Sem leituras neste intervalo de tempo" && empty?.hint.contains("ChargeGarden") == true, "raw copy: Portuguese chart empty state — \(String(describing: empty))")
+            expect(missing?.message.hasPrefix("Sem medições de ") == true && missing?.hint.contains("zero") == true, "raw copy: Portuguese chart unavailable state — \(String(describing: missing))")
+            for english in ["battery reading", "latest refresh failed", "Last known", "refreshing"] {
+                expect(!description.contains(english), "raw copy: Portuguese menu-bar VoiceOver sentence has no ‘\(english)’ — \(description)")
+            }
+            expect(description.contains("leitura da bateria") && description.contains("a última atualização falhou"), "raw copy: Portuguese menu-bar VoiceOver sentence is translated — \(description)")
+            expect(AppText.ReferenceLayout.fineTune == "Ajuste fino", "raw copy: Portuguese Fine-tune card title")
+            let ptLocale = Locale(identifier: "pt_PT")
+            expect(health.healthPercent == DisplayFormat.percent(94, locale: ptLocale) && health.designCapacity == DisplayFormat.milliampHours(5_103, locale: ptLocale),
+                   "raw copy: Portuguese health card uses pt-PT percent/number formatting — \(health.healthPercent) / \(health.designCapacity)")
+            expect(ChargePreset.daily.title == DisplayFormat.percent(80, locale: ptLocale), "raw copy: Portuguese preset title uses pt-PT percent — \(ChargePreset.daily.title)")
+            expect(AppText.ActionCopy.longevityRollbackLabel("preventIdleSleep") == "impedir a suspensão por inatividade", "raw copy: rollback labels are localised, not raw keys")
+            expect(AppText.ActionCopy.shortcutHistoryTitle(CareAction.setLimit.title) == "Atalho · " + CareAction.setLimit.title, "raw copy: Portuguese Shortcut history title")
+        } else {
+            expect(empty?.message == "No readings in this time range" && empty?.hint == "Telemetry appears after ChargeGarden records samples.", "raw copy: English chart empty state unchanged")
+            expect(missing?.message == "No Battery Health measurements in this time range", "raw copy: English unavailable state unchanged — \(String(describing: missing))")
+            expect(description.contains(" · battery reading ") && description.contains(" · latest refresh failed"), "raw copy: English VoiceOver fragments unchanged — \(description)")
+            expect(health.healthPercent == "94%" && health.designCapacity == "5,103 mAh" && health.cycleCount == "1,204",
+                   "raw copy: English health card matches the menu-bar metric formatting — \(health.healthPercent) / \(health.designCapacity) / \(health.cycleCount)")
+            expect(health.designCapacity == model.metric("capacity", battery: { var b = fixed; b.capacity = 5_103; return b }()),
+                   "raw copy: health card and menu-bar capacity agree")
+            expect(ChargePreset.longevity.title == "50%" && DisplayFormat.percent(12, signed: true) == "+12%" && DisplayFormat.percent(-3, signed: true) == "-3%",
+                   "raw copy: English preset and signed session percentages unchanged")
+            expect(AppText.ActionCopy.shortcutHistoryTitle(CareAction.setLimit.title) == "Shortcut · Set charge limit", "raw copy: English Shortcut history title uses the action's title, not its raw identifier")
+            expect(AppText.ActionCopy.longevityRollbackLabel("care") == "heat and discharge settings", "raw copy: English rollback label")
+        }
+    }
+}

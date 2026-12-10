@@ -14,7 +14,7 @@ struct SpecificationsWidget: View {
             // 0 W as if they were. Keep cached identity, mark live values as unavailable.
             let available = model.battery.available
             let plugged = available && model.battery.plugged
-            return [(AppText.WidgetSpecifications.name, model.battery.adapterName), (AppText.WidgetSpecifications.manufacturer, model.battery.adapterManufacturer), (AppText.WidgetSpecifications.adapterFirmware, model.battery.adapterFirmware ?? AppText.WidgetSpecifications.unavailable),
+            return [(AppText.WidgetSpecifications.name, model.battery.adapterName ?? AppText.WidgetSpecifications.unavailable), (AppText.WidgetSpecifications.manufacturer, model.battery.adapterManufacturer), (AppText.WidgetSpecifications.adapterFirmware, model.battery.adapterFirmware ?? AppText.WidgetSpecifications.unavailable),
                     (AppText.WidgetSpecifications.current, plugged ? model.metric("adapterCurrent") : "—"), (AppText.WidgetSpecifications.voltage, plugged ? model.metric("adapterVoltage") : "—"), (AppText.WidgetSpecifications.power, plugged ? model.metric("adapterPower") : "—"),
                     (AppText.WidgetSpecifications.ratedPower, model.battery.adapterMaxWatts > 0 ? DisplayFormat.watts(model.battery.adapterMaxWatts, digits: 0) : "—")]
         default: return model.state.preferences.specificationFields.map { key in (MenuMetric.catalog.first(where: { $0.id == key })?.title ?? key.capitalized, model.metric(key)) }

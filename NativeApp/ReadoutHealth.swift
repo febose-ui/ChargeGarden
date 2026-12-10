@@ -62,12 +62,14 @@ struct BatteryHealthReadout: Equatable {
     }
 
     init(snapshot: BatterySnapshot, lastFullCharge: String, lastKnown: Bool) {
-        designCapacity = snapshot.designCapacityAvailable ? "\(snapshot.design) mAh" : "—"
-        maximumCapacity = snapshot.maximumCapacityAvailable ? "\(snapshot.rawMaximumCapacity) mAh" : "—"
-        macOSCapacity = snapshot.nominalCapacityAvailable ? "\(snapshot.capacity) mAh" : "—"
+        // Same locale-aware formatters as the menu-bar metrics, so the card and the menu bar can
+        // never disagree on grouping ("4,600 mAh" vs "4600 mAh") or the percent sign's spacing.
+        designCapacity = snapshot.designCapacityAvailable ? DisplayFormat.milliampHours(snapshot.design) : "—"
+        maximumCapacity = snapshot.maximumCapacityAvailable ? DisplayFormat.milliampHours(snapshot.rawMaximumCapacity) : "—"
+        macOSCapacity = snapshot.nominalCapacityAvailable ? DisplayFormat.milliampHours(snapshot.capacity) : "—"
         condition = MetricFormatting.conditionText(snapshot.condition, reported: snapshot.conditionReported)
-        cycleCount = snapshot.cycleCountReported ? String(snapshot.cycles) : "—"
-        healthPercent = snapshot.healthAvailable ? "\(snapshot.maximumHealth)%" : "—"
+        cycleCount = snapshot.cycleCountReported ? DisplayFormat.decimal(Double(snapshot.cycles), digits: 0, grouped: true) : "—"
+        healthPercent = snapshot.healthAvailable ? DisplayFormat.percent(Double(snapshot.maximumHealth)) : "—"
         self.lastFullCharge = lastFullCharge
         if !snapshot.available {
             note = CopyText.tr("Battery health not yet read — values will appear after the first successful battery reading.")

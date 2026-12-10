@@ -68,6 +68,14 @@ extension AppText {
         static var settingApplied: String { CopyText.tr("Setting applied.") }
         static var missedOccurrenceSkipped: String { CopyText.tr("Missed occurrence skipped. Enable catch-up to run missed tasks after waking.") }
         static var completed: String { CopyText.tr("Completed") }
+        /// Task-history title for an action run from Shortcuts. Before relay5 this was built from
+        /// the enum's raw identifier ("Shortcut · setLimit") in one of the two intents.
+        static func shortcutHistoryTitle(_ action: String) -> String {
+            CopyText.format("Shortcut · {action}", values: ["action": action])
+        }
+        static var longevityProfileHistoryTitle: String { CopyText.tr("Longevity profile") }
+        static var lockScreenHistoryTitle: String { CopyText.tr("Lock Screen") }
+        static var lockedBecauseLidClosed: String { CopyText.tr("Locked because the lid closed while ChargeGarden kept the Mac awake.") }
 
         static func loginItem(_ error: String) -> String {
             CopyText.format("Login item: {error}", values: ["error": error])
@@ -120,6 +128,21 @@ extension AppText {
         static var previousHardwareSettingsRestored: String { CopyText.tr(" Previous hardware settings restored.") }
         static func someSettingsNotRestored(_ errors: String) -> String {
             CopyText.format(" Some settings could not be restored: {errors}", values: ["errors": errors])
+        }
+        /// Names of the settings a failed longevity rollback could not restore. These used to be
+        /// raw identifiers ("care policy", "preventIdleSleep") spliced into the error sentence.
+        static func longevityRollbackLabel(_ id: String) -> String {
+            switch id {
+            case "target": return CopyText.tr("charge limit")
+            case "sailing": return CopyText.tr("sailing range")
+            case "care": return CopyText.tr("heat and discharge settings")
+            case "preventIdleSleep": return CopyText.tr("idle sleep prevention")
+            case "preventSystemSleep": return CopyText.tr("system sleep prevention")
+            case "disableChargingPreSleep": return CopyText.tr("pause charging before sleep")
+            case "batteryPowerMode": return CopyText.tr("battery power mode")
+            case "adapterPowerMode": return CopyText.tr("adapter power mode")
+            default: return id
+            }
         }
         static var longevityProfileApplied: String { CopyText.tr("Longevity profile applied: 50% target, 45–50% sailing, 35 °C heat protection, Low Power Mode.") }
 

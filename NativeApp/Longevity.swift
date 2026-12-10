@@ -64,23 +64,23 @@ import Foundation
             let failure = error.localizedDescription
             var rollbackErrors: [String] = []
             func restore(_ label: String, _ work: () async throws -> Void) async {
-                do { try await work() } catch { rollbackErrors.append(label + ": " + error.localizedDescription) }
+                do { try await work() } catch { rollbackErrors.append(AppText.ActionCopy.longevityRollbackLabel(label) + ": " + error.localizedDescription) }
             }
             await restore("target") { _ = try await self.backend.request("/garden", payload: ["action": "target", "target": oldTarget]) }
             await restore("sailing") { _ = try await self.backend.cli(["lower-limit-delta", String(oldDelta)]) }
-            await restore("care policy") { _ = try await self.backend.request("/garden", payload: oldCare.filter { careKeys.contains($0.key) }) }
+            await restore("care") { _ = try await self.backend.request("/garden", payload: oldCare.filter { careKeys.contains($0.key) }) }
             for (command, key, _) in sleepOptions {
                 await restore(key) { _ = try await self.backend.cli([command, oldConfig[key] as? Bool == true ? "enable" : "disable"]) }
             }
-            await restore("battery power mode") { _ = try await self.backend.request("/garden/power", payload: ["source": "battery", "mode": oldBatteryMode]) }
-            await restore("adapter power mode") { _ = try await self.backend.request("/garden/power", payload: ["source": "adapter", "mode": oldAdapterMode]) }
+            await restore("batteryPowerMode") { _ = try await self.backend.request("/garden/power", payload: ["source": "battery", "mode": oldBatteryMode]) }
+            await restore("adapterPowerMode") { _ = try await self.backend.request("/garden/power", payload: ["source": "adapter", "mode": oldAdapterMode]) }
             throw AutomationError.command(failure + (rollbackErrors.isEmpty ? AppText.ActionCopy.previousHardwareSettingsRestored : AppText.ActionCopy.someSettingsNotRestored(rollbackErrors.joined(separator: "; "))))
         }
     }
 
     func enableLongevityProfile() async {
-        do { try await applyLongevityProfile(); message = AppText.ActionCopy.longevityProfileApplied; log("Longevity profile", message, success: true) }
-        catch { message = error.localizedDescription; log("Longevity profile", message, success: false) }
+        do { try await applyLongevityProfile(); message = AppText.ActionCopy.longevityProfileApplied; log(AppText.ActionCopy.longevityProfileHistoryTitle, message, success: true) }
+        catch { message = error.localizedDescription; log(AppText.ActionCopy.longevityProfileHistoryTitle, message, success: false) }
         await refresh()
     }
 }
