@@ -25,6 +25,7 @@ import AppKit
         rawCopySourceAudit()
         rawCopyBehaviourChecks()
         daemonTypedErrorChecks()
+        appIntentsLocalisationChecks()
         flowLayoutProperties()
         spokenDurationChecks()
         copyLanguageEnvironmentChecks()

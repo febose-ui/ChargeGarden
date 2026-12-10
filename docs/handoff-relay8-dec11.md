@@ -25,3 +25,15 @@ Evidence and verification:
 - Portuguese coverage: 49 new daemon-error copy keys translated; the harness checks every code has non-English Portuguese copy.
 - `scripts/build-app.sh`: exit 0; app built and signed at `build/ChargeGarden.app` with App Intents metadata extraction. The installed app was not touched.
 - `scripts/check-native.sh`: not run (opens windows), per the relay rules.
+
+### R8-2 — Localised App Intents metadata
+
+The Shortcuts surface is no longer English-only. `NativeApp/Resources/en.lproj` and `pt.lproj` now carry `Localizable.strings` for all 43 extracted intent/parameter/enum title and description keys, plus `AppShortcuts.strings` for both Siri trigger utterances. English is explicit rather than implicit; European Portuguese translates every entry. The bundle declares `CFBundleDevelopmentRegion=en` and `CFBundleLocalizations=[en,pt]`, and `scripts/build-app.sh` lints every table, copies both `.lproj` folders and validates the utterance tables with Apple's `appshortcutstringsprocessor` after metadata extraction.
+
+Important correction: Apple's processor treats `AppShortcuts.strings` as utterances only. Putting the two `shortTitle` values there produced “phrase is not used” warnings, so short titles stay in `Localizable.strings` with the other `LocalizedStringResource` metadata; the processor is clean only in that arrangement.
+
+Evidence and verification:
+
+- `scripts/check-headless.sh`: exit 0; **1,105,474 checks, 0 failures**, production compile passed. New `appIntentsLocalisationChecks` extract the metadata keys from `Intents.swift`, require exact key-set equality in both locales, require Portuguese output to differ from English, preserve `${applicationName}` in every trigger translation and pin exact Portuguese samples.
+- `scripts/build-app.sh`: exit 0; metadata extraction succeeded and `appshortcutstringsprocessor` returned `status: success` with no warnings for both `en.lproj/AppShortcuts.strings` and `pt.lproj/AppShortcuts.strings`. The signed bundle contains both `.lproj` directories.
+- `scripts/check-native.sh`: not run (opens windows), per the relay rules.
