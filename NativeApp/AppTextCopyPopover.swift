@@ -8,6 +8,7 @@ extension AppText.Popover {
     static var choose: String { CopyText.tr("Choose…") }
     static var startFromAStyle: String { CopyText.tr("Start from a style") }
     static var allAdded: String { CopyText.tr("All added") }
+    static var addsWidget: String { CopyText.tr("Adds this widget to the popover.") }
     static var rowsShown: String { CopyText.tr("Rows shown") }
     static var readInProgress: String { CopyText.tr("Read in progress") }
     static var latestRefreshFailed: String { CopyText.tr("Latest refresh failed") }

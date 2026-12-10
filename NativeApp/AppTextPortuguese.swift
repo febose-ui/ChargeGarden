@@ -39,6 +39,7 @@ enum PortugueseCopy {
         "Alerts for blocked actions, charging above the limit and reconnecting the cable during macOS calibration.": "Alertas de ações bloqueadas, carregamento acima do limite e reconexão do cabo durante a calibração do macOS.",
         "All ChargeGarden settings go back to their defaults. Your charge limit, schedules and task history are kept, and the helper's battery-care settings don't change. A copy of the current settings is saved next to them as state.json.before-reset.": "Todas as definições do ChargeGarden voltam aos valores predefinidos. O seu limite de carga, agendamentos e histórico de tarefas são mantidos, e as definições de manutenção da bateria do auxiliar não se alteram. Uma cópia das definições atuais é guardada ao lado das mesmas como state.json.before-reset.",
         "All added": "Todos adicionados",
+        "Adds this widget to the popover.": "Adiciona este widget ao popover.",
         "All values share the icon's menu bar item, which redraws the least.": "Todos os valores partilham o item da barra de menu do ícone, que é menos redesenhado.",
         "Allow": "Permitir",
         "Allow Charge Limits Below 80%": "Permitir limites de carga abaixo de 80%",

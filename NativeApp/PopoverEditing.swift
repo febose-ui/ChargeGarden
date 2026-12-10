@@ -39,6 +39,7 @@ struct PopoverAddSection: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .controlSize(.small)
+                .accessibilityHint(AppText.Popover.addsWidget)
             }
             if missing.isEmpty { Text(AppText.Popover.allAdded).dsFont(size: DS.Font.captionSize).foregroundStyle(.secondary) }
         }

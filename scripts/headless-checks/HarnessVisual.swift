@@ -297,6 +297,7 @@ func enhancementContrastChecks() {
     expect(AppText.ReferenceLayout.chargeControlModeText("legacy") == "controlo direto" && AppText.ReferenceLayout.chargeControlModeText("firmware") == "controlo por firmware" && AppText.ReferenceLayout.chargeControlModeText("unknown") == "não comunicado",
            "diagnostics: Portuguese hardware backend values are localised, never raw protocol identifiers")
     expect(AppText.ActionCopy.settingsFileInvalid == "Esse ficheiro não é um backup das definições do ChargeGarden.", "settings restore: an invalid file is explained in Portuguese")
+    expect(AppText.Popover.addsWidget == "Adiciona este widget ao popover.", "popover: the add-widget hint is Portuguese")
     expect(AppText.WidgetCalibration.progressValue(step: 2, count: 4, stage: "10%") == "Passo 2 de 4: 10%", "calibration: progress value in Portuguese")
     expect(AppText.FeatureDirectory.openFeature("Painel") == "Abrir Painel" && AppText.ReferenceLayout.useStyle("Minimalista") == "Utilizar Minimalista", "accessibility: repeated Open/Use buttons name their target in Portuguese")
     expect(AppText.SettingsViews.editTask("Carga da manhã") == "Editar Carga da manhã", "accessibility: the schedule Edit names the task in Portuguese")
@@ -331,6 +332,8 @@ func enhancementContrastChecks() {
     let chargeWidget = (try? String(contentsOf: directory.appendingPathComponent("WidgetCharge.swift"), encoding: .utf8)) ?? ""
     expect(chargeSettings.contains(".accessibilityLabel(AppText.ReferenceLayout.applySailingRange)") && chargeSettings.contains(".accessibilityLabel(AppText.ReferenceLayout.applyMaximumTemperature)") && chargeWidget.contains(".accessibilityLabel(AppText.WidgetCharge.applyChargeLimit)"),
            "accessibility: every generic Apply button has a specific label")
+    let popoverEditing = (try? String(contentsOf: directory.appendingPathComponent("PopoverEditing.swift"), encoding: .utf8)) ?? ""
+    expect(popoverEditing.contains(".accessibilityHint(AppText.Popover.addsWidget)"), "popover: every add chip explains that it adds a widget")
     let rendererURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("scripts/offscreen-render/Render.swift")
     let renderer = (try? String(contentsOf: rendererURL, encoding: .utf8)) ?? ""
     let modes = (try? NSRegularExpression(pattern: #"if only == \["([a-z0-9]+)"\]"#))?.matches(in: renderer, range: NSRange(renderer.startIndex..., in: renderer)).compactMap {
