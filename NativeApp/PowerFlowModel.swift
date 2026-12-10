@@ -94,7 +94,7 @@ struct PowerFlowModel: Equatable {
         case .lastKnown(let failed): return failed ? AppText.PowerFlow.lastKnownFailed : AppText.PowerFlow.lastKnown
         case .waiting(let kind, let failed):
             let waiting = kind == .wake ? AppText.PowerFlow.waitingAfterWake : AppText.PowerFlow.waitingAfterPowerChange
-            return failed ? waiting + " · failed" : waiting
+            return failed ? CopyText.format("{waiting} · failed", values: ["waiting": waiting]) : waiting
         }
     }
     var caption: String {

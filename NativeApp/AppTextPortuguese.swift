@@ -724,6 +724,7 @@ enum PortugueseCopy {
         "capacity unavailable": "capacidade indisponível",
         "last known": "último conhecido",
         "last known · failed": "último conhecido · falhou",
+        "{waiting} · failed": "{waiting} · falhou",
         "left": "restantes",
         "limit not enforced, charging helper not connected": "limite não aplicado, auxiliar de carregamento não ligado",
         "macOS Charge Limit and Optimized Charging Check": "Limite de carga do macOS e verificação de carga otimizada",
