@@ -593,6 +593,7 @@ struct SettingsSliderRow: View {
                     .accessibilityValue(valueText)
                 Text(valueText).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     .frame(width: 44, alignment: .trailing)
+                    .accessibilityHidden(true) // the slider already reports this value
             }
         }
         .disabled(disabled)

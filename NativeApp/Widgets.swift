@@ -130,11 +130,14 @@ struct WidgetDashboard: View {
                 } label: { Label("Add Widget", systemImage: "plus") }
                 .disabled(available.isEmpty)
                 .fixedSize()
+                .controlSize(.small)
                 if editing {
                     Button("Done") { toggleEditing() }
                         .buttonStyle(PillButtonStyle(color: model.accentColor, prominent: true))
+                        .controlSize(.small)
                 } else {
                     Button { toggleEditing() } label: { Label("Edit Layout", systemImage: "slider.horizontal.3") }
+                        .controlSize(.small)
                 }
             }
             HelperMissingBanner(model: model)
@@ -147,7 +150,7 @@ struct WidgetDashboard: View {
             }
             if shown.isEmpty {
                 CareCard(title: "Your dashboard is empty", symbol: "square.grid.2x2") {
-                    Text("Use Add Widget to choose what to show.").foregroundStyle(.secondary)
+                    EmptyState(symbol: "plus", message: "Use Add Widget to choose what to show.")
                 }
             }
             MasonryLayout(columns: 2, spacing: DS.Space.l) {
@@ -457,9 +460,9 @@ struct ChargeWidget: View {
 
     private var actions: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 6) { chargeActions }
+            HStack(spacing: DS.Space.s) { chargeActions }
                 .fixedSize(horizontal: true, vertical: false)
-            VStack(alignment: .leading, spacing: 6) { chargeActions }
+            VStack(alignment: .leading, spacing: DS.Space.s) { chargeActions }
         }
     }
 
@@ -672,6 +675,8 @@ struct TelemetryGraph: View {
     @ObservedObject var model: BatteryModel
     @ObservedObject var history: TelemetryHistory
     var kind: String
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.cardHue) private var cardHue
     /// Fixed end of the selected window. The view is recreated on each render, so the default is
     /// the render time; checks inject a fake-clock value so sampling, domain and headline all use
     /// the same instant instead of reading the wall clock at different moments.
@@ -1257,17 +1262,18 @@ struct TelemetryGraph: View {
                 .accessibilityElement(children: .combine)
             }
             if let detail = headlineDetailText(headline) { Text(detail).font(.caption).foregroundStyle(.secondary) }
-            if let empty = headlineEmptyText(headline) { Text(empty).font(.caption).foregroundStyle(.secondary) }
             let segments = Self.plotSegments(kind: kind, points: points, value: value)
             // The chart and its inspection row are one focus target. It stays in the hierarchy
             // whether or not inspection is active, so Escape or Done leaves focus on this chart
             // instead of dropping it when the bar is replaced by the Inspect button.
             // Same 13 pt spacing as CareCard's own stack, so the card's layout is unchanged.
             VStack(alignment: .leading, spacing: 13) {
-                if segments.isEmpty && !Self.breaksOnMissing(kind) {
-                    Text("No readings in this time range")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, minHeight: 65)
+                if segments.isEmpty {
+                    // One empty figure per card: the same wording that used to sit above an
+                    // empty plot now fills that space, and inspection of samples that did not
+                    // report the metric stays available below it.
+                    EmptyState(symbol: definition.symbol,
+                               message: headlineEmptyText(headline) ?? "No readings in this time range")
                 } else {
                     let band = kind == "levelGraph" ? model.activeSailingBand : nil
                     TelemetryChart(segments: segments, title: definition.title, color: Self.hue(kind), band: band,
@@ -1303,7 +1309,7 @@ struct TelemetryGraph: View {
             }
             if kind == "levelGraph" { Text(systemTimeEstimateText).font(.caption).foregroundStyle(.secondary) }
             if kind == "powerGraph" {
-                Picker("Estimate", selection: model.preference(\.remainingAverageMinutes)) { Text("Current").tag(0); Text("Average · 15 m").tag(15); Text("Average · 1 h").tag(60) }.pickerStyle(.menu).font(.caption)
+                Picker("Estimate", selection: model.preference(\.remainingAverageMinutes)) { Text("Current").tag(0); Text("Average · 15 m").tag(15); Text("Average · 1 h").tag(60) }.pickerStyle(.menu).font(.caption).controlSize(.small)
                 Text(runtimeEstimateText).font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -1312,11 +1318,18 @@ struct TelemetryGraph: View {
         .onChange(of: model.state.preferences.graphMinutes) { _, _ in endInspection() }
     }
     /// The opt-in affordance. It adds no marker or readout to the chart until the user asks.
+    /// Its ink comes from the card's own hue, so the link belongs to the metric instead of
+    /// carrying the app accent into every chart colour; the contrast helper keeps it at 4.5:1.
     private func inspectionAffordance(empty: Bool) -> some View {
-        Button { beginInspection(); chartFocused = true } label: {
+        let dark = colorScheme == .dark
+        let hue = cardHue ?? Self.hue(kind)
+        let ink = Contrast.ink(hue, on: Contrast.cardBackground(hue: cardHue, dark: dark), dark: dark).color
+        return Button { beginInspection(); chartFocused = true } label: {
             Label("Inspect samples", systemImage: "magnifyingglass").font(.caption)
+                .foregroundStyle(ink)
         }
         .buttonStyle(.borderless)
+        .tint(ink)
         .disabled(empty)
         .help(empty ? "No samples in this window" : "Shows the exact recorded sample and its timestamp.")
         .accessibilityHint("Shows the exact recorded sample. Use Previous sample and Next sample to step through history.")
@@ -1591,8 +1604,28 @@ struct TelemetryChart: View, Equatable {
             content
         }
     }
+    /// Axes read as one quiet grid: time gets a fainter upright rule per label, values a slightly
+    /// stronger one, and both labels share one small, even face. The counts are the same
+    /// `desiredCount: 3` the charts have always asked for; sampling and the visible window are
+    /// untouched.
     private func styled<Content: View>(_ content: Content) -> some View {
-        content.frame(height: 95).chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) }.chartYAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
+        content
+            .frame(height: 95)
+            .chartXAxis {
+                AxisMarks(values: .automatic(desiredCount: 3)) {
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
+                        .foregroundStyle(Color.primary.opacity(0.06))
+                    AxisTick().foregroundStyle(Color.primary.opacity(0.16))
+                    AxisValueLabel().font(.system(size: 10, weight: .medium))
+                }
+            }
+            .chartYAxis {
+                AxisMarks(values: .automatic(desiredCount: 3)) {
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
+                        .foregroundStyle(Color.primary.opacity(0.09))
+                    AxisValueLabel().font(.system(size: 10, weight: .medium))
+                }
+            }
     }
     var body: some View {
         if let domain { styled(pointerOverlay(chart.chartXScale(domain: domain))) } else { styled(pointerOverlay(chart)) }

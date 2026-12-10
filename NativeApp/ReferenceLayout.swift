@@ -640,7 +640,8 @@ struct SelectedMenuItemRow: View {
                     Button(action: toggleIcon) { metricLabel }
                         .buttonStyle(.plain)
                         .help(iconHidden ? "Show icon" : "Hide icon")
-                        .accessibilityLabel(iconHidden ? "Show icon for \(title)" : "Hide icon for \(title)")
+                        .accessibilityLabel(value.isEmpty ? title : "\(value), \(title)")
+                        .accessibilityHint(iconHidden ? "Show icon" : "Hide icon")
                 }
                 Spacer(minLength: DS.Space.s)
                 Button(action: remove) {
