@@ -309,6 +309,18 @@ final class ReadOnlyHelper: ChargingBackend {
             exit(0)
         }
 
+        // Every settings page at accessibility-5, light, Portuguese, for the large-type sweep.
+        if only == ["pagesa11y"] {
+            model.state.preferences.theme = "light"
+            for page in ["appearance", "schedule", "shortcuts", "help", "features", "magsafe", "popover", "general", "charge", "sleep", "energy", "menubar"] {
+                model.selectedTab = page
+                await write(ReferenceAppView(model: model).dynamicTypeSize(.accessibility5), size: CGSize(width: 1000, height: 1800), dark: false,
+                            to: out.appendingPathComponent("\(page)-a11y.png"))
+            }
+            print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
+            exit(0)
+        }
+
         // Menu-bar settings page at default and accessibility-1 type, for row/chip layout review.
         if only == ["menubarpage"] {
             for theme in ["light", "dark"] {
