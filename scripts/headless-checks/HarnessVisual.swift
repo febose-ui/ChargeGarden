@@ -353,6 +353,8 @@ func enhancementContrastChecks() {
            "accessibility: the schedule editor form and footer scale with large text")
     let styles = (try? String(contentsOf: directory.appendingPathComponent("ControlStyles.swift"), encoding: .utf8)) ?? ""
     expect(styles.contains("configuration.label\n                .dsFont(size: DS.Font.pageSubtitleSize)"), "accessibility: every settings switch label scales with large text")
+    let layout = (try? String(contentsOf: directory.appendingPathComponent("ReferenceLayout.swift"), encoding: .utf8)) ?? ""
+    expect(layout.contains("settingsPage(tab).dsFont(size: DS.Font.pageSubtitleSize)"), "accessibility: settings pages scale their native control labels")
     let rendererURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("scripts/offscreen-render/Render.swift")
     let renderer = (try? String(contentsOf: rendererURL, encoding: .utf8)) ?? ""
     let modes = (try? NSRegularExpression(pattern: #"if only == \["([a-z0-9]+)"\]"#))?.matches(in: renderer, range: NSRange(renderer.startIndex..., in: renderer)).compactMap {

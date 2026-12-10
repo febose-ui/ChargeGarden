@@ -170,7 +170,7 @@ struct ReferenceAppView: View {
             if tab == "dashboard" {
                 WidgetDashboard(model: model)
             } else {
-                settingsPage(tab).toggleStyle(SettingsSwitchStyle()).buttonStyle(PillButtonStyle())
+                settingsPage(tab).dsFont(size: DS.Font.pageSubtitleSize).toggleStyle(SettingsSwitchStyle()).buttonStyle(PillButtonStyle())
             }
         }
     }
