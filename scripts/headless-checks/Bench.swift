@@ -94,14 +94,6 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
             measure("WidgetDefinition lookup (TelemetryGraph.definition), \(language)", iterations: 5_000) { _ = WidgetDefinition.all.first { $0.id == "healthGraph" } }
         }
         CopyText.setPreference("system")
-        let menuValues: [(key: String, value: String)] = [("percentage", "72%"), ("power", "+12.5 W"), ("temperature", "29.7 °C")]
-        measure("MenuBarLayout textKey, three live values", iterations: 200_000) {
-            _ = MenuBarLayout.textKey(colorKey: "dark|plain", menuSpacing: 5, hiddenIcons: ["power"], values: menuValues)
-        }
-        measure("MenuBarLayout attributedTitle, three live values", iterations: 50_000) {
-            _ = MenuBarLayout.attributedTitle(values: menuValues, menuSpacing: 5, hiddenIcons: ["power"], color: .labelColor, tintKey: "bench")
-        }
-
         let realisticWindow = realistic[...]
         let alternatingWindow = alternating[...]
         let gappyWindow = gappy[...]
@@ -171,6 +163,25 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
         let model = BatteryModel(store: StateStore(url: stateURL), startPolling: false, dailyStats: DailyStatsStore(url: statsURL))
         model.state.preferences.graphMinutes = 1440
         let graph = TelemetryGraph(model: model, history: history, kind: "healthGraph", endTime: base.addingTimeInterval(86_400))
+        let menuValues: [(key: String, value: String)] = [("percentage", "72%"), ("power", "+12.5 W"), ("temperature", "29.7 °C")]
+        measure("MenuBarLayout textKey, three live values", iterations: 200_000) {
+            _ = MenuBarLayout.textKey(colorKey: "dark|plain", menuSpacing: 5, hiddenIcons: ["power"], values: menuValues)
+        }
+        measure("MenuBarLayout attributedTitle, three live values", iterations: 50_000) {
+            _ = MenuBarLayout.attributedTitle(values: menuValues, menuSpacing: 5, hiddenIcons: ["power"], color: .labelColor, tintKey: "bench")
+        }
+        var menuReading = BatterySnapshot()
+        menuReading.available = true; menuReading.percent = 72; menuReading.plugged = true; menuReading.sourceKnown = true
+        menuReading.charging = false; menuReading.chargingKnown = true; menuReading.watts = 12.5; menuReading.temperature = 29.7
+        menuReading.design = 5_103; menuReading.rawMaximumCapacity = 4_797; menuReading.cycles = 1_204; menuReading.cycleCountAvailable = true
+        model.battery = menuReading
+        measure("MenuBarReadoutText, one refresh (title + tooltip)", iterations: 20_000) {
+            _ = MenuBarReadoutText(model: model, battery: menuReading, now: base)
+        }
+        measure("StatusIcon cached image", iterations: 50_000) {
+            _ = StatusIcon.image(base: "leaf.fill", badge: nil, description: "Charging")
+        }
+
         history.points = alternating
         measure("points(in:), 8640 alternating (window)", iterations: 20) {
             _ = graph.points(in: TelemetryGraphWindow(points: alternatingWindow, gapStarts: []))
