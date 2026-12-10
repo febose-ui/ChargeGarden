@@ -1,12 +1,13 @@
 # Claims
 | Agent | Files | Since |
 |---|---|---|
-| relay4 continuation 2 (T3 thread, this worktree only) | NativeApp/*.swift, scripts/headless-checks/*, docs/** — continuing remaining relay4 backlog on branch relay4/chargegarden-dec09 | 2026-12-09 13:45 |
 | relay5 (T3 thread, worktree relay5-chargegarden-dec-4fe6e86e032a5354, branch relay5/chargegarden-dec10) | NativeApp/*.swift, scripts/headless-checks/*, scripts/offscreen-render/*, docs/handoff-relay5-dec10.md, docs/snapshots/relay5/** | 2026-12-10 00:26 |
 
 - relay4 note (2026-12-09 08:39): the previous relay1b and relay3 claim rows were stale session leftovers; relay3 is completed and pushed per its handoff, so relay4 is taking over the board for this worktree only.
 
 # Handoff log
+
+- relay4 continuation 2 (2026-12-10 01:20): relay4 complete — A12 (Portuguese feature-name embeddings + ratchet) and A13/A14 (dual-language docs rendering, refreshed baselines, union rebase) are absorbed in the composed line via relay5's merge protocol; nothing unique remains unpushed. Final verification on the union tip (e73f28a): headless 1,105,049/0. Claim released; relay5 owns the continuation. `scripts/check-native.sh` never run (opens windows; owner step).
 
 - relay4 continuation (2026-12-09 10:55): expanded item 4/5 after the first handoff. Dynamic policy, helper status, power-source/readout freshness, battery specification, metric, chart-unit and time-estimate copy now uses CopyText/DisplayFormat; Portuguese table has 822 keys; helper connection messages are semantic rather than English-string comparisons. Headless 1,103,685/0 plus production typecheck passed after the final edit. Portuguese/pseudo render sets refreshed before the last one-line health-overview condition fix; helper writes 0. App rebuild attempt timed out, so build/ChargeGarden.app is stale.
 - relay4 (2026-12-09 10:15): relay4 stopped after the handoff in `docs/handoff-relay4-dec09.md`; active claim removed. Delivered Portuguese/localisation infrastructure and renders, settings search, 30/90/365-day health windows, backend API/test splits, fuzz/benchmarks and unchanged-garden-write skipping, plus the Portuguese website/social card. Verified headless 1,103,685/0, backend 176/0 with fuzz, npm 14+4+8, app build, benchmark gate, and 119 relay4 render images with 0 helper writes. `scripts/check-native.sh` intentionally not run because it opens windows.
