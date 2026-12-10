@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 /// Whole-app raw-copy audit (relay5 R5-1). `userFacingStringSourceAudit` only reads view files,
 /// and the localisation contract only sees strings that already go through `CopyText`. Copy built
@@ -223,4 +224,52 @@ func flowLayoutProperties() {
     expect(sample.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(CopyText.locale)) != sample.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Locale(identifier: "en_US"))),
            "copy locale environment: pt_PT and en_US date-picker formats differ, so the injection is observable")
     CopyText.setPreference("system")
+}
+
+/// R5-5: the root tint reaches text contrast everywhere it can be drawn, keeps its hue, and no
+/// semantic font hides inside a conditional where A8's `.font(.style)` ratchet cannot see it.
+@MainActor func accentTintAndFontChecks() {
+    let accents: [(String, Color)] = [("green", Color(red: 0.54, green: 0.85, blue: 0.61)), ("blue", .cyan), ("orange", .orange), ("purple", .purple)]
+    for (name, accent) in accents {
+        for dark in [false, true] {
+            let tint = Contrast.accentTint(accent, dark: dark)
+            let surfaces = [Contrast.card(dark: dark), Contrast.window(dark: dark)] + Hue.all.map { Contrast.cardBackground(hue: $0, dark: dark) }
+            let worst = surfaces.map { Contrast.ratio(tint, $0) }.min() ?? 0
+            expect(worst >= Contrast.text, "accent tint: \(name) \(dark ? "dark" : "light") reaches 4.5:1 on every surface (worst \(String(format: "%.2f", worst)))")
+            let raw = Contrast.RGB(accent)
+            let moved = abs(tint.r - raw.r) + abs(tint.g - raw.g) + abs(tint.b - raw.b)
+            expect(tint != .black && tint != .white && !(tint.r == tint.g && tint.g == tint.b), "accent tint: \(name) \(dark ? "dark" : "light") keeps a hue")
+            let rawWorst = surfaces.map { Contrast.ratio(raw, $0) }.min() ?? 0
+            if rawWorst >= Contrast.text { expect(moved < 0.0001, "accent tint: an accent readable on every surface is left unchanged (\(name))") }
+            expect(moved < 1.2, "accent tint: \(name) \(dark ? "dark" : "light") moves no further than needed (Δ \(String(format: "%.2f", moved)))")
+        }
+    }
+    print("Accent tint (worst surface, raw → tint): " + accents.flatMap { name, accent in [false, true].map { dark -> String in
+        let surfaces = [Contrast.card(dark: dark), Contrast.window(dark: dark)] + Hue.all.map { Contrast.cardBackground(hue: $0, dark: dark) }
+        let raw = surfaces.map { Contrast.ratio(Contrast.RGB(accent), $0) }.min() ?? 0
+        let tinted = surfaces.map { Contrast.ratio(Contrast.accentTint(accent, dark: dark), $0) }.min() ?? 0
+        return "\(name) \(dark ? "dark" : "light") \(String(format: "%.2f", raw))→\(String(format: "%.2f", tinted))"
+    } }.joined(separator: "; "))
+    let rawGreen = Contrast.ratio(Contrast.RGB(Color(red: 0.54, green: 0.85, blue: 0.61)), Contrast.card(dark: false))
+    expect(rawGreen < 2, "accent tint: the default green is unreadable raw on a light card (\(String(format: "%.2f", rawGreen))) — the reason this exists")
+
+    let appDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("NativeApp")
+    let names = ((try? FileManager.default.contentsOfDirectory(atPath: appDirectory.path)) ?? []).filter { $0.hasSuffix(".swift") && !$0.hasPrefix("Checks") && !$0.hasPrefix("ParityChecks") }
+    var conditional: [String] = []
+    var rootTints: [String] = []
+    for name in names {
+        let text = (try? String(contentsOf: appDirectory.appendingPathComponent(name), encoding: .utf8)) ?? ""
+        for (index, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            let source = String(line)
+            // The charge ring's centre text is proportional to its fixed circle by design (A8
+            // review) and is duplicated in accessible text; everything else must scale.
+            if name != "EnhancementsChargeRing.swift",
+               source.range(of: #"\.font\([^)]*[?:]\s*\.(largeTitle|title2|title3|title|headline|body|callout|subheadline|footnote|caption2|caption)\b"#, options: .regularExpression) != nil {
+                conditional.append("\(name):\(index + 1)")
+            }
+            if source.contains(".tint(model.accentColor)") || source.contains(".tint(accent)") { rootTints.append("\(name):\(index + 1)") }
+        }
+    }
+    expect(conditional.isEmpty, "font ratchet: no semantic font inside a conditional .font(…) — \(conditional)")
+    expect(rootTints.isEmpty, "accent tint: roots use readableAccentTint, not the raw accent — \(rootTints)")
 }

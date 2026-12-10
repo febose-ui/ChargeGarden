@@ -86,9 +86,9 @@ struct MenuBarSettings: View {
                  : AppText.ReferenceLayout.allValuesShareTheIconSMenu).dsFont(style: .caption).foregroundStyle(.secondary)
             Slider(value: model.preference(\.menuSpacing), in: 0...20, step: 1) { Text(AppText.ReferenceLayout.menuBarItemSpacing).padding(.trailing, DS.Inset.chipHorizontal) }
                 .disabled(model.state.preferences.separateMenuItems)
-            Text(model.state.preferences.separateMenuItems ? AppText.ReferenceLayout.macOSSpacesSeparateItems : AppText.ReferenceLayout.menuSpacingGap(points: Int(model.state.preferences.menuSpacing))).dsFont(style: .caption)
+            Text(model.state.preferences.separateMenuItems ? AppText.ReferenceLayout.macOSSpacesSeparateItems : AppText.ReferenceLayout.menuSpacingGap(points: Int(model.state.preferences.menuSpacing))).dsFont(style: .caption).foregroundStyle(.secondary)
             Slider(value: model.preference(\.updateInterval), in: 2...20, step: 1) { Text(AppText.ReferenceLayout.menuBarUpdateInterval).padding(.trailing, DS.Inset.chipHorizontal) }
-            Text(AppText.ReferenceLayout.menuUpdateInterval(seconds: Int(model.state.preferences.updateInterval))).dsFont(style: .caption)
+            Text(AppText.ReferenceLayout.menuUpdateInterval(seconds: Int(model.state.preferences.updateInterval))).dsFont(style: .caption).foregroundStyle(.secondary)
             Picker(AppText.ReferenceLayout.menuBarRightClick, selection: model.preference(\.rightClickAction)) {
                 Text(AppText.ReferenceLayout.doNothing).tag("none"); Text(AppText.ReferenceLayout.startStopCharging).tag("toggleCharging")
                 if model.lowPowerSupported { Text(AppText.ReferenceLayout.turnLowPowerModeOnOff).tag("toggleLowPower") }

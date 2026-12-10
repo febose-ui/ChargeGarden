@@ -90,7 +90,7 @@ struct ReferenceAppView: View {
         }
         .background(ThemedBackdrop())
         .preferredColorScheme(model.state.preferences.theme == "system" ? nil : model.state.preferences.theme == "light" ? .light : .dark)
-        .tint(model.accentColor)
+        .readableAccentTint(model.accentColor)
         .environment(\.cardAccent, model.accentColor)
         .copyLanguageEnvironment()
     }

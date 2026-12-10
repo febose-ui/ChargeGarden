@@ -85,7 +85,7 @@ import AppKit
             content
                 .background(DS.windowBackground(dark: theme == "dark"))
                 .preferredColorScheme(theme == "light" ? .light : .dark)
-                .tint(accent)
+                .readableAccentTint(accent)
                 .environment(\.cardAccent, accent)
                 .copyLanguageEnvironment()
         }

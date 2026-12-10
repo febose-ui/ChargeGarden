@@ -236,7 +236,7 @@ struct PopoverView: View {
         }
         .background(ThemedBackdrop())
         .preferredColorScheme(model.state.preferences.theme == "system" ? nil : model.state.preferences.theme == "light" ? .light : .dark)
-        .tint(model.accentColor)
+        .readableAccentTint(model.accentColor)
         .environment(\.cardAccent, model.accentColor)
     }
     func showMain() { DashboardWindowController.shared.show(model: model) }

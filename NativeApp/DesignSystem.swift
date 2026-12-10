@@ -444,6 +444,18 @@ enum Contrast {
     static func ink(_ color: Color, on background: RGB, dark: Bool) -> RGB {
         readable(dark ? RGB(color) : RGB(Hue.deep(color)), on: background, minimum: text, dark: dark)
     }
+    /// The accent as the SwiftUI tint for system controls, links and borderless buttons (relay5
+    /// R5-5). The default green measured 1.68:1 on a light card, so "Inspect samples", chart
+    /// inspection arrows and remove buttons were nearly invisible. The hue is kept and moved only
+    /// as far as needed for text contrast on the plain card, the window and every tinted card.
+    static func accentTint(_ accent: Color, dark: Bool) -> RGB {
+        var ink = readable(RGB(accent), on: card(dark: dark), minimum: text, dark: dark)
+        let surfaces = [window(dark: dark)] + Hue.all.map { cardBackground(hue: $0, dark: dark) }
+        for surface in surfaces where ratio(ink, surface) < text {
+            ink = readable(ink, on: surface, minimum: text, dark: dark)
+        }
+        return ink
+    }
     /// Secondary text (small-caps labels, tile details) that still reaches 4.5:1.
     static func muted(on background: RGB, dark: Bool) -> RGB {
         readable(RGB(white: dark ? 0.66 : 0.42), on: background, minimum: text, dark: dark)
@@ -453,4 +465,16 @@ enum Contrast {
 
     static let pillAlpha = (dark: 0.20, light: 0.14)
     static let tileAlpha = (dark: 0.17, light: 0.105)
+}
+
+/// Root tint through `Contrast.accentTint`, resolved for the colour scheme actually in effect.
+private struct ReadableAccentTint: ViewModifier {
+    let accent: Color
+    @Environment(\.colorScheme) private var colorScheme
+    func body(content: Content) -> some View {
+        content.tint(Contrast.accentTint(accent, dark: colorScheme == .dark).color)
+    }
+}
+extension View {
+    func readableAccentTint(_ accent: Color) -> some View { modifier(ReadableAccentTint(accent: accent)) }
 }
