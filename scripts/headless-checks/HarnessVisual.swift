@@ -272,6 +272,11 @@ func enhancementContrastChecks() {
            "health gauge: the arc uses the contrast-checked grade colour")
     expect(gauge.contains("dash: [2, 6]"),
            "health gauge: the no-reading placeholder is a dashed ring, not a solid donut")
+    // Large-type dashboard stats: five tiles squeeze the details into ellipses; two columns fit.
+    expect(DashboardStats.columnCount(for: .large) == 5 && DashboardStats.columnCount(for: .xxxLarge) == 5,
+           "dashboard stats: normal text sizes keep the five-tile row")
+    expect(DashboardStats.columnCount(for: .accessibility1) == 2 && DashboardStats.columnCount(for: .accessibility5) == 2,
+           "dashboard stats: accessibility sizes use two roomy columns")
 }
 
 func chartAccessibilitySummaryChecks() {

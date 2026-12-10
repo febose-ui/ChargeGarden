@@ -45,6 +45,7 @@ struct HeroSectionLabel: View {
 
 struct DashboardStats: View {
     @ObservedObject var model: BatteryModel
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     var body: some View {
         let battery = model.battery
         let sailing = model.activeSailingBand.map { Int($0.lowerBound) }
@@ -57,7 +58,7 @@ struct DashboardStats: View {
         let mac = model.metric("system")
         let adapter = model.metric("adapterPower")
         let heat = model.care?.heatEnabled == true ? AppText.WidgetCharge.heatLimit(model.temperatureText(model.care?.maxTemperature)) : nil
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 110), spacing: DS.Space.s), count: 5), spacing: DS.Space.s) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 110), spacing: DS.Space.s), count: Self.columnCount(for: dynamicTypeSize)), spacing: DS.Space.s) {
             StatTile(label: AppText.WidgetCharge.limit, value: DisplayFormat.percent(Double(model.currentLimit)),
                      detail: model.limitEnforcement == .notEnforced ? AppText.WidgetCharge.notEnforced : sailing.map { AppText.WidgetCharge.sailsFrom($0) } ?? AppText.WidgetCharge.chargingStopsHere,
                      symbol: "battery.75percent", color: Hue.charge)
@@ -67,6 +68,10 @@ struct DashboardStats: View {
             StatTile(label: AppText.WidgetCharge.macPower, value: mac, detail: adapter == "—" ? nil : AppText.WidgetCharge.adapterDetail(adapter), symbol: "bolt.fill", color: Hue.power)
         }
     }
+
+    /// Five tiles fit one calm row at normal type sizes. At accessibility sizes the same row
+    /// squeezes every detail into "No time esti…"; two roomy columns keep the full sentence.
+    static func columnCount(for size: DynamicTypeSize) -> Int { size.isAccessibilitySize ? 2 : 5 }
 }
 
 extension BatteryModel {

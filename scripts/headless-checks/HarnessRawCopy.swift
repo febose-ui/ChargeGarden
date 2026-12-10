@@ -171,6 +171,8 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
             expect(StatTile.spokenValue(value: "2,0 h", detail: nil) == "2,0 horas", "raw copy: Portuguese stat tile speaks hours in Portuguese — \(StatTile.spokenValue(value: "2,0 h", detail: nil))")
             let report = DiagnosticsReport.make(osVersion: "macOS 15", percent: 77, temperature: "29,7 °C", details: "x", homeDirectory: "/Users/ops")
             expect(report.contains("Bateria: 77% · 29,7 °C") && !report.contains("Battery:"), "raw copy: Portuguese diagnostics header — \(report.prefix(60))")
+            let insufficient = InsightsPage.healthWindowDetail(measuredDays: 0, confidence: AppText.Insights.notEnoughData, hasDelta: false)
+            expect(insufficient == "0 dias medidos" && !insufficient.contains(AppText.Insights.notEnoughData), "raw copy: Portuguese health window does not repeat the empty-state phrase — \(insufficient)")
         } else {
             expect(empty?.message == "No readings in this time range" && empty?.hint == "Telemetry appears after ChargeGarden records samples.", "raw copy: English chart empty state unchanged")
             expect(missing?.message == "No Battery Health measurements in this time range", "raw copy: English unavailable state unchanged — \(String(describing: missing))")
@@ -188,6 +190,7 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
             expect(StatTile.spokenValue(value: "2.0 h", detail: nil) == "2.0 hours", "raw copy: English stat tile spoken hours unchanged — \(StatTile.spokenValue(value: "2.0 h", detail: nil))")
             let report = DiagnosticsReport.make(osVersion: "macOS 15", percent: 77, temperature: "29.7 °C", details: "x", homeDirectory: "/Users/ops")
             expect(report.contains("Battery: 77% · 29.7 °C"), "raw copy: English diagnostics header unchanged — \(report.prefix(60))")
+            expect(InsightsPage.healthWindowDetail(measuredDays: 0, confidence: AppText.Insights.notEnoughData, hasDelta: false) == "0 measured days", "raw copy: English health window detail unchanged")
         }
     }
 }

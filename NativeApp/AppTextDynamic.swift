@@ -117,6 +117,9 @@ extension AppText.Insights {
     static func measuredDaysConfidence(_ measured: Int, confidence: String) -> String {
         CopyText.format("{measured} measured days · {confidence}", values: ["measured": DisplayFormat.decimal(Double(measured), digits: 0), "confidence": confidence])
     }
+    static func measuredDays(_ measured: Int) -> String {
+        CopyText.format("{measured} measured days", values: ["measured": DisplayFormat.decimal(Double(measured), digits: 0)])
+    }
     static func atOrAboveLimit(_ limit: Double) -> String {
         CopyText.format("At or above {limit}", values: ["limit": DisplayFormat.percent(limit.rounded())])
     }

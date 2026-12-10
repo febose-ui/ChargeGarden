@@ -785,6 +785,7 @@ enum PortugueseCopy {
         "{days} days": "{days} dias",
         "{mAh} mAh · {percent}%": "{mAh} mAh · {percent}%",
         "{measured} measured days · {confidence}": "{measured} dias medidos · {confidence}",
+        "{measured} measured days": "{measured} dias medidos",
         "Search settings": "Procurar definições",
         "Shows the setting on its page.": "Mostra a definição na sua página.",
         "No matching settings": "Nenhuma definição encontrada",

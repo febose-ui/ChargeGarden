@@ -727,6 +727,9 @@ final class ReadOnlyHelper: ChargingBackend {
             exit(0)
         }
 
+        // Focused page evidence in a chosen copy language: docs/states/narrow set their own
+        // language, but a single-page render otherwise follows the system language (relay7 R7-4).
+        if let language = ProcessInfo.processInfo.environment["RENDER_LANG"] { CopyText.setPreference(language) }
         for theme in ["light", "dark"] {
             model.state.preferences.theme = theme
             let dark = theme == "dark"

@@ -162,6 +162,12 @@ struct InsightsPage: View {
         }
     }
 
+    /// The second line of a health-window tile. With no delta there is no confidence to add, and
+    /// appending "Not enough data" again would print it twice; show the measured-day count alone.
+    static func healthWindowDetail(measuredDays: Int, confidence: String, hasDelta: Bool) -> String {
+        hasDelta ? AppText.Insights.measuredDaysConfidence(measuredDays, confidence: confidence) : AppText.Insights.measuredDays(measuredDays)
+    }
+
     @ViewBuilder
     private func healthWindowTile(_ entries: [DailyStat], window: Int) -> some View {
         let trend = InsightsMath.healthWindowTrend(entries, windowDays: window, now: model.now())
@@ -169,10 +175,12 @@ struct InsightsPage: View {
             Text(AppText.Insights.daysWindow(window)).dsFont(style: .caption, weight: .semibold).foregroundStyle(.secondary)
             if let delta = trend.deltaMilliampHours, let percent = trend.deltaPercentOfDesign {
                 Text(AppText.Insights.capacityWindowDelta(mAh: delta, percent: percent)).font(DS.Font.popoverValue)
-                Text(AppText.Insights.measuredDaysConfidence(trend.measuredDays, confidence: confidenceCopy(trend.confidence))).dsFont(style: .caption2).foregroundStyle(.secondary)
+                Text(Self.healthWindowDetail(measuredDays: trend.measuredDays, confidence: confidenceCopy(trend.confidence), hasDelta: true)).dsFont(style: .caption2).foregroundStyle(.secondary)
             } else {
                 Text(AppText.Insights.notEnoughData).dsFont(style: .caption).foregroundStyle(.secondary)
-                Text(AppText.Insights.measuredDaysConfidence(trend.measuredDays, confidence: confidenceCopy(trend.confidence))).dsFont(style: .caption2).foregroundStyle(.secondary)
+                // Not the combined "N measured days · confidence" line: with insufficient data
+                // that repeats "Not enough data" immediately under itself (relay7 R7-4).
+                Text(Self.healthWindowDetail(measuredDays: trend.measuredDays, confidence: confidenceCopy(trend.confidence), hasDelta: false)).dsFont(style: .caption2).foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
