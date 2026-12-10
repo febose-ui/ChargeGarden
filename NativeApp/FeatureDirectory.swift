@@ -25,7 +25,7 @@ struct FeatureDirectory: View {
         ("Appearance and Dashboard Layout", "Change the theme, accent, Dock icon, or dashboard spacing.", "appearance", "none"),
         ("Diagnostics and Helper Logging", "Export a debug report or enable detailed charging decision logs.", "help", "none"),
         ("Onboarding, Quick Setup Survey and Reset Settings", "Guided setup with recommended settings, or reset everything to defaults.", "general", "none"),
-        ("macOS Charge Limit and Optimized Charging Check", "Detects when macOS's own limit stops ChargeGarden charging higher.", "charge", "none"),
+        ("macOS Charge Limit and Optimized Charging Check", "Detects when macOS's own charging policy can conflict with ChargeGarden control.", "charge", "none"),
         ("Notifications", "Alerts for blocked actions, charging above the limit and reconnecting the cable during macOS calibration.", "general", "none"),
         ("Popover Styles", "Minimalist, Health Focused and Power User popover layouts.", "popover", "none"),
         ("Keyboard Shortcuts", "Command shortcuts for pages, Settings, Refresh and Quit.", "help", "none")

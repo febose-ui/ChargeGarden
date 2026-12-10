@@ -477,7 +477,7 @@ struct OnboardingView: View {
     private var macSettingsStep: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
             OnboardingStepHeader(symbol: "apple.logo", title: "macOS charging settings", color: model.accentColor)
-            Text("macOS has its own Charge Limit and Optimized Battery Charging. While either is holding the battery, ChargeGarden can't charge past it. For ChargeGarden to have full control, set macOS's Charge Limit to 100% and turn off Optimized Battery Charging.")
+            Text("macOS has its own Charge Limit and Optimized Battery Charging. When one is active, the two controllers can conflict: macOS may hold charging back while ChargeGarden's helper can still override that hold. For predictable control, set macOS's Charge Limit to 100% and turn off Optimized Battery Charging.")
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: DS.Space.s) {
