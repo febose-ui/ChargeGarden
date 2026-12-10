@@ -405,6 +405,24 @@ final class ReadOnlyHelper: ChargingBackend {
             exit(0)
         }
 
+        // Menu-bar item catalog with some metrics selected (relay5 R5-2): selection must be
+        // visible, and long Portuguese metric names must not truncate, at default and large type.
+        if only == ["menucatalog"] {
+            model.state.preferences.menuItems = ["percentage", "health", "temperature", "remaining", "adapterPower", "heat"]
+            for theme in ["light", "dark"] {
+                model.state.preferences.theme = theme
+                for (suffix, size) in [("", DynamicTypeSize.large), ("-a11y1", DynamicTypeSize.accessibility1)] {
+                    await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                        ScrollView { VStack(alignment: .leading, spacing: 16) { MenuBarSettings(model: model) }.padding(18) }
+                            .toggleStyle(SettingsSwitchStyle()).buttonStyle(PillButtonStyle())
+                    }.dynamicTypeSize(size), size: CGSize(width: 760, height: size == .large ? 1_150 : 1_700), dark: theme == "dark",
+                                to: out.appendingPathComponent("\(theme)-menucatalog\(suffix).png"))
+                }
+            }
+            print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
+            exit(0)
+        }
+
         // Focused before/after evidence for the popover and charge-control state pass. Five
         // independent models are required: rendering one contact sheet would otherwise show the
         // same mutated model in every row. No helper write is possible through ReadOnlyHelper.

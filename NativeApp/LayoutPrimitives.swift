@@ -243,3 +243,56 @@ struct CollectingProgress: View {
         .accessibilityValue(AppText.LayoutPrimitives.daysCollected(shown: counts.shown, total: counts.total))
     }
 }
+
+/// Chips laid out left to right at their own ideal width, wrapping to a new line when the next
+/// one would not fit (relay5 R5-2). A fixed-column grid gives every chip the same width, so a long
+/// translated name ("Tempo até à carga completa / restante") truncates while short ones waste
+/// space; here a chip only ever gets less than its ideal width when it is wider than the whole
+/// line, and then it wraps rather than truncating. Subview order is reading order for VoiceOver.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = DS.Space.s
+    var lineSpacing: CGFloat = DS.Space.s
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width.flatMap { $0.isFinite ? max(0, $0) : nil } ?? .greatestFiniteMagnitude
+        let result = Self.frames(sizes: sizes(subviews, maxWidth: width), maxWidth: width, spacing: spacing, lineSpacing: lineSpacing)
+        let used = result.frames.map(\.maxX).max() ?? 0
+        return CGSize(width: width == .greatestFiniteMagnitude ? used : width, height: result.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let result = Self.frames(sizes: sizes(subviews, maxWidth: bounds.width), maxWidth: bounds.width, spacing: spacing, lineSpacing: lineSpacing)
+        for (index, frame) in result.frames.enumerated() {
+            subviews[index].place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), anchor: .topLeading,
+                                  proposal: ProposedViewSize(width: frame.width, height: frame.height))
+        }
+    }
+
+    /// Ideal size, but never wider than the line: an over-long chip is asked for its height at
+    /// the line width so its text wraps instead of being cut off.
+    private func sizes(_ subviews: Subviews, maxWidth: CGFloat) -> [CGSize] {
+        subviews.map { subview in
+            let ideal = subview.sizeThatFits(.unspecified)
+            guard ideal.width > maxWidth else { return ideal }
+            return CGSize(width: maxWidth, height: subview.sizeThatFits(ProposedViewSize(width: maxWidth, height: nil)).height)
+        }
+    }
+
+    /// Pure placement, shared with the harness: greedy left-to-right lines, each item at its
+    /// given size (clamped to the line width), lines as tall as their tallest item.
+    static func frames(sizes: [CGSize], maxWidth: CGFloat, spacing: CGFloat, lineSpacing: CGFloat) -> (frames: [CGRect], height: CGFloat) {
+        var frames: [CGRect] = []
+        var x: CGFloat = 0, y: CGFloat = 0, lineHeight: CGFloat = 0
+        for size in sizes {
+            let width = min(size.width, maxWidth)
+            if x > 0, x + width > maxWidth {
+                y += lineHeight + lineSpacing
+                x = 0; lineHeight = 0
+            }
+            frames.append(CGRect(x: x, y: y, width: width, height: size.height))
+            x += width + spacing
+            lineHeight = max(lineHeight, size.height)
+        }
+        return (frames, frames.isEmpty ? 0 : y + lineHeight)
+    }
+}

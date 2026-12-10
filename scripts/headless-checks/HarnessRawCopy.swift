@@ -151,3 +151,27 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
         }
     }
 }
+
+/// FlowLayout placement (R5-2): chips keep their ideal width, wrap only when the next one would
+/// overflow, never overlap, keep reading order, and an over-long chip is clamped to the line.
+func flowLayoutProperties() {
+    let sizes = [CGSize(width: 120, height: 24), CGSize(width: 200, height: 24), CGSize(width: 90, height: 30), CGSize(width: 260, height: 24)]
+    let result = FlowLayout.frames(sizes: sizes, maxWidth: 440, spacing: 8, lineSpacing: 8)
+    expect(result.frames.map(\.width) == [120, 200, 90, 260], "flow layout: chips keep their ideal width (no truncation)")
+    expect(result.frames.map(\.minY) == [0, 0, 0, 38], "flow layout: wraps only when the next chip would overflow — \(result.frames.map(\.minY))")
+    expect(result.height == 62, "flow layout: line height is the tallest chip, plus line spacing — \(result.height)")
+    let clamped = FlowLayout.frames(sizes: [CGSize(width: 900, height: 40)], maxWidth: 300, spacing: 8, lineSpacing: 8)
+    expect(clamped.frames.first?.width == 300 && clamped.frames.first?.minX == 0, "flow layout: an over-long chip is clamped to the line width")
+    expect(FlowLayout.frames(sizes: [], maxWidth: 300, spacing: 8, lineSpacing: 8).height == 0, "flow layout: no chips, no height")
+    // Randomised: no overlaps, nothing past the line, order preserved (left-to-right, top-to-bottom).
+    var rng = SystemRandomNumberGenerator()
+    for _ in 0..<500 {
+        let width = CGFloat(Int.random(in: 120...800, using: &rng))
+        let items = (0..<Int.random(in: 0...20, using: &rng)).map { _ in CGSize(width: CGFloat(Int.random(in: 20...900, using: &rng)), height: CGFloat(Int.random(in: 18...60, using: &rng))) }
+        let placed = FlowLayout.frames(sizes: items, maxWidth: width, spacing: 6, lineSpacing: 6).frames
+        var ok = placed.allSatisfy { $0.minX >= 0 && $0.maxX <= width + 0.001 }
+        for i in placed.indices { for j in placed.indices where j > i { if placed[i].intersects(placed[j]) { ok = false } } }
+        for i in placed.indices.dropFirst() where !(placed[i].minY > placed[i - 1].minY || (placed[i].minY == placed[i - 1].minY && placed[i].minX > placed[i - 1].minX)) { ok = false }
+        expect(ok, "flow layout: random line \(width) — no overlap, within line, reading order kept")
+    }
+}

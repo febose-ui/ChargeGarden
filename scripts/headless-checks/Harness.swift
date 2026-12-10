@@ -24,6 +24,7 @@ import AppKit
         userFacingStringSourceAudit()
         rawCopySourceAudit()
         rawCopyBehaviourChecks()
+        flowLayoutProperties()
         do { try settingsMigration() } catch { expect(false, "settings migration threw: \(error)") }
         insightsRegression()
         exportFailureChecks()

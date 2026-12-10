@@ -24,12 +24,24 @@ struct MenuBarSettings: View {
             Text(AppText.ReferenceLayout.clickAnItemToAddItClick).dsFont(style: .caption).foregroundStyle(.secondary)
             ForEach(groups, id: \.0) { group in
                 Text(group.0).dsFont(style: .caption, weight: .semibold)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 6) {
+                // Chips at their own width, so long translated names wrap to a new line instead of
+                // truncating in fixed 150 pt columns. Selection is a solid pill with a checkmark
+                // (not colour alone) and the `.isSelected` trait, so it reads without sight too —
+                // before relay5 the pill style ignored `.tint` and dropped the icon at small size,
+                // so selected and unselected chips were pixel-identical.
+                FlowLayout(spacing: DS.Space.s, lineSpacing: DS.Space.s) {
                     ForEach(group.1, id: \.self) { id in
                         let on = model.state.preferences.menuItems.contains(id)
                         Button { model.customize { p in if on { p.menuItems.removeAll { $0 == id } } else { p.menuItems.append(id) } } } label: {
-                            Label(MenuMetric.catalog.first { $0.id == id }?.title ?? id, systemImage: on ? "checkmark.circle.fill" : (MenuMetric.catalog.first { $0.id == id }?.symbol ?? "circle"))
-                        }.controlSize(.small).tint(on ? model.accentColor : nil)
+                            HStack(spacing: DS.Space.xxs) {
+                                Image(systemName: on ? "checkmark" : "plus").accessibilityHidden(true)
+                                Text(MenuMetric.catalog.first { $0.id == id }?.title ?? id)
+                            }
+                        }
+                        .buttonStyle(PillButtonStyle(prominent: on))
+                        .controlSize(.small)
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                        .accessibilityHint(on ? AppText.ReferenceLayout.removesFromMenuBar : AppText.ReferenceLayout.addsToMenuBar)
                     }
                 }
             }
@@ -48,8 +60,11 @@ struct MenuBarSettings: View {
                     } label: {
                         HStack(spacing: 6) {
                             if !iconHidden, let symbol = metric?.symbol { Image(systemName: symbol).accessibilityHidden(true) }
-                            Text(model.metric(id).isEmpty ? (metric?.title ?? id) : model.metric(id)).monospacedDigit()
-                            Text(metric?.title ?? id).foregroundStyle(.secondary)
+                            // An inactive status item has no value yet; say when it appears instead of
+                            // printing its title twice.
+                            let value = model.metric(id)
+                            Text(value.isEmpty ? (metric?.title ?? id) : value).monospacedDigit()
+                            Text(value.isEmpty ? AppText.ReferenceLayout.shownOnlyWhileActive : (metric?.title ?? id)).foregroundStyle(.secondary)
                         }
                     }.buttonStyle(.plain).help(id == "percentage" ? AppText.ReferenceLayout.thePercentageSitsNextToTheMain : iconHidden ? AppText.ReferenceLayout.showIcon : AppText.ReferenceLayout.hideIcon)
                     Spacer()
