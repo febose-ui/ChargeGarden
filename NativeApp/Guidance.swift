@@ -325,18 +325,23 @@ struct OnboardingView: View {
     var body: some View {
         VStack(spacing: 0) {
             progress
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Color.clear.frame(height: 0).id("top")
-                        stepContent
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.top, DS.Space.l)
-                            .padding(.bottom, DS.Space.s)
+            // Balance short steps in the body instead of leaving a hole above the pinned footer;
+            // taller steps simply overflow into the scroll view.
+            GeometryReader { geo in
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Color.clear.frame(height: 0).id("top")
+                            stepContent
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.top, DS.Space.l)
+                                .padding(.bottom, DS.Space.s)
+                        }
+                        .frame(minHeight: geo.size.height, alignment: .center)
                     }
+                    .scrollIndicators(.automatic)
+                    .onChange(of: step) { _, _ in proxy.scrollTo("top", anchor: .top) }
                 }
-                .scrollIndicators(.automatic)
-                .onChange(of: step) { _, _ in proxy.scrollTo("top", anchor: .top) }
             }
             footer
         }

@@ -593,19 +593,54 @@ enum PopoverClickPolicy {
     /// item the user sees, instead of a duplicate copy of its state.
     func makeContextMenu() -> NSMenu {
         let menu = NSMenu()
+        // A quiet status line first, then the actions grouped by what they change.
+        let status = NSMenuItem(title: model.battery.available
+                                ? "\(model.battery.percent)% · \(model.statusTitle)"
+                                : "Battery reading unavailable",
+                                action: nil, keyEquivalent: "")
+        status.isEnabled = false
+        menu.addItem(status)
+        menu.addItem(.separator())
         if let item = MenuBarReadoutText.retryItem(model: model) {
             let retry = NSMenuItem(title: item.title, action: #selector(retryBatteryReading), keyEquivalent: "")
             retry.target = self
             retry.isEnabled = item.enabled
             retry.toolTip = item.toolTip
+            retry.image = contextSymbol("arrow.clockwise")
             menu.addItem(retry)
             menu.addItem(.separator())
         }
         let charging = model.care?.paused == true ? "Start Charging" : "Stop Charging"
-        for (title, selector) in [("Top Up", #selector(topUp)), (charging, #selector(toggleChargingAction)), ("Turn Low Power Mode \(lowPowerActive ? "Off" : "On")", #selector(toggleLowPowerAction)), ("Dashboard", #selector(showMain)), ("Quit", #selector(quit))] {
-            let action = NSMenuItem(title: title, action: selector, keyEquivalent: ""); action.target = self; menu.addItem(action)
-        }
+        addContextItem(to: menu, title: "Top Up", symbol: "bolt.fill", action: #selector(topUp))
+        addContextItem(to: menu, title: charging, symbol: model.care?.paused == true ? "play.fill" : "pause.fill", action: #selector(toggleChargingAction))
+        let lowPower = NSMenuItem(title: "Low Power Mode", action: #selector(toggleLowPowerAction), keyEquivalent: "")
+        lowPower.target = self
+        lowPower.state = lowPowerActive ? .on : .off
+        lowPower.isEnabled = model.lowPowerSupported
+        lowPower.image = contextSymbol("leaf")
+        menu.addItem(lowPower)
+        menu.addItem(.separator())
+        addContextItem(to: menu, title: "Open Dashboard", symbol: "macwindow", action: #selector(showMain))
+        addContextItem(to: menu, title: "Settings…", symbol: "gearshape", action: #selector(showSettings))
+        menu.addItem(.separator())
+        let quit = NSMenuItem(title: "Quit ChargeGarden", action: #selector(quit), keyEquivalent: "q")
+        quit.keyEquivalentModifierMask = .command
+        quit.target = self
+        quit.image = contextSymbol("power")
+        menu.addItem(quit)
         return menu
+    }
+    private func addContextItem(to menu: NSMenu, title: String, symbol: String, action: Selector) {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        item.image = contextSymbol(symbol)
+        menu.addItem(item)
+    }
+    /// Template symbols follow the menu's light/dark appearance.
+    private func contextSymbol(_ name: String) -> NSImage? {
+        let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
+        image?.isTemplate = true
+        return image
     }
     private func showContext(on item: NSStatusItem) {
         item.menu = makeContextMenu(); item.button?.performClick(nil); item.menu = nil
@@ -623,6 +658,10 @@ enum PopoverClickPolicy {
     @objc private func topUp() { Task { await model.run(.init(action: .topUp)) } }
     @objc func showMain() {
         closePopover(reason: "open dashboard"); model.selectedTab = "dashboard"
+        DashboardWindowController.shared.show(model: model)
+    }
+    @objc func showSettings() {
+        closePopover(reason: "open settings"); model.selectedTab = "general"
         DashboardWindowController.shared.show(model: model)
     }
     @objc private func quit() { NSApplication.shared.terminate(nil) }
