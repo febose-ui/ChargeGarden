@@ -1,0 +1,137 @@
+import Foundation
+
+// Persisted application state, split from Core.swift (relay7 R7-18): the Preferences surface,
+// the on-disk document and the store that loads, migrates and atomically saves it. Domain models
+// (actions, schedules, history, capabilities) stay in Core.swift.
+
+struct Preferences: Codable {
+    var target = 80
+    var iconStyle = "status"
+    var theme = "dark"
+    var accent = "green"
+    var temperatureFahrenheit = false
+    var copyLanguage = "system"
+    var stopOnQuit = false
+    var perUserLimits = true
+    /// Set when ChargeGarden stopped charging because it quit with "Stop Charging when App Closed".
+    var pausedForQuit = false
+    var keepDisplayAwake = false
+    var includeBackground = false
+    var widgetOrder = ["specs", "health", "healthGauge", "adapter", "levelGraph", "cyclesGraph", "temperatureGraph", "powerGraph", "healthGraph", "flow", "powerMode", "activity", "calibration", "sleep"]
+    var hiddenWidgets: [String] = []
+    var menuItems = ["percentage"]
+    /// Menu bar items whose icon the user hid (spec: click an item to hide the icon next to its value).
+    var hiddenItemIcons: [String] = []
+    var menuSpacing = 5.0
+    /// Each menu bar value as its own status item (spec: Menu Bar Customization), so it can be
+    /// ⌘-dragged on its own. Off by default: one shared item is cheaper to redraw.
+    var separateMenuItems = false
+    var updateInterval = 10.0
+    var rightClickAction = "popover"
+    var lowPowerTint = true
+    var showDockIcon = true
+    var restoreWindowLayout = true
+    var showOnStartup = true
+    var reduceTransparency = false
+    var popupAnimation = true
+    var allowBelow80 = true
+    var muteDuringDisplaySleep = false
+    var lockWhenLidClosed = false
+    var sleepBatteryThreshold = 20
+    var sleepOnUnplug = false
+    /// "Indicate Charge Limit" remembered while the LED Setting is Always Off.
+    var magSafeIndicate = false
+    var manualSleepDurationMinutes = 0
+    var graphMinutes = 60
+    var remainingAverageMinutes = 15
+    var backgroundDashboardUpdates = true
+    var energyUsageThreshold = "medium"
+    var compactPowerMode = false
+    var specificationFields = ["hardware", "voltage", "capacity", "cycles", "health", "temperature"]
+    var onboardingCompleted = false
+    var showOnboardingAfterReset = true
+    /// The popover's own widget list (spec: Popover Customization). Separate from the dashboard grid.
+    var popoverWidgets = ["status", "flow", "specs"]
+    var popoverShowPercentage = true
+    var systemNotifications = true
+}
+struct SavedState: Codable {
+    var preferences = Preferences()
+    var schedules: [ScheduledTask] = []
+    var history: [TaskHistory] = []
+}
+struct StateStore {
+    let url: URL
+    static var standard: Self { Self(url: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ChargeGarden/state.json")) }
+    private static let defaultPreferences: [String: Any] = {
+        guard let data = try? JSONEncoder().encode(Preferences()),
+              let dict = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return [:] }
+        return dict
+    }()
+    func load() throws -> SavedState {
+        guard FileManager.default.fileExists(atPath: url.path) else { return SavedState() }
+        let savedData = try Data(contentsOf: url)
+        guard var saved = try JSONSerialization.jsonObject(with: savedData) as? [String: Any] else { throw AutomationError.command(CopyText.tr("Settings file is not a dictionary.")) }
+        var preferences = Self.defaultPreferences
+        for (key, value) in saved["preferences"] as? [String: Any] ?? [:] { preferences[key] = value }
+        let oldPreferences = saved["preferences"] as? [String: Any] ?? [:]
+        if oldPreferences["menuItems"] == nil {
+            var items: [String] = []
+            if oldPreferences["menuPercentage"] as? Bool ?? true { items.append("percentage") }
+            if oldPreferences["menuHardware"] as? Bool ?? false { items.append("hardware") }
+            if oldPreferences["menuTemperature"] as? Bool ?? false { items.append("temperature") }
+            if oldPreferences["menuWatts"] as? Bool ?? false { items.append("power") }
+            preferences["menuItems"] = items
+        }
+        if oldPreferences["hiddenWidgets"] == nil {
+            var hidden: [String] = []
+            if oldPreferences["showFlow"] as? Bool == false { hidden.append("flow") }
+            if oldPreferences["showSpecs"] as? Bool == false { hidden.append("specs") }
+            if oldPreferences["showActivity"] as? Bool == false { hidden.append("activity") }
+            preferences["hiddenWidgets"] = hidden
+        }
+        // Icons beside menu bar values used to be opt-in; they are now shown unless hidden.
+        if oldPreferences["hiddenItemIcons"] == nil, let items = preferences["menuItems"] as? [String] {
+            let shown = oldPreferences["menuItemIcons"] as? [String] ?? []
+            preferences["hiddenItemIcons"] = items.filter { !shown.contains($0) }
+        }
+        if let style = oldPreferences["iconStyle"] as? String, style == "ios" { preferences["iconStyle"] = "battery" }
+        if let action = oldPreferences["rightClickAction"] as? String {
+            preferences["rightClickAction"] = ["pause": "toggleCharging", "topUp": "context"][action] ?? action
+        }
+        // The popover used to mirror the dashboard (or a locked preset); give it its own list.
+        if oldPreferences["popoverWidgets"] == nil {
+            let preset = oldPreferences["popoverPreset"] as? String ?? "dashboard"
+            let presets = ["minimalist": ["status", "flow", "specs"], "health": ["status", "flow", "activity", "healthGraph", "specs"], "power": ["status", "flow", "activity", "powerMode", "levelGraph", "specs", "powerGraph"]]
+            if let list = presets[preset] { preferences["popoverWidgets"] = list }
+            else {
+                let order = preferences["widgetOrder"] as? [String] ?? [], hidden = preferences["hiddenWidgets"] as? [String] ?? []
+                preferences["popoverWidgets"] = ["status"] + order.filter { !hidden.contains($0) && $0 != "charge" && $0 != "calibration" && $0 != "status" }
+            }
+        }
+        // The Health Gauge is new: place it beside the existing health card once, then leave the
+        // user's widget order alone so a later removal is respected.
+        if var order = preferences["widgetOrder"] as? [String], !order.contains("healthGauge") {
+            let anchor = order.firstIndex(of: "health") ?? -1
+            order.insert("healthGauge", at: anchor >= 0 ? anchor + 1 : order.count)
+            preferences["widgetOrder"] = order
+        }
+        // Settings saved before onboarding existed belong to people who already set the app up.
+        if oldPreferences["onboardingCompleted"] == nil { preferences["onboardingCompleted"] = true }
+        saved["preferences"] = preferences
+        if saved["schedules"] == nil { saved["schedules"] = [Any]() }
+        if saved["history"] == nil { saved["history"] = [Any]() }
+        return try JSONDecoder().decode(SavedState.self, from: JSONSerialization.data(withJSONObject: saved))
+    }
+    func save(_ state: SavedState, explicitlyReplacing: Bool = false) throws {
+        if !explicitlyReplacing {
+            do { _ = try load() }
+            catch {
+                throw AutomationError.command(CopyText.tr("The existing settings file could not be read and was preserved. Restore a backup or reset Settings to replace it."))
+            }
+        }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(state).write(to: url, options: .atomic)
+    }
+}
