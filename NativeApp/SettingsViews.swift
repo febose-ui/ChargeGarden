@@ -30,6 +30,7 @@ struct AutomationSettings: View {
                             Toggle(task.name, isOn: Binding(get: { model.schedule(id: task.id)?.enabled ?? false }, set: { model.setScheduleEnabled($0, id: task.id) }))
                             Spacer()
                             Button(AppText.SettingsViews.edit) { editing = task }
+                                .accessibilityLabel(AppText.SettingsViews.editTask(task.name))
                             Button(role: .destructive) { model.deleteSchedule(task.id) } label: { Image(systemName: "trash") }
                                 .accessibilityLabel(AppText.SettingsViews.deleteTask(task.name))
                         }

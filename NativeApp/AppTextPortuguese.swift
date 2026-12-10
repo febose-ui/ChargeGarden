@@ -941,6 +941,7 @@ enum PortugueseCopy {
         "This Mac doesn't support charge limits.": "Este Mac não suporta limites de carga.",
         "This helper can't pause charging directly.": "Este auxiliar não pode pausar o carregamento diretamente.",
         "Open {feature}": "Abrir {feature}",
+        "Edit {task}": "Editar {task}",
         "Use {style}": "Utilizar {style}",
         "Apply sailing range": "Aplicar oscilação",
         "Apply maximum temperature": "Aplicar temperatura máxima",

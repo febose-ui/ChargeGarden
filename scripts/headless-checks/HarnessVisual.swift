@@ -278,6 +278,7 @@ func enhancementContrastChecks() {
     expect(ChargeActionAvailability.message(.none, for: .topUp) == nil, "actions: enabled actions have no reason")
     expect(AppText.WidgetCalibration.progressValue(step: 2, count: 4, stage: "10%") == "Step 2 of 4: 10%", "calibration: progress value in English")
     expect(AppText.FeatureDirectory.openFeature("Dashboard") == "Open Dashboard", "accessibility: Feature Finder Open names the feature")
+    expect(AppText.SettingsViews.editTask("Morning top-up") == "Edit Morning top-up", "accessibility: a schedule Edit names the task")
     expect(AppText.ReferenceLayout.useStyle("Minimalist") == "Use Minimalist", "accessibility: popover style button names the style")
     expect(AppText.ReferenceLayout.applySailingRange == "Apply sailing range" && AppText.ReferenceLayout.applyMaximumTemperature == "Apply maximum temperature" && AppText.WidgetCharge.applyChargeLimit == "Apply charge limit",
            "accessibility: the three Apply buttons are distinguishable in English")
@@ -297,6 +298,7 @@ func enhancementContrastChecks() {
            "diagnostics: Portuguese hardware backend values are localised, never raw protocol identifiers")
     expect(AppText.WidgetCalibration.progressValue(step: 2, count: 4, stage: "10%") == "Passo 2 de 4: 10%", "calibration: progress value in Portuguese")
     expect(AppText.FeatureDirectory.openFeature("Painel") == "Abrir Painel" && AppText.ReferenceLayout.useStyle("Minimalista") == "Utilizar Minimalista", "accessibility: repeated Open/Use buttons name their target in Portuguese")
+    expect(AppText.SettingsViews.editTask("Carga da manhã") == "Editar Carga da manhã", "accessibility: the schedule Edit names the task in Portuguese")
     expect(AppText.ReferenceLayout.applySailingRange == "Aplicar oscilação" && AppText.ReferenceLayout.applyMaximumTemperature == "Aplicar temperatura máxima" && AppText.WidgetCharge.applyChargeLimit == "Aplicar limite de carga",
            "accessibility: the three Apply buttons are distinguishable in Portuguese")
     CopyText.setPreference("system")
@@ -317,6 +319,8 @@ func enhancementContrastChecks() {
            "menu bar: Top Up, charging and Low Power items are enabled only when the action can run")
     let features = (try? String(contentsOf: directory.appendingPathComponent("FeatureDirectory.swift"), encoding: .utf8)) ?? ""
     expect(features.contains(".accessibilityLabel(AppText.FeatureDirectory.openFeature(feature.title))"), "accessibility: Feature Finder rows label their Open button with the feature")
+    let scheduleRows = (try? String(contentsOf: directory.appendingPathComponent("SettingsViews.swift"), encoding: .utf8)) ?? ""
+    expect(scheduleRows.contains(".accessibilityLabel(AppText.SettingsViews.editTask(task.name))"), "accessibility: schedule rows label their Edit button with the task")
     let general = (try? String(contentsOf: directory.appendingPathComponent("SettingsGeneral.swift"), encoding: .utf8)) ?? ""
     expect(general.contains(".accessibilityLabel(AppText.ReferenceLayout.useStyle(preset.title))"), "accessibility: popover style rows label their Use button with the style")
     let chargeSettings = (try? String(contentsOf: directory.appendingPathComponent("SettingsCharge.swift"), encoding: .utf8)) ?? ""

@@ -222,6 +222,7 @@ extension AppText {
         static var noTasksYet: String { CopyText.tr("No tasks yet.") }
         static var tryAWeekdayChargeTargetOrA: String { CopyText.tr("Try a weekday charge target or a monthly calibration.") }
         static var edit: String { CopyText.tr("Edit") }
+        static func editTask(_ task: String) -> String { CopyText.format("Edit {task}", values: ["task": task]) }
         static var next: String { CopyText.tr("Next: ") }
         static var addMonthlyCalibrationTemplate: String { CopyText.tr("Add monthly calibration template") }
         static var monthlyCalibration: String { CopyText.tr("Monthly calibration") }
