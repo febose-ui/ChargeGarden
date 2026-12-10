@@ -231,8 +231,9 @@ final class ReadOnlyHelper: ChargingBackend {
 
         // Enhancements screens (relay7): presets, health gauge, active modes and the charge ring
         // in their empty, populated and largest-text states. These widgets are normal dashboard
-        // content and previously had no render that stressed long Portuguese copy.
-        if only == ["enhancements"] {
+        // content and previously had no render that stressed long Portuguese copy. Distinct from
+        // relay4's whole-matrix `enhancements` mode below, which this block used to shadow.
+        if only == ["enhancements7"] {
             model.calibration = [:]
             model.careValues["systemOverride"] = nil
             for theme in ["light", "dark"] {

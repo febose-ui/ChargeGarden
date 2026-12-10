@@ -308,6 +308,12 @@ func enhancementContrastChecks() {
     let menu = (try? String(contentsOf: directory.appendingPathComponent("StatusBarActions.swift"), encoding: .utf8)) ?? ""
     expect(menu.contains("action.isEnabled = topUpBlocker == .none") && menu.contains("action.isEnabled = chargeBlocker == .none") && menu.contains("action.isEnabled = lowPowerReason == nil"),
            "menu bar: Top Up, charging and Low Power items are enabled only when the action can run")
+    let rendererURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("scripts/offscreen-render/Render.swift")
+    let renderer = (try? String(contentsOf: rendererURL, encoding: .utf8)) ?? ""
+    let modes = (try? NSRegularExpression(pattern: #"if only == \["([a-z0-9]+)"\]"#))?.matches(in: renderer, range: NSRange(renderer.startIndex..., in: renderer)).compactMap {
+        Range($0.range(at: 1), in: renderer).map { String(renderer[$0]) }
+    } ?? []
+    expect(!modes.isEmpty && Set(modes).count == modes.count, "renderer: every named mode is unique (a duplicate shadows the later block) — \(modes)")
     let ring = (try? String(contentsOf: directory.appendingPathComponent("EnhancementsChargeRing.swift"), encoding: .utf8)) ?? ""
     expect(ring.contains("Contrast.readable(Contrast.RGB(rawColor), on: card, minimum: Contrast.graphic"),
            "charge ring: the arc uses the contrast-checked colour, not the raw accent")
