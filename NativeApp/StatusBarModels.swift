@@ -149,6 +149,16 @@ enum MenuBarLayout {
         guard let previous else { return false }
         return previous != next
     }
+    /// Keyboard reorder for the menu-bar item list: one step up/down, a no-op at the ends or
+    /// when the id is missing (relay7 R7-26). The drag gesture uses the same list.
+    static func moving(_ id: String, in order: [String], offset: Int) -> [String] {
+        guard let index = order.firstIndex(of: id) else { return order }
+        let target = index + offset
+        guard order.indices.contains(target), offset != 0 else { return order }
+        var copy = order
+        copy.swapAt(index, target)
+        return copy
+    }
     static func autosaveName(_ key: String) -> String { "ChargeGarden.value." + key }
     /// AppKit's own defaults keys for an autosaved status item.
     static func positionDefaultsKeys(_ key: String) -> [String] {

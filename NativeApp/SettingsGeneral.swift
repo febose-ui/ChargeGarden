@@ -49,7 +49,7 @@ struct MenuBarSettings: View {
         CareCard(title: AppText.ReferenceLayout.selectedMenuBarItems, symbol: "line.3.horizontal") {
             Text(AppText.ReferenceLayout.dragToReorderClickAnItemTo).dsFont(style: .caption).foregroundStyle(.secondary)
             if model.state.preferences.menuItems.isEmpty { EmptyState(symbol: "line.3.horizontal", message: AppText.ReferenceLayout.noItemsSelected) }
-            ForEach(model.state.preferences.menuItems, id: \.self) { id in
+            ForEach(Array(model.state.preferences.menuItems.enumerated()), id: \.element) { index, id in
                 let metric = MenuMetric.catalog.first(where: { $0.id == id })
                 let iconHidden = id == "percentage" || model.state.preferences.hiddenItemIcons.contains(id)
                 HStack {
@@ -66,8 +66,18 @@ struct MenuBarSettings: View {
                             Text(value.isEmpty ? (metric?.title ?? id) : value).monospacedDigit()
                             Text(value.isEmpty ? AppText.ReferenceLayout.shownOnlyWhileActive : (metric?.title ?? id)).foregroundStyle(.secondary)
                         }
-                    }.buttonStyle(.plain).help(id == "percentage" ? AppText.ReferenceLayout.thePercentageSitsNextToTheMain : iconHidden ? AppText.ReferenceLayout.showIcon : AppText.ReferenceLayout.hideIcon)
+                    }.buttonStyle(.plain)
+                        .help(id == "percentage" ? AppText.ReferenceLayout.thePercentageSitsNextToTheMain : iconHidden ? AppText.ReferenceLayout.showIcon : AppText.ReferenceLayout.hideIcon)
+                        .accessibilityHint(id == "percentage" ? AppText.ReferenceLayout.thePercentageSitsNextToTheMain : iconHidden ? AppText.ReferenceLayout.showIcon : AppText.ReferenceLayout.hideIcon)
                     Spacer()
+                    Button { model.customize { $0.menuItems = MenuBarLayout.moving(id, in: $0.menuItems, offset: -1) } } label: { Image(systemName: "chevron.up") }
+                        .buttonStyle(.borderless)
+                        .disabled(index == 0)
+                        .accessibilityLabel(AppText.WidgetsCore.moveUp(metric?.title ?? id))
+                    Button { model.customize { $0.menuItems = MenuBarLayout.moving(id, in: $0.menuItems, offset: 1) } } label: { Image(systemName: "chevron.down") }
+                        .buttonStyle(.borderless)
+                        .disabled(index == model.state.preferences.menuItems.count - 1)
+                        .accessibilityLabel(AppText.WidgetsCore.moveDown(metric?.title ?? id))
                     Button { model.customize { $0.menuItems.removeAll { $0 == id } } } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless).accessibilityLabel(AppText.ReferenceLayout.removeMetric(metric?.title ?? id))
                 }.dsFont(style: .caption).padding(.vertical, DS.Inset.rowVerticalTight).draggable(id).dropDestination(for: String.self) { items, _ in
                     guard let source = items.first, source != id, let from = model.state.preferences.menuItems.firstIndex(of: source) else { return false }
