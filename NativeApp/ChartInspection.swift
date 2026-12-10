@@ -182,11 +182,11 @@ enum ChartInspection {
     /// Human name for the metric a chart plots, used by the honest "did not report" wording.
     static func fieldName(_ kind: String) -> String {
         switch kind {
-        case "healthGraph": return "Health"
-        case "cyclesGraph": return "Cycles"
-        case "temperatureGraph": return "Temperature"
-        case "powerGraph": return "Power"
-        default: return "Battery level"
+        case "healthGraph": return CopyText.tr("Health")
+        case "cyclesGraph": return CopyText.tr("Cycles")
+        case "temperatureGraph": return CopyText.tr("Temperature")
+        case "powerGraph": return CopyText.tr("Power")
+        default: return CopyText.tr("Battery level")
         }
     }
 }

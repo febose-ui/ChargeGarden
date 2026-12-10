@@ -96,13 +96,20 @@ func value(_ p: TelemetryPoint) -> Double? {
         guard measuredCount > 0 else { return nil }
         let gaps = window.gapStarts.count
         guard gaps > 0 || missingRuns > 0 else { return nil }
-        let field = kind == "healthGraph" ? "Health" : kind == "cyclesGraph" ? "Cycles" : "Level"
+        let field = ChartInspection.fieldName(kind)
         var visible: [String] = []
-        if gaps > 0 { visible.append("\(gaps) \(gaps == 1 ? "gap" : "gaps") with no recorded samples") }
-        if missingRuns > 0 { visible.append("\(missingRuns) \(missingRuns == 1 ? "stretch" : "stretches") where snapshots didn't report \(field)") }
+        if gaps > 0 {
+            visible.append(CopyText.format(gaps == 1 ? "{count} gap with no recorded samples" : "{count} gaps with no recorded samples",
+                                           values: ["count": DisplayFormat.decimal(Double(gaps), digits: 0)]))
+        }
+        if missingRuns > 0 {
+            visible.append(CopyText.format(missingRuns == 1 ? "{count} stretch where snapshots didn't report {field}" : "{count} stretches where snapshots didn't report {field}",
+                                           values: ["count": DisplayFormat.decimal(Double(missingRuns), digits: 0), "field": field]))
+        }
+        let details = visible.joined(separator: "; ")
         return TelemetryChartNote(
-            text: "Chart gaps: " + visible.joined(separator: "; ") + ".",
-            accessibilityText: "The chart has " + visible.joined(separator: " and ") + ".")
+            text: CopyText.format("Chart gaps: {details}.", values: ["details": details]),
+            accessibilityText: CopyText.format("The chart has {details}.", values: ["details": details]))
     }
     var chartNote: TelemetryChartNote? { Self.chartNote(kind: kind, window: selectedWindow, value: value) }
     var headline: TelemetryGraphHeadline { Self.headlineState(kind: kind, points: points, value: value) }
@@ -125,37 +132,39 @@ func value(_ p: TelemetryPoint) -> Double? {
     func inspectionValueText(_ readout: ChartInspectionReadout) -> String {
         switch readout.content {
         case .measured(let value): return valueText(value)
-        case .notReported(let field): return "Did not report \(field)"
-        case .gap: return "No sample recorded"
-        case .noNearbySample: return "No nearby sample"
+        case .notReported(let field): return CopyText.format("Did not report {field}", values: ["field": field])
+        case .gap: return CopyText.tr("No sample recorded")
+        case .noNearbySample: return CopyText.tr("No nearby sample")
         }
     }
     func inspectionDetailText(_ readout: ChartInspectionReadout) -> String {
         switch readout.content {
         case .measured, .notReported:
             guard let time = readout.time else { return "" }
-            let position = readout.ordinal.map { "sample \($0) of \(readout.count)" } ?? "raw sample"
+            let position = readout.ordinal.map {
+                CopyText.format("sample {ordinal} of {count}", values: ["ordinal": DisplayFormat.decimal(Double($0), digits: 0), "count": DisplayFormat.decimal(Double(readout.count), digits: 0)])
+            } ?? CopyText.tr("raw sample")
             return inspectionStamp(time) + " · " + position + sameSecondSuffix(readout)
         case .gap(let start, let end):
-            return inspectionStamp(start) + " – " + inspectionStamp(end) + " · no recorded samples"
+            return inspectionStamp(start) + " – " + inspectionStamp(end) + " · " + CopyText.tr("no recorded samples")
         case .noNearbySample(let edge, let after):
-            return (after ? "No samples after " : "No samples before ") + inspectionStamp(edge)
+            return CopyText.format(after ? "No samples after {time}" : "No samples before {time}", values: ["time": inspectionStamp(edge)])
         }
     }
     /// Names this sample's place when the displayed second holds more than one sample.
     func sameSecondSuffix(_ readout: ChartInspectionReadout) -> String {
-        readout.sameSecondCount > 1 ? " · \(readout.sameSecondPosition) of \(readout.sameSecondCount) in this second" : ""
+        readout.sameSecondCount > 1 ? CopyText.format(" · {position} of {count} in this second", values: ["position": DisplayFormat.decimal(Double(readout.sameSecondPosition), digits: 0), "count": DisplayFormat.decimal(Double(readout.sameSecondCount), digits: 0)]) : ""
     }
     func inspectionAccessibilityText(_ readout: ChartInspectionReadout) -> String {
         switch readout.content {
         case .measured(let value):
-            return "Sample at " + inspectionAccessibilityStamp(readout.time) + " measured " + valueText(value) + "."
+            return CopyText.format("Sample at {time} measured {value}.", values: ["time": inspectionAccessibilityStamp(readout.time), "value": valueText(value)])
         case .notReported(let field):
-            return "Sample at " + inspectionAccessibilityStamp(readout.time) + " did not report " + field + "."
+            return CopyText.format("Sample at {time} did not report {field}.", values: ["time": inspectionAccessibilityStamp(readout.time), "field": field])
         case .gap(let start, let end):
-            return "No sample between " + inspectionAccessibilityStamp(start) + " and " + inspectionAccessibilityStamp(end) + "."
+            return CopyText.format("No sample between {start} and {end}.", values: ["start": inspectionAccessibilityStamp(start), "end": inspectionAccessibilityStamp(end)])
         case .noNearbySample(let edge, let after):
-            return "No nearby sample. " + (after ? "No samples after " : "No samples before ") + inspectionAccessibilityStamp(edge) + "."
+            return CopyText.format(after ? "No nearby sample. No samples after {time}." : "No nearby sample. No samples before {time}.", values: ["time": inspectionAccessibilityStamp(edge)])
         }
     }
     /// The bar's state glyph mirrors the chart mark, so a real zero never looks like no reading.
@@ -172,7 +181,7 @@ func value(_ p: TelemetryPoint) -> Double? {
         Calendar.current.isDate(time, inSameDayAs: endTime) ? DisplayFormat.time(time) : DisplayFormat.abbreviatedDateTime(time, time: .standard)
     }
     func inspectionAccessibilityStamp(_ time: Date?) -> String {
-        guard let time else { return "an unknown time" }
+        guard let time else { return CopyText.tr("an unknown time") }
         return DisplayFormat.abbreviatedDateTime(time, time: .standard)
     }
     func headlineDetailText(_ headline: TelemetryGraphHeadline) -> String? {

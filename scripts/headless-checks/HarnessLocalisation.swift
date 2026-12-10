@@ -23,6 +23,27 @@ import Foundation
         }
     }
 
+    /// Reads a Swift string literal starting at `start` (which must be a quote), returning its
+    /// content with backslash escapes flattened and the index just past the closing quote.
+    func stringLiteral(in text: String, at start: String.Index) -> (value: String, end: String.Index)? {
+        var index = text.index(after: start)
+        var value = ""
+        while index < text.endIndex {
+            let ch = text[index]
+            if ch == "\"" { return (value, text.index(after: index)) }
+            if ch == "\\" {
+                let next = text.index(after: index)
+                guard next < text.endIndex else { return nil }
+                value.append(text[next])
+                index = text.index(after: next)
+                continue
+            }
+            value.append(ch)
+            index = text.index(after: index)
+        }
+        return nil
+    }
+
     // Scan every production Swift source rather than only the copy tables: dynamic readout,
     // specification and policy copy is user-facing too, and routing it through CopyText must
     // make the Portuguese table incomplete instead of silently falling back to English.
@@ -36,6 +57,28 @@ import Foundation
             continue
         }
         collectPattern("CopyText\\.(?:tr|format)\\(\"((?:[^\"\\\\]|\\\\.)*)\"", in: text, into: &keys)
+        // Keys chosen by a ternary sit inside the call rather than as its first token —
+        // `CopyText.format(condition ? "key one" : "key two", …)`. A regex for the first
+        // argument cannot see them, and they silently escaped translation before this scan
+        // existed ("Sleep comes back at {percent}." was the first proof). Walk each call
+        // forward and collect every literal up to `values:` instead.
+        for callStart in text.ranges(of: "CopyText.format(") + text.ranges(of: "CopyText.tr(") {
+            var index = callStart.upperBound
+            var depth = 1
+            while index < text.endIndex, depth > 0 {
+                let ch = text[index]
+                if ch == "(" { depth += 1 }
+                if ch == ")" { depth -= 1 }
+                if depth >= 1, ch == "\"", let literal = stringLiteral(in: text, at: index) {
+                    keys.insert(literal.value)
+                    index = literal.end
+                    continue
+                }
+                if depth == 1, text[index...].hasPrefix("values:") { break }
+                if depth == 0 { break }
+                index = text.index(after: index)
+            }
+        }
         collectPattern("\"(\\{count\\} (?:days?|raw samples?|daily rows?)[^\"\\n]+)\"", in: text, into: &keys)
         collectPattern("(?:titleKey|detailKey): \"((?:[^\"\\\\]|\\\\.)*)\"", in: text, into: &keys)
     }
@@ -204,6 +247,37 @@ import Foundation
             expect(unavailableCaption.contains("no current battery reading"), "runtime estimate: English reason present — \(unavailableCaption)")
             expect(averageLead.contains("Battery-only average"), "runtime estimate: English average lead present — \(averageLead)")
         }
+        // Chart inspection copy is fully localised (A9): field names, gap notes, inspection
+        // values, details and accessibility text all go through the copy system.
+        expect(ChartInspection.fieldName("powerGraph") != "Power" || language == .english, "inspection: power field name localised in \(language)")
+        if language == .portuguese {
+            expect(ChartInspection.fieldName("healthGraph") == CopyText.tr("Health"), "inspection: health field uses the shared key in \(language)")
+            expect(ChartInspection.fieldName("levelGraph") == "Nível da bateria", "inspection: level field is Portuguese in \(language)")
+        }
+        do {
+            let temp = FileManager.default.temporaryDirectory.appendingPathComponent("cg-insp-loc-\(UUID().uuidString)")
+            let inspModel = BatteryModel(backend: RefusingHelper(), store: StateStore(url: temp.appendingPathComponent("state.json")),
+                                         startPolling: false, now: { fixedNow }, dailyStats: DailyStatsStore(url: temp.appendingPathComponent("daily.json")))
+            CopyText.setPreference(raw)
+            inspModel.state.preferences.graphMinutes = 60
+            let inspHistory = TelemetryHistory(file: temp.appendingPathComponent("telemetry.json"))
+            inspHistory.points = inspectionFixture(start: fixedNow - 1800)
+            let graph = TelemetryGraph(model: inspModel, history: inspHistory, kind: "levelGraph", endTime: fixedNow)
+            let window = graph.selectedWindow.points
+            let levelValue: (TelemetryPoint) -> Double? = { $0.percent }
+            if let readout = TelemetryGraph.inspectionReadout(kind: "levelGraph", target: .sample(time: inspHistory.points[2].time), window: window, value: levelValue) {
+                let detail = graph.inspectionDetailText(readout)
+                let a11y = graph.inspectionAccessibilityText(readout)
+                if language == .portuguese {
+                    expect(!detail.contains("sample") || detail.contains("amostra"), "inspection: detail position is localised — \(detail)")
+                    expect(!a11y.contains("measured"), "inspection: accessibility sentence is localised — \(a11y)")
+                    expect(a11y.contains("mediu"), "inspection: Portuguese measured sentence present — \(a11y)")
+                } else {
+                    expect(detail.contains("sample"), "inspection: English detail present — \(detail)")
+                }
+            } else { expect(false, "inspection fixture readout exists") }
+        }
+
         // Session time ranges follow the copy language, not the system locale (A7): English
         // uses 12-hour AM/PM, Portuguese 24-hour — structure differs at any hour.
         let session = InsightsMath.ChargingSession(start: fixedNow - 3600, end: fixedNow, startPercent: 20, endPercent: 80, averageChargeWatts: nil)

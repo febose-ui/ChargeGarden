@@ -204,7 +204,7 @@ extension AppText.StatusBarController {
     static var dashboard: String { CopyText.tr("Dashboard") }
     static var quit: String { CopyText.tr("Quit") }
     static func turnLowPowerMode(active: Bool) -> String {
-        CopyText.format("Turn Low Power Mode {state}", values: ["state": CopyText.tr(active ? "Off" : "On")])
+        CopyText.tr(active ? "Turn Low Power Mode Off" : "Turn Low Power Mode On")
     }
 }
 
