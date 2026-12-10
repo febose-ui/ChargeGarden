@@ -105,6 +105,18 @@ import Foundation
     expect(missing.isEmpty, "localisation: no missing Portuguese keys\(missing.prefix(3).isEmpty ? "" : " — " + missing.prefix(3).joined(separator: " | "))")
     expect(empty.isEmpty, "localisation: no empty Portuguese strings")
     expect(unexpectedIdentical.isEmpty, "localisation: identical strings are explicitly allow-listed\(unexpectedIdentical.prefix(3).isEmpty ? "" : " — " + unexpectedIdentical.prefix(3).joined(separator: " | "))")
+
+    // Feature names the user sees translated on buttons and tabs must not leak back into
+    // Portuguese sentences in English — "use o Top Up" when the button says "Carga completa"
+    // strands the reader. MagSafe is excluded by design: it is an Apple trademark.
+    let featureTerms = ["Top Up", "Sailing", "Heat Protection", "Low Power Mode", "Charge Control"]
+    var embeddedEnglish: [String] = []
+    for (key, value) in PortugueseCopy.table {
+        for term in featureTerms where value.range(of: "\\b" + NSRegularExpression.escapedPattern(for: term) + "\\b", options: .regularExpression) != nil {
+            embeddedEnglish.append("\(term) in \(key.prefix(60))")
+        }
+    }
+    expect(embeddedEnglish.isEmpty, "localisation: Portuguese values never embed English feature names\(embeddedEnglish.prefix(3).isEmpty ? "" : " — " + embeddedEnglish.prefix(3).joined(separator: " | "))")
     expect(mismatchedPlaceholders.isEmpty, "localisation: interpolation placeholders preserved\(mismatchedPlaceholders.prefix(2).isEmpty ? "" : " — " + mismatchedPlaceholders.prefix(2).joined(separator: " | "))")
 
     CopyText.setPreference("portuguese")
