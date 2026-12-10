@@ -103,7 +103,7 @@ struct AutomationSettings: View {
         } message: { Text(AppText.SettingsViews.thisPermanentlyDeletesTheTaskHistoryIt) }
         }
         }
-        .sheet(item: $editing) { task in ScheduleEditor(task: task, highPower: model.powerModes["highSupported"] as? Bool == true) { model.saveSchedule($0) } }
+        .sheet(item: $editing) { task in ScheduleEditor(task: task, highPower: model.powerModes["highSupported"] as? Bool == true) { model.saveSchedule($0) }.copyLanguageEnvironment() }
     }
 }
 /// One weekday in the repeat-rule picker. `.toggleStyle(.button)` rendered selected and

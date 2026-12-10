@@ -40,7 +40,7 @@ enum PopoverLayout {
 struct PopoverRoot: View {
     @ObservedObject var model: BatteryModel
     var size = PopoverLayout.preferredSize
-    var body: some View { PopoverView(model: model).frame(width: size.width, height: size.height) }
+    var body: some View { PopoverView(model: model).frame(width: size.width, height: size.height).copyLanguageEnvironment() }
 }
 
 /// The popover's always-visible header. Its percentage is the same shared readout the menu

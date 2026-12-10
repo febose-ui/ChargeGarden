@@ -87,6 +87,7 @@ import AppKit
                 .preferredColorScheme(theme == "light" ? .light : .dark)
                 .tint(accent)
                 .environment(\.cardAccent, accent)
+                .copyLanguageEnvironment()
         }
     }
 

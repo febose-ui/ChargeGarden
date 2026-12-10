@@ -197,3 +197,30 @@ func flowLayoutProperties() {
     expect(AppText.ReferenceLayout.longevitySailingRange == "45–50% sailing", "longevity card: English sailing row unchanged")
     CopyText.setPreference("system")
 }
+
+/// R5-4: environment-formatted controls (DatePicker, Text(_:style:)) follow the copy language.
+/// Hosted view trees cannot be inspected headless, so the pin is structural: every hosting root
+/// and every sheet applies `copyLanguageEnvironment()`, and the modifier injects exactly the copy
+/// locale and calendar.
+@MainActor func copyLanguageEnvironmentChecks() {
+    let appDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("NativeApp")
+    func source(_ name: String) -> String { (try? String(contentsOf: appDirectory.appendingPathComponent(name), encoding: .utf8)) ?? "" }
+    let names = ((try? FileManager.default.contentsOfDirectory(atPath: appDirectory.path)) ?? []).filter { $0.hasSuffix(".swift") && !$0.hasPrefix("Checks") && !$0.hasPrefix("ParityChecks") }
+    var uncovered: [String] = []
+    for name in names {
+        for (index, line) in source(name).split(separator: "\n", omittingEmptySubsequences: false).enumerated()
+        where line.contains(".sheet(") && !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") && !line.contains("copyLanguageEnvironment()") {
+            uncovered.append("\(name):\(index + 1)")
+        }
+    }
+    expect(uncovered.isEmpty, "copy locale environment: every sheet applies copyLanguageEnvironment() — missing at \(uncovered)")
+    expect(source("Popover.swift").contains("PopoverView(model: model).frame(width: size.width, height: size.height).copyLanguageEnvironment()"), "copy locale environment: popover root applies it")
+    expect(source("ReferenceLayout.swift").contains(".environment(\\.cardAccent, model.accentColor)\n        .copyLanguageEnvironment()"), "copy locale environment: window root applies it")
+    expect(source("ReferenceLayout.swift").contains("environment(\\.locale, CopyText.locale).environment(\\.calendar, CopyCalendar.current)"), "copy locale environment: modifier injects the copy locale and calendar")
+    CopyText.setPreference("portuguese")
+    expect(CopyCalendar.current.locale?.identifier == "pt_PT" && CopyText.locale.identifier == "pt_PT", "copy locale environment: Portuguese injects pt_PT")
+    let sample = Date(timeIntervalSince1970: 1_796_731_200)
+    expect(sample.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(CopyText.locale)) != sample.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Locale(identifier: "en_US"))),
+           "copy locale environment: pt_PT and en_US date-picker formats differ, so the injection is observable")
+    CopyText.setPreference("system")
+}

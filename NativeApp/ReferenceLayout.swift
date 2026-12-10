@@ -85,13 +85,14 @@ struct ReferenceAppView: View {
                     }
                 }.frame(minWidth: 920, idealWidth: 1000, minHeight: 730, idealHeight: 810)
                     .background(WindowLayoutProbe(restore: model.state.preferences.restoreWindowLayout))
-                    .sheet(isPresented: Binding(get: { !model.state.preferences.onboardingCompleted }, set: { shown in if !shown && !model.state.preferences.onboardingCompleted { model.customize { $0.onboardingCompleted = true } } })) { OnboardingView(model: model) }
+                    .sheet(isPresented: Binding(get: { !model.state.preferences.onboardingCompleted }, set: { shown in if !shown && !model.state.preferences.onboardingCompleted { model.customize { $0.onboardingCompleted = true } } })) { OnboardingView(model: model).copyLanguageEnvironment() }
             }
         }
         .background(ThemedBackdrop())
         .preferredColorScheme(model.state.preferences.theme == "system" ? nil : model.state.preferences.theme == "light" ? .light : .dark)
         .tint(model.accentColor)
         .environment(\.cardAccent, model.accentColor)
+        .copyLanguageEnvironment()
     }
     var sidebar: some View {
         VStack(alignment: .leading, spacing: DS.Space.none) {
@@ -270,4 +271,15 @@ struct WindowLayoutProbe: NSViewRepresentable {
 }
 extension BatteryModel {
     func preference<T>(_ key: WritableKeyPath<Preferences, T>) -> Binding<T> { Binding(get: { self.state.preferences[keyPath: key] }, set: { value in self.customize { $0[keyPath: key] = value } }) }
+}
+
+extension View {
+    /// SwiftUI controls that format on their own — `DatePicker`, `Text(_:style:)`, `format:`
+    /// styles — read the environment's locale and calendar, which default to the *system*
+    /// locale. Without this a Portuguese UI showed English month names and AM/PM in the
+    /// schedule editor and the charge-by planner (relay5 R5-4; same family as A2/A6). Applied at
+    /// every hosting root and on each sheet, so the whole tree follows the copy language.
+    func copyLanguageEnvironment() -> some View {
+        environment(\.locale, CopyText.locale).environment(\.calendar, CopyCalendar.current)
+    }
 }
