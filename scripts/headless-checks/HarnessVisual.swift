@@ -320,11 +320,11 @@ func enhancementContrastChecks() {
     expect(calibration.contains("Contrast.readable(Contrast.RGB(model.accentColor), on: card, minimum: Contrast.graphic"),
            "calibration: step capsules use the contrast-checked fill, not the raw accent")
     let presets = (try? String(contentsOf: directory.appendingPathComponent("EnhancementsPresets.swift"), encoding: .utf8)) ?? ""
-    expect(presets.contains(".accessibilityHint(presetHelp(preset, gated: gated))"),
-           "presets: VoiceOver gets the same disabled reason as the tooltip")
+    expect(presets.contains(".accessibilityHint(presetHelp(preset, gated: gated))") && presets.contains("calibrationStopped: model.calibrationStopped"),
+           "presets: VoiceOver gets the same disabled reason as the tooltip and the stopped-calibration state is wired in")
     let menu = (try? String(contentsOf: directory.appendingPathComponent("StatusBarActions.swift"), encoding: .utf8)) ?? ""
-    expect(menu.contains("action.isEnabled = topUpBlocker == .none") && menu.contains("action.isEnabled = chargeBlocker == .none") && menu.contains("action.isEnabled = lowPowerReason == nil"),
-           "menu bar: Top Up, charging and Low Power items are enabled only when the action can run")
+    expect(menu.contains("action.isEnabled = topUpBlocker == .none") && menu.contains("action.isEnabled = chargeBlocker == .none") && menu.contains("action.isEnabled = lowPowerReason == nil") && menu.contains("menu.autoenablesItems = false"),
+           "menu bar: Top Up, charging and Low Power items are enabled only when the action can run, and auto-enabling cannot override it")
     let features = (try? String(contentsOf: directory.appendingPathComponent("FeatureDirectory.swift"), encoding: .utf8)) ?? ""
     expect(features.contains(".accessibilityLabel(AppText.FeatureDirectory.openFeature(feature.title))"), "accessibility: Feature Finder rows label their Open button with the feature")
     let scheduleRows = (try? String(contentsOf: directory.appendingPathComponent("SettingsViews.swift"), encoding: .utf8)) ?? ""
@@ -375,8 +375,8 @@ func enhancementContrastChecks() {
     expect(insightsLayout.contains("ViewThatFits(in: .horizontal)") && insightsLayout.contains(".dsFont(size: DS.Font.popoverValueSize, weight: .bold, design: .rounded)"),
            "accessibility: health-window tiles stack and their delta scales at large text")
     let tabsSource = (try? String(contentsOf: directory.appendingPathComponent("ReferenceLayout.swift"), encoding: .utf8)) ?? ""
-    expect(tabsSource.contains("PageTabs(tabs: section.tabs") && tabsSource.contains(".accessibilityAddTraits(tab.id == selection ? .isSelected : [])"),
-           "accessibility: settings page tabs are scalable pills with a selected trait")
+    expect(tabsSource.contains("PageTabs(tabs: section.tabs") && tabsSource.contains(".accessibilityAddTraits(tab.id == selection ? .isSelected : [])") && tabsSource.contains("FlowLayout(spacing: DS.Space.xs, lineSpacing: DS.Space.xs)"),
+           "accessibility: settings page tabs are scalable, wrapping pills with a selected trait")
     let exportCard = (try? String(contentsOf: directory.appendingPathComponent("InsightsExportCard.swift"), encoding: .utf8)) ?? ""
     expect(exportCard.contains("ForEach(TelemetryExportRange.allCases)") && exportCard.contains(".accessibilityAddTraits(range == option ? .isSelected : [])") && !exportCard.contains(".pickerStyle(.segmented)"),
            "accessibility: telemetry range is a scalable pill group, not a fixed segmented control")
@@ -384,8 +384,8 @@ func enhancementContrastChecks() {
     expect(chartSource.contains(".dsFont(size: DS.Font.caption2Size)") && chartSource.contains("typeSize.isAccessibilitySize ? 160 : 95"),
            "accessibility: chart axis labels scale and the plot grows with large text")
     let onboarding = (try? String(contentsOf: directory.appendingPathComponent("GuidanceViews.swift"), encoding: .utf8)) ?? ""
-    expect(onboarding.contains("ScrollView {") && onboarding.contains("dynamicTypeSize.isAccessibilitySize ? 640 : 470") && onboarding.contains(".fixedSize(horizontal: false, vertical: true)") && onboarding.contains("footerButton"),
-           "accessibility: onboarding scrolls, grows at large text, wraps its bullets and scales its footer")
+    expect(onboarding.contains("ScrollView {") && onboarding.contains("dynamicTypeSize.isAccessibilitySize ? 640 : 470") && onboarding.contains(".fixedSize(horizontal: false, vertical: true)") && onboarding.components(separatedBy: "footerButton(").count >= 6,
+           "accessibility: onboarding scrolls, grows at large text, wraps its bullets and uses the scaled footer at every action")
     let onboardingSource = (try? String(contentsOf: directory.appendingPathComponent("GuidanceViews.swift"), encoding: .utf8)) ?? ""
     expect(onboardingSource.contains(".accessibilityAddTraits(selection.wrappedValue == item.0 ? .isSelected : [])") && onboardingSource.contains(".accessibilityValue(AppText.Guidance.setupStep(step: step + 1, count: last + 1))"),
            "onboarding: the chosen option and the current step are exposed to VoiceOver")
@@ -398,6 +398,15 @@ func enhancementContrastChecks() {
         Range($0.range(at: 1), in: renderer).map { String(renderer[$0]) }
     } ?? []
     expect(!modes.isEmpty && Set(modes).count == modes.count, "renderer: every named mode is unique (a duplicate shadows the later block) — \(modes)")
+    let pagesA11yAnchor = renderer.range(of: #"if only == \["pagesa11y"\]"#, options: .regularExpression)
+    let pagesA11yTail = pagesA11yAnchor.map { String(renderer[$0.upperBound...]) } ?? ""
+    let pagesA11y = pagesA11yTail.range(of: #"for page in \[([^\]]+)\]"#, options: .regularExpression).map { String(pagesA11yTail[$0]) } ?? ""
+    let pageLiteralRegex = try? NSRegularExpression(pattern: #"\"([a-z]+)\""#)
+    let renderedPages = Set(pageLiteralRegex?.matches(in: pagesA11y, range: NSRange(pagesA11y.startIndex..., in: pagesA11y)).compactMap {
+        Range($0.range(at: 1), in: pagesA11y).map { String(pagesA11y[$0]) }
+    } ?? [])
+    let settingsTabs = Set(NavSection.all.flatMap(\.tabs).map(\.id)).subtracting(["dashboard", "insights"])
+    expect(settingsTabs.isSubset(of: renderedPages), "renderer: the accessibility sweep covers every settings tab — missing \(settingsTabs.subtracting(renderedPages))")
     let ring = (try? String(contentsOf: directory.appendingPathComponent("EnhancementsChargeRing.swift"), encoding: .utf8)) ?? ""
     expect(ring.contains("Contrast.readable(Contrast.RGB(rawColor), on: card, minimum: Contrast.graphic"),
            "charge ring: the arc uses the contrast-checked colour, not the raw accent")
@@ -449,6 +458,16 @@ func chartScaleChecks() {
     let same = TelemetryChart(samples: sample, title: "Battery", color: .green)
     expect(normal != large, "chart equality: a Dynamic Type change invalidates the chart")
     expect(normal == same, "chart equality: identical inputs and type size remain equal")
+    expect(TelemetryChart.areaVisible(for: 4300...4400) == false && TelemetryChart.areaVisible(for: nil) && TelemetryChart.areaVisible(for: 0...100),
+           "chart area: padded ranges are line-only; zero-based ranges keep the fill")
+    let padded = TelemetryChart(samples: sample, title: "Battery", color: .green, yDomain: 4300...4400)
+    let unpadded = TelemetryChart(samples: sample, title: "Battery", color: .green)
+    expect(padded != unpadded, "chart equality: a y-domain change invalidates the chart")
+    let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("NativeApp")
+    let graphSource = (try? String(contentsOf: root.appendingPathComponent("WidgetsChartsGraph.swift"), encoding: .utf8)) ?? ""
+    let insightsSource = (try? String(contentsOf: root.appendingPathComponent("Insights.swift"), encoding: .utf8)) ?? ""
+    expect(graphSource.contains("yDomain: Self.yDomain(kind: kind, points: points, value: value)") && insightsSource.contains("yDomain: TelemetryChart.paddedValueDomain("),
+           "chart scale: both chart call sites pass their computed y domain")
 }
 
 func chartAccessibilitySummaryChecks() {

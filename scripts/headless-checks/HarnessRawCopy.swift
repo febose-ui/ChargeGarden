@@ -62,6 +62,8 @@ import SwiftUI
     expect(flags(#"return status + " · failed""#), "raw copy audit self-test: a one-word suffix joined with + is flagged")
     expect(flags(#"let text = "hours" + value"#), "raw copy audit self-test: a one-word prefix joined with + is flagged")
     expect(!flags(#"return hours + "h " + minutes + "m""#), "raw copy audit self-test: unit separators joined with + pass")
+    expect(flags(#"Text("Recharge now").replacing("a", with: "b")"#), "raw copy audit self-test: a replacing( line with real copy is still flagged")
+    expect(!flags(##"result = replacing(#"pattern"#, in: result, with: "x")"##), "raw copy audit self-test: diagnostics raw-regex replacement lines pass")
 }
 
 /// Lines whose literals are machine text, not copy: logging, AppleScript, popover-close reasons
@@ -69,8 +71,10 @@ import SwiftUI
 /// the system metadata processor and localised through bundle string tables, not `CopyText`, so
 /// they are an honest, documented gap rather than something this audit can fix.
 func rawCopyTechnicalLine(file: String, line: String) -> Bool {
-    let markers = ["perfLog.", "Logger(", "logger.", "privacy:", "closePopover(reason:", "do shell script", "DispatchQueue(label:", "installed + \"", "#\"(?i)", "replacing(\"", "replacing(#\""]
+    let markers = ["perfLog.", "Logger(", "logger.", "privacy:", "closePopover(reason:", "do shell script", "DispatchQueue(label:", "installed + \""]
     if markers.contains(where: line.contains) { return true }
+    // The diagnostics redactor builds raw-string regexes; its replacement templates are not copy.
+    if line.contains("replacing(#\"") && line.contains("in: result, with:") { return true }
     if file == "Intents.swift" && !line.contains("log(") { return true }
     return false
 }
@@ -179,6 +183,7 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
             expect(AppText.ActionCopy.longevityRollbackLabel("preventIdleSleep") == "impedir a suspensão por inatividade", "raw copy: rollback labels are localised, not raw keys")
             expect(AppText.ActionCopy.shortcutHistoryTitle(CareAction.setLimit.title) == "Atalho · " + CareAction.setLimit.title, "raw copy: Portuguese Shortcut history title")
             expect(TelemetryExportRange.allCases.map(\.title) == ["15 minutos", "1 hora", "6 horas", "24 horas"], "raw copy: Portuguese graph-history picker titles — \(TelemetryExportRange.allCases.map(\.title))")
+            expect(TelemetryExportRange.allCases.map(\.minutes) == [15, 60, 360, 1_440], "graph history: the picker tags keep their stored minutes")
             expect(FlowNode.spokenValue(value: "25,6 W", active: false) == "25,6 watts, sem fluxo", "raw copy: Portuguese idle flow node is spoken in Portuguese — \(FlowNode.spokenValue(value: "25,6 W", active: false))")
             expect(StatTile.spokenValue(value: "2,0 h", detail: nil) == "2,0 horas", "raw copy: Portuguese stat tile speaks hours in Portuguese — \(StatTile.spokenValue(value: "2,0 h", detail: nil))")
             let report = DiagnosticsReport.make(osVersion: "macOS 15", percent: 77, temperature: "29,7 °C", details: "x", homeDirectory: "/Users/ops")
@@ -187,6 +192,8 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
             expect(insufficient == "0 dias medidos" && !insufficient.contains(AppText.Insights.notEnoughData), "raw copy: Portuguese health window does not repeat the empty-state phrase — \(insufficient)")
             expect(FeatureCatalog.matching("aplicacoes").contains { $0.title == "Aplicações que usam energia significativa" },
                    "feature finder: an unaccented Portuguese query finds an accented feature title")
+            expect(FeatureCatalog.matching("zzzz").isEmpty && FeatureCatalog.matching("").count == FeatureCatalog.entries.count,
+                   "feature finder: a miss is empty and an empty query keeps every entry")
             expect(FeatureCatalog.matching("calibracao").contains { $0.title == "Modo de calibração" },
                    "feature finder: an unaccented Portuguese query finds Calibração")
             expect(BatteryReadoutCopy.percentageAccessibility(percent: 77, available: true) == "77 por cento", "accessibility: Portuguese percentage is spoken in words — \(BatteryReadoutCopy.percentageAccessibility(percent: 77, available: true))")

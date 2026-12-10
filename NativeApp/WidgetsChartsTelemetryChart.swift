@@ -104,7 +104,8 @@ struct TelemetryChart: View, Equatable {
     /// An area fill is anchored to the axis bottom. With a padded data range that bottom is far
     /// below the visible samples and Charts spills the fill outside the card, so line-only is the
     /// right mark there; zero-based level/power charts keep their area.
-    private var showsArea: Bool { yDomain == nil || (yDomain?.lowerBound ?? 0) <= 0 }
+    static func areaVisible(for yDomain: ClosedRange<Double>?) -> Bool { yDomain == nil || (yDomain?.lowerBound ?? 0) <= 0 }
+    private var showsArea: Bool { Self.areaVisible(for: yDomain) }
     private var chart: some View {
         let samples = segments.flatMap { $0 }
         return Chart {
