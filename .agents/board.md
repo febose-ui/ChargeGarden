@@ -1,9 +1,11 @@
 # Claims
 | Agent | Files | Since |
 |---|---|---|
-| relay5 (T3 thread, worktree relay5-chargegarden-dec-4fe6e86e032a5354, branch relay5/chargegarden-dec10) | NativeApp/*.swift, scripts/headless-checks/*, scripts/offscreen-render/*, docs/handoff-relay5-dec10.md, docs/snapshots/relay5/** | 2026-12-10 00:26 |
+| relay8b (T3 thread, worktree relay8b-chargegarden-de-2449c6f9ad091ca1, branch relay8b/chargegarden-dec11) | NativeApp/**, scripts/headless-checks/*, scripts/offscreen-render/*, docs/handoff-relay8-dec11.md, docs/snapshots/relay8b/**, .agents/board.md | 2026-12-10 22:25 |
 
 - relay4 note (2026-12-09 08:39): the previous relay1b and relay3 claim rows were stale session leftovers; relay3 is completed and pushed per its handoff, so relay4 is taking over the board for this worktree only.
+
+- relay8b note (2026-12-10 22:25): the relay5 claim row was a stale completed-session leftover; relay7 finished at a4c0d41 and relay8 was abandoned without commits, so relay8b is taking over the board for this worktree only.
 
 # Handoff log
 
