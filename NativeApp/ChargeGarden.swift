@@ -246,11 +246,11 @@ struct CardSurface: ViewModifier {
                     .fill(DS.cardFill(dark: dark))
                 if let hue {
                     RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
-                        .fill(LinearGradient(colors: [hue.opacity(dark ? 0.16 : 0.10), hue.opacity(0)], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.55)))
+                        .fill(LinearGradient(colors: [hue.opacity(dark ? 0.11 : 0.08), hue.opacity(0)], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.55)))
                 }
                 RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
                     .strokeBorder(
-                        hovered && !reduceMotion ? (hue ?? cardAccent).opacity(0.5) : (hue.map { $0.opacity(dark ? 0.22 : 0.18) } ?? DS.hairline(dark: dark)),
+                        hovered && !reduceMotion ? (hue ?? cardAccent).opacity(0.5) : (hue.map { $0.opacity(dark ? 0.18 : 0.15) } ?? DS.hairline(dark: dark)),
                         lineWidth: 1)
             }
             .shadow(color: Color.black.opacity(dark ? 0.18 : 0.045), radius: dark ? 3 : 2, x: 0, y: 1)
@@ -413,17 +413,21 @@ struct PillButtonStyle: ButtonStyle {
             .lineLimit(1)
             .padding(.horizontal, small ? 10 : 12)
             .padding(.vertical, small ? 5 : 6)
-            .foregroundStyle(prominent ? solid.ink.color : ink.color)
+            .foregroundStyle(isEnabled ? (prominent ? solid.ink.color : ink.color) : Color.secondary)
             .background {
-                if prominent {
+                // A disabled action reads as unavailable: neutral fill and secondary ink, not a
+                // faded colour that can still look pressable in dark mode.
+                if !isEnabled {
+                    Capsule().fill(Color.primary.opacity(dark ? 0.09 : 0.055))
+                } else if prominent {
                     Capsule().fill(LinearGradient(colors: [solid.fill.color, Hue.deep(solid.fill.color)], startPoint: .top, endPoint: .bottom))
                 } else {
                     Capsule().fill(color.opacity(dark ? Contrast.pillAlpha.dark : Contrast.pillAlpha.light))
                 }
             }
-            .overlay(Capsule().strokeBorder(color.opacity(prominent ? 0 : 0.35), lineWidth: 1))
+            .overlay(Capsule().strokeBorder(isEnabled ? color.opacity(prominent ? 0 : 0.35) : DS.hairline(dark: dark), lineWidth: 1))
             .contentShape(Capsule())
-            .opacity(isEnabled ? (configuration.isPressed ? 0.78 : 1) : 0.4)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.78 : 1) : 0.6)
             .scaleEffect(configuration.isPressed && !reduce ? 0.97 : 1)
             .animation(reduce ? nil : .snappy(duration: 0.14), value: configuration.isPressed)
     }
@@ -465,6 +469,133 @@ private struct SettingsSwitch: View {
             .labelsHidden()
             .controlSize(.small)
             .tint(cardHue)
+    }
+}
+
+/// A recessed, hairline-bordered list of settings rows. Rows draw their own separator, so the
+/// group reads as one continuous list at any height, and hover stays inside the rounded well.
+struct SettingsGroup<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+    @Environment(\.colorScheme) private var colorScheme
+    var body: some View {
+        let dark = colorScheme == .dark
+        VStack(alignment: .leading, spacing: 0) { content() }
+            .background(DS.insetFill(dark: dark))
+            .clipShape(RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
+                .strokeBorder(DS.hairline(dark: dark), lineWidth: 1))
+    }
+}
+
+/// One row in a `SettingsGroup`: label and optional detail on the left, a control on the right.
+/// The visual label is hidden from VoiceOver when the trailing control carries the same title,
+/// so a switch or picker is announced once, with its description as a hint.
+struct SettingsRow<Trailing: View>: View {
+    var title: String
+    var detail: String?
+    var first = false
+    var hidesTitleFromAccessibility = true
+    @ViewBuilder var trailing: () -> Trailing
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovered = false
+    var body: some View {
+        let dark = colorScheme == .dark
+        VStack(spacing: 0) {
+            if !first { Rectangle().fill(DS.hairline(dark: dark)).frame(height: 1) }
+            HStack(alignment: .center, spacing: DS.Space.m) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 12.5, weight: .medium))
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let detail {
+                        Text(detail).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .accessibilityHidden(hidesTitleFromAccessibility)
+                Spacer(minLength: DS.Space.s)
+                trailing()
+            }
+            .padding(.horizontal, DS.Space.m)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(hovered ? Color.primary.opacity(dark ? 0.035 : 0.022) : Color.clear)
+            .contentShape(Rectangle())
+            .onHover { hovered = $0 }
+            .animation(reduceMotion ? nil : Motion.gentle, value: hovered)
+        }
+    }
+}
+
+/// A labelled switch row. The label doubles as the control's VoiceOver name and the detail as
+/// its hint, so the visual title is not announced twice.
+struct SettingsToggleRow: View {
+    var title: String
+    var detail: String?
+    var isOn: Binding<Bool>
+    var disabled = false
+    var tint: Color? = nil
+    var first = false
+    @Environment(\.cardHue) private var cardHue
+    var body: some View {
+        SettingsRow(title: title, detail: detail, first: first) {
+            Toggle(title, isOn: isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .tint(tint ?? cardHue)
+                .accessibilityHint(detail ?? "")
+        }
+        .disabled(disabled)
+        .opacity(disabled ? 0.55 : 1)
+    }
+}
+
+/// A static label/value row, used for the facts in a profile.
+struct SettingsValueRow: View {
+    var title: String
+    var value: String
+    var first = false
+    @Environment(\.colorScheme) private var colorScheme
+    var body: some View {
+        VStack(spacing: 0) {
+            if !first { Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1) }
+            HStack(alignment: .firstTextBaseline, spacing: DS.Space.m) {
+                Text(title).font(.system(size: 12.5))
+                Spacer(minLength: DS.Space.s)
+                Text(value).font(.system(size: 12.5, weight: .medium)).monospacedDigit().foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, DS.Space.m)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A slider on the trailing edge of a settings row, with its current value spelled out beside
+/// it so the length of the track is never the only signal.
+struct SettingsSliderRow: View {
+    var title: String
+    var valueText: String
+    @Binding var value: Double
+    var range: ClosedRange<Double>
+    var step: Double
+    var detail: String?
+    var disabled = false
+    var first = false
+    var body: some View {
+        SettingsRow(title: title, detail: detail, first: first) {
+            HStack(spacing: DS.Space.s) {
+                Slider(value: $value, in: range, step: step)
+                    .frame(width: 130)
+                    .accessibilityLabel(title)
+                    .accessibilityValue(valueText)
+                Text(valueText).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    .frame(width: 44, alignment: .trailing)
+            }
+        }
+        .disabled(disabled)
     }
 }
 
