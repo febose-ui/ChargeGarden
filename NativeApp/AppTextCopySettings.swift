@@ -15,6 +15,9 @@ extension AppText {
         static var longevityProfileActive: String { CopyText.tr("Longevity profile active") }
         static var prioritizeBatteryLongevity: String { CopyText.tr("Prioritize battery longevity") }
         static var text50chargelimit: String { CopyText.tr("50% charge limit") }
+        static var longevitySailingRange: String {
+            CopyText.format("{range} sailing", values: ["range": DisplayFormat.decimal(45, digits: 0) + "–" + DisplayFormat.percent(50)])
+        }
         static var text35cheatprotection: String { CopyText.tr("35 °C heat protection") }
         static var lowPowerModeOnBatteryAndAdapter: String { CopyText.tr("Low Power Mode on battery and adapter") }
         static var normalSleepStaysAvailableTheBatteryReaches: String { CopyText.tr("Normal sleep stays available. The battery reaches the lower range through normal use; forced discharge stays off.") }

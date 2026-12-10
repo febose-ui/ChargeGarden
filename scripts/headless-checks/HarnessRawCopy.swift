@@ -40,6 +40,9 @@ import Foundation
     expect(!flags(#"// A comment with several english words"#), "raw copy audit self-test: comments pass")
     expect(flags(#"CareCard(title: "Fine-tune", symbol: "slider.horizontal.3") {"#), "raw copy audit self-test: hyphenated card title is flagged")
     expect(!flags(#"CareCard(title: AppText.Common.done, symbol: "slider.horizontal.3") {"#), "raw copy audit self-test: SF symbol names pass")
+    expect(flags(#"Button("30 minutes") { start(30) }; Button("1 hour") { start(60) }"#), "raw copy audit self-test: raw duration menu items are flagged")
+    expect(!flags(#"Text("\(flow.visibleBreakdown.count)")"#), "raw copy audit self-test: interpolation-only literals pass")
+    expect(flags(#"Self.longevityFact(symbol: "paperplane", color: Hue.adapter, text: "45–50% sailing")"#), "raw copy audit self-test: digit-led copy passed as text: is flagged")
 }
 
 /// Lines whose literals are machine text, not copy: logging, AppleScript, popover-close reasons
@@ -68,7 +71,7 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
           // A literal handed straight to something a person reads — a view initialiser, a
           // title/message parameter, help/accessibility text or a task-history entry — is copy
           // even as a single word ("Completed") or hyphenated ("Fine-tune").
-          let presentedRegex = try? NSRegularExpression(pattern: #"(?:\b(?:Text|Label|Button|Toggle|Picker|Menu|TextField)\(\s*|\b(?:title|message|detail|hint|caption|subtitle|withTitle)\s*:\s*|\.(?:help|accessibilityLabel|accessibilityValue|accessibilityHint)\(\s*|\blog\((?:[^"]*,\s*)?)$"#),
+          let presentedRegex = try? NSRegularExpression(pattern: #"(?:\b(?:Text|Label|Button|Toggle|Picker|Menu|TextField)\(\s*|\b(?:title|message|detail|hint|caption|subtitle|withTitle|text)\s*:\s*|\.(?:help|accessibilityLabel|accessibilityValue|accessibilityHint)\(\s*|\blog\((?:[^"]*,\s*)?)$"#),
           let unitRegex = try? NSRegularExpression(pattern: #"\\\([^"]*\)\s?(?:%|mAh)$"#) else {
         return ["regex failed to compile"]
     }
@@ -86,7 +89,7 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
             let prose = proseRegex.firstMatch(in: copyAuditRemovingInterpolations(raw), range: NSRange(location: 0, length: (copyAuditRemovingInterpolations(raw) as NSString).length)) != nil
             let rawUnit = unitRegex.firstMatch(in: raw, range: range) != nil
             let prefix = ns.substring(to: match.range.location)
-            let presented = raw.range(of: "^[A-Z][A-Za-z]+", options: .regularExpression) != nil
+            let presented = copyAuditRemovingInterpolations(raw).range(of: "^[A-Z][A-Za-z]+|[A-Za-z]{3,}", options: .regularExpression) != nil
                 && presentedRegex.firstMatch(in: prefix, range: NSRange(location: 0, length: (prefix as NSString).length)) != nil
             if prose || rawUnit || presented { offenders.append("\(file):\(index + 1) ‘\(raw.prefix(48))’") }
         }
@@ -174,4 +177,23 @@ func flowLayoutProperties() {
         for i in placed.indices.dropFirst() where !(placed[i].minY > placed[i - 1].minY || (placed[i].minY == placed[i - 1].minY && placed[i].minX > placed[i - 1].minX)) { ok = false }
         expect(ok, "flow layout: random line \(width) — no overlap, within line, reading order kept")
     }
+}
+
+/// R5-3 pins: spoken durations follow the copy language, the manual-sleep menu no longer uses
+/// English literals, and the corrected Portuguese strings keep their meaning and sentence case.
+@MainActor func spokenDurationChecks() {
+    let en = Locale(identifier: "en_US"), pt = Locale(identifier: "pt_PT")
+    expect(DisplayFormat.spokenDuration(minutes: 30, locale: en) == "30 minutes", "duration: English 30 minutes — \(DisplayFormat.spokenDuration(minutes: 30, locale: en))")
+    expect(DisplayFormat.spokenDuration(minutes: 60, locale: en) == "1 hour", "duration: English 1 hour")
+    expect(DisplayFormat.spokenDuration(minutes: 180, locale: en) == "3 hours", "duration: English 3 hours")
+    expect(DisplayFormat.spokenDuration(minutes: 30, locale: pt) == "30 minutos", "duration: Portuguese 30 minutos — \(DisplayFormat.spokenDuration(minutes: 30, locale: pt))")
+    expect(DisplayFormat.spokenDuration(minutes: 60, locale: pt) == "1 hora", "duration: Portuguese 1 hora — \(DisplayFormat.spokenDuration(minutes: 60, locale: pt))")
+    expect(DisplayFormat.spokenDuration(minutes: 180, locale: pt) == "3 horas", "duration: Portuguese 3 horas")
+    expect(DisplayFormat.spokenDuration(minutes: 90, locale: en).contains("30 minutes"), "duration: mixed hours and minutes keep both units")
+    CopyText.setPreference("portuguese")
+    expect(AppText.ReferenceLayout.longevitySailingRange == "Oscilação de 45–50%", "longevity card: Portuguese sailing row — \(AppText.ReferenceLayout.longevitySailingRange)")
+    expect(CopyText.tr("Discharge to Charge Limit") == "Descarregar até ao limite de carga", "Portuguese: macOS-calibration option says discharge down to the limit")
+    CopyText.setPreference("english")
+    expect(AppText.ReferenceLayout.longevitySailingRange == "45–50% sailing", "longevity card: English sailing row unchanged")
+    CopyText.setPreference("system")
 }

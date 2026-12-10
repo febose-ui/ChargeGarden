@@ -82,6 +82,18 @@ enum DisplayFormat {
         return hours + "h " + number(Double(totalMinutes % 60), key: minuteKey) + "m"
     }
 
+    /// Whole-word durations for menus and sentences ("30 minutes", "1 hour" / "30 minutos",
+    /// "1 hora"), pluralised by Foundation in the copy language rather than by English keys.
+    static func spokenDuration(minutes: Int, locale: Locale = CopyText.locale) -> String {
+        let formatter = DateComponentsFormatter()
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = locale
+        formatter.calendar = calendar
+        formatter.unitsStyle = .full
+        formatter.allowedUnits = minutes >= 60 && minutes % 60 == 0 ? [.hour] : minutes >= 60 ? [.hour, .minute] : [.minute]
+        return formatter.string(from: TimeInterval(max(0, minutes) * 60)) ?? compactDuration(minutes: minutes, locale: locale)
+    }
+
     static func time(_ date: Date, locale: Locale = CopyText.locale) -> String {
         date.formatted(Date.FormatStyle(date: .omitted, time: .standard).locale(locale))
     }

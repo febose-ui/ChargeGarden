@@ -19,7 +19,7 @@ struct ChargeReferenceSettings: View {
             Label(active ? AppText.ReferenceLayout.longevityProfileActive : AppText.ReferenceLayout.prioritizeBatteryLongevity, systemImage: active ? "checkmark.circle.fill" : "leaf")
             VStack(alignment: .leading, spacing: DS.Space.s) {
                 Self.longevityFact(symbol: "battery.75percent", color: Hue.charge, text: AppText.ReferenceLayout.text50chargelimit)
-                Self.longevityFact(symbol: "paperplane", color: Hue.adapter, text: "45–50% sailing")
+                Self.longevityFact(symbol: "paperplane", color: Hue.adapter, text: AppText.ReferenceLayout.longevitySailingRange)
                 Self.longevityFact(symbol: "thermometer.medium", color: Hue.heat, text: AppText.ReferenceLayout.text35cheatprotection)
                 Self.longevityFact(symbol: "leaf.fill", color: Hue.power, text: AppText.ReferenceLayout.lowPowerModeOnBatteryAndAdapter)
             }

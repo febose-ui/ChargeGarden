@@ -25,6 +25,7 @@ import AppKit
         rawCopySourceAudit()
         rawCopyBehaviourChecks()
         flowLayoutProperties()
+        spokenDurationChecks()
         do { try settingsMigration() } catch { expect(false, "settings migration threw: \(error)") }
         insightsRegression()
         exportFailureChecks()

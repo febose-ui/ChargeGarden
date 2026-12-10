@@ -25,7 +25,7 @@ struct ManualSleepWidget: View {
                 if active { Button(AppText.Common.stop) { Task { await model.manualSleep(false) } }.disabled(!model.gardenReady || model.busy) }
                 else {
                     Menu(AppText.WidgetManualSleep.prevent) {
-                        Button("30 minutes") { start(30) }; Button("1 hour") { start(60) }; Button("3 hours") { start(180) }
+                        ForEach([30, 60, 180], id: \.self) { minutes in Button(DisplayFormat.spokenDuration(minutes: minutes)) { start(minutes) } }
                         Button(AppText.WidgetManualSleep.indefinitely) { start(0) }
                         Divider(); Button(AppText.WidgetManualSleep.custom) { choosingCustom = true }
                     }.fixedSize().disabled(!model.gardenReady || model.busy)
