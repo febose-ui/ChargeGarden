@@ -546,16 +546,22 @@ final class ReadOnlyHelper: ChargingBackend {
             for theme in ["light", "dark"] {
                 model.state.preferences.theme = theme
                 let dark = theme == "dark"
-                for page in Snapshots.pages {
-                    model.selectedTab = page
-                    await write(ReferenceAppView(model: model), size: CGSize(width: 1000, height: 1500), dark: dark, to: out.appendingPathComponent("\(theme)-page-\(page).png"))
+                // Both copy languages, like the states and narrow passes: an english-only sweep of the
+                // docs pages is what let the weekday-symbol and axis-locale defects ship unnoticed.
+                for (langSuffix, lang) in [("", "english"), ("-pt", "portuguese")] {
+                    CopyText.setPreference(lang)
+                    for page in Snapshots.pages {
+                        model.selectedTab = page
+                        await write(ReferenceAppView(model: model), size: CGSize(width: 1000, height: 1500), dark: dark, to: out.appendingPathComponent("\(theme)-page-\(page)\(langSuffix).png"))
+                    }
+                    await write(PopoverRoot(model: model), size: PopoverLayout.preferredSize, dark: dark, to: out.appendingPathComponent("\(theme)-popover\(langSuffix).png"))
+                    model.popoverEditing = true
+                    await write(PopoverRoot(model: model), size: PopoverLayout.preferredSize, dark: dark, to: out.appendingPathComponent("\(theme)-popover-editing\(langSuffix).png"))
+                    model.popoverEditing = false
+                    await write(Snapshots.Themed(theme: theme, accent: model.accentColor) { OnboardingView(model: model) }, size: CGSize(width: 560, height: 470), dark: dark,
+                                to: out.appendingPathComponent("\(theme)-onboarding\(langSuffix).png"))
                 }
-                await write(PopoverRoot(model: model), size: PopoverLayout.preferredSize, dark: dark, to: out.appendingPathComponent("\(theme)-popover.png"))
-                model.popoverEditing = true
-                await write(PopoverRoot(model: model), size: PopoverLayout.preferredSize, dark: dark, to: out.appendingPathComponent("\(theme)-popover-editing.png"))
-                model.popoverEditing = false
-                await write(Snapshots.Themed(theme: theme, accent: model.accentColor) { OnboardingView(model: model) }, size: CGSize(width: 560, height: 470), dark: dark,
-                            to: out.appendingPathComponent("\(theme)-onboarding.png"))
+                CopyText.setPreference("system")
             }
             await write(Snapshots.IconSheet(), size: CGSize(width: 520, height: 150), dark: false, to: out.appendingPathComponent("status-icons.png"))
             print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
