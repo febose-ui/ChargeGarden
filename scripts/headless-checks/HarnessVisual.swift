@@ -373,6 +373,9 @@ func enhancementContrastChecks() {
     let insightsLayout = (try? String(contentsOf: directory.appendingPathComponent("Insights.swift"), encoding: .utf8)) ?? ""
     expect(insightsLayout.contains("ViewThatFits(in: .horizontal)") && insightsLayout.contains(".dsFont(size: DS.Font.popoverValueSize, weight: .bold, design: .rounded)"),
            "accessibility: health-window tiles stack and their delta scales at large text")
+    let tabsSource = (try? String(contentsOf: directory.appendingPathComponent("ReferenceLayout.swift"), encoding: .utf8)) ?? ""
+    expect(tabsSource.contains("PageTabs(tabs: section.tabs") && tabsSource.contains(".accessibilityAddTraits(tab.id == selection ? .isSelected : [])"),
+           "accessibility: settings page tabs are scalable pills with a selected trait")
     let rendererURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("scripts/offscreen-render/Render.swift")
     let renderer = (try? String(contentsOf: rendererURL, encoding: .utf8)) ?? ""
     let modes = (try? NSRegularExpression(pattern: #"if only == \["([a-z0-9]+)"\]"#))?.matches(in: renderer, range: NSRange(renderer.startIndex..., in: renderer)).compactMap {

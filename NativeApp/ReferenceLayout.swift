@@ -159,12 +159,9 @@ struct ReferenceAppView: View {
             if section.id != "dashboard" {
                 PageHeader(title: section.title, subtitle: section.subtitle, symbol: section.symbol, color: section.color) {
                     if section.tabs.count > 1 {
-                        Picker(AppText.Common.page, selection: Binding(get: { tab }, set: { value in Motion.run(reduceMotion) { model.settingsSearchTarget = nil; model.selectedTab = value } })) {
-                            ForEach(section.tabs, id: \.id) { Text($0.title).tag($0.id) }
+                        PageTabs(tabs: section.tabs, selection: tab, color: section.color) { value in
+                            Motion.run(reduceMotion) { model.settingsSearchTarget = nil; model.selectedTab = value }
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .fixedSize()
                     }
                 }
             }
@@ -237,6 +234,27 @@ struct ReferenceAppView: View {
 }
 
 /// Window background that follows the resolved colour scheme (System, Light or Dark).
+/// Page tabs as padded pills rather than a segmented control: native segmented labels ignore the
+/// app's Dynamic Type scaling, so at accessibility sizes they stayed at 13 pt while the page title
+/// grew. Pills use the shared action typography and `FlowLayout`, so they scale and wrap.
+private struct PageTabs: View {
+    var tabs: [(id: String, title: String)]
+    var selection: String
+    var color: Color
+    var select: (String) -> Void
+    var body: some View {
+        FlowLayout(spacing: DS.Space.xs, lineSpacing: DS.Space.xs) {
+            ForEach(tabs, id: \.id) { tab in
+                Button(tab.title) { select(tab.id) }
+                    .buttonStyle(PillButtonStyle(color: color, prominent: tab.id == selection))
+                    .controlSize(.small)
+                    .accessibilityLabel(tab.title)
+                    .accessibilityAddTraits(tab.id == selection ? .isSelected : [])
+            }
+        }
+    }
+}
+
 struct ThemedBackdrop: View {
     @Environment(\.colorScheme) private var colorScheme
     var body: some View { DS.windowBackground(dark: colorScheme == .dark).ignoresSafeArea() }
