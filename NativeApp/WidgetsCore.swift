@@ -6,7 +6,11 @@ struct WidgetDefinition: Identifiable {
     let id: String
     let title: String
     let symbol: String
-    static var all: [Self] { [
+    /// Memoised per copy language like `NavSection.all` (relay5 R5-9): every chart resolved its
+    /// definition by rebuilding this whole localised catalogue, 0.57–0.81 ms per lookup.
+    private static let catalogue = CopyCatalogCache<[WidgetDefinition]>()
+    static var all: [Self] { catalogue.value { build() } }
+    private static func build() -> [Self] { [
         .init(id: "charge", title: AppText.WidgetsCore.chargeControl, symbol: "battery.75percent"),
         .init(id: "status", title: AppText.WidgetsCore.status, symbol: "leaf"),
         .init(id: "specs", title: AppText.WidgetsCore.specifications, symbol: "bolt"),

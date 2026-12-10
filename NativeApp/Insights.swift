@@ -130,12 +130,13 @@ struct InsightsPage: View {
             if let date = cycles.dateNextHundred {
                 Text(AppText.Insights.cyclesMilestone(latestCycles: latestCycles ?? 0, ratePerDay: cycles.cyclesPerDay, date: date)).dsFont(style: .caption).foregroundStyle(.secondary)
             } else if let reason = cycles.reason {
-                let liveCycles = model.battery.cycleCountReported ? String(model.battery.cycles) : AppText.Insights.notRecordedYet
+                let liveCycles = model.battery.cycleCountReported ? DisplayFormat.decimal(Double(model.battery.cycles), digits: 0, grouped: true) : AppText.Insights.notRecordedYet
+                let shownCycles = latestCycles.map { DisplayFormat.decimal(Double($0), digits: 0, grouped: true) } ?? liveCycles
                 if let progress = Self.collecting(reason) {
                     CollectingProgress(label: AppText.Insights.cycleTrend, done: progress.done, total: progress.total, color: Hue.cycles)
-                    Text(AppText.Insights.cycles + (latestCycles.map(String.init) ?? liveCycles) + ".").dsFont(style: .caption).foregroundStyle(.secondary)
+                    Text(AppText.Insights.cyclesLine(shownCycles)).dsFont(style: .caption).foregroundStyle(.secondary)
                 } else {
-                    Text(AppText.Insights.trendReason(reason) + AppText.Insights.cyclesInlinePrefix + (latestCycles.map(String.init) ?? liveCycles) + ".").dsFont(style: .caption).foregroundStyle(.secondary)
+                    Text(AppText.Insights.cyclesAfterReason(AppText.Insights.trendReason(reason), cycles: shownCycles)).dsFont(style: .caption).foregroundStyle(.secondary)
                 }
             }
             let partial = entries.filter(\.isPartial)

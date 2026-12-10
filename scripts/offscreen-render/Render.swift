@@ -423,6 +423,91 @@ final class ReadOnlyHelper: ChargingBackend {
             exit(0)
         }
 
+        // Hosted-view timing (relay5 area D): offscreen NSHostingView creation, layout and draw
+        // for the popover and dashboard, and the cost of one live battery update on an already
+        // hosted tree. A realistic full day of history: the last hour at 5 s, the rest at the
+        // one-minute compaction spacing (~2,100 points), shown in the 24 h window.
+        if only == ["perf"] {
+            setvbuf(stdout, nil, _IOLBF, 0)
+            var day: [TelemetryPoint] = []
+            var t = now.addingTimeInterval(-86_400)
+            var i = 0
+            while t <= now {
+                let pct = 50 + 30 * sin(Double(i) / 90)
+                day.append(TelemetryPoint(time: t, percent: pct, temperature: 29 + sin(Double(i) / 40), batteryWatts: 10 * sin(Double(i) / 30),
+                                          systemWatts: 14 + 4 * sin(Double(i) / 17), health: 79, cycles: 676, healthAvailable: true, cyclesAvailable: true, plugged: true))
+                t = t.addingTimeInterval(now.timeIntervalSince(t) > 3_600 ? 60 : 5); i += 1
+            }
+            model.telemetry.points = day
+            model.state.preferences.graphMinutes = 1_440
+            model.state.preferences.theme = "light"
+            print("perf fixture points: \(day.count)")
+            func median(_ values: [Double]) -> Double { let s = values.sorted(); return s[s.count / 2] }
+            func host<V: View>(_ view: V, size: CGSize) -> (NSHostingView<AnyView>, NSWindow) {
+                let host = NSHostingView(rootView: AnyView(view.frame(width: size.width, height: size.height)))
+                host.frame = CGRect(origin: .zero, size: size)
+                let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: size.width, height: size.height), styleMask: [.borderless], backing: .buffered, defer: false)
+                window.contentView = host; window.orderBack(nil)
+                return (host, window)
+            }
+            // Main-thread cost (SwiftUI graph update + layout) is timed separately from the
+            // software rasterisation `cacheDisplay` performs: in the running app Core Animation
+            // draws shadows and blurs on the GPU, so only the first number is main-thread work.
+            func pump() { RunLoop.current.run(mode: .default, before: Date()) }
+            func layout(_ host: NSView) { pump(); host.layoutSubtreeIfNeeded() }
+            func raster(_ host: NSView) {
+                if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) { host.cacheDisplay(in: host.bounds, to: rep) }
+            }
+            func report(_ name: String, _ values: [Double]) {
+                print(String(format: "PERF %-50@ median %8.2f ms  (min %.2f, max %.2f)", name as NSString, median(values), values.min()!, values.max()!))
+            }
+            func cold<V: View>(_ name: String, size: CGSize, runs: Int = 7, _ make: () -> V) {
+                var layoutTimes: [Double] = [], rasterTimes: [Double] = []
+                for _ in 0..<runs {
+                    let start = CFAbsoluteTimeGetCurrent()
+                    let (h, w) = host(make(), size: size)
+                    layout(h)
+                    let mid = CFAbsoluteTimeGetCurrent()
+                    raster(h)
+                    layoutTimes.append((mid - start) * 1000); rasterTimes.append((CFAbsoluteTimeGetCurrent() - mid) * 1000)
+                    w.orderOut(nil)
+                }
+                report(name + " · host+update+layout", layoutTimes)
+                report(name + " · software raster", rasterTimes)
+            }
+            func update<V: View>(_ name: String, size: CGSize, runs: Int = 15, _ make: () -> V) async {
+                let (h, w) = host(make(), size: size)
+                layout(h); raster(h)
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                var times: [Double] = []
+                for run in 0..<runs {
+                    var reading = fixed
+                    reading.percent = 60 + run % 20; reading.watts = Double(run % 7) - 3
+                    let start = CFAbsoluteTimeGetCurrent()
+                    _ = model.recordBatterySnapshot(reading, at: now.addingTimeInterval(Double(run + 1)))
+                    layout(h)
+                    times.append((CFAbsoluteTimeGetCurrent() - start) * 1000)
+                }
+                w.orderOut(nil)
+                report(name + " · update+layout", times)
+            }
+            // CG_PERF_FOCUS=dashupdate loops only the dashboard update, long enough to `sample`.
+            if ProcessInfo.processInfo.environment["CG_PERF_FOCUS"] == "dashupdate" {
+                model.selectedTab = "dashboard"
+                await update("dashboard live battery update (focus loop)", size: CGSize(width: 1000, height: 1300), runs: 400) { ReferenceAppView(model: model) }
+                exit(0)
+            }
+            cold("popover cold", size: PopoverLayout.preferredSize) { PopoverRoot(model: model) }
+            await update("popover live battery update", size: PopoverLayout.preferredSize) { PopoverRoot(model: model) }
+            model.selectedTab = "dashboard"
+            cold("dashboard cold (24 h)", size: CGSize(width: 1000, height: 1300)) { ReferenceAppView(model: model) }
+            await update("dashboard live battery update (24 h)", size: CGSize(width: 1000, height: 1300)) { ReferenceAppView(model: model) }
+            model.selectedTab = "insights"
+            cold("insights cold", size: CGSize(width: 1000, height: 1300)) { ReferenceAppView(model: model) }
+            print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
+            exit(0)
+        }
+
         // Focused before/after evidence for the popover and charge-control state pass. Five
         // independent models are required: rendering one contact sheet would otherwise show the
         // same mutated model in every row. No helper write is possible through ReadOnlyHelper.

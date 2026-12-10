@@ -35,7 +35,10 @@ assert len(candidates) == 1, f"expected exactly one macOSPolicy refresh site, fo
 f = candidates[0]
 f.write_text(f.read_text().replace(b, 'update(\\.macOSPolicy, nil)', 1))
 PY
-swiftc -parse-as-library -swift-version 5 -D SELF_TEST "$SRC"/*.swift scripts/offscreen-render/Render.swift -o build/offscreen-render \
+# RENDER_FLAGS="-O" builds an optimised binary for the `perf` timing mode (relay5); renders
+# themselves stay at the default debug build so image output is unchanged.
+RENDER_OUT="${RENDER_OUT:-build/offscreen-render}"
+swiftc ${RENDER_FLAGS:-} -parse-as-library -swift-version 5 -D SELF_TEST "$SRC"/*.swift scripts/offscreen-render/Render.swift -o "$RENDER_OUT" \
   -framework SwiftUI -framework AppKit -framework IOKit -framework ServiceManagement -framework AppIntents -framework Charts -framework CoreAudio
 mkdir -p "$OUT"; rm -f "$OUT"/*.png
-build/offscreen-render "$OUT" "$MODE"
+"$RENDER_OUT" "$OUT" "$MODE"

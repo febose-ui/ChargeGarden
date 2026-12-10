@@ -4,7 +4,6 @@ import Foundation
 /// English remains the fallback for brand names, technical terms and allow-listed shared words.
 enum PortugueseCopy {
     static let table: [String: String] = [
-        " Cycles: ": "Ciclos: ",
         " The helper's saved settings (charge limit, sailing, heat protection and MagSafe LED preferences) will also be deleted.": " As definições guardadas do auxiliar (limite de carga, oscilação, proteção térmica e preferências LED MagSafe) também serão eliminadas.",
         " The helper's saved settings are kept, so reinstalling restores your preferences.": " As definições guardadas do auxiliar são mantidas, pelo que a reinstalação restaura as suas preferências.",
         " Your ChargeGarden settings, schedules, task history and backups are never touched.": " As suas definições, agendamentos, histórico de tarefas e backups do ChargeGarden nunca são alterados.",
@@ -176,8 +175,8 @@ enum PortugueseCopy {
         "Custom…": "Personalizado…",
         "Cycle Count": "Contagem de ciclos",
         "Cycle trend": "Tendência do ciclo",
-        "Cycles: ": "Ciclos:",
         "Cycles: {cycles} (rate {rate}/day) — the next 100-cycle milestone lands around {date}.": "Ciclos: {cycles} (taxa {rate}/dia) — o próximo marco de 100 ciclos chega por volta de {date}.",
+        "Cycles: {cycles}.": "Ciclos: {cycles}.",
         "Daily history": "História diária",
         "Daily history…": "História diária…",
         "Dark": "Escuro",
@@ -534,6 +533,7 @@ enum PortugueseCopy {
         "Shortcut · {action}": "Atalho · {action}",
         "Sleep comes back at {percent} or when you unplug.": "A suspensão regressa aos {percent} ou quando desligar.",
         "Sleep comes back at {percent}.": "A suspensão regressa aos {percent}.",
+        "SoC {watts}": "SoC {watts}",
         "Telemetry appears after ChargeGarden records samples.": "A telemetria aparece depois de o ChargeGarden registar amostras.",
         "The battery is at {percent}%, above your {limit}% limit. Open ChargeGarden for details.": "A bateria está a {percent}%, acima do seu limite de {limit}%. Abra o ChargeGarden para ver os detalhes.",
         "The chart has {details}.": "O gráfico tem {details}.",
@@ -602,7 +602,6 @@ enum PortugueseCopy {
         "Sleep Control": "Controlo de suspensão",
         "Sleep and Clamshell Controls": "Controlos de suspensão e clamshell",
         "SoC": "SoC",
-        "SoC ": "SoC",
         "SoC is the chip (CPU, GPU, Neural Engine, memory). Display and USB appear when the Mac reports them; Other is everything not measured separately. Streams under 1 W are hidden.": "SoC é o chip (CPU, GPU, Neural Engine, memória). Display e USB aparecem quando o Mac os reporta; Outro é tudo o que não é medido separadamente. Os fluxos abaixo de 1 W estão ocultos.",
         "Some days at a desk, some days out": "Alguns dias numa mesa, outros dias fora",
         "Specifications": "Especificações",
@@ -773,6 +772,7 @@ enum PortugueseCopy {
         "{name}, {impact} energy impact": "{name}, {impact} impacto energético",
         "{percent} percent": "{percent} por cento",
         "{range} sailing": "Oscilação de {range}",
+        "{reason} Cycles: {cycles}.": "{reason} Ciclos: {cycles}.",
         "{shown} of {total} days": "{shown} de {total} dias",
         "{source} can stop charging at {limit}, but ChargeGarden's helper controls charging directly and may override it — live testing showed Top Up charging past the cap. For predictable Top Up and Calibration, set macOS's Charge Limit to 100% and turn off Optimized Battery Charging in System Settings → Battery.": "{source} pode parar o carregamento em {limit}, mas o auxiliar do ChargeGarden controla o carregamento diretamente e pode sobrepor-se — testes reais mostraram a Carga completa a ultrapassar esse limite. Para uma Carga completa e uma calibração previsíveis, defina o Limite de carga do macOS para 100% e desative o Carregamento otimizado da bateria em Definições do Sistema → Bateria.",
         "{title}: the charging helper isn't connected. Open ChargeGarden and choose {action}": "{title}: o auxiliar de carregamento não está ligado. Abra o ChargeGarden e escolha {action}",
@@ -1057,7 +1057,7 @@ enum PortugueseCopy {
         "Popover",
         "Português (Portugal)",
         "SoC",
-        "SoC ",
+        "SoC {watts}",
         "USB",
         "Widgets",
     ]

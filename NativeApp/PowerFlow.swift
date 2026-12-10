@@ -195,7 +195,7 @@ struct PowerFlowBar: View {
                                 FlowConnector(color: nodeBatteryColor(watts), active: abs(watts) > 0.5 || adapterFlows)
                                 FlowNode(symbol: "laptopcomputer", title: AppText.PowerFlow.mac, value: flow.macWattsText, color: Hue.time, active: true)
                                 if let soc = flow.socWatts {
-                                    Text(AppText.PowerFlow.socPrefix + DisplayFormat.watts(soc)).dsFont(style: .caption).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+                                    Text(AppText.PowerFlow.socWatts(soc)).dsFont(style: .caption).monospacedDigit().foregroundStyle(.secondary).fixedSize()
                                 }
                             }
                             compactSummary(flow: flow, batColor: batColor, spacing: 14, showSoC: true)
@@ -257,7 +257,7 @@ struct PowerFlowBar: View {
                 .foregroundStyle(batColor.opacity(0.85))
             Label(flow.macWattsText, systemImage: "laptopcomputer")
                 .fixedSize()
-            if showSoC, let soc = flow.socWatts { Text(AppText.PowerFlow.socPrefix + DisplayFormat.watts(soc)).foregroundStyle(.secondary).fixedSize() }
+            if showSoC, let soc = flow.socWatts { Text(AppText.PowerFlow.socWatts(soc)).foregroundStyle(.secondary).fixedSize() }
         }
     }
 }

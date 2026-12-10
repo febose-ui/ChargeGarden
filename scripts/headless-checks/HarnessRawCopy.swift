@@ -273,3 +273,38 @@ func flowLayoutProperties() {
     expect(conditional.isEmpty, "font ratchet: no semantic font inside a conditional .font(…) — \(conditional)")
     expect(rootTints.isEmpty, "accent tint: roots use readableAccentTint, not the raw accent — \(rootTints)")
 }
+
+/// R5-7: a key with leading/trailing spaces is concatenated with neighbouring text, so its
+/// translation must keep exactly those edge spaces. Three Portuguese entries had dropped them
+/// ("SoC4,8 W", "Ciclos:676.", "…dias.Ciclos: 676."). Templates are preferred; this contract
+/// makes any remaining edge-spaced fragment safe.
+@MainActor func translationEdgeWhitespaceChecks() {
+    func edges(_ s: String) -> (Int, Int) {
+        (s.prefix { $0 == " " }.count, String(s.reversed()).prefix { $0 == " " }.count)
+    }
+    let broken = PortugueseCopy.table.filter { edges($0.key) != edges($0.value) }.map(\.key).sorted()
+    expect(broken.isEmpty, "translation edges: Portuguese keeps every key's leading/trailing spaces — \(broken.prefix(5))")
+    CopyText.setPreference("portuguese")
+    expect(AppText.PowerFlow.socWatts(4.8) == "SoC 4,8 W", "translation edges: Portuguese SoC reading is spaced — \(AppText.PowerFlow.socWatts(4.8))")
+    expect(AppText.Insights.cyclesLine("1204") == "Ciclos: 1204.", "translation edges: Portuguese cycles line is spaced")
+    expect(AppText.Insights.cyclesAfterReason("Sem novos ciclos.", cycles: "676") == "Sem novos ciclos. Ciclos: 676.", "translation edges: reason and cycles are separated")
+    CopyText.setPreference("english")
+    expect(AppText.PowerFlow.socWatts(4.8) == "SoC 4.8 W" && AppText.Insights.cyclesLine("1,204") == "Cycles: 1,204.", "translation edges: English output unchanged")
+    CopyText.setPreference("system")
+}
+
+/// R5-9: memoised catalogues and cached language resolution must still follow live switches.
+@MainActor func copyCacheSwitchChecks() {
+    for _ in 0..<3 {
+        CopyText.setPreference("english")
+        let enNav = NavSection.section(for: "menubar").title, enWidget = WidgetDefinition.all.first { $0.id == "healthGraph" }?.title
+        expect(CopyText.locale.identifier == "en_US", "copy cache: English locale")
+        CopyText.setPreference("portuguese")
+        let ptNav = NavSection.section(for: "menubar").title, ptWidget = WidgetDefinition.all.first { $0.id == "healthGraph" }?.title
+        expect(CopyText.locale.identifier == "pt_PT", "copy cache: Portuguese locale")
+        expect(enNav == "Settings" && ptNav == "Definições", "copy cache: navigation catalogue follows the switch — \(enNav) / \(ptNav)")
+        expect(enWidget != nil && ptWidget != nil && enWidget != ptWidget, "copy cache: widget catalogue follows the switch — \(String(describing: enWidget)) / \(String(describing: ptWidget))")
+    }
+    CopyText.setPreference("system")
+    expect(CopyText.language == .english || CopyText.language == .portuguese, "copy cache: system mode resolves to a concrete language")
+}

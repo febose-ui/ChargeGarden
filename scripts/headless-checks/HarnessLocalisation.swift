@@ -313,7 +313,10 @@ import Foundation
             for file in (try? fm.contentsOfDirectory(atPath: native.path)) ?? [] where file.hasSuffix(".swift") && !file.hasPrefix("Checks") && !file.hasPrefix("ParityChecks") {
                 guard let text = try? String(contentsOf: native.appendingPathComponent(file), encoding: .utf8) else { continue }
                 for pattern in ["locale: .current", "Locale.current", ".autoupdatingCurrent"] {
-                    if text.contains(pattern) { offenders.append("\(file): \(pattern)") }
+                    // `NSLocale.currentLocaleDidChangeNotification` is a notification name (relay5
+                    // R5-9 observes it to drop the cached system language), not a locale use.
+                    let uses = text.replacingOccurrences(of: "NSLocale.currentLocaleDidChangeNotification", with: "")
+                    if uses.contains(pattern) { offenders.append("\(file): \(pattern)") }
                 }
             }
             expect(offenders.isEmpty, "system-locale scan: no production source uses the system locale (found \(offenders))")

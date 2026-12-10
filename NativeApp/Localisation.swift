@@ -142,20 +142,43 @@ enum CopyText {
         return CopyLanguage(rawValue: storedPreference) ?? .system
     }
 
-    static var language: CopyLanguage {
-        if let forced = ProcessInfo.processInfo.environment["CG_COPY_LANGUAGE"], let language = CopyLanguage(rawValue: forced) { return language }
-        let chosen = preference
-        guard chosen == .system else { return chosen }
-        return Locale.preferredLanguages.first?.lowercased().hasPrefix("pt") == true ? .portuguese : .english
+    /// Every visible string resolves the language, thousands of times per window update. This
+    /// used to build `ProcessInfo.environment` (a fresh dictionary of the whole environment) and
+    /// read `Locale.preferredLanguages` on every call — 25.7 µs per lookup (relay5 R5-9). The
+    /// render/test override cannot change after launch, so it is read once; the system language
+    /// is cached and dropped whenever macOS reports a locale change.
+    private static let forcedLanguage: CopyLanguage? = ProcessInfo.processInfo.environment["CG_COPY_LANGUAGE"].flatMap(CopyLanguage.init(rawValue:))
+    private static var cachedSystemLanguage: CopyLanguage?
+    private static let localeObserver: NSObjectProtocol = NotificationCenter.default.addObserver(
+        forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: nil) { _ in
+        lock.lock(); cachedSystemLanguage = nil; lock.unlock()
+    }
+    private static func systemLanguage() -> CopyLanguage {
+        _ = localeObserver
+        lock.lock(); defer { lock.unlock() }
+        if let cachedSystemLanguage { return cachedSystemLanguage }
+        let resolved: CopyLanguage = Locale.preferredLanguages.first?.lowercased().hasPrefix("pt") == true ? .portuguese : .english
+        cachedSystemLanguage = resolved
+        return resolved
     }
 
+    static var language: CopyLanguage {
+        if let forcedLanguage { return forcedLanguage }
+        let chosen = preference
+        guard chosen == .system else { return chosen }
+        return systemLanguage()
+    }
+
+    private static let portugueseLocale = Locale(identifier: "pt_PT")
+    private static let englishLocale = Locale(identifier: "en_US")
+    private static let pseudoLocale = Locale(identifier: "en_US_PSEUDO")
     /// Number/date locale paired with the selected copy language. System mode keeps the user's
     /// normal regional locale instead of assuming that language and region are the same setting.
     static var locale: Locale {
         switch language {
-        case .portuguese: return Locale(identifier: "pt_PT")
-        case .english: return Locale(identifier: "en_US")
-        case .pseudo: return Locale(identifier: "en_US_PSEUDO")
+        case .portuguese: return portugueseLocale
+        case .english: return englishLocale
+        case .pseudo: return pseudoLocale
         case .system: return .current
         }
     }
@@ -247,5 +270,21 @@ enum AppText {
         static var widgetsSection: String { CopyText.tr("Widgets") }
         static var graphsSection: String { CopyText.tr("Graphs") }
         static var startFromStyle: String { CopyText.tr("Start from a style") }
+    }
+}
+
+/// One localised catalogue, rebuilt only when the resolved copy language changes. Thread-safe:
+/// catalogues are read from views and, for widgets, from model code.
+final class CopyCatalogCache<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: (language: CopyLanguage, value: Value)?
+    func value(_ build: () -> Value) -> Value {
+        let language = CopyText.language
+        lock.lock()
+        if let stored, stored.language == language { lock.unlock(); return stored.value }
+        lock.unlock()
+        let built = build()
+        lock.lock(); stored = (language, built); lock.unlock()
+        return built
     }
 }

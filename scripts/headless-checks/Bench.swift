@@ -83,6 +83,17 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
             gappy.append(point(time, health: rng.int(0..<6) == 0 ? nil : 90, cycles: rng.int(0..<6) == 0 ? nil : 669, percent: rng.double() * 100))
         }
 
+        // Copy lookup cost (relay5 R5-9): every visible string goes through CopyText, thousands
+        // per dashboard update, so the per-call price of resolving the language matters.
+        for language in ["system", "portuguese"] {
+            CopyText.setPreference(language)
+            measure("CopyText.tr, \(language)", iterations: 100_000) { _ = CopyText.tr("Battery Level") }
+            measure("CopyText.format one value, \(language)", iterations: 50_000) { _ = CopyText.format("Limit {limit}", values: ["limit": "80%"]) }
+            measure("DisplayFormat.percent, \(language)", iterations: 50_000) { _ = DisplayFormat.percent(80) }
+            measure("NavSection.section(for:), \(language)", iterations: 20_000) { _ = NavSection.section(for: "menubar") }
+            measure("WidgetDefinition lookup (TelemetryGraph.definition), \(language)", iterations: 5_000) { _ = WidgetDefinition.all.first { $0.id == "healthGraph" } }
+        }
+        CopyText.setPreference("system")
         let menuValues: [(key: String, value: String)] = [("percentage", "72%"), ("power", "+12.5 W"), ("temperature", "29.7 °C")]
         measure("MenuBarLayout textKey, three live values", iterations: 200_000) {
             _ = MenuBarLayout.textKey(colorKey: "dark|plain", menuSpacing: 5, hiddenIcons: ["power"], values: menuValues)

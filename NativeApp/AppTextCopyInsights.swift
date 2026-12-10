@@ -36,8 +36,12 @@ extension AppText {
         static var capacityTrend: String { CopyText.tr("Capacity trend") }
         static var notRecordedYet: String { CopyText.tr("not recorded yet") }
         static var cycleTrend: String { CopyText.tr("Cycle trend") }
-        static var cycles: String { CopyText.tr("Cycles: ") }
-        static var cyclesInlinePrefix: String { CopyText.tr(" Cycles: ") }
+        // Templates, not prefixes: the Portuguese prefixes lost their edge spaces ("Ciclos:676."),
+        // and a template lets the translation own spacing and punctuation (relay5 R5-7).
+        static func cyclesLine(_ cycles: String) -> String { CopyText.format("Cycles: {cycles}.", values: ["cycles": cycles]) }
+        static func cyclesAfterReason(_ reason: String, cycles: String) -> String {
+            CopyText.format("{reason} Cycles: {cycles}.", values: ["reason": reason, "cycles": cycles])
+        }
         static var collecting: String { CopyText.tr("Collecting") }
         static var noMeasuredCapacityYet: String { CopyText.tr("No measured capacity yet.") }
         static var chargeBefore: String { CopyText.tr("Charge Before…") }

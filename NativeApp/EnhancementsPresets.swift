@@ -54,7 +54,10 @@ struct ChargePresetBar: View {
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: DS.Space.none) {
                             Text(preset.title).dsFont(style: .caption, weight: .bold)
+                            // One word per caption: tighten and scale a little rather than
+                            // break it mid-word ("Armazenament/o" in Portuguese, relay5 R5-7).
                             Text(preset.caption).dsFont(style: .caption2).foregroundStyle(.secondary)
+                                .lineLimit(1).allowsTightening(true).minimumScaleFactor(0.75)
                         }
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, DS.Inset.rowVertical)

@@ -28,6 +28,8 @@ import AppKit
         spokenDurationChecks()
         copyLanguageEnvironmentChecks()
         accentTintAndFontChecks()
+        translationEdgeWhitespaceChecks()
+        copyCacheSwitchChecks()
         do { try settingsMigration() } catch { expect(false, "settings migration threw: \(error)") }
         insightsRegression()
         exportFailureChecks()

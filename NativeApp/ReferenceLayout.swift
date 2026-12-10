@@ -21,7 +21,12 @@ struct NavSection: Identifiable {
         }
     }
 
-    static var all: [NavSection] { [
+    /// Built once per copy language: the catalogue is localised (so it follows live language
+    /// switches) but was rebuilt on every access — 0.86 ms per `section(for:)`, about ten times
+    /// per window update (relay5 R5-9).
+    private static let catalogue = CopyCatalogCache<[NavSection]>()
+    static var all: [NavSection] { catalogue.value { build() } }
+    private static func build() -> [NavSection] { [
         .init(id: "dashboard", title: AppText.Navigation.dashboardTitle, symbol: "square.grid.2x2", subtitle: AppText.Navigation.dashboardSubtitle, tabs: [("dashboard", AppText.Navigation.dashboardTitle)]),
         .init(id: "insights", title: AppText.Navigation.insightsTitle, symbol: "chart.line.uptrend.xyaxis", subtitle: AppText.Navigation.insightsSubtitle, tabs: [("insights", AppText.Navigation.insightsTitle)]),
         .init(id: "charge", title: AppText.Navigation.chargingTitle, symbol: "battery.100percent.bolt", subtitle: AppText.Navigation.chargingSubtitle, tabs: [("charge", AppText.Navigation.chargeControlTab), ("magsafe", AppText.Navigation.magSafeTab)]),

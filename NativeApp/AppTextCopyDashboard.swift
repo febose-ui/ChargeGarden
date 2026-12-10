@@ -55,7 +55,7 @@ extension AppText {
         static var mac: String { CopyText.tr("Mac") }
         static var charging: String { CopyText.tr("Charging") }
         static var discharging: String { CopyText.tr("Discharging") }
-        static var socPrefix: String { CopyText.tr("SoC ") }
+        static func socWatts(_ watts: Double) -> String { CopyText.format("SoC {watts}", values: ["watts": DisplayFormat.watts(watts)]) }
         static var notMeasured: String { CopyText.tr("not measured") }
     }
 }
