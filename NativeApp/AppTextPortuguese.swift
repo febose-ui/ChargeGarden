@@ -623,7 +623,7 @@ enum PortugueseCopy {
         "Status. {title}. {explanation}": "Estado. {title}. {explanation}",
         "Stay open": "Manter aberto",
         "Stop": "Parar",
-        "Stop Charging": "Pare de carregar",
+        "Stop Charging": "Parar carregamento",
         "Stop Charging when App Closed": "Pare de carregar quando a aplicação for fechada",
         "Stop Charging when Sleeping": "Pare de carregar enquanto está em suspensão",
         "Stop Discharge": "Parar a descarga",

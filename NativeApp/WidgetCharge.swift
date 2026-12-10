@@ -281,11 +281,11 @@ struct ChargeWidget: View {
     }
 
     private var actions: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 6) { chargeActions }
-                .fixedSize(horizontal: true, vertical: false)
-            VStack(alignment: .leading, spacing: 6) { chargeActions }
-        }
+        // Pack as many actions per row as fit (relay5). The old all-or-nothing switch put each
+        // action on its own row as soon as one row overflowed, so the Portuguese popover spent
+        // three ragged rows (~60 pt) on three short buttons and pushed the status card below the
+        // fold. Order is unchanged, so VoiceOver and Tab still read Top Up, Discharge, Stop.
+        FlowLayout(spacing: 6, lineSpacing: 6) { chargeActions }
     }
 
     @ViewBuilder private var chargeActions: some View {

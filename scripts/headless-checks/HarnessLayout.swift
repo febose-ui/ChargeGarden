@@ -271,7 +271,8 @@ func designTokenSourceAudit() {
     // Relay4 migration left 51 component-specific non-scale values (for example 1/3/5/6/7/10/13/14/18/20).
     // This is a ratchet, not an endorsement of new values: exact token matches are always errors above,
     // and the non-scale inventory must not grow without a deliberate design-token decision.
-    expect(nonTokenSpacingCount == 51, "design token audit: non-scale stack spacing inventory is \(nonTokenSpacingCount), expected the audited 51")
+    // relay5 R5-6 removed two (charge-action HStack/VStack 6 → FlowLayout): 51 → 49.
+    expect(nonTokenSpacingCount == 49, "design token audit: non-scale stack spacing inventory is \(nonTokenSpacingCount), expected the audited 49")
 }
 
 
