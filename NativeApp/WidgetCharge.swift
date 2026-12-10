@@ -333,14 +333,14 @@ struct ChargeWidget: View {
                 .dsFont(style: .caption).foregroundStyle(.secondary)
         } else if let commandError {
             Label(commandError, systemImage: "exclamationmark.circle")
-                .dsFont(style: .caption).foregroundStyle(.orange)
+                .dsFont(style: .caption).readableForeground(.orange)
                 .fixedSize(horizontal: false, vertical: true)
         }
         if enteredLimit == nil && !model.chargeLimitRange.contains(model.chargeLimitTarget) {
             Text(AppText.WidgetCharge.newChargeLimitsMustBe80Or).dsFont(style: .caption).foregroundStyle(.secondary)
         }
         if model.care?.topUp == true { Text(AppText.WidgetCharge.limitReturnsAfterUnplug(target: model.chargeLimitTarget)).dsFont(style: .caption).foregroundStyle(.secondary) }
-        if model.careValues["systemOverride"] as? Bool == true { Label(AppText.WidgetCharge.macOSIsRunningABatteryCalibration, systemImage: "apple.logo").dsFont(style: .caption).foregroundStyle(.orange) }
+        if model.careValues["systemOverride"] as? Bool == true { Label(AppText.WidgetCharge.macOSIsRunningABatteryCalibration, systemImage: "apple.logo").dsFont(style: .caption).readableForeground(.orange) }
     }
 }
 

@@ -75,7 +75,7 @@ struct FeatureDirectory: View {
                         Button(AppText.Common.open) { model.selectedTab = feature.page }.disabled(!usable)
                     }
                     Text(feature.detail).dsFont(style: .caption).foregroundStyle(.secondary)
-                    Text(status).dsFont(style: .caption2).foregroundStyle(usable ? model.accentColor : .secondary)
+                    Text(status).dsFont(style: .caption2).readableForeground(usable ? model.accentColor : nil)
                 }.padding(.vertical, DS.Space.s)
                 Divider()
             }

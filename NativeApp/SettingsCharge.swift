@@ -95,7 +95,7 @@ struct MagSafeSettingsPage: View {
                 ForEach(MagSafeSettings.LEDSetting.allCases, id: \.self) { Text($0.title).tag($0) }
             }.disabled(unavailable || !model.gardenReady)
             if !model.capabilities.magSafeLED { Text(AppText.ReferenceLayout.thisMacHasNoMagsafeLedChargegarden).dsFont(style: .caption).foregroundStyle(.secondary) }
-            else if !model.helperCurrent { Text(AppText.ReferenceLayout.updateTheHelperForTheFullColour).dsFont(style: .caption).foregroundStyle(.orange) }
+            else if !model.helperCurrent { Text(AppText.ReferenceLayout.updateTheHelperForTheFullColour).dsFont(style: .caption).readableForeground(.orange) }
         }
     }
 }

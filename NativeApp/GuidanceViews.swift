@@ -28,7 +28,7 @@ private struct HelperAvailabilityFact: View {
         HStack(alignment: .top, spacing: DS.Space.s) {
             Image(systemName: symbol)
                 .dsFont(size: DS.Font.captionSize, weight: .semibold)
-                .foregroundStyle(color)
+                .readableForeground(color)
                 .frame(width: 16, alignment: .center)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: DS.Space.xxs) {
@@ -117,7 +117,7 @@ struct NoticeBanners: View {
             VStack(alignment: .leading, spacing: DS.Space.s) {
                 // banners slide in when a conflict appears and fade when it clears
                 HStack(alignment: .top) {
-                    Label(notice.title, systemImage: notice.kind == .reconnectCable ? "cable.connector" : notice.kind == .macOSLimit ? "apple.logo" : "exclamationmark.triangle.fill").dsFont(style: .headline).foregroundStyle(.orange)
+                    Label(notice.title, systemImage: notice.kind == .reconnectCable ? "cable.connector" : notice.kind == .macOSLimit ? "apple.logo" : "exclamationmark.triangle.fill").dsFont(style: .headline).readableForeground(.orange)
                     Spacer()
                     if notice.kind == .overLimit { Button { model.dismissNotice(notice) } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).help(AppText.Guidance.dismiss).accessibilityLabel(AppText.Guidance.dismissNotification) }
                 }
@@ -138,17 +138,16 @@ struct NoticeBanners: View {
 }
 struct MacOSPolicyStatus: View {
     @ObservedObject var model: BatteryModel
-    @Environment(\.colorScheme) private var colorScheme
     var body: some View {
         if let policy = model.macOSPolicy {
-            Label(AppText.Guidance.macOSLimitingInline(limit: policy.limit, source: policy.source), systemImage: "exclamationmark.triangle").dsFont(style: .caption).foregroundStyle(model.macOSLimitConflict == nil ? Color.secondary : Color.orange)
+            Label(AppText.Guidance.macOSLimitingInline(limit: policy.limit, source: policy.source), systemImage: "exclamationmark.triangle").dsFont(style: .caption).readableForeground(model.macOSLimitConflict == nil ? nil : .orange)
             if model.macOSLimitConflict == nil { Text(AppText.Guidance.macOSOverrideExplanation(currentLimit: model.currentLimit, policyLimit: policy.limit)).dsFont(style: .caption).foregroundStyle(.secondary) }
         } else {
             // Small coloured status text on a card: the raw accent is a light fill colour that
             // falls well below readable contrast on light cards, so this goes through the same
             // contrast-checked ink path as every tinted pill.
             Label(AppText.Guidance.macOSIsnTLimitingChargingRightNow, systemImage: "checkmark.circle").dsFont(style: .caption)
-                .foregroundStyle(Contrast.ink(model.accentColor, on: Contrast.card(dark: colorScheme == .dark), dark: colorScheme == .dark).color)
+                .readableForeground(model.accentColor)
         }
         Text(AppText.Guidance.macOSRecordsOptimizedBatteryChargingOnlyWhile).dsFont(style: .caption).foregroundStyle(.secondary)
         Button(AppText.Common.openBatterySettings) { model.openBatterySettings() }
@@ -181,7 +180,7 @@ struct OnboardingView: View {
             Group {
                 switch step {
                 case 0:
-                    Label(AppText.Guidance.welcomeToChargegarden, systemImage: "leaf.fill").dsFont(style: .largeTitle, weight: .bold).foregroundStyle(model.accentColor)
+                    Label(AppText.Guidance.welcomeToChargegarden, systemImage: "leaf.fill").dsFont(style: .largeTitle, weight: .bold).readableForeground(model.accentColor)
                     Text(AppText.Guidance.chargegardenKeepsYourBatteryAtAHealthy)
                     VStack(alignment: .leading, spacing: 10) {
                         AnimatedBatteryBar(
@@ -215,7 +214,7 @@ struct OnboardingView: View {
                     Text(AppText.Guidance.toControlChargingChargegardenNeedsASmall)
                     Text(BatteryModel.helperV4Explanation).dsFont(style: .caption).foregroundStyle(.secondary)
                     Text(AppText.Guidance.youCanRemoveTheHelperAtAny).dsFont(style: .caption).foregroundStyle(.secondary)
-                    if model.gardenReady { Label(AppText.Guidance.helperInstalledAndConnected, systemImage: "checkmark.circle.fill").foregroundStyle(model.accentColor) }
+                    if model.gardenReady { Label(AppText.Guidance.helperInstalledAndConnected, systemImage: "checkmark.circle.fill").readableForeground(model.accentColor) }
                     else { Button(model.ready ? AppText.Guidance.updateHelper : AppText.Guidance.installHelper) { Task { await model.install() } }.disabled(model.busy || !model.battery.available).buttonStyle(.borderedProminent) }
                 case 2:
                     Text(AppText.Guidance.macOSChargingSettings).dsFont(style: .title2, weight: .bold)
@@ -256,7 +255,7 @@ struct OnboardingView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: DS.Space.xxs) { Text(item.1).dsFont(style: .headline); Text(item.2).dsFont(style: .caption).foregroundStyle(.secondary) }
                         Spacer()
-                        Image(systemName: selection.wrappedValue == item.0 ? "checkmark.circle.fill" : "circle").foregroundStyle(model.accentColor).accessibilityHidden(true)
+                        Image(systemName: selection.wrappedValue == item.0 ? "checkmark.circle.fill" : "circle").readableForeground(model.accentColor).accessibilityHidden(true)
                     }.padding(DS.Space.m).contentShape(Rectangle())
                     .background(selection.wrappedValue == item.0 ? model.accentColor.opacity(0.12) : Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: DS.Radius.picker))
                     .animation(reduceMotion ? nil : Motion.gentle, value: selection.wrappedValue)

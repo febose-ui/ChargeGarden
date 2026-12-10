@@ -40,7 +40,7 @@ struct ChartInspectionBar: View {
                 .accessibilityLabel(AppText.WidgetsChartsInspection.nextSample)
             Image(systemName: glyph)
                 .dsFont(style: .caption)
-                .foregroundStyle(state == .measured ? AnyShapeStyle(accent) : AnyShapeStyle(.secondary))
+                .readableForeground(state == .measured ? accent : nil)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: DS.Space.xxs) {
                 Text(valueText).dsFont(style: .caption, weight: state == .measured ? .semibold : nil).italic(state != .measured)

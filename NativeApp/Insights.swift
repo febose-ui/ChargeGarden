@@ -78,7 +78,7 @@ struct InsightsPage: View {
                                 .accessibilityHidden(true)
                             Text(Self.timeRange(session)).monospacedDigit()
                             Spacer()
-                            if let gained = session.gainedPercent { Text(DisplayFormat.percent(Double(Int(gained)), signed: true)).monospacedDigit().foregroundStyle(model.accentColor) }
+                            if let gained = session.gainedPercent { Text(DisplayFormat.percent(Double(Int(gained)), signed: true)).monospacedDigit().readableForeground(model.accentColor) }
                             if let watts = session.averageChargeWatts { Text(DisplayFormat.watts(watts, digits: 0)).monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 38, alignment: .trailing) }
                         }
                         .dsFont(style: .callout)
@@ -199,7 +199,7 @@ struct InsightsPage: View {
             } else if let rate, let plan {
                 Text(AppText.Insights.chargePlanSummary(rate: rate, neededPercent: 100 - Double(model.battery.percent), hoursNeeded: plan.hoursNeeded, start: plan.start))
                     .dsFont(style: .caption).foregroundStyle(.secondary)
-                if !plan.meetsDeadline { Text(AppText.Insights.startingNowStillMissesThatTimeThe).dsFont(style: .caption).foregroundStyle(.orange) }
+                if !plan.meetsDeadline { Text(AppText.Insights.startingNowStillMissesThatTimeThe).dsFont(style: .caption).readableForeground(.orange) }
                 Button(AppText.Insights.scheduleOneShotTopUp) {
                     var task = ScheduledTask()
                     task.name = AppText.Insights.topUpBefore + DisplayFormat.abbreviatedDateTime(deadline)

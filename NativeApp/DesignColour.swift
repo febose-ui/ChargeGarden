@@ -192,3 +192,26 @@ private struct ReadableAccentTint: ViewModifier {
 extension View {
     func readableAccentTint(_ accent: Color) -> some View { modifier(ReadableAccentTint(accent: accent)) }
 }
+
+/// Coloured text or status symbols on cards (relay5 R5-10). Text drawn straight in the accent
+/// (or orange) measured as low as 1.30:1; this resolves the colour through `Contrast.accentTint`
+/// for the colour scheme in effect, which reaches 4.5:1 on the card, the window and every tinted
+/// card while keeping the hue. nil uses `fallback`, standard secondary ink unless the call site
+/// needs primary (a node glyph that was already primary when inactive).
+private struct ReadableForeground: ViewModifier {
+    let color: Color?
+    var fallback: Color = .secondary
+    @Environment(\.colorScheme) private var colorScheme
+    func body(content: Content) -> some View {
+        if let color {
+            content.foregroundStyle(Contrast.accentTint(color, dark: colorScheme == .dark).color)
+        } else {
+            content.foregroundStyle(fallback)
+        }
+    }
+}
+extension View {
+    func readableForeground(_ color: Color?, fallback: Color = .secondary) -> some View {
+        modifier(ReadableForeground(color: color, fallback: fallback))
+    }
+}

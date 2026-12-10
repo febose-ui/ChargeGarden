@@ -16,7 +16,7 @@ struct BatteryReadoutLine: View {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
             Image(systemName: failed ? BatteryReadoutStatus.unavailable.symbol : status.symbol)
                 .dsFont(size: DS.Font.caption2Size)
-                .foregroundStyle(failed ? .red : color(status))
+                .readableForeground(failed ? .red : color(status))
                 .accessibilityHidden(true)
             Text(line)
                 .dsFont(size: DS.Font.caption2Size)
@@ -40,9 +40,9 @@ struct BatteryReadoutLine: View {
             }
         }
     }
-    private func color(_ status: BatteryReadoutStatus) -> Color {
+    private func color(_ status: BatteryReadoutStatus) -> Color? {
         switch status {
-        case .current: return .secondary
+        case .current: return nil
         case .delayed: return .orange
         case .unavailable: return .red
         }
@@ -99,7 +99,7 @@ struct StatusWidget: View {
                         }
                         Image(systemName: symbols.base)
                             .dsFont(style: .title)
-                            .foregroundStyle(model.accentColor)
+                            .readableForeground(model.accentColor)
                             .symbolEffect(.pulse, options: .repeating, isActive: activePulse)
                     }
                     if let badge = StatusIcon.badge(heat: model.care?.heatHeld == true, topUp: model.care?.topUp == true, calibrating: model.calibrationActive, freshness: model.readoutStatus(), attemptFailed: model.readoutAttemptFailed, hasSample: model.battery.available) ?? symbols.badge {

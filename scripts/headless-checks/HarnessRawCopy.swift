@@ -257,6 +257,15 @@ func flowLayoutProperties() {
     let names = ((try? FileManager.default.contentsOfDirectory(atPath: appDirectory.path)) ?? []).filter { $0.hasSuffix(".swift") && !$0.hasPrefix("Checks") && !$0.hasPrefix("ParityChecks") }
     var conditional: [String] = []
     var rootTints: [String] = []
+    var rawInk: [String] = []
+    // R5-10: text and status symbols may not be drawn in a raw accent, orange or red; the
+    // system colours measure as low as 1.30:1 (accent) and 1.72:1 (orange) on a light card and
+    // red still lands at 3.55:1, under the 4.5:1 text minimum. They go through readableForeground
+    // instead. A genuinely decorative non-text use can opt out with a `raw ink: decorative`
+    // comment on the same line, so the exception is visible in review.
+    let rawInkPatterns = [".foregroundStyle(.orange)", ".foregroundStyle(Color.orange)", ".foregroundStyle(.red)",
+                          ".foregroundStyle(Color.red)", ".foregroundStyle(model.accentColor)",
+                          ".foregroundColor(.orange)", ".foregroundColor(.red)"]
     for name in names {
         let text = (try? String(contentsOf: appDirectory.appendingPathComponent(name), encoding: .utf8)) ?? ""
         for (index, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
@@ -268,10 +277,23 @@ func flowLayoutProperties() {
                 conditional.append("\(name):\(index + 1)")
             }
             if source.contains(".tint(model.accentColor)") || source.contains(".tint(accent)") { rootTints.append("\(name):\(index + 1)") }
+            if rawInkPatterns.contains(where: { source.contains($0) }) && !source.contains("raw ink: decorative") {
+                rawInk.append("\(name):\(index + 1)")
+            }
         }
     }
     expect(conditional.isEmpty, "font ratchet: no semantic font inside a conditional .font(…) — \(conditional)")
     expect(rootTints.isEmpty, "accent tint: roots use readableAccentTint, not the raw accent — \(rootTints)")
+    expect(rawInk.isEmpty, "raw ink: text and status symbols use readableForeground, not a raw accent/orange/red — \(rawInk)")
+    // The red path is as important as orange: raw .red text is 3.55:1 on a light card. The
+    // resolved colour must clear 4.5:1 on every surface the modifier can be drawn on.
+    for (name, color) in [("orange", Color.orange), ("red", Color.red)] {
+        for dark in [false, true] {
+            let surfaces = [Contrast.card(dark: dark), Contrast.window(dark: dark)] + Hue.all.map { Contrast.cardBackground(hue: $0, dark: dark) }
+            let worst = surfaces.map { Contrast.ratio(Contrast.accentTint(color, dark: dark), $0) }.min() ?? 0
+            expect(worst >= Contrast.text, "raw ink: \(name) \(dark ? "dark" : "light") reaches 4.5:1 after readableForeground (worst \(String(format: "%.2f", worst)))")
+        }
+    }
 }
 
 /// R5-7: a key with leading/trailing spaces is concatenated with neighbouring text, so its

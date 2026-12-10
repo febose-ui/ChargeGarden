@@ -153,7 +153,7 @@ struct PowerFlowDiagram: View {
     }
     func node(_ symbol: String, _ title: String, _ watts: Double?, signed: Bool = false, highlight: Color? = nil) -> some View {
         VStack(spacing: 1) {
-            Image(systemName: symbol).dsFont(style: .title3).foregroundStyle(highlight ?? .primary)
+            Image(systemName: symbol).dsFont(style: .title3).readableForeground(highlight, fallback: .primary)
             Text(title).dsFont(style: .caption2)
             Text(watts.map { DisplayFormat.watts($0, signed: signed) } ?? "—").dsFont(style: .caption2).monospacedDigit().foregroundStyle(.secondary)
         }
@@ -177,7 +177,7 @@ struct PowerFlowBar: View {
     var body: some View {
         let flow = model.powerFlow
         let watts = flow.batteryWatts ?? 0
-        let batColor: Color = watts > 0.5 ? model.accentColor : watts < -0.5 ? .orange : .secondary
+        let batColor: Color? = watts > 0.5 ? model.accentColor : watts < -0.5 ? .orange : nil
         VStack(alignment: .leading, spacing: DS.Space.s) {
             Button { Motion.run(reduce) { expanded.toggle() } } label: {
                 HStack(spacing: 14) {
@@ -243,18 +243,18 @@ struct PowerFlowBar: View {
 
     /// The one-line summary. Every reading keeps its full width (no "25…"): `ViewThatFits`
     /// tries this with less spacing, without the SoC reading, then in a smaller size.
-    @ViewBuilder private func compactSummary(flow: PowerFlowModel, batColor: Color, spacing: CGFloat, showSoC: Bool) -> some View {
+    @ViewBuilder private func compactSummary(flow: PowerFlowModel, batColor: Color?, spacing: CGFloat, showSoC: Bool) -> some View {
         HStack(spacing: spacing) {
             Label(flow.adapterWattsText, systemImage: model.battery.plugged ? "powerplug.fill" : "powerplug")
                 .foregroundStyle(model.battery.plugged ? .primary : .secondary)
                 .fixedSize()
             Image(systemName: "arrow.right")
-                .foregroundStyle(adapterFlows ? model.accentColor : .secondary)
+                .readableForeground(adapterFlows ? model.accentColor : nil)
             Label(flow.batteryWattsText, systemImage: "battery.75percent")
-                .foregroundStyle(batColor)
+                .readableForeground(batColor)
                 .fixedSize()
             Image(systemName: "arrow.right")
-                .foregroundStyle(batColor.opacity(0.85))
+                .readableForeground(batColor)
             Label(flow.macWattsText, systemImage: "laptopcomputer")
                 .fixedSize()
             if showSoC, let soc = flow.socWatts { Text(AppText.PowerFlow.socWatts(soc)).foregroundStyle(.secondary).fixedSize() }

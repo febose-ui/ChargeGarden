@@ -214,7 +214,7 @@ struct ReferenceAppView: View {
             Divider().opacity(0.6)
             if model.competingController {
                 Label(AppText.ReferenceLayout.aldenteIsAlsoRunningQuitItSo, systemImage: "exclamationmark.triangle.fill")
-                    .dsFont(style: .caption).foregroundStyle(.orange).padding(.horizontal, DS.Layout.footerHorizontal)
+                    .dsFont(style: .caption).readableForeground(.orange).padding(.horizontal, DS.Layout.footerHorizontal)
             }
             HStack(alignment: .center, spacing: DS.Space.s) {
                 Circle()
