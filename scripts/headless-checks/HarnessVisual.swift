@@ -276,6 +276,14 @@ func enhancementContrastChecks() {
     expect(ChargeActionAvailability.message(.target, for: .discharge) == "Enter a target below the current battery level.", "actions: discharge target reason in English")
     expect(ChargeActionAvailability.message(.firmware, for: .stop) == "This helper can't pause charging directly.", "actions: pause firmware reason in English")
     expect(ChargeActionAvailability.message(.none, for: .topUp) == nil, "actions: enabled actions have no reason")
+    expect(ChargeActionAvailability.resumeBlocker(ready: false, gardenReady: true, busy: false, calibrating: false, calibrationStopped: false) == .helper
+           && ChargeActionAvailability.resumeBlocker(ready: true, gardenReady: true, busy: true, calibrating: false, calibrationStopped: false) == .busy
+           && ChargeActionAvailability.resumeBlocker(ready: true, gardenReady: true, busy: false, calibrating: false, calibrationStopped: false) == .none,
+           "actions: resume needs the helper/calibration gates but not direct pause control")
+    expect(CalibrationAvailability.unavailableReason(ready: false, supported: true) == "Install or update the charging helper first."
+           && CalibrationAvailability.unavailableReason(ready: true, supported: false) == "Calibration is unavailable on this hardware."
+           && CalibrationAvailability.unavailableReason(ready: true, supported: true) == nil,
+           "calibration: a missing helper is not reported as missing hardware")
     expect(AppText.WidgetCalibration.progressValue(step: 2, count: 4, stage: "10%") == "Step 2 of 4: 10%", "calibration: progress value in English")
     expect(AppText.FeatureDirectory.openFeature("Dashboard") == "Open Dashboard", "accessibility: Feature Finder Open names the feature")
     expect(AppText.SettingsViews.editTask("Morning top-up") == "Edit Morning top-up", "accessibility: a schedule Edit names the task")
@@ -297,6 +305,9 @@ func enhancementContrastChecks() {
     expect(AppText.ReferenceLayout.chargeControlModeText("legacy") == "controlo direto" && AppText.ReferenceLayout.chargeControlModeText("firmware") == "controlo por firmware" && AppText.ReferenceLayout.chargeControlModeText("unknown") == "não comunicado",
            "diagnostics: Portuguese hardware backend values are localised, never raw protocol identifiers")
     expect(AppText.Guidance.setupProgress == "Progresso da configuração" && AppText.Guidance.setupStep(step: 3, count: 6) == "Passo 3 de 6", "onboarding: progress is announced in Portuguese")
+    expect(CalibrationAvailability.unavailableReason(ready: false, supported: true) == "Instale ou atualize primeiro o auxiliar de carregamento."
+           && CalibrationAvailability.unavailableReason(ready: true, supported: false) == "A calibração está indisponível neste hardware.",
+           "calibration: the helper and hardware reasons are distinguished in Portuguese")
     expect(AppText.ActionCopy.settingsFileInvalid == "Esse ficheiro não é um backup das definições do ChargeGarden.", "settings restore: an invalid file is explained in Portuguese")
     expect(AppText.Popover.addsWidget == "Adiciona este widget ao popover.", "popover: the add-widget hint is Portuguese")
     expect(MenuBarLayout.moving("b", in: ["a", "b", "c"], offset: -1) == ["b", "a", "c"], "menu bar: an item moves up one place")
@@ -307,7 +318,7 @@ func enhancementContrastChecks() {
     expect(AppText.WidgetCalibration.progressValue(step: 2, count: 4, stage: "10%") == "Passo 2 de 4: 10%", "calibration: progress value in Portuguese")
     expect(AppText.FeatureDirectory.openFeature("Painel") == "Abrir Painel" && AppText.ReferenceLayout.useStyle("Minimalista") == "Utilizar Minimalista", "accessibility: repeated Open/Use buttons name their target in Portuguese")
     expect(AppText.SettingsViews.editTask("Carga da manhã") == "Editar Carga da manhã", "accessibility: the schedule Edit names the task in Portuguese")
-    expect(AppText.ReferenceLayout.applySailingRange == "Aplicar oscilação" && AppText.ReferenceLayout.applyMaximumTemperature == "Aplicar temperatura máxima" && AppText.WidgetCharge.applyChargeLimit == "Aplicar limite de carga",
+    expect(AppText.ReferenceLayout.applySailingRange == "Aplicar intervalo de oscilação" && AppText.ReferenceLayout.applyMaximumTemperature == "Aplicar temperatura máxima" && AppText.WidgetCharge.applyChargeLimit == "Aplicar limite de carga",
            "accessibility: the three Apply buttons are distinguishable in Portuguese")
     CopyText.setPreference("system")
 
@@ -334,6 +345,7 @@ func enhancementContrastChecks() {
     expect(scheduleRows.contains(".accessibilityLabel(AppText.SettingsViews.editTask(task.name))"), "accessibility: schedule rows label their Edit button with the task")
     let general = (try? String(contentsOf: directory.appendingPathComponent("SettingsGeneral.swift"), encoding: .utf8)) ?? ""
     expect(general.contains(".accessibilityLabel(AppText.ReferenceLayout.useStyle(preset.title))"), "accessibility: popover style rows label their Use button with the style")
+    expect(general.contains("AppText.WidgetSpecifications.unavailable") && !general.contains("metric?.title ?? id"), "menu bar: an unknown persisted item falls back to localised Unavailable, never a raw id")
     let chargeSettings = (try? String(contentsOf: directory.appendingPathComponent("SettingsCharge.swift"), encoding: .utf8)) ?? ""
     let chargeWidget = (try? String(contentsOf: directory.appendingPathComponent("WidgetCharge.swift"), encoding: .utf8)) ?? ""
     expect(chargeSettings.contains(".accessibilityLabel(AppText.ReferenceLayout.applySailingRange)") && chargeSettings.contains(".accessibilityLabel(AppText.ReferenceLayout.applyMaximumTemperature)") && chargeWidget.contains(".accessibilityLabel(AppText.WidgetCharge.applyChargeLimit)"),
@@ -384,6 +396,8 @@ func enhancementContrastChecks() {
     expect(chartSource.contains(".dsFont(size: DS.Font.caption2Size)") && chartSource.contains("typeSize.isAccessibilitySize ? 160 : 95"),
            "accessibility: chart axis labels scale and the plot grows with large text")
     let onboarding = (try? String(contentsOf: directory.appendingPathComponent("GuidanceViews.swift"), encoding: .utf8)) ?? ""
+    expect(onboarding.range(of: #"}\s*\n\s*\.id\(step\)"#, options: .regularExpression) != nil,
+           "onboarding: the ScrollView is recreated per step so each step opens at the top")
     expect(onboarding.contains("ScrollView {") && onboarding.contains("dynamicTypeSize.isAccessibilitySize ? 640 : 470") && onboarding.contains(".fixedSize(horizontal: false, vertical: true)") && onboarding.components(separatedBy: "footerButton(").count >= 6,
            "accessibility: onboarding scrolls, grows at large text, wraps its bullets and uses the scaled footer at every action")
     let onboardingSource = (try? String(contentsOf: directory.appendingPathComponent("GuidanceViews.swift"), encoding: .utf8)) ?? ""
@@ -392,6 +406,14 @@ func enhancementContrastChecks() {
     let addEditor = (try? String(contentsOf: directory.appendingPathComponent("PopoverEditing.swift"), encoding: .utf8)) ?? ""
     expect(addEditor.contains(".buttonStyle(.plain)") && addEditor.contains(".background(Color.primary.opacity(0.06), in: Capsule())"),
            "accessibility: popover add chips use scaled labels in a plain capsule instead of a native button font")
+    let modelStatus = (try? String(contentsOf: directory.appendingPathComponent("ModelStatus.swift"), encoding: .utf8)) ?? ""
+    expect(modelStatus.contains("return AppText.ActionCopy.careStatus(care.status)"), "helper status: the raw care status is mapped through copy")
+    let calibrationSource = (try? String(contentsOf: directory.appendingPathComponent("WidgetCalibration.swift"), encoding: .utf8)) ?? ""
+    expect(calibrationSource.contains("CalibrationAvailability.unavailableReason(ready: model.ready"), "calibration: the helper vs hardware reason is wired into the card")
+    let barActions = (try? String(contentsOf: directory.appendingPathComponent("StatusBarActions.swift"), encoding: .utf8)) ?? ""
+    let widgetActions = (try? String(contentsOf: directory.appendingPathComponent("WidgetCharge.swift"), encoding: .utf8)) ?? ""
+    expect(barActions.contains("ChargeActionAvailability.resumeBlocker(") && widgetActions.contains("ChargeActionAvailability.resumeBlocker("),
+           "charge actions: resume uses the resume blocker, not the stop rule")
     let rendererURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("scripts/offscreen-render/Render.swift")
     let renderer = (try? String(contentsOf: rendererURL, encoding: .utf8)) ?? ""
     let modes = (try? NSRegularExpression(pattern: #"if only == \["([a-z0-9]+)"\]"#))?.matches(in: renderer, range: NSRange(renderer.startIndex..., in: renderer)).compactMap {

@@ -30,6 +30,15 @@ enum ChargeActionAvailability {
         if busy { return .busy }
         return .none
     }
+    /// Resuming a paused charge only needs a reachable helper; it does not use direct pause
+    /// control, so firmware-only helpers can still resume (relay7 R7-51).
+    static func resumeBlocker(ready: Bool, gardenReady: Bool, busy: Bool, calibrating: Bool, calibrationStopped: Bool) -> Blocker {
+        if !ready || !gardenReady { return .helper }
+        if calibrationStopped { return .calibrationStopped }
+        if calibrating { return .calibration }
+        if busy { return .busy }
+        return .none
+    }
     static func stopBlocker(ready: Bool, gardenReady: Bool, busy: Bool, calibrating: Bool, calibrationStopped: Bool, directControl: Bool) -> Blocker {
         if !ready || !gardenReady { return .helper }
         if calibrationStopped { return .calibrationStopped }

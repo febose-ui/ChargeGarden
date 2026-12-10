@@ -22,6 +22,8 @@ enum MetricFormatting {
         case "Good": return CopyText.tr("Good")
         case "Check Battery": return CopyText.tr("Check Battery")
         case "Service Battery": return CopyText.tr("Service Battery")
+        case "Fair": return CopyText.tr("Fair")
+        case "Poor": return CopyText.tr("Poor")
         default: return condition
         }
     }

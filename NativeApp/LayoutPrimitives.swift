@@ -116,8 +116,11 @@ struct StatTile: View {
     }
     /// "2.0 h" reads as "2.0 hours" / "2,0 horas"; a dash reads as "not available"; the detail follows.
     static func spokenValue(value: String, detail: String?) -> String {
+        let normalized = value.replacingOccurrences(of: ",", with: ".")
+        let singular = normalized == "1 h" || normalized == "1.0 h"
+        let unit = singular ? AppText.LayoutPrimitives.hourUnit : AppText.LayoutPrimitives.hoursUnit
         let spoken = value == "—" || value.isEmpty ? AppText.LayoutPrimitives.notAvailable
-            : value.replacingOccurrences(of: " h", with: " " + AppText.LayoutPrimitives.hoursUnit)
+            : value.replacingOccurrences(of: " h", with: " " + unit)
         return [spoken, detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

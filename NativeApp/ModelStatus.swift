@@ -52,7 +52,9 @@ extension BatteryModel {
     var statusExplanation: String { statusReadout.explanation }
     private var modeStatusTitle: String? {
         if calibrationActive { return AppText.ActionCopy.calibrationPrefix + " · " + calibrationPhaseTitle }
-        if let care, !care.status.isEmpty, (care.topUp || care.paused || care.heatHeld || care.ownsAdapter) { return care.status }
+        if let care, !care.status.isEmpty, (care.topUp || care.paused || care.heatHeld || care.ownsAdapter) {
+            return AppText.ActionCopy.careStatus(care.status)
+        }
         return nil
     }
     var statusTitle: String { statusReadout.title }

@@ -86,6 +86,8 @@ func rawCopyMachineLiteral(_ value: String) -> Bool {
     if value.contains("Application Support/") { return true }
     if value.hasPrefix("NSStatusItem ") { return true }
     if ["ChargeGarden · ", "ChargeGarden 3\n", "chargegarden.", "ChargeGarden.value."].contains(value) { return true }
+    // The helper's dynamic care-status prefix; the visible sentence is built via CopyText.
+    if value == "Discharging to " { return true }
     // Pure unit suffixes are identical in both languages and are appended by the formatter.
     if [" mAh", " W", " V", " A", " h", " °C", " °F", "h ", "m"].contains(value) { return true }
     return ["AC Power:", "Energy Model", "CPU Energy", "ChargeGarden Sleep Control"].contains(value)
@@ -203,6 +205,15 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
             expect(AppText.EnhancementsHealth.chargeCycles(1) == "1 ciclo de carga" && AppText.EnhancementsHealth.chargeCycles(2) == "2 ciclos de carga", "plural: Portuguese charge-cycle singular")
             expect(AppText.ActionCopy.settingsSaveFailure(NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)) == "O disco está cheio, pelo que as definições não foram guardadas.", "settings save: Portuguese disk-full reason")
             expect(AppText.ActionCopy.settingsSaveFailure(NSError(domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError)) == "O macOS não permite que o ChargeGarden guarde as definições. Verifique as permissões da pasta e tente novamente.", "settings save: Portuguese permission reason")
+            expect(AppText.ActionCopy.settingsSaveFailure(NSError(domain: "probe", code: 1)) == "Não foi possível guardar as definições.", "settings save: Portuguese unknown failure is generic")
+            expect(AppText.ActionCopy.careStatus("Maintaining charge limit") == "A manter o limite de carga" && AppText.ActionCopy.careStatus("Charging paused") == "Carregamento em pausa" && AppText.ActionCopy.careStatus("Discharging to 50%") == "A descarregar até 50%",
+                   "helper status: Portuguese care statuses and the dynamic discharge target")
+            expect(MetricFormatting.conditionText("Fair", reported: true) == "Razoável" && MetricFormatting.conditionText("Poor", reported: true) == "Pobre",
+                   "diagnostics: Fair/Poor conditions are Portuguese")
+            expect(StatTile.spokenValue(value: "1,0 h", detail: nil) == "1,0 hora" && StatTile.spokenValue(value: "2,0 h", detail: nil) == "2,0 horas",
+                   "spoken units: one hour is singular in Portuguese")
+            expect(AppText.Guidance.updateHelper == "Atualizar auxiliar…" && AppText.ReferenceLayout.applySailingRange == "Aplicar intervalo de oscilação",
+                   "copy: Update Helper and Apply sailing range use verb + full noun")
             expect(AppText.Insights.measuredDays(1) == "1 dia medido" && AppText.Insights.measuredDays(2) == "2 dias medidos", "plural: Portuguese measured-day singular")
             expect(AppText.WidgetCharge.cyclesDetail(1) == "1 ciclo" && AppText.WidgetCharge.cyclesDetail(2) == "2 ciclos", "plural: Portuguese stat-tile cycle singular")
             let oneSample = TelemetryChart.accessibilitySummary(segments: [[ChartSample(time: Date(timeIntervalSinceReferenceDate: 790_000_000), value: 50)]], title: "Bateria")
@@ -241,6 +252,13 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
             expect(AppText.EnhancementsHealth.chargeCycles(1) == "1 charge cycle" && AppText.EnhancementsHealth.chargeCycles(2) == "2 charge cycles", "plural: English charge-cycle singular")
             expect(AppText.ActionCopy.settingsSaveFailure(NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)) == "The disk is full, so the settings weren't saved.", "settings save: English disk-full reason")
             expect(AppText.ActionCopy.settingsSaveFailure(NSError(domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError)) == "macOS won't let ChargeGarden save its settings. Check the folder's permissions and try again.", "settings save: English permission reason")
+            expect(AppText.ActionCopy.settingsSaveFailure(NSError(domain: "probe", code: 1)) == "The settings couldn't be saved.", "settings save: unknown failures use generic copy, not a system sentence")
+            expect(AppText.ActionCopy.careStatus("Maintaining charge limit") == "Maintaining charge limit" && AppText.ActionCopy.careStatus("Discharging to 50%") == "Discharging to 50%" && AppText.ActionCopy.careStatus("Future status") == nil,
+                   "helper status: known care statuses are copy, dynamic discharge keeps its target, unknown values fall back")
+            expect(MetricFormatting.conditionText("Fair", reported: true) == "Fair" && MetricFormatting.conditionText("Poor", reported: true) == "Poor",
+                   "diagnostics: Fair/Poor conditions are localised instead of leaking the OS string")
+            expect(StatTile.spokenValue(value: "1.0 h", detail: nil) == "1.0 hour" && StatTile.spokenValue(value: "2.0 h", detail: nil) == "2.0 hours",
+                   "spoken units: one hour is singular")
             expect(AppText.Insights.measuredDays(1) == "1 measured day" && AppText.Insights.measuredDays(2) == "2 measured days", "plural: English measured-day singular")
             expect(AppText.WidgetCharge.cyclesDetail(1) == "1 cycle" && AppText.WidgetCharge.cyclesDetail(2) == "2 cycles", "plural: English stat-tile cycle singular")
             let oneSample = TelemetryChart.accessibilitySummary(segments: [[ChartSample(time: Date(timeIntervalSinceReferenceDate: 790_000_000), value: 50)]], title: "Battery")

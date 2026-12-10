@@ -56,7 +56,8 @@ enum ChargePresetAvailability {
 }
 
 /// One-tap charge limits for the three ways people actually use a Mac, with an animated selection.
-struct ChargePresetBar: View {    @ObservedObject var model: BatteryModel
+struct ChargePresetBar: View {
+    @ObservedObject var model: BatteryModel
     let apply: (Int) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.colorScheme) private var colorScheme

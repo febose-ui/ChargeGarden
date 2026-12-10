@@ -208,7 +208,7 @@ import Foundation
             expect(title != phase, "dynamic copy: calibration phase \(phase) never leaks the raw identifier in \(language)")
         }
         expect(!AppText.ActionCopy.calibrationPhase("Idle").isEmpty, "dynamic copy: Idle fallback has a title in \(language)")
-        expect(AppText.ActionCopy.calibrationPhase("UnknownFuturePhase") == AppText.ActionCopy.calibrationPhase("Idle"), "dynamic copy: unknown phases fall back to Idle in \(language)")
+        expect(AppText.ActionCopy.calibrationPhase("UnknownFuturePhase") == CopyText.tr("Calibrating"), "dynamic copy: unknown phases fall back to a neutral Calibrating title in \(language)")
         expect(AppText.ActionCopy.batteryAboveLimitNotification(percent: 84, limit: 80).contains("84"), "dynamic copy: over-limit notification embeds the percent in \(language)")
         expect(AppText.ActionCopy.batteryAboveLimitNotification(percent: 84, limit: 80).contains("80"), "dynamic copy: over-limit notification embeds the limit in \(language)")
         let weekdays = CopyCalendar.current.shortWeekdaySymbols

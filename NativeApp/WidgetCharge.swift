@@ -336,9 +336,12 @@ struct ChargeWidget: View {
             }
             if !toppingUp {
                 let paused = model.care?.paused == true
-                let blocker = ChargeActionAvailability.stopBlocker(ready: model.ready, gardenReady: model.gardenReady, busy: model.busy,
-                                                                   calibrating: model.calibrationActive, calibrationStopped: model.calibrationStopped,
-                                                                   directControl: model.directControl)
+                let blocker = paused
+                    ? ChargeActionAvailability.resumeBlocker(ready: model.ready, gardenReady: model.gardenReady, busy: model.busy,
+                                                             calibrating: model.calibrationActive, calibrationStopped: model.calibrationStopped)
+                    : ChargeActionAvailability.stopBlocker(ready: model.ready, gardenReady: model.gardenReady, busy: model.busy,
+                                                            calibrating: model.calibrationActive, calibrationStopped: model.calibrationStopped,
+                                                            directControl: model.directControl)
                 Button { runChargeAction(paused ? .resume : .stopCharging) } label: {
                     Label(paused ? AppText.WidgetCharge.resumeCharging : AppText.WidgetCharge.stopCharging, systemImage: paused ? "play.fill" : "pause.fill")
                 }

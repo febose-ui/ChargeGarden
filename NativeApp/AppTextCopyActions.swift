@@ -23,6 +23,24 @@ extension AppText {
         static var reconnectYourChargingCable: String { CopyText.tr("Reconnect your charging cable") }
         static var macOSCalibrationChargingPastLimit: String { CopyText.tr("macOS calibration is charging past your limit. Unplug and reconnect the cable to restore charge control.") }
         static var calibrationPrefix: String { CopyText.tr("Calibration") }
+        /// The helper's charge-care status is an English protocol string. Map the known values
+        /// to copy and return nil for unknown ones so the localised policy title is used instead
+        /// of leaking English into the popover/menu bar (relay7 R7-51).
+        static func careStatus(_ status: String) -> String? {
+            switch status {
+            case "Calibration owns charging": return CopyText.tr("Calibration owns charging")
+            case "Top Up · hold at 100% until unplugged": return CopyText.tr("Top Up · hold at 100% until unplugged")
+            case "Maintaining charge limit": return CopyText.tr("Maintaining charge limit")
+            case "Charging paused": return CopyText.tr("Charging paused")
+            case "Heat protection · cooling down": return CopyText.tr("Heat protection · cooling down")
+            default:
+                let prefix = "Discharging to "
+                if status.hasPrefix(prefix), status.hasSuffix("%"), let target = Int(status.dropFirst(prefix.count).dropLast()) {
+                    return CopyText.format("Discharging to {target}", values: ["target": DisplayFormat.percent(Double(target))])
+                }
+                return nil
+            }
+        }
         /// Calibration phase titles, keyed by the helper's stable phase identifier.
         static func calibrationPhase(_ phase: String) -> String {
             switch phase {
@@ -33,7 +51,8 @@ extension AppText {
             case "DischargeAfterHold": return CopyText.tr("Returning to charge limit")
             case "RestoreAndFinish": return CopyText.tr("Restoring your settings")
             case "Error": return CopyText.tr("Needs attention")
-            default: return CopyText.tr("Idle")
+            case "Idle": return CopyText.tr("Idle")
+            default: return CopyText.tr("Calibrating")
             }
         }
 
@@ -107,7 +126,7 @@ extension AppText {
             case .permission: return CopyText.tr("macOS won't let ChargeGarden save its settings. Check the folder's permissions and try again.")
             case .noSpace: return CopyText.tr("The disk is full, so the settings weren't saved.")
             case .missingDestination: return CopyText.tr("The settings folder is no longer available.")
-            case .other(let detail): return CopyText.format("The settings couldn't be saved ({error}).", values: ["error": detail])
+            case .other: return CopyText.tr("The settings couldn't be saved.")
             }
         }
         static var energyModeUpdated: String { CopyText.tr("Energy mode updated.") }

@@ -165,6 +165,7 @@ extension AppText.Insights {
 }
 
 extension AppText.LayoutPrimitives {
+    static var hourUnit: String { CopyText.tr("hour") }
     static var hoursUnit: String { CopyText.tr("hours") }
     static func daysShown(shown: Int, total: Int) -> String {
         CopyText.format("{shown} of {total} days", values: ["shown": DisplayFormat.decimal(Double(shown), digits: 0, grouped: true), "total": DisplayFormat.decimal(Double(total), digits: 0, grouped: true)])

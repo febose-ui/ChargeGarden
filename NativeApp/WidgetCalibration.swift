@@ -31,6 +31,16 @@ struct CalibrationControlState: Equatable {
 }
 
 
+/// What to say when the Start button is unavailable. The helper's capabilities reset to all
+/// false when it is unreachable, so a missing helper must not be reported as missing hardware.
+enum CalibrationAvailability {
+    static func unavailableReason(ready: Bool, supported: Bool) -> String? {
+        if !ready { return AppText.ActionCopy.installOrUpdateHelperFirst }
+        if !supported { return AppText.ActionCopy.calibrationUnavailableHardware }
+        return nil
+    }
+}
+
 struct CalibrationWidget: View {
     @ObservedObject var model: BatteryModel
     @State private var confirming = false
@@ -87,8 +97,8 @@ struct CalibrationWidget: View {
             } else {
                 Button(AppText.WidgetCalibration.startCalibration) { confirming = true }
                     .disabled(!model.ready || !model.capabilities.calibration || model.busy)
-                if !model.capabilities.calibration {
-                    Text(AppText.ActionCopy.calibrationUnavailableHardware).dsFont(style: .caption).foregroundStyle(.secondary)
+                if let reason = CalibrationAvailability.unavailableReason(ready: model.ready, supported: model.capabilities.calibration) {
+                    Text(reason).dsFont(style: .caption).foregroundStyle(.secondary)
                 }
             }
         }.alert(AppText.WidgetCalibration.startCalibrationConfirmation, isPresented: $confirming) {

@@ -242,9 +242,9 @@ struct OnboardingView: View {
                     if results.isEmpty { Text(AppText.Guidance.youCanChangeAnyOfTheseLater).dsFont(style: .caption).foregroundStyle(.secondary) }
                 }
                 }.frame(maxWidth: .infinity, alignment: .leading)
-                    .id(step)
                     .transition(Motion.Transition.page)
             }
+            .id(step)
             HStack {
                 if results.isEmpty { footerButton(AppText.Guidance.skipSetup) { finish() } }
                 Spacer()
