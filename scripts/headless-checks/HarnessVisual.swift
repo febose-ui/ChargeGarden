@@ -389,6 +389,9 @@ func enhancementContrastChecks() {
     let onboardingSource = (try? String(contentsOf: directory.appendingPathComponent("GuidanceViews.swift"), encoding: .utf8)) ?? ""
     expect(onboardingSource.contains(".accessibilityAddTraits(selection.wrappedValue == item.0 ? .isSelected : [])") && onboardingSource.contains(".accessibilityValue(AppText.Guidance.setupStep(step: step + 1, count: last + 1))"),
            "onboarding: the chosen option and the current step are exposed to VoiceOver")
+    let addEditor = (try? String(contentsOf: directory.appendingPathComponent("PopoverEditing.swift"), encoding: .utf8)) ?? ""
+    expect(addEditor.contains(".buttonStyle(.plain)") && addEditor.contains(".background(Color.primary.opacity(0.06), in: Capsule())"),
+           "accessibility: popover add chips use scaled labels in a plain capsule instead of a native button font")
     let rendererURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("scripts/offscreen-render/Render.swift")
     let renderer = (try? String(contentsOf: rendererURL, encoding: .utf8)) ?? ""
     let modes = (try? NSRegularExpression(pattern: #"if only == \["([a-z0-9]+)"\]"#))?.matches(in: renderer, range: NSRange(renderer.startIndex..., in: renderer)).compactMap {
