@@ -188,6 +188,16 @@ final class ReadOnlyHelper: ChargingBackend {
                     }, size: CGSize(width: 560, height: 720), dark: dark,
                     to: out.appendingPathComponent("\(theme)-schedule-editor\(langSuffix).png"))
                     model.calibration = [:]
+                    // Schedule editor at accessibility-1: the seven weekday buttons and the form rows.
+                    await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                        ScheduleEditor(task: task, highPower: true) { _ in }.dynamicTypeSize(.accessibility1)
+                    }, size: CGSize(width: 560, height: 900), dark: dark,
+                    to: out.appendingPathComponent("\(theme)-schedule-editor-a11y\(langSuffix).png"))
+                    // Largest text: the seven weekday buttons must wrap rather than overflow.
+                    await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                        ScheduleEditor(task: task, highPower: true) { _ in }.dynamicTypeSize(.accessibility5)
+                    }, size: CGSize(width: 560, height: 1200), dark: dark,
+                    to: out.appendingPathComponent("\(theme)-schedule-editor-a11y5\(langSuffix).png"))
                     // 4-6. Onboarding pages: welcome, survey choices with a selection, summary.
                     for page in [0, 3, 5] {
                         await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
