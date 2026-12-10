@@ -11,7 +11,9 @@ enum BatteryReadoutCopy {
         available ? DisplayFormat.percent(Double(percent)) : noReadingPercentage
     }
     static func percentageAccessibility(percent: Int, available: Bool) -> String {
-        available ? "\(DisplayFormat.decimal(Double(percent), digits: 0)) percent" : CopyText.tr("Battery percentage not read yet")
+        // Spelled out, not "%": VoiceOver reads a bare percent sign in its own voice language,
+        // which can differ from the app's copy language (relay7 R7-19).
+        available ? CopyText.format("{percent} percent", values: ["percent": DisplayFormat.decimal(Double(percent), digits: 0)]) : CopyText.tr("Battery percentage not read yet")
     }
     /// The charge card's level line. The placeholder replaces only the zeroed default
     /// snapshot; a real 0% is an available reading and still renders as "0%".
@@ -19,7 +21,7 @@ enum BatteryReadoutCopy {
         "\(percentageText(percent: percent, available: available)) / \(DisplayFormat.percent(Double(target)))"
     }
     static func chargeLevelAccessibility(percent: Int, target: Int, available: Bool) -> String {
-        available ? CopyText.format("Battery {percent}% of {target}% target", values: ["percent": String(percent), "target": String(target)]) : CopyText.format("Battery percentage not read yet; target {target}%", values: ["target": String(target)])
+        available ? CopyText.format("Battery {percent} percent of {target} percent target", values: ["percent": String(percent), "target": String(target)]) : CopyText.format("Battery percentage not read yet; target {target} percent", values: ["target": String(target)])
     }
     /// The ring's centre keeps the configured target visible even when the level is unknown.
     static func chargeTargetText(target: Int) -> String { CopyText.format("of {target}%", values: ["target": String(target)]) }

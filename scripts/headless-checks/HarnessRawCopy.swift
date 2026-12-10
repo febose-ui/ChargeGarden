@@ -177,6 +177,8 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
                    "feature finder: an unaccented Portuguese query finds an accented feature title")
             expect(FeatureCatalog.matching("calibracao").contains { $0.title == "Modo de calibração" },
                    "feature finder: an unaccented Portuguese query finds Calibração")
+            expect(BatteryReadoutCopy.percentageAccessibility(percent: 77, available: true) == "77 por cento", "accessibility: Portuguese percentage is spoken in words — \(BatteryReadoutCopy.percentageAccessibility(percent: 77, available: true))")
+            expect(BatteryReadoutCopy.chargeLevelAccessibility(percent: 77, target: 80, available: true) == "Bateria a 77 por cento do objetivo de 80 por cento", "accessibility: Portuguese charge level is spoken in words")
         } else {
             expect(empty?.message == "No readings in this time range" && empty?.hint == "Telemetry appears after ChargeGarden records samples.", "raw copy: English chart empty state unchanged")
             expect(missing?.message == "No Battery Health measurements in this time range", "raw copy: English unavailable state unchanged — \(String(describing: missing))")
@@ -199,6 +201,8 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
                    "diagnostics: English hardware backend values read as words, not protocol identifiers")
             expect(FeatureCatalog.matching("calibration").contains { $0.title == "Calibration Mode" },
                    "feature finder: English search still matches an English title")
+            expect(BatteryReadoutCopy.percentageAccessibility(percent: 77, available: true) == "77 percent", "accessibility: English percentage unchanged")
+            expect(BatteryReadoutCopy.chargeLevelAccessibility(percent: 77, target: 80, available: true) == "Battery 77 percent of 80 percent target", "accessibility: English charge level unchanged")
         }
     }
 }
