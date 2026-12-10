@@ -54,5 +54,18 @@ extension AppText {
         static var atOrAboveLimit: String { CopyText.tr("At or above limit") }
         static var timeToday: String { CopyText.tr("Time today") }
         static var notRecorded: String { CopyText.tr("not recorded") }
+        /// Trend explanations keyed in the copy system; the enum carries any numbers so the
+        /// view never parses them back out of a sentence.
+        static func trendReason(_ reason: InsightsMath.TrendReason) -> String {
+            switch reason {
+            case .collecting(let done, let total):
+                return CopyText.format("Collecting — {done} of {total} measured days.", values: ["done": DisplayFormat.decimal(Double(done), digits: 0), "total": DisplayFormat.decimal(Double(total), digits: 0)])
+            case .notEnoughDistinctDays: return CopyText.tr("Not enough distinct days yet.")
+            case .capacityNotDeclined: return CopyText.tr("Capacity has not declined in the recorded window.")
+            case .designUnavailable: return CopyText.tr("Design capacity is unavailable.")
+            case .alreadyBelow80: return CopyText.tr("Capacity is already below 80% of design.")
+            case .noNewCycles: return CopyText.tr("No new cycles in the recorded window.")
+            }
+        }
     }
 }

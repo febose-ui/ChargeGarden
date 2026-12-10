@@ -125,12 +125,12 @@ func splitBarProperties() {
 }
 
 func collectingProgressProperties() {
-    expect(InsightsPage.collecting("Collecting — 0 of 21 measured days.")! == (0, 21), "progress: parses capacity reason")
-    expect(InsightsPage.collecting("Collecting — 13 of 14 measured days.")! == (13, 14), "progress: parses cycle reason")
-    expect(InsightsPage.collecting("Capacity has not declined in the recorded window.") == nil, "progress: other reasons stay sentences")
+    expect(InsightsPage.collecting(.collecting(done: 0, total: 21))! == (0, 21), "progress: capacity reason carries counts")
+    expect(InsightsPage.collecting(.collecting(done: 13, total: 14))! == (13, 14), "progress: cycle reason carries counts")
+    expect(InsightsPage.collecting(.capacityNotDeclined) == nil, "progress: other reasons stay sentences")
     // The reasons it parses are the real ones the trend maths produce.
-    expect(InsightsPage.collecting(InsightsMath.capacityTrend([], now: Date()).reason ?? "")! == (0, 21), "progress: capacity trend reason parses")
-    expect(InsightsPage.collecting(InsightsMath.cycleTrend([], now: Date()).reason ?? "")! == (0, 14), "progress: cycle trend reason parses")
+    expect(InsightsPage.collecting(InsightsMath.capacityTrend([], now: Date()).reason ?? .notEnoughDistinctDays)! == (0, 21), "progress: capacity trend reason carries counts")
+    expect(InsightsPage.collecting(InsightsMath.cycleTrend([], now: Date()).reason ?? .notEnoughDistinctDays)! == (0, 14), "progress: cycle trend reason carries counts")
     var rng = SplitMix64(state: 0xC0_11EC7)
     for trial in 0..<5000 {
         let done = rng.int(-50..<80), total = rng.int(-5..<40)

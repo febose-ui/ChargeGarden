@@ -46,7 +46,7 @@ import AppKit
     for day in 1...21 { rows.append(DailyStat(day: String(format: "2026-10-%02d", day), health: 90, capacity: 3700 - (day - 1) * 4, cycles: 600, designCapacity: 4000)) }
     let trend = InsightsMath.capacityTrend(rows, now: now)
     expect(trend.reason == nil && abs(trend.mAhPerDay - 4) < 0.01 && trend.dateAt80Percent != nil, "capacity trend projects from 3 weeks of decline")
-    expect(InsightsMath.capacityTrend(Array(rows.dropLast(5)), now: now).reason?.hasPrefix("Collecting") == true, "capacity trend refuses a short record")
+    if case .collecting = InsightsMath.capacityTrend(Array(rows.dropLast(5)), now: now).reason {} else { expect(false, "capacity trend refuses a short record") }
     var cycleRows: [DailyStat] = []
     for day in 1...14 { cycleRows.append(DailyStat(day: String(format: "2026-10-%02d", day), health: 90, capacity: 3700, cycles: 600 + day, designCapacity: 4000)) }
     let cycles = InsightsMath.cycleTrend(cycleRows, now: now)

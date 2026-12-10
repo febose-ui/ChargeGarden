@@ -126,12 +126,24 @@ enum InsightsMath {
         return (count * sumXY - sumX * sumY) / denominator
     }
 
+    /// Why a trend can't project yet, typed so the view never parses copy: the Portuguese UI
+    /// otherwise matched a translated prefix against an English sentence and silently lost the
+    /// progress bar. Copy resolution lives in AppText.Insights.trendReason.
+    enum TrendReason: Equatable {
+        case collecting(done: Int, total: Int)
+        case notEnoughDistinctDays
+        case capacityNotDeclined
+        case designUnavailable
+        case alreadyBelow80
+        case noNewCycles
+    }
+
     struct CapacityTrend: Equatable {
         /// mAh lost per day at the recent rate; 0 when capacity has not declined yet.
         var mAhPerDay = 0.0
         var dateAt80Percent: Date?
         /// The honest state shown instead of a number when the record can't support one.
-        var reason: String?
+        var reason: TrendReason?
     }
     /// Capacity decline projection. Needs three weeks of measured capacity days and an actual
     /// decline: a flat or rising fit is reported as such, never extrapolated to an invented date.
@@ -141,21 +153,21 @@ enum InsightsMath {
             guard let capacity = entry.measuredCapacity else { return nil }
             return (entry.day, Double(capacity), entry.measuredDesignCapacity)
         }.sorted { $0.key < $1.key }
-        guard measured.count >= 21 else { return CapacityTrend(mAhPerDay: 0, dateAt80Percent: nil, reason: "Collecting — \(measured.count) of 21 measured days.") }
-        guard let firstKey = measured.first?.key else { return CapacityTrend(reason: "Not enough distinct days yet.") }
+        guard measured.count >= 21 else { return CapacityTrend(mAhPerDay: 0, dateAt80Percent: nil, reason: .collecting(done: measured.count, total: 21)) }
+        guard let firstKey = measured.first?.key else { return CapacityTrend(reason: .notEnoughDistinctDays) }
         let days = measured.compactMap { item -> (day: Double, value: Double)? in
             guard let offset = DailyStat.dayOffset(item.key, from: firstKey) else { return nil }
             return (Double(offset), item.value)
         }
-        guard let slope = fitSlope(days) else { return CapacityTrend(reason: "Not enough distinct days yet.") }
-        guard slope < 0 else { return CapacityTrend(mAhPerDay: 0, dateAt80Percent: nil, reason: "Capacity has not declined in the recorded window.") }
-        guard let latest = measured.last else { return CapacityTrend(reason: "Not enough distinct days yet.") }
+        guard let slope = fitSlope(days) else { return CapacityTrend(reason: .notEnoughDistinctDays) }
+        guard slope < 0 else { return CapacityTrend(mAhPerDay: 0, dateAt80Percent: nil, reason: .capacityNotDeclined) }
+        guard let latest = measured.last else { return CapacityTrend(reason: .notEnoughDistinctDays) }
         // Design capacity is a fixed battery property: use the latest measured value, even when
         // the latest capacity day itself could not report it.
-        guard let design = measured.last(where: { ($0.design ?? 0) > 0 })?.design else { return CapacityTrend(mAhPerDay: -slope, reason: "Design capacity is unavailable.") }
+        guard let design = measured.last(where: { ($0.design ?? 0) > 0 })?.design else { return CapacityTrend(mAhPerDay: -slope, reason: .designUnavailable) }
         let threshold = 0.8 * Double(design)
         let remaining = latest.value - threshold
-        guard remaining > 0 else { return CapacityTrend(mAhPerDay: -slope, dateAt80Percent: nil, reason: "Capacity is already below 80% of design.") }
+        guard remaining > 0 else { return CapacityTrend(mAhPerDay: -slope, dateAt80Percent: nil, reason: .alreadyBelow80) }
         let daysLeft = remaining / -slope
         return CapacityTrend(mAhPerDay: -slope, dateAt80Percent: now.addingTimeInterval(daysLeft * 86400), reason: nil)
     }
@@ -218,7 +230,7 @@ enum InsightsMath {
         var cyclesPerDay = 0.0
         var dateNextHundred: Date?
         var dateAtThousand: Date?
-        var reason: String?
+        var reason: TrendReason?
     }
     /// Cycle accumulation at the recent rate: the next 100-cycle milestone and 1000 cycles.
     /// Only days that actually reported CycleCount are counted, so a real 0-cycle day is data
@@ -228,9 +240,9 @@ enum InsightsMath {
             guard let cycles = entry.measuredCycles else { return nil }
             return (entry.day, cycles)
         }.sorted { $0.key < $1.key }
-        guard measured.count >= 14 else { return CycleTrend(reason: "Collecting — \(measured.count) of 14 measured days.") }
+        guard measured.count >= 14 else { return CycleTrend(reason: .collecting(done: measured.count, total: 14)) }
         guard let first = measured.first, let last = measured.last, last.cycles > first.cycles else {
-            return CycleTrend(reason: "No new cycles in the recorded window.")
+            return CycleTrend(reason: .noNewCycles)
         }
         let span = max(1, Double(DailyStat.dayOffset(last.key, from: first.key) ?? (measured.count - 1)))
         let perDay = Double(last.cycles - first.cycles) / span
