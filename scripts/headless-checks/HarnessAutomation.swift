@@ -37,7 +37,10 @@ func automationURLRoundTrip() {
     var targeted = ScheduledTask(); targeted.action = .discharge; targeted.target = 55
     expect(targeted.actionSummary == "Discharge to · 55%", "the schedule action summary includes a needed target")
     expect(task.repeatSummary.contains("Weekly"), "weekly schedules name their repeat rule")
-    expect(task.repeatSummary.contains(Calendar.current.shortWeekdaySymbols[1]) && task.repeatSummary.contains(Calendar.current.shortWeekdaySymbols[5]), "weekly schedules list their selected weekdays")
+    expect(task.repeatSummary.contains(CopyCalendar.current.shortWeekdaySymbols[1]) && task.repeatSummary.contains(CopyCalendar.current.shortWeekdaySymbols[5]), "weekly schedules list their selected weekdays")
+    CopyText.setPreference("portuguese")
+    expect(task.repeatSummary == "Semanalmente · seg., sex.", "weekly schedules use the copy language's weekday names — \(task.repeatSummary)")
+    CopyText.setPreference("system")
     expect(task.catchUpSummary == "Catches up once", "catch-up is visible in the row model")
     expect(model.setScheduleEnabled(false, id: task.id), "the model can disable a schedule row")
     expect(model.schedule(id: task.id)?.enabled == false, "the disabled state is visible to the row")

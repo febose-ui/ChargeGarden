@@ -77,14 +77,14 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
     /// The repeat rule as a person reads it, including the selected weekdays for a weekly task.
     var repeatSummary: String {
         guard repeatRule == .weekly else { return repeatRule.title }
-        let selected = weekdays.isEmpty ? [Calendar.current.component(.weekday, from: start)] : weekdays.sorted()
+        let selected = weekdays.isEmpty ? [CopyCalendar.current.component(.weekday, from: start)] : weekdays.sorted()
         let names = selected.compactMap { day in
             (1...7).contains(day) ? CopyCalendar.current.shortWeekdaySymbols[day - 1] : nil
         }
         return names.isEmpty ? repeatRule.title : CopyText.format("Weekly · {days}", values: ["days": names.joined(separator: ", ")])
     }
     var catchUpSummary: String { catchUp ? CopyText.tr("Catches up once") : CopyText.tr("Skips missed runs") }
-    func next(after date: Date, calendar: Calendar = .current) -> Date? {
+    func next(after date: Date, calendar: Calendar = CopyCalendar.current) -> Date? {
         let time = calendar.dateComponents([.hour, .minute], from: start)
         switch repeatRule {
         case .once: return nil
