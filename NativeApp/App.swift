@@ -154,6 +154,12 @@ import UserNotifications
 #if !SELF_TEST
 @main struct ChargeGardenApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+    /// Bring the dashboard forward on a page. Commands are the keyboard path to the same
+    /// navigation and actions the popover and menu bar already expose.
+    private func open(_ tab: String) {
+        BatteryModel.shared.selectedTab = tab
+        DashboardWindowController.shared.show(model: BatteryModel.shared)
+    }
     var body: some Scene {
         // An empty Settings scene is the only scene (the Dashboard is an on-demand NSWindow), but its
         // own "Settings…" item would open a blank window when the Dock icon is shown. Route ⌘, to
@@ -161,10 +167,26 @@ import UserNotifications
         Settings { EmptyView() }
             .commands {
                 CommandGroup(replacing: .appSettings) {
-                    Button("Settings…") {
-                        BatteryModel.shared.selectedTab = "general"
-                        DashboardWindowController.shared.show(model: BatteryModel.shared)
-                    }.keyboardShortcut(",", modifiers: .command)
+                    Button("Settings…") { open("general") }
+                        .keyboardShortcut(",", modifiers: .command)
+                }
+                CommandMenu("Go") {
+                    ForEach(Array(NavSection.all.enumerated()), id: \.element.id) { index, section in
+                        Button(section.title) { open(section.tabs[0].id) }
+                            .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+                    }
+                }
+                CommandMenu("Battery") {
+                    Button("Refresh Now") { Task { await BatteryModel.shared.refresh() } }
+                        .keyboardShortcut("r", modifiers: .command)
+                    Divider()
+                    Button("Top Up") { Task { await BatteryModel.shared.run(.init(action: .topUp)) } }
+                    Button("Pause or Resume Charging") {
+                        Task {
+                            let model = BatteryModel.shared
+                            await model.run(.init(action: model.care?.paused == true ? .resume : .stopCharging))
+                        }
+                    }
                 }
             }
     }
