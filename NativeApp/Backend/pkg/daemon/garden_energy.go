@@ -6,6 +6,8 @@ import (
 	"encoding/xml"
 	"fmt"
 	"github.com/gin-gonic/gin"
+
+	"github.com/charlie0129/batt/pkg/apierror"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -157,12 +159,12 @@ func getGardenEnergy(c *gin.Context) {
 	if time.Since(energyAt) > 15*time.Second || energyCached == nil {
 		data, err := sampleGardenEnergy()
 		if err != nil {
-			c.JSON(503, gin.H{"error": err.Error()})
+			writeAPIError(c, 503, apierror.CodeEnergySamplerUnavailable, err)
 			return
 		}
 		processes, err := parseEnergyProcesses(data)
 		if err != nil {
-			c.JSON(503, gin.H{"error": err.Error()})
+			writeAPIError(c, 503, apierror.CodeEnergySamplerUnavailable, err)
 			return
 		}
 		energyCached = processes
@@ -197,12 +199,12 @@ func gardenPowerCaps() ([]byte, error) {
 func getGardenPower(c *gin.Context) {
 	caps, err := gardenPowerCaps()
 	if err != nil {
-		c.JSON(503, gin.H{"error": err.Error()})
+		writeAPIError(c, 503, apierror.CodePowerCapabilitiesUnavailable, err)
 		return
 	}
 	settings, err := gardenPowerCommand("-g", "custom")
 	if err != nil {
-		c.JSON(503, gin.H{"error": err.Error()})
+		writeAPIError(c, 503, apierror.CodePowerStateReadFailed, err)
 		return
 	}
 	sections := strings.Split(string(settings), "AC Power:")
@@ -227,7 +229,7 @@ func getGardenPower(c *gin.Context) {
 func powerArguments(source, mode string, highSupported bool) ([]string, error) {
 	sourceFlag := map[string]string{"battery": "-b", "adapter": "-c", "both": "-a"}[source]
 	if sourceFlag == "" {
-		return nil, fmt.Errorf("invalid power source")
+		return nil, apierror.NewDetail(apierror.CodeInvalidPowerSource, "invalid power source")
 	}
 	switch mode {
 	case "automatic":
@@ -242,10 +244,10 @@ func powerArguments(source, mode string, highSupported bool) ([]string, error) {
 		return []string{sourceFlag, "lowpowermode", "1"}, nil
 	case "high":
 		if !highSupported {
-			return nil, fmt.Errorf("High Power Mode is not supported by this Mac")
+			return nil, apierror.NewDetail(apierror.CodeHighPowerUnsupported, "High Power Mode is not supported by this Mac")
 		}
 		return []string{sourceFlag, "powermode", "2"}, nil
 	default:
-		return nil, fmt.Errorf("invalid power mode")
+		return nil, apierror.NewDetail(apierror.CodeInvalidPowerMode, "invalid power mode")
 	}
 }

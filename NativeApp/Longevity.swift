@@ -37,9 +37,9 @@ import Foundation
             // Never force a discharge merely to reach a lower storage level.
             _ = try await backend.request("/garden", payload: ["automaticDischarge": false, "keepAwakeDuringDischarge": false])
             _ = try await backend.request("/garden", payload: ["action": "target", "target": 50])
-            _ = try await backend.cli(["lower-limit-delta", "5"])
+            _ = try await backend.rawRequest("/lower-limit-delta", method: DaemonHTTPMethod.put, body: Data("5".utf8))
             _ = try await backend.request("/garden", payload: ["heatEnabled": true, "maxTemperature": 35])
-            for (command, _, enabled) in sleepOptions { _ = try await backend.cli([command, enabled ? "enable" : "disable"]) }
+            for (endpoint, _, enabled) in sleepOptions { _ = try await backend.rawRequest("/" + endpoint, method: DaemonHTTPMethod.put, body: Data(enabled ? "true".utf8 : "false".utf8)) }
             _ = try await backend.request("/garden/power", payload: ["source": "both", "mode": "low"])
             let currentConfig = try await object("/config"), currentCare = try await object("/garden"), currentPower = try await object("/garden/power")
             guard currentConfig["limit"] as? Int == 50, currentConfig["lowerLimitDelta"] as? Int == 5,
@@ -67,10 +67,10 @@ import Foundation
                 do { try await work() } catch { rollbackErrors.append(AppText.ActionCopy.longevityRollbackLabel(label) + ": " + error.localizedDescription) }
             }
             await restore("target") { _ = try await self.backend.request("/garden", payload: ["action": "target", "target": oldTarget]) }
-            await restore("sailing") { _ = try await self.backend.cli(["lower-limit-delta", String(oldDelta)]) }
+            await restore("sailing") { _ = try await self.backend.rawRequest("/lower-limit-delta", method: DaemonHTTPMethod.put, body: Data(String(oldDelta).utf8)) }
             await restore("care") { _ = try await self.backend.request("/garden", payload: oldCare.filter { careKeys.contains($0.key) }) }
             for (command, key, _) in sleepOptions {
-                await restore(key) { _ = try await self.backend.cli([command, oldConfig[key] as? Bool == true ? "enable" : "disable"]) }
+                await restore(key) { _ = try await self.backend.rawRequest("/" + command, method: DaemonHTTPMethod.put, body: Data(oldConfig[key] as? Bool == true ? "true".utf8 : "false".utf8)) }
             }
             await restore("batteryPowerMode") { _ = try await self.backend.request("/garden/power", payload: ["source": "battery", "mode": oldBatteryMode]) }
             await restore("adapterPowerMode") { _ = try await self.backend.request("/garden/power", payload: ["source": "adapter", "mode": oldAdapterMode]) }

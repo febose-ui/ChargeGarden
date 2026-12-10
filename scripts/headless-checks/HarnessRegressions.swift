@@ -9,7 +9,7 @@ final class RefusingHelper: ChargingBackend {
     private(set) var calls: [String] = []
     struct Refused: Error {}
     func request(_ endpoint: String, payload: [String: Any]?) async throws -> Data { calls.append(endpoint); throw Refused() }
-    func cli(_ arguments: [String]) async throws -> String { calls.append(arguments.joined(separator: " ")); throw Refused() }
+    func rawRequest(_ endpoint: String, method: String, body: Data?) async throws -> Data { calls.append(endpoint); throw Refused() }
 }
 
 /// Lost-write regressions for 9a5eafc ("Retry unsaved daily battery history after disk errors").

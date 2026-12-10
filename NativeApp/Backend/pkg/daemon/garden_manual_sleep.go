@@ -3,6 +3,8 @@ package daemon
 import (
 	"fmt"
 	"github.com/gin-gonic/gin"
+
+	"github.com/charlie0129/batt/pkg/apierror"
 	"time"
 )
 
@@ -17,11 +19,11 @@ func setGardenManualSleep(c *gin.Context) {
 		Minutes   int  `json:"minutes"`
 	}
 	if err := c.ShouldBindJSON(&r); err != nil {
-		c.JSON(400, gin.H{"error": err.Error()})
+		writeAPIError(c, 400, apierror.CodeInvalidJSON, err)
 		return
 	}
 	if r.Threshold < 5 || r.Threshold > 95 || r.Minutes < 0 || r.Minutes > 1440 {
-		c.JSON(400, gin.H{"error": "threshold must be 5–95 and duration 0–1440 minutes"})
+		writeAPIError(c, 400, apierror.CodeInvalidManualSleepLimits, nil)
 		return
 	}
 	maintainLoopInnerLock.Lock()
@@ -31,7 +33,7 @@ func setGardenManualSleep(c *gin.Context) {
 	if r.Enabled && r.OnUnplug {
 		plugged, err := gardenPluggedIn()
 		if err != nil || !plugged {
-			c.JSON(409, gin.H{"error": "Sleep prevention is set to end when unplugged; connect the power adapter first"})
+			writeAPIError(c, 409, apierror.CodeManualSleepRequiresAdapter, nil)
 			return
 		}
 	}
@@ -43,11 +45,11 @@ func setGardenManualSleep(c *gin.Context) {
 		garden.ManualUntil = time.Now().Add(time.Duration(r.Minutes) * time.Minute)
 	}
 	if err := saveGarden(); err != nil {
-		c.JSON(500, gin.H{"error": err.Error()})
+		writeAPIError(c, 500, apierror.CodeCareStateSaveFailed, err)
 		return
 	}
 	if err := updateManualSleep(); err != nil {
-		c.JSON(500, gin.H{"error": err.Error()})
+		writeAPIError(c, 500, apierror.CodeManualSleepUpdateFailed, err)
 		return
 	}
 	c.JSON(200, garden)

@@ -184,8 +184,8 @@ extension BatteryModel {
                     calibration = object["calibration"] as? [String: Any] ?? [:]; lastCalibrationData = data
                 }
             }
-            if let error = care?.lastError, !error.isEmpty {
-                setHelperConnectionMessage(.helperError, errorDetail: error)
+            if let error = care?.lastError {
+                setHelperConnectionMessage(.helperError, errorDetail: DaemonErrorCopy.text(error))
             } else if helperMessageKind != .transient {
                 setHelperConnectionMessage(helperCurrent ? .connected : gardenReady ? .updateAvailable : .needsUpdate)
             }

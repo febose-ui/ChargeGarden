@@ -10,4 +10,18 @@ Rules kept: no privileged helper install/update/contact, no SMC or charging writ
 
 ## Items
 
-No completed items yet.
+### R8-1 — Typed daemon and helper errors end to end
+
+Arbitrary English daemon/helper error strings no longer cross the app boundary. The Go daemon now has a shared `pkg/apierror` machine-code contract (61 codes), every daemon endpoint emits `{"error":{"code","detail"}}` through central typed writers, and the Go client decodes the typed envelope as well as legacy bare-string/`{"error":"…"}` responses for mixed-version helpers. `detail` is diagnostic CLI/log text only. Garden care state persists `lastError` as a code, migrates old prose to `legacy_daemon_error`, logs each diagnostic once per code transition, and bumps the care protocol from v4 to v5 because the field's semantics changed.
+
+The Swift app now decodes only the code in `DaemonErrors.swift`, maps every one of the 61 codes to keyed English and European Portuguese copy, never exposes detail to a view, and maps older prose/unknown future codes safely (`legacy_daemon_error`/`unexpected_response`). The old `batt` CLI escape hatch was removed from the Swift backend contract; charge-limit, calibration, sleep, sailing-range and MagSafe mutations now use the typed Unix-socket HTTP transport. `AutomationError.daemon(code)` carries the typed representation.
+
+Evidence and verification:
+
+- Backend structural audit after migration: zero matches for `garden.LastError = err.Error()`, `gin.H{"error": err.Error()`, endpoint JSON bodies containing `err.Error()`, or the old Go-client `got %d: %s` response error.
+- Lock audit: `setGardenLastErrorLocked` call sites are either inside `applyGardenCare`/`shutdownGarden`/explicit `gardenMu` sections or the explicitly locked LED path; no new unsynchronised garden-state write was introduced.
+- `scripts/build-backend.sh`: exit 0; **178 passing test results, 0 failures** (`pkg/apierror` 4, daemon 134, config 25, SMC 8, client 4, events 3); three 3-second fuzz smoke windows passed (config loader, MagSafe parser, energy plist parser); helper rebuilt.
+- `scripts/check-headless.sh`: exit 0; **1,105,416 checks, 0 failures**, production compile typecheck passed. Added `daemonTypedErrorChecks`, including Go/Swift wire-code parity, typed and legacy envelope decoding, persisted-state migration, exact English/Portuguese copy pins, and a regression scanner/self-tests proving raw response bodies or process output cannot again be wrapped as UI errors.
+- Portuguese coverage: 49 new daemon-error copy keys translated; the harness checks every code has non-English Portuguese copy.
+- `scripts/build-app.sh`: exit 0; app built and signed at `build/ChargeGarden.app` with App Intents metadata extraction. The installed app was not touched.
+- `scripts/check-native.sh`: not run (opens windows), per the relay rules.

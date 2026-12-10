@@ -34,9 +34,15 @@ func execute(_ executable: String, _ arguments: [String], timeout: Double = 15) 
     }
 }
 
+enum DaemonHTTPMethod {
+    static let get = "GET"
+    static let put = "PUT"
+    static let post = "POST"
+}
+
 protocol ChargingBackend {
     func request(_ endpoint: String, payload: [String: Any]?) async throws -> Data
-    func cli(_ arguments: [String]) async throws -> String
+    func rawRequest(_ endpoint: String, method: String, body: Data?) async throws -> Data
 }
 struct LiveBackend: ChargingBackend {
     static let installed = "/Library/Application Support/ChargeGarden/batt"
@@ -47,17 +53,18 @@ struct LiveBackend: ChargingBackend {
         return Bundle.main.path(forResource: "batt", ofType: nil) ?? Self.installed
     }
     func request(_ endpoint: String, payload: [String: Any]? = nil) async throws -> Data {
+        let body = try payload.map { try JSONSerialization.data(withJSONObject: $0) }
+        return try await rawRequest(endpoint, method: body == nil ? DaemonHTTPMethod.get : DaemonHTTPMethod.put, body: body)
+    }
+    func rawRequest(_ endpoint: String, method: String, body: Data?) async throws -> Data {
         // In-process HTTP over the helper's Unix socket. This used to spawn /usr/bin/curl for every
         // request (5–8 processes per refresh), which was the app's largest battery cost.
-        let body = try payload.map { try JSONSerialization.data(withJSONObject: $0) }
-        let result = try await UnixSocketHTTP.send(socket: "/var/run/batt.sock", method: body == nil ? "GET" : "PUT", path: endpoint, body: body, timeout: 8)
-        guard (200..<300).contains(result.status) else { throw AutomationError.command(String(String(decoding: result.body, as: UTF8.self).suffix(1400))) }
+        let result = try await UnixSocketHTTP.send(socket: "/var/run/batt.sock", method: method, path: endpoint, body: body, timeout: 8)
+        guard (200..<300).contains(result.status) else {
+            if let code = DaemonErrorWire.decodeCode(from: result.body) { throw AutomationError.daemon(code) }
+            throw AutomationError.daemon(.unexpectedResponse)
+        }
         return result.body
-    }
-    func cli(_ arguments: [String]) async throws -> String {
-        let result = await execute(executable, arguments)
-        guard result.code == 0 else { throw AutomationError.command(String(result.output.suffix(1400))) }
-        return result.output
     }
 }
 /// Minimal HTTP/1.0 client for a local Unix-domain socket. HTTP/1.0 makes the helper close the

@@ -37,6 +37,7 @@ import SwiftUI
     expect(!flags(#"CopyText.tr("Known key with words")"#), "raw copy audit self-test: table keys pass")
     expect(!flags(#"let id = "settings-search-\(id)""#), "raw copy audit self-test: identifiers pass")
     expect(!flags(#"Self.perfLog.info("popover shown in \(ms) ms")"#), "raw copy audit self-test: log lines pass")
+    expect(!flags(#"Button(AppText.Common.stop) { Task { await model.backendDaemonSetting("/calibration/cancel", method: "POST", body: nil) } }"#), "raw copy audit self-test: HTTP method tokens pass on a Button line")
     expect(!flags(#"@Parameter(title: "Target percentage", default: 80) var target: Int"#, file: "Intents.swift"), "raw copy audit self-test: App Intents metadata passes")
     expect(!flags(#"// A comment with several english words"#), "raw copy audit self-test: comments pass")
     expect(flags(#"CareCard(title: "Fine-tune", symbol: "slider.horizontal.3") {"#), "raw copy audit self-test: hyphenated card title is flagged")
@@ -86,6 +87,8 @@ func rawCopyMachineLiteral(_ value: String) -> Bool {
     if value.contains("Application Support/") { return true }
     if value.hasPrefix("NSStatusItem ") { return true }
     if ["ChargeGarden · ", "ChargeGarden 3\n", "chargegarden.", "ChargeGarden.value."].contains(value) { return true }
+    // HTTP method tokens on the helper socket are protocol bytes, never user-visible copy.
+    if ["GET", "PUT", "POST"].contains(value) { return true }
     // The helper's dynamic care-status prefix; the visible sentence is built via CopyText.
     if value == "Discharging to " { return true }
     // Pure unit suffixes are identical in both languages and are appended by the formatter.

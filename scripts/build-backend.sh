@@ -10,7 +10,7 @@ export CGO_CFLAGS='-mmacosx-version-min=15.0' CGO_LDFLAGS='-mmacosx-version-min=
 # independent jobs writing separate logs, so they run concurrently and the wall-clock is the
 # longest of them instead of their sum (measured: 22–26 s sequential, ~14 s parallel). The
 # 3 s fuzz windows and 100x benchmark iterations are unchanged — evidence, not weakened gates.
-"$TASK_GO" test -json ./pkg/daemon ./pkg/client ./pkg/config ./pkg/smc ./pkg/events > ../../build/backend-checks.jsonl 2>&1 &
+"$TASK_GO" test -json ./pkg/apierror ./pkg/daemon ./pkg/client ./pkg/config ./pkg/smc ./pkg/events > ../../build/backend-checks.jsonl 2>&1 &
 TEST_PID=$!
 "$TASK_GO" test ./pkg/config -run '^$' -fuzz FuzzFileLoadAndReaders -fuzztime 3s > ../../build/backend-fuzz-config.log 2>&1 &
 FUZZ1=$!

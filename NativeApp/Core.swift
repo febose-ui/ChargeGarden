@@ -148,13 +148,14 @@ struct AutomationRequest: Equatable {
     }
 }
 enum AutomationError: LocalizedError {
-    case invalidURL, invalidTarget, helperUnavailable, unsupported(String), command(String)
+    case invalidURL, invalidTarget, helperUnavailable, unsupported(String), command(String), daemon(DaemonErrorCode)
     var errorDescription: String? {
         switch self {
         case .invalidURL: return AppText.ActionCopy.invalidAutomationURL
         case .invalidTarget: return AppText.ActionCopy.invalidTarget
         case .helperUnavailable: return AppText.ActionCopy.installOrUpdateHelperFirst
         case .unsupported(let value), .command(let value): return value
+        case .daemon(let code): return DaemonErrorCopy.text(code)
         }
     }
 }
@@ -181,7 +182,7 @@ struct GardenStatus: Decodable {
     var blinkDuringDischarge = false
     var magSafeOffDuringSleep = false
     var status = ""
-    var lastError = ""
+    var lastError: DaemonErrorCode?
     init() {}
     /// Tolerant decoding: older and newer helpers add or drop fields; missing ones keep their defaults.
     init(from decoder: Decoder) throws {
@@ -191,7 +192,9 @@ struct GardenStatus: Decodable {
         automaticDischarge = v(.automaticDischarge, false); dischargeTarget = v(.dischargeTarget, 0); topUp = v(.topUp, false)
         restoreLimit = v(.restoreLimit, 80); paused = v(.paused, false); heatHeld = v(.heatHeld, false); ownsAdapter = v(.ownsAdapter, false)
         keepAwakeDuringDischarge = v(.keepAwakeDuringDischarge, false); blinkDuringDischarge = v(.blinkDuringDischarge, false)
-        magSafeOffDuringSleep = v(.magSafeOffDuringSleep, false); status = v(.status, ""); lastError = v(.lastError, "")
+        magSafeOffDuringSleep = v(.magSafeOffDuringSleep, false); status = v(.status, "")
+        let rawLastError: String = v(.lastError, "")
+        lastError = rawLastError.isEmpty ? nil : .legacy(rawLastError)
     }
     private enum CodingKeys: String, CodingKey {
         case version, heatEnabled, maxTemperature, automaticDischarge, dischargeTarget, topUp, restoreLimit, paused, heatHeld, ownsAdapter, keepAwakeDuringDischarge, blinkDuringDischarge, magSafeOffDuringSleep, status, lastError

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlie0129/batt/pkg/apierror"
 	"github.com/sirupsen/logrus"
 )
 
@@ -103,7 +104,10 @@ func (c *Client) Send(method string, path string, data string) (string, error) {
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return "", fmt.Errorf("got %d: %s", resp.StatusCode, body)
+		if typed, ok := apierror.Decode(b); ok {
+			return "", typed
+		}
+		return "", apierror.NewDetail(apierror.CodeUnexpectedResponse, fmt.Sprintf("status %d", resp.StatusCode))
 	}
 
 	return body, nil

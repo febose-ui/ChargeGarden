@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"fmt"
+	"github.com/charlie0129/batt/pkg/apierror"
 	"github.com/charlie0129/batt/pkg/compatibility"
 	"github.com/charlie0129/batt/pkg/config"
 	"github.com/gin-gonic/gin"
@@ -13,7 +14,7 @@ import (
 func getConfig(c *gin.Context) {
 	fc, err := config.NewRawFileConfigFromConfig(conf)
 	if err != nil {
-		_ = c.AbortWithError(http.StatusInternalServerError, err)
+		abortWithStatus(c, http.StatusInternalServerError, apierror.CodeConfigReadFailed, err)
 		return
 	}
 	c.IndentedJSON(http.StatusOK, fc)
@@ -25,7 +26,7 @@ func getLimit(c *gin.Context) {
 
 func setLimit(c *gin.Context) {
 	if gardenSystemOverride() {
-		c.JSON(409, "macOS automatic calibration owns charging")
+		writeAPIError(c, http.StatusConflict, apierror.CodeMacOSCalibrationOwnsCharging, nil)
 		return
 	}
 	if !requireCapability(c, compatibility.FeatureChargingControl) {
@@ -38,7 +39,7 @@ func setLimit(c *gin.Context) {
 
 	if l < 10 || l > 100 {
 		err := fmt.Errorf("limit must be between 10 and 100, got %d", l)
-		badRequest(c, err)
+		badRequest(c, apierror.CodeInvalidChargeLimit, err)
 		return
 	}
 
@@ -47,13 +48,13 @@ func setLimit(c *gin.Context) {
 
 	if calibrationOwnsChargeLimit() {
 		err := ErrCalibrationControlsChargeLimit
-		abortWithStatus(c, http.StatusBadRequest, err)
+		abortWithStatus(c, http.StatusBadRequest, apierror.CodeCalibrationControlsChargeLimit, err)
 		return
 	}
 
 	if delta := conf.UpperLimit() - conf.LowerLimit(); l-delta <= 10 {
 		err := fmt.Errorf("upper limit must be greater than lower limit + 10, got %d", l-delta)
-		badRequest(c, err)
+		badRequest(c, apierror.CodeInvalidChargeLimit, err)
 		return
 	}
 
@@ -122,13 +123,13 @@ func setDisableFor(c *gin.Context) {
 
 	d, err := time.ParseDuration(raw)
 	if err != nil {
-		abortWithStatus(c, http.StatusBadRequest, err)
+		abortWithStatus(c, http.StatusBadRequest, apierror.CodeInvalidDuration, err)
 		return
 	}
 
 	if d <= 0 {
 		err := fmt.Errorf("duration must be positive, got %s", d)
-		badRequest(c, err)
+		badRequest(c, apierror.CodeInvalidDuration, err)
 		return
 	}
 
@@ -137,14 +138,14 @@ func setDisableFor(c *gin.Context) {
 
 	if calibrationOwnsChargeLimit() {
 		err := ErrCalibrationControlsChargeLimit
-		abortWithStatus(c, http.StatusBadRequest, err)
+		abortWithStatus(c, http.StatusBadRequest, apierror.CodeCalibrationControlsChargeLimit, err)
 		return
 	}
 
 	prevLimit, ok := resolveDisableLimit(conf)
 	if !ok {
 		err := fmt.Errorf("batt is already disabled and no previous charge limit is recorded, nothing to restore. Set a limit first with 'batt limit <percentage>'")
-		badRequest(c, err)
+		badRequest(c, apierror.CodeDisableRestoreUnavailable, err)
 		return
 	}
 

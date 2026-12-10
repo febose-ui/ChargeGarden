@@ -57,7 +57,7 @@ extension BatteryModel {
         case .calibration:
             guard capabilities.calibration else { throw AutomationError.unsupported(AppText.ActionCopy.calibrationUnavailableHardware) }
             if gardenReady { _ = try await backend.request("/garden", payload: ["action": "cancel"]) }
-            _ = try await backend.cli(["calibration", "start"])
+            _ = try await backend.rawRequest("/calibration/start", method: DaemonHTTPMethod.post, body: nil)
         case .lowPowerOn, .lowPowerOff, .highPowerOn, .highPowerOff:
             try requireGarden()
             let mode = request.action == .highPowerOn ? "high" : request.action == .lowPowerOn ? "low" : "automatic"
@@ -105,15 +105,16 @@ extension BatteryModel {
         await refresh()
         return failure
     }
-    func backendSetting(_ arguments: [String]) async {
+    func backendDaemonSetting(_ endpoint: String, method: String = DaemonHTTPMethod.put, body: Data?) async {
         guard ready && !busy else { return }; busy = true
-        do { _ = try await backend.cli(arguments); message = AppText.ActionCopy.settingApplied }
+        do { _ = try await backend.rawRequest(endpoint, method: method, body: body); message = AppText.ActionCopy.settingApplied }
         catch { message = error.localizedDescription }
         busy = false; await refresh()
     }
     func setSailing(_ delta: Int) async {
         guard canSetChargeLimit, care?.topUp != true else { return }
-        await backendSetting(["lower-limit-delta", String(min(max(0, delta), max(0, chargeLimitTarget - 20)))])
+        let applied = min(max(0, delta), max(0, chargeLimitTarget - 20))
+        await backendDaemonSetting("/lower-limit-delta", body: Data(String(applied).utf8))
     }
     func saveSchedule(_ task: ScheduledTask) {
         var task = task; task.nextRun = task.firstRun(now: Date())

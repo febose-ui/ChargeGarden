@@ -344,5 +344,5 @@ private final class BenchCountingBackend: ChargingBackend, @unchecked Sendable {
             return try JSONSerialization.data(withJSONObject: [:])
         }
     }
-    func cli(_ arguments: [String]) async throws -> String { "" }
+    func rawRequest(_ endpoint: String, method: String, body: Data?) async throws -> Data { Data(#"{"ok":true}"#.utf8) }
 }

@@ -199,7 +199,7 @@ extension BatteryModel {
         // the range it actually created, not the width — "Sailing range set to 5%" read like
         // a limit of 5%.
         let appliedSailing = min(plan.sailing, max(0, plan.target - 20))
-        do { _ = try await backend.cli(["lower-limit-delta", String(appliedSailing)]); results.append(appliedSailing > 0 ? AppText.Guidance.sailingRangeSet(lower: plan.target - appliedSailing, upper: plan.target) : AppText.Guidance.sailingOff) }
+        do { _ = try await backend.rawRequest("/lower-limit-delta", method: DaemonHTTPMethod.put, body: Data(String(appliedSailing).utf8)); results.append(appliedSailing > 0 ? AppText.Guidance.sailingRangeSet(lower: plan.target - appliedSailing, upper: plan.target) : AppText.Guidance.sailingOff) }
         catch { results.append(AppText.Guidance.sailingRangeNotChanged + error.localizedDescription) }
         if plan.heatProtection {
             if directControl {

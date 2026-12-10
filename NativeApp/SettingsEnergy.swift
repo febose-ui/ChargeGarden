@@ -7,11 +7,11 @@ struct AdvancedSleepSettings: View {
     func flag(_ key: String) -> Bool { model.config[key] as? Bool == true }
     var body: some View {
         CareCard(title: AppText.ReferenceLayout.sleepBehavior, symbol: "moon.zzz") {
-            Toggle(AppText.ReferenceLayout.stopChargingWhenSleeping, isOn: Binding(get: { flag("disableChargingPreSleep") }, set: { on in Task { await model.backendSetting(["disable-charging-pre-sleep", on ? "enable" : "disable"]) } }))
+            Toggle(AppText.ReferenceLayout.stopChargingWhenSleeping, isOn: Binding(get: { flag("disableChargingPreSleep") }, set: { on in Task { await model.backendDaemonSetting("/disable-charging-pre-sleep", body: Data(on ? "true".utf8 : "false".utf8)) } }))
                 .disabled(!model.ready || !model.capabilities.sleepHooks || model.busy)
                 .settingsSearchAnchor("sleep")
             Text(AppText.ReferenceLayout.chargingPausesRightBeforeTheMacSleeps).dsFont(style: .caption).foregroundStyle(.secondary)
-            Toggle(AppText.ReferenceLayout.disableSleepUntilChargeLimit, isOn: Binding(get: { flag("preventSystemSleep") }, set: { on in Task { await model.backendSetting(["prevent-system-sleep", on ? "enable" : "disable"]) } }))
+            Toggle(AppText.ReferenceLayout.disableSleepUntilChargeLimit, isOn: Binding(get: { flag("preventSystemSleep") }, set: { on in Task { await model.backendDaemonSetting("/prevent-system-sleep", body: Data(on ? "true".utf8 : "false".utf8)) } }))
                 .disabled(!model.ready || !model.capabilities.sleepHooks || model.busy)
             Text(AppText.ReferenceLayout.whilePluggedInAndChargingTowardYour).dsFont(style: .caption).foregroundStyle(.secondary)
         }

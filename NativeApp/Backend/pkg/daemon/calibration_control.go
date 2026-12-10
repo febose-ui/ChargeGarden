@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"fmt"
+	"github.com/charlie0129/batt/pkg/apierror"
 	"github.com/charlie0129/batt/pkg/calibration"
 	"github.com/charlie0129/batt/pkg/events"
 	"github.com/robfig/cron/v3"
@@ -230,7 +231,7 @@ func schedule(cronExpr string) ([]time.Time, error) {
 		conf.SetCron("")
 		if err := conf.Save(); err != nil {
 			logrus.WithError(err).Error("failed to save config")
-			return nil, fmt.Errorf("failed to save config: %w", err)
+			return nil, apierror.New(apierror.CodeConfigSaveFailed, err)
 		}
 		scheduler.Stop()
 		if sseHub != nil {
@@ -247,22 +248,22 @@ func schedule(cronExpr string) ([]time.Time, error) {
 	parser := cron.NewParser(cron.SecondOptional | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor)
 	sched, err := parser.Parse(cronExpr)
 	if err != nil {
-		return nil, fmt.Errorf("invalid cron expression: %w", err)
+		return nil, apierror.New(apierror.CodeInvalidCronExpression, err)
 	}
 	nextRuns := upcomingRuns(sched, time.Now(), 3)
 	if len(nextRuns) == 0 {
-		return nil, fmt.Errorf("cron expression has no upcoming occurrence")
+		return nil, apierror.NewDetail(apierror.CodeInvalidCronExpression, "cron expression has no upcoming occurrence")
 	}
 
 	conf.SetCron(cronExpr)
 	if err := conf.Save(); err != nil {
 		logrus.WithError(err).Error("failed to save config")
-		return nil, fmt.Errorf("failed to save config: %w", err)
+		return nil, apierror.New(apierror.CodeConfigSaveFailed, err)
 	}
 
 	if err := scheduler.Schedule(cronExpr); err != nil {
 		logrus.WithError(err).Error("failed to schedule calibration")
-		return nil, err
+		return nil, apierror.New(apierror.CodeInvalidCronExpression, err)
 	}
 	scheduler.Start()
 

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charlie0129/batt/pkg/apierror"
 	"github.com/charlie0129/batt/pkg/compatibility"
 	"github.com/charlie0129/batt/pkg/config"
 )
@@ -84,6 +85,12 @@ func TestGardenTemperatureFailurePauses(t *testing.T) {
 	if !applyGardenCare() || !garden.HeatHeld || garden.LastError == "" {
 		t.Fatal("sensor failure must fail closed")
 	}
+	if garden.LastError != apierror.CodeTemperatureReadFailed {
+		t.Fatalf("sensor failure code = %q, want %q", garden.LastError, apierror.CodeTemperatureReadFailed)
+	}
+	if strings.Contains(string(garden.LastError), "sensor unavailable") {
+		t.Fatalf("raw sensor diagnostic leaked into persisted care state: %q", garden.LastError)
+	}
 }
 
 func TestGardenTopUpHoldsUntilUnplugged(t *testing.T) {
@@ -141,6 +148,37 @@ func TestGardenRejectsInvalidAndUnsupportedRequests(t *testing.T) {
 	router.ServeHTTP(response, request)
 	if response.Code != 409 || garden.HeatEnabled {
 		t.Fatal("unsupported heat control must be rejected without changing state")
+	}
+}
+
+func TestGardenPowerErrorsUseTypedEnvelope(t *testing.T) {
+	router := setupRoutes()
+
+	request := httptest.NewRequest("PUT", "/garden/power", strings.NewReader(`not-json`))
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	typed, ok := apierror.Decode(response.Body.Bytes())
+	if !ok || typed.Code != apierror.CodeInvalidJSON {
+		t.Fatalf("invalid JSON code = %+v, ok=%v; body %s", typed, ok, response.Body.String())
+	}
+
+	oldCommand, oldCaps := gardenPowerCommand, powerCapsCached
+	t.Cleanup(func() { gardenPowerCommand, powerCapsCached = oldCommand, oldCaps })
+	powerCapsCached = nil
+	gardenPowerCommand = func(args ...string) ([]byte, error) {
+		if strings.Join(args, " ") != "-g cap" {
+			t.Fatalf("power mode validation reached pmset write path: %v", args)
+		}
+		return []byte("lowpowermode"), nil
+	}
+	request = httptest.NewRequest("PUT", "/garden/power", strings.NewReader(`{"source":"invalid","mode":"low"}`))
+	request.Header.Set("Content-Type", "application/json")
+	response = httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	typed, ok = apierror.Decode(response.Body.Bytes())
+	if !ok || typed.Code != apierror.CodeInvalidPowerSource {
+		t.Fatalf("invalid power source code = %+v, ok=%v; body %s", typed, ok, response.Body.String())
 	}
 }
 

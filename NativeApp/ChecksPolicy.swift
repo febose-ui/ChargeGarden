@@ -95,6 +95,7 @@ extension NativeCheckContext {
         let versionModel = BatteryModel(backend: versionFake, store: store, startPolling: false, expectedHelperRelease: "0.8.0-chargegarden.4.5")
         await versionModel.refresh()
         check(versionModel.gardenReady && !versionModel.helperCurrent, "An older release of protocol v4 must still offer an update")
+        versionFake.gardenVersion = 5
         versionFake.release = "0.8.0-chargegarden.4.5"
         await versionModel.refresh()
         check(versionModel.helperCurrent, "The bundled release is current")

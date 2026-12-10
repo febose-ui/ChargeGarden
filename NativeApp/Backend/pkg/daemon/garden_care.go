@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/charlie0129/batt/pkg/apierror"
 	"github.com/charlie0129/batt/pkg/compatibility"
 	"github.com/peterneutron/powerkit-go/pkg/powerkit"
 )
@@ -54,7 +55,7 @@ func applyGardenCare() bool {
 	}
 	if garden.ManualSleep {
 		if err := updateManualSleep(); err != nil {
-			garden.LastError = err.Error()
+			setGardenLastErrorLocked(apierror.CodeManualSleepUpdateFailed, err)
 		}
 	}
 	if !garden.HeatEnabled && !garden.HeatHeld && !garden.Paused && !garden.AutomaticDischarge && garden.DischargeTarget == 0 && !garden.TopUp && !garden.OwnsAdapter && !garden.ManualSleep && garden.SleepSnapshot == nil && garden.LEDOverride == "" {
@@ -65,26 +66,26 @@ func applyGardenCare() bool {
 		after, _ := json.Marshal(garden)
 		if string(before) != string(after) {
 			if err := saveGarden(); err != nil {
-				garden.LastError = err.Error()
+				setGardenLastErrorLocked(apierror.CodeCareStateSaveFailed, err)
 			}
 		}
 	}()
 	if calibrationOwnsChargeLimit() {
 		if err := gardenDischargeSleep(false); err != nil {
-			garden.LastError = err.Error()
+			setGardenLastErrorLocked(apierror.CodeSleepControlWriteFailed, err)
 		}
 		garden.Status = "Calibration owns charging"
 		return false
 	}
 	current, err := smcGetBatteryCharge()
 	if err != nil {
-		garden.LastError = err.Error()
+		setGardenLastErrorLocked(apierror.CodeBatteryChargeReadFailed, err)
 		return false
 	}
 	garden.LastError = ""
 	connected, connectionError := gardenPluggedIn()
 	if connectionError != nil {
-		garden.LastError = connectionError.Error()
+		setGardenLastErrorLocked(apierror.CodeAdapterStateReadFailed, connectionError)
 		if garden.OwnsAdapter {
 			if err := smcEnableAdapter(); err == nil {
 				garden.OwnsAdapter = false
@@ -95,20 +96,20 @@ func applyGardenCare() bool {
 	}
 	if !connected && garden.OwnsAdapter {
 		if err := smcEnableAdapter(); err != nil {
-			garden.LastError = err.Error()
+			setGardenLastErrorLocked(apierror.CodeAdapterWriteFailed, err)
 			return true
 		}
 		garden.OwnsAdapter = false
 		garden.DischargeTarget = 0
 		if err := gardenDischargeSleep(false); err != nil {
-			garden.LastError = err.Error()
+			setGardenLastErrorLocked(apierror.CodeSleepControlWriteFailed, err)
 		}
 	}
 	if garden.TopUp {
 		if connected, err := gardenPluggedIn(); err == nil && !connected {
 			restoreTopUpLimit()
 			if err = conf.Save(); err != nil {
-				garden.LastError = err.Error()
+				setGardenLastErrorLocked(apierror.CodeConfigSaveFailed, err)
 			} else {
 				garden.TopUp = false
 			}
@@ -123,7 +124,7 @@ func applyGardenCare() bool {
 	if garden.HeatEnabled {
 		temp, err = gardenTemperature()
 		if err != nil {
-			garden.LastError = err.Error()
+			setGardenLastErrorLocked(apierror.CodeTemperatureReadFailed, err)
 			temp = 100
 		} // fail closed while temperature is unavailable
 	}
@@ -134,11 +135,11 @@ func applyGardenCare() bool {
 			if err := smcEnableAdapter(); err == nil {
 				garden.OwnsAdapter = false
 			} else {
-				garden.LastError = err.Error()
+				setGardenLastErrorLocked(apierror.CodeAdapterWriteFailed, err)
 			}
 		}
 		if err := smcDisableCharging(); err != nil {
-			garden.LastError = err.Error()
+			setGardenLastErrorLocked(apierror.CodeChargingWriteFailed, err)
 		} else {
 			garden.Status = "Charging paused"
 			if garden.HeatHeld {
@@ -146,14 +147,14 @@ func applyGardenCare() bool {
 			}
 		}
 		if err := gardenDischargeSleep(false); err != nil {
-			garden.LastError = err.Error()
+			setGardenLastErrorLocked(apierror.CodeSleepControlWriteFailed, err)
 		}
 		maintainedChargingInProgress.Store(false)
 		return true
 	}
 	if wasHeld && !garden.HeatHeld && current < conf.UpperLimit() {
 		if err := smcEnableCharging(); err != nil {
-			garden.LastError = err.Error()
+			setGardenLastErrorLocked(apierror.CodeChargingWriteFailed, err)
 		}
 	}
 	target := garden.DischargeTarget
@@ -162,18 +163,18 @@ func applyGardenCare() bool {
 	}
 	if connected && target > 0 && current > target && capabilities.AdapterControl {
 		if err := gardenDischargeSleep(true); err != nil {
-			garden.LastError = err.Error()
+			setGardenLastErrorLocked(apierror.CodeSleepControlWriteFailed, err)
 			return false
 		}
 		if err := smcDisableAdapter(); err != nil {
-			garden.LastError = err.Error()
+			setGardenLastErrorLocked(apierror.CodeAdapterWriteFailed, err)
 		} else {
 			garden.OwnsAdapter = true
 			garden.Status = fmt.Sprintf("Discharging to %d%%", target)
 		}
 	} else if garden.OwnsAdapter {
 		if err := smcEnableAdapter(); err != nil {
-			garden.LastError = err.Error()
+			setGardenLastErrorLocked(apierror.CodeAdapterWriteFailed, err)
 		} else {
 			garden.OwnsAdapter = false
 			garden.DischargeTarget = 0
@@ -183,7 +184,7 @@ func applyGardenCare() bool {
 	}
 	if !garden.OwnsAdapter {
 		if err := gardenDischargeSleep(false); err != nil {
-			garden.LastError = err.Error()
+			setGardenLastErrorLocked(apierror.CodeSleepControlWriteFailed, err)
 		}
 	}
 	return false

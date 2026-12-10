@@ -2,6 +2,7 @@
 package daemon
 
 import (
+	"github.com/charlie0129/batt/pkg/apierror"
 	"github.com/charlie0129/batt/pkg/config"
 	"github.com/charlie0129/batt/pkg/smc"
 )
@@ -167,7 +168,7 @@ func applyGardenLEDLocked() {
 		return
 	}
 	if err := smcConn.SetMagSafeLedState(want); err != nil {
-		garden.LastError = err.Error()
+		setGardenLastErrorLocked(apierror.CodeMagSafeWriteFailed, err)
 	}
 }
 

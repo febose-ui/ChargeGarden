@@ -88,10 +88,10 @@ struct CalibrationWidget: View {
                 }
                 HStack {
                     if controls.showsPause {
-                        Button(model.calibration["paused"] as? Bool == true ? AppText.WidgetCalibration.resume : AppText.WidgetCalibration.pause) { Task { await model.backendSetting(["calibration", model.calibration["paused"] as? Bool == true ? "resume" : "pause"]) } }
+                        Button(model.calibration["paused"] as? Bool == true ? AppText.WidgetCalibration.resume : AppText.WidgetCalibration.pause) { Task { await model.backendDaemonSetting(model.calibration["paused"] as? Bool == true ? "/calibration/resume" : "/calibration/pause", method: DaemonHTTPMethod.post, body: nil) } }
                     }
                     if controls.showsStop {
-                        Button(AppText.Common.stop) { Task { await model.backendSetting(["calibration", "cancel"]) } }
+                        Button(AppText.Common.stop) { Task { await model.backendDaemonSetting("/calibration/cancel", method: DaemonHTTPMethod.post, body: nil) } }
                     }
                 }.disabled(model.busy || model.careValues["systemOverride"] as? Bool == true)
             } else {

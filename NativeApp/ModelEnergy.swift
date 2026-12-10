@@ -52,7 +52,7 @@ extension BatteryModel {
     /// Applies both MagSafe controls; Off During Sleep needs the garden helper, the mode only batt.
     func applyMagSafeSettings(indicate: Bool, setting: MagSafeSettings.LEDSetting) async {
         state.preferences.magSafeIndicate = indicate; persist()
-        await backendSetting(["magsafe-led", MagSafeSettings.helperMode(indicate: indicate, setting: setting)])
+        await backendDaemonSetting("/magsafe-led", body: Data(("\"" + MagSafeSettings.helperMode(indicate: indicate, setting: setting) + "\"").utf8))
         if setting != .alwaysOff, (care?.magSafeOffDuringSleep ?? false) != (setting == .offDuringSleep) {
             await changeCare(["magSafeOffDuringSleep": setting == .offDuringSleep])
         }

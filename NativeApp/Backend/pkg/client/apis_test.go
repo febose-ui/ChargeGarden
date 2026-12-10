@@ -1,12 +1,14 @@
 package client
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/charlie0129/batt/pkg/apierror"
 	"github.com/charlie0129/batt/pkg/compatibility"
 )
 
@@ -68,5 +70,48 @@ func TestGetCompatibility(t *testing.T) {
 	}
 	if !got.ChargingControl || got.ChargeControlMode != compatibility.ChargeControlFirmware || got.SleepHooks || got.MagSafeLED || got.AdapterControl || got.Calibration {
 		t.Fatalf("unexpected compatibility: %+v", got)
+	}
+}
+
+func TestSendDecodesTypedDaemonError(t *testing.T) {
+	client := &Client{httpClient: &http.Client{Transport: roundTripFunc(func(_ *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusConflict,
+			Body:       io.NopCloser(strings.NewReader(`{"error":{"code":"adapter_control_unavailable","detail":"firmware does not expose adapter control"}}`)),
+			Header:     make(http.Header),
+		}, nil
+	})}}
+
+	_, err := client.GetAdapter()
+	if err == nil {
+		t.Fatal("expected typed daemon error")
+	}
+	var typed *apierror.Error
+	if !errors.As(err, &typed) {
+		t.Fatalf("error type = %T, want *apierror.Error (%v)", err, err)
+	}
+	if typed.Code != apierror.CodeAdapterControlUnavailable {
+		t.Fatalf("code = %q, want %q", typed.Code, apierror.CodeAdapterControlUnavailable)
+	}
+}
+
+func TestSendDoesNotExposeUntypedDaemonBody(t *testing.T) {
+	client := &Client{httpClient: &http.Client{Transport: roundTripFunc(func(_ *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusInternalServerError,
+			Body:       io.NopCloser(strings.NewReader(`not json and not user copy`)),
+			Header:     make(http.Header),
+		}, nil
+	})}}
+
+	_, err := client.GetCharging()
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if strings.Contains(err.Error(), "not json and not user copy") {
+		t.Fatalf("untyped daemon body leaked into client error: %v", err)
+	}
+	if !strings.Contains(err.Error(), "unexpected_response") {
+		t.Fatalf("unexpected-response code missing: %v", err)
 	}
 }

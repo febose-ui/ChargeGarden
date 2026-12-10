@@ -55,7 +55,7 @@ enum HelperConnectionMessage: Equatable {
     /// A request to the helper has failed since the last successful one: it is not installed,
     /// not running or not answering. Stays false while the first connection is still pending.
     @Published var helperUnreachable = false
-    static let currentHelperProtocol = 4
+    static let currentHelperProtocol = 5
     let expectedHelperRelease: String?
     @Published var competingController = false
     @Published var busy = false

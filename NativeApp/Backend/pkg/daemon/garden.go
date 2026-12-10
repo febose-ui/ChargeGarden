@@ -9,6 +9,9 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/sirupsen/logrus"
+
+	"github.com/charlie0129/batt/pkg/apierror"
 )
 
 type GardenCare struct {
@@ -29,20 +32,30 @@ type GardenCare struct {
 	// clamshell mode so it continues with the lid closed.
 	ExternalDisplay bool `json:"externalDisplay"`
 	// LogLevel is "info" unless debug logging was turned on in the app.
-	LogLevel           string    `json:"logLevel"`
-	Version            int       `json:"version"`
-	HeatEnabled        bool      `json:"heatEnabled"`
-	MaxTemperature     float64   `json:"maxTemperature"`
-	AutomaticDischarge bool      `json:"automaticDischarge"`
-	DischargeTarget    int       `json:"dischargeTarget"`
-	TopUp              bool      `json:"topUp"`
-	RestoreLimit       int       `json:"restoreLimit"`
-	Paused             bool      `json:"paused"`
-	HeatHeld           bool      `json:"heatHeld"`
-	HeatUntil          time.Time `json:"heatUntil"`
-	OwnsAdapter        bool      `json:"ownsAdapter"`
-	Status             string    `json:"status"`
-	LastError          string    `json:"lastError"`
+	LogLevel           string        `json:"logLevel"`
+	Version            int           `json:"version"`
+	HeatEnabled        bool          `json:"heatEnabled"`
+	MaxTemperature     float64       `json:"maxTemperature"`
+	AutomaticDischarge bool          `json:"automaticDischarge"`
+	DischargeTarget    int           `json:"dischargeTarget"`
+	TopUp              bool          `json:"topUp"`
+	RestoreLimit       int           `json:"restoreLimit"`
+	Paused             bool          `json:"paused"`
+	HeatHeld           bool          `json:"heatHeld"`
+	HeatUntil          time.Time     `json:"heatUntil"`
+	OwnsAdapter        bool          `json:"ownsAdapter"`
+	Status             string        `json:"status"`
+	LastError          apierror.Code `json:"lastError"`
+}
+
+// setGardenLastErrorLocked stores only the machine code in state that the UI
+// consumes. The underlying diagnostic is logged once per code transition and
+// never serialized as user-facing copy. gardenMu must already be held.
+func setGardenLastErrorLocked(code apierror.Code, err error) {
+	if garden.LastError != code && err != nil {
+		logrus.WithError(err).WithField("code", string(code)).Warn("battery-care operation failed")
+	}
+	garden.LastError = code
 }
 
 var gardenMaintain = maintainLoopForced
@@ -61,7 +74,10 @@ func initGarden(path string) {
 			garden = loaded
 		}
 	}
-	garden.Version = 4
+	if garden.LastError != "" && !apierror.IsCode(garden.LastError) {
+		garden.LastError = apierror.CodeLegacyDaemonError
+	}
+	garden.Version = 5
 	if garden.LogLevel != "debug" {
 		garden.LogLevel = "info"
 	}
