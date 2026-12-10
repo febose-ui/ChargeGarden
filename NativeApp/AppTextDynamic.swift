@@ -28,7 +28,9 @@ extension AppText.EnhancementsHealth {
     static var capacityLabel: String { CopyText.tr("capacity") }
     static var chargeCyclesNotReported: String { CopyText.tr("Charge cycles not reported") }
     static func chargeCycles(_ cycles: Int) -> String {
-        CopyText.format("{cycles} charge cycles", values: ["cycles": DisplayFormat.decimal(Double(cycles), digits: 0, grouped: true)])
+        let value = DisplayFormat.decimal(Double(cycles), digits: 0, grouped: true)
+        let template = cycles == 1 ? CopyText.tr("{cycles} charge cycle") : CopyText.tr("{cycles} charge cycles")
+        return CopyText.format(template, values: ["cycles": value])
     }
     static func macOSCondition(_ condition: String) -> String {
         CopyText.format("macOS condition: {condition}", values: ["condition": MetricFormatting.conditionText(condition, reported: true)])
@@ -38,7 +40,9 @@ extension AppText.EnhancementsHealth {
     }
     static func accessibility(health: Int, grade: String, cycles: Int, cyclesReported: Bool) -> String {
         if cyclesReported {
-            return CopyText.format("Battery health {health} percent, {grade}, {cycles} charge cycles", values: ["health": DisplayFormat.decimal(Double(health), digits: 0), "grade": grade, "cycles": DisplayFormat.decimal(Double(cycles), digits: 0, grouped: true)])
+            let value = DisplayFormat.decimal(Double(cycles), digits: 0, grouped: true)
+            let template = cycles == 1 ? CopyText.tr("Battery health {health} percent, {grade}, {cycles} charge cycle") : CopyText.tr("Battery health {health} percent, {grade}, {cycles} charge cycles")
+            return CopyText.format(template, values: ["health": DisplayFormat.decimal(Double(health), digits: 0), "grade": grade, "cycles": value])
         }
         return CopyText.format("Battery health {health} percent, {grade}, charge cycles not reported", values: ["health": DisplayFormat.decimal(Double(health), digits: 0), "grade": grade])
     }
@@ -115,10 +119,14 @@ extension AppText.Insights {
         ])
     }
     static func measuredDaysConfidence(_ measured: Int, confidence: String) -> String {
-        CopyText.format("{measured} measured days · {confidence}", values: ["measured": DisplayFormat.decimal(Double(measured), digits: 0), "confidence": confidence])
+        let value = DisplayFormat.decimal(Double(measured), digits: 0)
+        let template = measured == 1 ? CopyText.tr("{measured} measured day · {confidence}") : CopyText.tr("{measured} measured days · {confidence}")
+        return CopyText.format(template, values: ["measured": value, "confidence": confidence])
     }
     static func measuredDays(_ measured: Int) -> String {
-        CopyText.format("{measured} measured days", values: ["measured": DisplayFormat.decimal(Double(measured), digits: 0)])
+        let value = DisplayFormat.decimal(Double(measured), digits: 0)
+        let template = measured == 1 ? CopyText.tr("{measured} measured day") : CopyText.tr("{measured} measured days")
+        return CopyText.format(template, values: ["measured": value])
     }
     static func atOrAboveLimit(_ limit: Double) -> String {
         CopyText.format("At or above {limit}", values: ["limit": DisplayFormat.percent(limit.rounded())])
@@ -244,8 +252,10 @@ extension AppText.WidgetCharge {
     }
     static var chargingStopsHere: String { CopyText.tr("Charging stops here") }
     static var health: String { CopyText.tr("Health") }
-    static func cyclesDetail(_ cycles: String) -> String {
-        CopyText.format("{cycles} cycles", values: ["cycles": cycles])
+    static func cyclesDetail(_ cycles: Int) -> String {
+        let value = DisplayFormat.decimal(Double(cycles), digits: 0, grouped: true)
+        let template = cycles == 1 ? CopyText.tr("{cycles} cycle") : CopyText.tr("{cycles} cycles")
+        return CopyText.format(template, values: ["cycles": value])
     }
     static var macPower: String { CopyText.tr("Mac power") }
     static func adapterDetail(_ power: String) -> String {
@@ -283,7 +293,10 @@ extension AppText.WidgetsChartsTelemetryChart {
         CopyText.format("{first} to {last}", values: ["first": DisplayFormat.shortenedTime(first), "last": DisplayFormat.shortenedTime(last)])
     }
     static func accessibilitySentence(title: String, sampleCount: Int, range: String, minimum: String, maximum: String, runs: String) -> String {
-        CopyText.format("{title}: {count} measured samples from {range}. Values range from {minimum} to {maximum}, in {runs}.", values: ["title": title, "count": DisplayFormat.decimal(Double(sampleCount), digits: 0, grouped: true), "range": range, "minimum": minimum, "maximum": maximum, "runs": runs])
+        let template = sampleCount == 1
+            ? CopyText.tr("{title}: {count} measured sample from {range}. Values range from {minimum} to {maximum}, in {runs}.")
+            : CopyText.tr("{title}: {count} measured samples from {range}. Values range from {minimum} to {maximum}, in {runs}.")
+        return CopyText.format(template, values: ["title": title, "count": DisplayFormat.decimal(Double(sampleCount), digits: 0, grouped: true), "range": range, "minimum": minimum, "maximum": maximum, "runs": runs])
     }
 }
 

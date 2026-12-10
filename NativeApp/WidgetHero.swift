@@ -54,7 +54,6 @@ struct DashboardStats: View {
         let timeValue = time != "—" ? time : (pluggedIn ? AppText.WidgetCharge.onPower : "—")
         let timeDetail: String? = time != "—" ? nil : (pluggedIn ? AppText.WidgetCharge.noTimeEstimate : nil)
         let health = model.metric("health")
-        let cycles = model.metric("cycles")
         let mac = model.metric("system")
         let adapter = model.metric("adapterPower")
         let heat = model.care?.heatEnabled == true ? AppText.WidgetCharge.heatLimit(model.temperatureText(model.care?.maxTemperature)) : nil
@@ -63,7 +62,7 @@ struct DashboardStats: View {
                      detail: model.limitEnforcement == .notEnforced ? AppText.WidgetCharge.notEnforced : sailing.map { AppText.WidgetCharge.sailsFrom($0) } ?? AppText.WidgetCharge.chargingStopsHere,
                      symbol: "battery.75percent", color: Hue.charge)
             StatTile(label: AppText.WidgetCharge.time, value: timeValue, detail: timeDetail, symbol: "clock.fill", color: Hue.time)
-            StatTile(label: AppText.WidgetCharge.health, value: health, detail: cycles == "—" ? nil : AppText.WidgetCharge.cyclesDetail(cycles), symbol: "heart.fill", color: Hue.health)
+            StatTile(label: AppText.WidgetCharge.health, value: health, detail: battery.cycleCountReported ? AppText.WidgetCharge.cyclesDetail(battery.cycles) : nil, symbol: "heart.fill", color: Hue.health)
             StatTile(label: AppText.WidgetCharge.temperature, value: model.metric("temperature"), detail: heat, symbol: "thermometer.medium", color: Hue.heat)
             StatTile(label: AppText.WidgetCharge.macPower, value: mac, detail: adapter == "—" ? nil : AppText.WidgetCharge.adapterDetail(adapter), symbol: "bolt.fill", color: Hue.power)
         }

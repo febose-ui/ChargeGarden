@@ -193,6 +193,11 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
             expect(BatteryReadoutCopy.chargeLevelAccessibility(percent: 77, target: 80, available: true) == "Bateria a 77 por cento do objetivo de 80 por cento", "accessibility: Portuguese charge level is spoken in words")
             expect(CopyText.format("{waiting} · failed", values: ["waiting": "à espera"]) == "à espera · falhou", "power flow: the waiting-failed chip is Portuguese")
             expect(DailyStat.displayDay("2026-12-10") == "10/12/2026", "insights: the machine day key is displayed as a Portuguese date")
+            expect(AppText.EnhancementsHealth.chargeCycles(1) == "1 ciclo de carga" && AppText.EnhancementsHealth.chargeCycles(2) == "2 ciclos de carga", "plural: Portuguese charge-cycle singular")
+            expect(AppText.Insights.measuredDays(1) == "1 dia medido" && AppText.Insights.measuredDays(2) == "2 dias medidos", "plural: Portuguese measured-day singular")
+            expect(AppText.WidgetCharge.cyclesDetail(1) == "1 ciclo" && AppText.WidgetCharge.cyclesDetail(2) == "2 ciclos", "plural: Portuguese stat-tile cycle singular")
+            let oneSample = TelemetryChart.accessibilitySummary(segments: [[ChartSample(time: Date(timeIntervalSinceReferenceDate: 790_000_000), value: 50)]], title: "Bateria")
+            expect(oneSample.contains("1 amostra medida") && !oneSample.contains("1 amostras medidas"), "plural: Portuguese chart summary uses one measured sample — \(oneSample)")
             let detail = AppText.Insights.capacityDetail(capacity: 4600, health: 94, day: DailyStat.displayDay("2026-12-10"))
             expect(detail.contains("10/12/2026") && !detail.contains("2026-12-10"), "insights: capacity detail uses the localised day, not the raw key — \(detail)")
         } else {
@@ -223,6 +228,11 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
             expect(BatteryReadoutCopy.chargeLevelAccessibility(percent: 77, target: 80, available: true) == "Battery 77 percent of 80 percent target", "accessibility: English charge level unchanged")
             expect(CopyText.format("{waiting} · failed", values: ["waiting": "waiting"]) == "waiting · failed", "power flow: the waiting-failed chip is unchanged in English")
             expect(DailyStat.displayDay("2026-12-10", locale: Locale(identifier: "en_US")) == "Dec 10, 2026", "insights: English day display unchanged")
+            expect(AppText.EnhancementsHealth.chargeCycles(1) == "1 charge cycle" && AppText.EnhancementsHealth.chargeCycles(2) == "2 charge cycles", "plural: English charge-cycle singular")
+            expect(AppText.Insights.measuredDays(1) == "1 measured day" && AppText.Insights.measuredDays(2) == "2 measured days", "plural: English measured-day singular")
+            expect(AppText.WidgetCharge.cyclesDetail(1) == "1 cycle" && AppText.WidgetCharge.cyclesDetail(2) == "2 cycles", "plural: English stat-tile cycle singular")
+            let oneSample = TelemetryChart.accessibilitySummary(segments: [[ChartSample(time: Date(timeIntervalSinceReferenceDate: 790_000_000), value: 50)]], title: "Battery")
+            expect(oneSample.contains("1 measured sample") && !oneSample.contains("1 measured samples"), "plural: English chart summary uses one measured sample — \(oneSample)")
         }
     }
 }
