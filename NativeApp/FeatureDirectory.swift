@@ -35,8 +35,15 @@ enum FeatureCatalog {
         .init(title: AppText.FeatureDirectory.macOSChargeLimitAndOptimizedChargingCheck, detail: AppText.FeatureDirectory.detectsWhenMacosSOwnLimitStops, page: "charge", requirement: "none"),
         .init(title: AppText.FeatureDirectory.notifications, detail: AppText.FeatureDirectory.alertsForBlockedActionsChargingAboveThe, page: "general", requirement: "none")
     ] }
+    /// Accent- and case-insensitive so a Portuguese query typed without accents ("aplicacoes",
+    /// "calibracao") still finds "Aplicações"/"Calibração" (relay7 R7-17).
+    static func normalized(_ text: String) -> String {
+        text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: CopyText.locale)
+    }
     static func matching(_ search: String) -> [FeatureDirectoryEntry] {
-        entries.filter { search.isEmpty || ($0.title + " " + $0.detail).localizedCaseInsensitiveContains(search) }
+        let needle = normalized(search)
+        guard !needle.isEmpty else { return entries }
+        return entries.filter { normalized($0.title + " " + $0.detail).contains(needle) }
     }
 }
 

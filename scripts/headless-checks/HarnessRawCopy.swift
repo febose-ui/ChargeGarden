@@ -173,6 +173,10 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
             expect(report.contains("Bateria: 77% · 29,7 °C") && !report.contains("Battery:"), "raw copy: Portuguese diagnostics header — \(report.prefix(60))")
             let insufficient = InsightsPage.healthWindowDetail(measuredDays: 0, confidence: AppText.Insights.notEnoughData, hasDelta: false)
             expect(insufficient == "0 dias medidos" && !insufficient.contains(AppText.Insights.notEnoughData), "raw copy: Portuguese health window does not repeat the empty-state phrase — \(insufficient)")
+            expect(FeatureCatalog.matching("aplicacoes").contains { $0.title == "Aplicações que usam energia significativa" },
+                   "feature finder: an unaccented Portuguese query finds an accented feature title")
+            expect(FeatureCatalog.matching("calibracao").contains { $0.title == "Modo de calibração" },
+                   "feature finder: an unaccented Portuguese query finds Calibração")
         } else {
             expect(empty?.message == "No readings in this time range" && empty?.hint == "Telemetry appears after ChargeGarden records samples.", "raw copy: English chart empty state unchanged")
             expect(missing?.message == "No Battery Health measurements in this time range", "raw copy: English unavailable state unchanged — \(String(describing: missing))")
@@ -193,6 +197,8 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
             expect(InsightsPage.healthWindowDetail(measuredDays: 0, confidence: AppText.Insights.notEnoughData, hasDelta: false) == "0 measured days", "raw copy: English health window detail unchanged")
             expect(AppText.ReferenceLayout.chargeControlModeText("legacy") == "direct control" && AppText.ReferenceLayout.chargeControlModeText("firmware") == "firmware control" && AppText.ReferenceLayout.chargeControlModeText("unknown") == "not reported",
                    "diagnostics: English hardware backend values read as words, not protocol identifiers")
+            expect(FeatureCatalog.matching("calibration").contains { $0.title == "Calibration Mode" },
+                   "feature finder: English search still matches an English title")
         }
     }
 }
