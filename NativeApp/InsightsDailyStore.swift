@@ -116,6 +116,11 @@ struct DailyStat: Codable, Equatable, Identifiable {
         return formatter
     }()
     static func date(fromDayKey key: String) -> Date? { dayFormatter.date(from: key) }
+    /// The UI form of the machine day key. CSV export and trend math keep the stable key.
+    static func displayDay(_ key: String, locale: Locale = CopyText.locale) -> String {
+        guard let date = date(fromDayKey: key) else { return key }
+        return DisplayFormat.abbreviatedDate(date, locale: locale)
+    }
     /// Calendar-day distance, so a trend slope is per real day even when partial days are skipped.
     static func dayOffset(_ key: String, from first: String) -> Int? {
         guard let keyDate = date(fromDayKey: key), let firstDate = date(fromDayKey: first) else { return nil }

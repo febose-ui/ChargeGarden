@@ -142,7 +142,7 @@ struct InsightsPage: View {
             }
             let partial = entries.filter(\.isPartial)
             if let latest = partial.last {
-                Text(AppText.Insights.partialReadingDays(count: partial.count, latestDay: latest.day))
+                Text(AppText.Insights.partialReadingDays(count: partial.count, latestDay: DailyStat.displayDay(latest.day)))
                     .dsFont(style: .caption2).foregroundStyle(.secondary)
             }
         }
@@ -193,7 +193,7 @@ struct InsightsPage: View {
 
     private func capacityDetail(_ entries: [DailyStat]) -> String {
         guard let latest = entries.last(where: { $0.measuredCapacity != nil }) else { return AppText.Insights.noMeasuredCapacityYet }
-        return AppText.Insights.capacityDetail(capacity: latest.measuredCapacity, health: latest.measuredHealth, day: latest.day)
+        return AppText.Insights.capacityDetail(capacity: latest.measuredCapacity, health: latest.measuredHealth, day: DailyStat.displayDay(latest.day))
     }
 
     private var plannerCard: some View {

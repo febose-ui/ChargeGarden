@@ -192,6 +192,9 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
             expect(BatteryReadoutCopy.percentageAccessibility(percent: 77, available: true) == "77 por cento", "accessibility: Portuguese percentage is spoken in words — \(BatteryReadoutCopy.percentageAccessibility(percent: 77, available: true))")
             expect(BatteryReadoutCopy.chargeLevelAccessibility(percent: 77, target: 80, available: true) == "Bateria a 77 por cento do objetivo de 80 por cento", "accessibility: Portuguese charge level is spoken in words")
             expect(CopyText.format("{waiting} · failed", values: ["waiting": "à espera"]) == "à espera · falhou", "power flow: the waiting-failed chip is Portuguese")
+            expect(DailyStat.displayDay("2026-12-10") == "10/12/2026", "insights: the machine day key is displayed as a Portuguese date")
+            let detail = AppText.Insights.capacityDetail(capacity: 4600, health: 94, day: DailyStat.displayDay("2026-12-10"))
+            expect(detail.contains("10/12/2026") && !detail.contains("2026-12-10"), "insights: capacity detail uses the localised day, not the raw key — \(detail)")
         } else {
             expect(empty?.message == "No readings in this time range" && empty?.hint == "Telemetry appears after ChargeGarden records samples.", "raw copy: English chart empty state unchanged")
             expect(missing?.message == "No Battery Health measurements in this time range", "raw copy: English unavailable state unchanged — \(String(describing: missing))")
@@ -217,6 +220,7 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
             expect(BatteryReadoutCopy.percentageAccessibility(percent: 77, available: true) == "77 percent", "accessibility: English percentage unchanged")
             expect(BatteryReadoutCopy.chargeLevelAccessibility(percent: 77, target: 80, available: true) == "Battery 77 percent of 80 percent target", "accessibility: English charge level unchanged")
             expect(CopyText.format("{waiting} · failed", values: ["waiting": "waiting"]) == "waiting · failed", "power flow: the waiting-failed chip is unchanged in English")
+            expect(DailyStat.displayDay("2026-12-10", locale: Locale(identifier: "en_US")) == "Dec 10, 2026", "insights: English day display unchanged")
         }
     }
 }
