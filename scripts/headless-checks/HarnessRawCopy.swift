@@ -50,9 +50,6 @@ func rawCopyTechnicalLine(file: String, line: String) -> Bool {
     let markers = ["perfLog.", "Logger(", "logger.", "privacy:", "closePopover(reason:", "do shell script", "DispatchQueue(label:"]
     if markers.contains(where: line.contains) { return true }
     if file == "Intents.swift" && !line.contains("log(") { return true }
-    // InsightsMath trend reasons are being converted to a typed enum by the relay4 thread (A10);
-    // relay5 deliberately leaves that conversion alone. Remove this once A10 has landed.
-    if file == "InsightsMath.swift" && line.contains("Trend(") { return true }
     return false
 }
 
