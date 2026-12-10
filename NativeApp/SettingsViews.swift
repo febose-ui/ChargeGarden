@@ -172,7 +172,16 @@ struct ScheduleEditor: View {
                 Text(AppText.SettingsViews.chargegardenCanTActWhileTheMac).dsFont(style: .caption).foregroundStyle(.secondary)
                 Toggle(AppText.SettingsViews.enabled, isOn: $task.enabled)
             }.formStyle(.grouped)
-            HStack { Spacer(); Button(AppText.Common.cancel) { dismiss() }; Button(AppText.SettingsViews.saveTask) { if task.name.trimmingCharacters(in: .whitespaces).isEmpty { task.name = task.action.title }; save(task); dismiss() }.buttonStyle(.borderedProminent) }
+                .dsFont(style: .body)
+            HStack {
+                Spacer()
+                Button { dismiss() } label: { Text(AppText.Common.cancel).dsFont(style: .body) }
+                Button {
+                    if task.name.trimmingCharacters(in: .whitespaces).isEmpty { task.name = task.action.title }
+                    save(task); dismiss()
+                } label: { Text(AppText.SettingsViews.saveTask).dsFont(style: .body) }
+                    .buttonStyle(.borderedProminent)
+            }
         }.padding(DS.Layout.sheetPadding).frame(width: 520)
     }
 }
