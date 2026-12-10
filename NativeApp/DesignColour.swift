@@ -214,4 +214,14 @@ extension View {
     func readableForeground(_ color: Color?, fallback: Color = .secondary) -> some View {
         modifier(ReadableForeground(color: color, fallback: fallback))
     }
+
+    /// Shows a reason tooltip and VoiceOver hint only when there is one, so enabled actions keep
+    /// their existing copy and disabled ones explain the real blocker (relay7 R7-8).
+    @ViewBuilder func disabledHelp(_ reason: String?) -> some View {
+        if let reason, !reason.isEmpty {
+            self.help(reason).accessibilityHint(reason)
+        } else {
+            self
+        }
+    }
 }

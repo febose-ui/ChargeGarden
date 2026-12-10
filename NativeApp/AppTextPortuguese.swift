@@ -936,6 +936,8 @@ enum PortugueseCopy {
         "End the stopped calibration to change charge controls.": "Termine a calibração parada para alterar os controlos de carga.",
         "Step {step} of {count}: {stage}": "Passo {step} de {count}: {stage}",
         "This Mac doesn't support charge limits.": "Este Mac não suporta limites de carga.",
+        "This helper can't pause charging directly.": "Este auxiliar não pode pausar o carregamento diretamente.",
+        "Enter a target below the current battery level.": "Introduza um objetivo abaixo do nível atual da bateria.",
         "Wait for the current action to finish.": "Aguarde que a ação atual termine.",
         "Catches up once": "Recupera uma vez",
         "Charge targets must be between 20 and 100 percent.": "Os destinos de carga devem estar entre 20 e 100 por cento.",

@@ -12,6 +12,55 @@ enum ChargeTargetFieldLayout {
     }
 }
 
+/// Why a charge action cannot run. Pure so the tooltip, VoiceOver hint and tests share the same
+/// order: a missing helper or a calibration outranks a transient busy flag, and a capability
+/// reason (firmware control, no adapter, target not below the level) outranks "wait".
+enum ChargeActionAvailability {
+    enum Blocker: Equatable {
+        case none, helper, calibration, calibrationStopped, firmware, noAdapter, target, busy
+    }
+    static func topUpBlocker(ready: Bool, gardenReady: Bool, busy: Bool, calibrating: Bool, calibrationStopped: Bool, physicalAdapter: Bool) -> Blocker {
+        if !ready || !gardenReady { return .helper }
+        if calibrationStopped { return .calibrationStopped }
+        if calibrating { return .calibration }
+        if !physicalAdapter { return .noAdapter }
+        if busy { return .busy }
+        return .none
+    }
+    static func dischargeBlocker(ready: Bool, gardenReady: Bool, busy: Bool, calibrating: Bool, calibrationStopped: Bool,
+                                 adapterControl: Bool, physicalAdapter: Bool, targetBelowLevel: Bool) -> Blocker {
+        if !ready || !gardenReady { return .helper }
+        if calibrationStopped { return .calibrationStopped }
+        if calibrating { return .calibration }
+        if !adapterControl { return .firmware }
+        if !physicalAdapter { return .noAdapter }
+        if !targetBelowLevel { return .target }
+        if busy { return .busy }
+        return .none
+    }
+    static func stopBlocker(ready: Bool, gardenReady: Bool, busy: Bool, calibrating: Bool, calibrationStopped: Bool, directControl: Bool) -> Blocker {
+        if !ready || !gardenReady { return .helper }
+        if calibrationStopped { return .calibrationStopped }
+        if calibrating { return .calibration }
+        if !directControl { return .firmware }
+        if busy { return .busy }
+        return .none
+    }
+    enum Action { case topUp, discharge, stop }
+    static func message(_ blocker: Blocker, for action: Action) -> String? {
+        switch blocker {
+        case .none: return nil
+        case .helper: return AppText.ActionCopy.installOrUpdateHelperFirst
+        case .calibration: return AppText.EnhancementsPresets.unavailableDuringCalibration
+        case .calibrationStopped: return AppText.EnhancementsPresets.unavailableCalibrationStopped
+        case .firmware: return action == .stop ? AppText.WidgetCharge.directControlUnavailable : AppText.ActionCopy.firmwareNoAdapterControl
+        case .noAdapter: return action == .topUp ? AppText.ActionCopy.topUpNeedsAdapter : AppText.ActionCopy.dischargeNeedsAdapter
+        case .target: return AppText.WidgetCharge.targetMustBeBelowLevel
+        case .busy: return AppText.ActionCopy.anotherChargingOperation
+        }
+    }
+}
+
 struct ChargeWidget: View {
     @ObservedObject var model: BatteryModel
     var compact = false
@@ -291,38 +340,59 @@ struct ChargeWidget: View {
     @ViewBuilder private var chargeActions: some View {
         let discharging = (model.care?.dischargeTarget ?? 0) > 0 || model.care?.ownsAdapter == true
         let toppingUp = model.care?.topUp == true
+        let topUpBlocker = ChargeActionAvailability.topUpBlocker(ready: model.ready, gardenReady: model.gardenReady, busy: model.busy,
+                                                                 calibrating: model.calibrationActive, calibrationStopped: model.calibrationStopped,
+                                                                 physicalAdapter: toppingUp || model.battery.physicalAdapter)
+        let topUpReason = ChargeActionAvailability.message(topUpBlocker, for: .topUp)
+        let topUpHelp = topUpReason ?? (toppingUp ? AppText.WidgetCharge.restoreYourRegularChargeLimit : AppText.WidgetCharge.chargeTo100Once)
         Button { runChargeAction(toppingUp ? .resume : .topUp) } label: {
             Label(toppingUp ? AppText.WidgetCharge.cancelTopUp : AppText.WidgetCharge.topUp, systemImage: toppingUp ? "xmark" : "bolt.fill")
         }
             .buttonStyle(PillButtonStyle(color: toppingUp ? Hue.settings : Hue.charge, prominent: !toppingUp))
-            .disabled(!model.canChangeChargeModes || (!toppingUp && !model.battery.physicalAdapter))
-            .help(toppingUp ? AppText.WidgetCharge.restoreYourRegularChargeLimit : AppText.WidgetCharge.chargeTo100Once)
+            .disabled(topUpBlocker != .none)
+            .help(topUpHelp)
+            .accessibilityHint(topUpHelp)
             .settingsSearchAnchor("top-up")
         if discharging {
+            // Stopping a discharge is a care action, not a direct pause: the firmware-control
+            // restriction that hides Pause Charging does not apply.
+            let blocker = ChargeActionAvailability.stopBlocker(ready: model.ready, gardenReady: model.gardenReady, busy: model.busy,
+                                                               calibrating: model.calibrationActive, calibrationStopped: model.calibrationStopped,
+                                                               directControl: true)
             Button {
                 commandError = nil
                 Task { commandError = await model.changeCare(["action": "cancel", "automaticDischarge": false]) }
             } label: { Label(AppText.WidgetCharge.stopDischarge, systemImage: "stop.fill") }
             .buttonStyle(PillButtonStyle(color: Hue.power, prominent: true))
-            .disabled(!model.canChangeChargeModes)
+            .disabled(blocker != .none)
+            .disabledHelp(ChargeActionAvailability.message(blocker, for: .stop))
         } else {
             if model.care?.automaticDischarge != true {
+                let blocker = ChargeActionAvailability.dischargeBlocker(ready: model.ready, gardenReady: model.gardenReady, busy: model.busy,
+                                                                        calibrating: model.calibrationActive, calibrationStopped: model.calibrationStopped,
+                                                                        adapterControl: model.capabilities.adapterControl,
+                                                                        physicalAdapter: model.battery.physicalAdapter,
+                                                                        targetBelowLevel: parsedTarget.map { $0 < model.battery.percent } ?? false)
                 Button {
                     guard let parsedTarget else { return }
                     dischargeTarget = parsedTarget
                     confirmingDischarge = true
                 } label: { Label(AppText.WidgetCharge.dischargeAction, systemImage: "arrow.down.circle.fill") }
                 .buttonStyle(PillButtonStyle(color: Hue.power))
-                .disabled(!model.canSetChargeLimit || !model.capabilities.adapterControl || !model.battery.physicalAdapter
-                          || (parsedTarget ?? 100) >= model.battery.percent)
+                .disabled(blocker != .none)
+                .disabledHelp(ChargeActionAvailability.message(blocker, for: .discharge))
             }
             if !toppingUp {
                 let paused = model.care?.paused == true
+                let blocker = ChargeActionAvailability.stopBlocker(ready: model.ready, gardenReady: model.gardenReady, busy: model.busy,
+                                                                   calibrating: model.calibrationActive, calibrationStopped: model.calibrationStopped,
+                                                                   directControl: model.directControl)
                 Button { runChargeAction(paused ? .resume : .stopCharging) } label: {
                     Label(paused ? AppText.WidgetCharge.resumeCharging : AppText.WidgetCharge.stopCharging, systemImage: paused ? "play.fill" : "pause.fill")
                 }
                     .buttonStyle(PillButtonStyle(color: paused ? Hue.charge : Hue.settings))
-                    .disabled(!model.canChangeChargeModes || !model.directControl)
+                    .disabled(blocker != .none)
+                    .disabledHelp(ChargeActionAvailability.message(blocker, for: .stop))
             }
         }
     }

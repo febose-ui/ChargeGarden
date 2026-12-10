@@ -97,6 +97,8 @@ extension AppText {
         static var dischargeAction: String { CopyText.tr("Discharge…") }
         static var resumeCharging: String { CopyText.tr("Resume Charging") }
         static var stopCharging: String { CopyText.tr("Stop Charging") }
+        static var directControlUnavailable: String { CopyText.tr("This helper can't pause charging directly.") }
+        static var targetMustBeBelowLevel: String { CopyText.tr("Enter a target below the current battery level.") }
         static var newChargeLimitsMustBe80Or: String { CopyText.tr("New charge limits must be 80% or higher.") }
         static var macOSIsRunningABatteryCalibration: String { CopyText.tr("macOS is running a battery calibration") }
         static var onPower: String { CopyText.tr("On power") }

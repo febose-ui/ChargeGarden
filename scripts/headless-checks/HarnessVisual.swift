@@ -247,12 +247,44 @@ func enhancementContrastChecks() {
     expect(ChargePresetAvailability.message(.none, target: 50) == "Set the charge limit to 50%", "presets: enabled tooltip keeps its English wording")
     expect(ChargePresetAvailability.message(.needsHelper, target: 50) == "Charge controls need the charging helper.", "presets: helper reason in English")
     expect(ChargePresetAvailability.message(.calibrationStopped, target: 50) == "End the stopped calibration to change charge controls.", "presets: stopped-calibration reason in English")
+    // Charge actions (R7-8): capability reasons outrank transient busy, and each action names
+    // the blocker the user can actually fix.
+    expect(ChargeActionAvailability.topUpBlocker(ready: false, gardenReady: true, busy: true, calibrating: true, calibrationStopped: false, physicalAdapter: true) == .helper,
+           "actions: Top Up names the helper first")
+    expect(ChargeActionAvailability.topUpBlocker(ready: true, gardenReady: true, busy: true, calibrating: false, calibrationStopped: false, physicalAdapter: false) == .noAdapter,
+           "actions: Top Up names the adapter before busy")
+    expect(ChargeActionAvailability.topUpBlocker(ready: true, gardenReady: true, busy: false, calibrating: true, calibrationStopped: false, physicalAdapter: true) == .calibration,
+           "actions: Top Up names calibration")
+    expect(ChargeActionAvailability.topUpBlocker(ready: true, gardenReady: true, busy: true, calibrating: false, calibrationStopped: true, physicalAdapter: true) == .calibrationStopped,
+           "actions: Top Up names a stopped calibration")
+    expect(ChargeActionAvailability.topUpBlocker(ready: true, gardenReady: true, busy: false, calibrating: false, calibrationStopped: false, physicalAdapter: true) == .none,
+           "actions: a possible Top Up has no blocker")
+    expect(ChargeActionAvailability.dischargeBlocker(ready: true, gardenReady: true, busy: false, calibrating: false, calibrationStopped: false,
+                                                     adapterControl: false, physicalAdapter: false, targetBelowLevel: false) == .firmware,
+           "actions: Discharge names firmware capability before the adapter")
+    expect(ChargeActionAvailability.dischargeBlocker(ready: true, gardenReady: true, busy: false, calibrating: false, calibrationStopped: false,
+                                                     adapterControl: true, physicalAdapter: true, targetBelowLevel: false) == .target,
+           "actions: Discharge names a target that is not below the level")
+    expect(ChargeActionAvailability.dischargeBlocker(ready: true, gardenReady: true, busy: true, calibrating: false, calibrationStopped: false,
+                                                     adapterControl: true, physicalAdapter: true, targetBelowLevel: true) == .busy,
+           "actions: Discharge names a running action last")
+    expect(ChargeActionAvailability.stopBlocker(ready: true, gardenReady: true, busy: false, calibrating: false, calibrationStopped: false, directControl: false) == .firmware,
+           "actions: Pause names firmware control")
+    expect(ChargeActionAvailability.stopBlocker(ready: true, gardenReady: true, busy: false, calibrating: false, calibrationStopped: false, directControl: true) == .none,
+           "actions: a possible Pause has no blocker")
+    expect(ChargeActionAvailability.message(.noAdapter, for: .topUp) == "Top Up is only possible when the power adapter is connected.", "actions: Top Up adapter reason in English")
+    expect(ChargeActionAvailability.message(.target, for: .discharge) == "Enter a target below the current battery level.", "actions: discharge target reason in English")
+    expect(ChargeActionAvailability.message(.firmware, for: .stop) == "This helper can't pause charging directly.", "actions: pause firmware reason in English")
+    expect(ChargeActionAvailability.message(.none, for: .topUp) == nil, "actions: enabled actions have no reason")
     expect(AppText.WidgetCalibration.progressValue(step: 2, count: 4, stage: "10%") == "Step 2 of 4: 10%", "calibration: progress value in English")
     CopyText.setPreference("portuguese")
     expect(ChargePresetAvailability.message(.none, target: 50) == "Defina o limite de carga para 50%", "presets: enabled tooltip in Portuguese")
     expect(ChargePresetAvailability.message(.needsHelper, target: 50) == "Os controlos de carga precisam do auxiliar de carregamento.", "presets: helper reason in Portuguese")
     expect(ChargePresetAvailability.message(.calibrationStopped, target: 50) == "Termine a calibração parada para alterar os controlos de carga.", "presets: stopped-calibration reason in Portuguese")
     expect(AppText.WidgetCalibration.stoppedDetail == "A calibração parou antes de terminar. Verifique o adaptador de corrente, pare-a e tente novamente.", "calibration: stopped detail is translated")
+    expect(ChargeActionAvailability.message(.noAdapter, for: .topUp) == "A carga completa só é possível com o adaptador de corrente ligado.", "actions: Top Up adapter reason in Portuguese")
+    expect(ChargeActionAvailability.message(.target, for: .discharge) == "Introduza um objetivo abaixo do nível atual da bateria.", "actions: discharge target reason in Portuguese")
+    expect(ChargeActionAvailability.message(.firmware, for: .stop) == "Este auxiliar não pode pausar o carregamento diretamente.", "actions: pause firmware reason in Portuguese")
     expect(ChargePresetAvailability.message(.gated, target: 50) == "Ative primeiro os limites de carga abaixo de 80% no Controlo de carga.", "presets: below-80 reason in Portuguese")
     expect(AppText.WidgetCalibration.progressValue(step: 2, count: 4, stage: "10%") == "Passo 2 de 4: 10%", "calibration: progress value in Portuguese")
     CopyText.setPreference("system")
