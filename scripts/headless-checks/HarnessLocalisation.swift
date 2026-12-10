@@ -247,6 +247,14 @@ import Foundation
             expect(unavailableCaption.contains("no current battery reading"), "runtime estimate: English reason present — \(unavailableCaption)")
             expect(averageLead.contains("Battery-only average"), "runtime estimate: English average lead present — \(averageLead)")
         }
+        // Trend explanations are keyed copy and never re-parsed by the view (A10).
+        let collectingCopy = AppText.Insights.trendReason(.collecting(done: 5, total: 21))
+        expect(collectingCopy.contains("5") && collectingCopy.contains("21"), "trend reason embeds the counts in \(language) — \(collectingCopy)")
+        if language == .portuguese {
+            expect(!collectingCopy.contains("Collecting"), "trend reason is localised — \(collectingCopy)")
+            expect(AppText.Insights.trendReason(.noNewCycles) != "No new cycles in the recorded window.", "cycle trend reason is localised in \(language)")
+        }
+
         // Chart inspection copy is fully localised (A9): field names, gap notes, inspection
         // values, details and accessibility text all go through the copy system.
         expect(ChartInspection.fieldName("powerGraph") != "Power" || language == .english, "inspection: power field name localised in \(language)")

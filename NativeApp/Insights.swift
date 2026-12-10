@@ -122,7 +122,7 @@ struct InsightsPage: View {
                     CollectingProgress(label: AppText.Insights.capacityTrend, done: progress.done, total: progress.total, color: Hue.health)
                     Text(capacityDetail(entries)).dsFont(style: .caption).foregroundStyle(.secondary)
                 } else {
-                    Text(reason + " " + capacityDetail(entries)).dsFont(style: .caption).foregroundStyle(.secondary)
+                    Text(AppText.Insights.trendReason(reason) + " " + capacityDetail(entries)).dsFont(style: .caption).foregroundStyle(.secondary)
                 }
             }
             let cycles = InsightsMath.cycleTrend(entries, now: model.now())
@@ -135,7 +135,7 @@ struct InsightsPage: View {
                     CollectingProgress(label: AppText.Insights.cycleTrend, done: progress.done, total: progress.total, color: Hue.cycles)
                     Text(AppText.Insights.cycles + (latestCycles.map(String.init) ?? liveCycles) + ".").dsFont(style: .caption).foregroundStyle(.secondary)
                 } else {
-                    Text(reason + AppText.Insights.cyclesInlinePrefix + (latestCycles.map(String.init) ?? liveCycles) + ".").dsFont(style: .caption).foregroundStyle(.secondary)
+                    Text(AppText.Insights.trendReason(reason) + AppText.Insights.cyclesInlinePrefix + (latestCycles.map(String.init) ?? liveCycles) + ".").dsFont(style: .caption).foregroundStyle(.secondary)
                 }
             }
             let partial = entries.filter(\.isPartial)
@@ -146,13 +146,10 @@ struct InsightsPage: View {
         }
     }
 
-    /// Reads "Collecting — N of M measured days." back into numbers for a progress bar;
-    /// any other reason stays a sentence.
-    static func collecting(_ reason: String) -> (done: Int, total: Int)? {
-        guard reason.hasPrefix(AppText.Insights.collecting) else { return nil }
-        let numbers = reason.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
-        guard numbers.count == 2, numbers[1] > 0 else { return nil }
-        return (numbers[0], numbers[1])
+    /// The typed reason carries the progress numbers directly; nothing parses copy.
+    static func collecting(_ reason: InsightsMath.TrendReason) -> (done: Int, total: Int)? {
+        guard case .collecting(let done, let total) = reason else { return nil }
+        return (done, total)
     }
 
     private func confidenceCopy(_ confidence: InsightsMath.HealthTrendConfidence) -> String {
