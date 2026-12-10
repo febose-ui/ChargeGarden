@@ -342,6 +342,8 @@ func enhancementContrastChecks() {
     let menuSettings = (try? String(contentsOf: directory.appendingPathComponent("SettingsGeneral.swift"), encoding: .utf8)) ?? ""
     expect(menuSettings.contains("MenuBarLayout.moving(id, in: $0.menuItems, offset: -1)") && menuSettings.contains("MenuBarLayout.moving(id, in: $0.menuItems, offset: 1)"),
            "menu bar: the selected list has keyboard up/down reorder buttons")
+    let appSource = (try? String(contentsOf: directory.appendingPathComponent("App.swift"), encoding: .utf8)) ?? ""
+    expect(appSource.contains("@ObservedObject private var copyModel = BatteryModel.shared"), "app menu: the scene observes the model so command titles follow a live language switch")
     let rendererURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("scripts/offscreen-render/Render.swift")
     let renderer = (try? String(contentsOf: rendererURL, encoding: .utf8)) ?? ""
     let modes = (try? NSRegularExpression(pattern: #"if only == \["([a-z0-9]+)"\]"#))?.matches(in: renderer, range: NSRange(renderer.startIndex..., in: renderer)).compactMap {
