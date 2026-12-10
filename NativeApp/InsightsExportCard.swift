@@ -23,14 +23,17 @@ struct TelemetryExportCard: View {
             Text(AppText.Insights.yourRecordedDataAsPlainCsv).dsFont(style: .caption).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: DS.Space.s) {
                 Text(AppText.Insights.telemetry).dsFont(style: .subheadline, weight: .semibold)
-                Picker(AppText.Insights.telemetryRange, selection: $range) {
+                HStack(spacing: DS.Space.xs) {
                     ForEach(TelemetryExportRange.allCases) { option in
-                        Text(option.shortTitle).tag(option)
+                        Button(option.shortTitle) { range = option }
+                            .buttonStyle(PillButtonStyle(prominent: range == option))
+                            .controlSize(.small)
+                            .accessibilityLabel(option.title)
+                            .accessibilityAddTraits(range == option ? .isSelected : [])
                     }
                 }
-                .pickerStyle(.segmented)
+                .accessibilityElement(children: .contain)
                 .accessibilityLabel(TelemetryExportCopy.pickerLabel)
-                .accessibilityValue(range.title)
                 .accessibilityHint(TelemetryExportCopy.pickerHint)
                 let preview = preview
                 if preview.isEmpty {

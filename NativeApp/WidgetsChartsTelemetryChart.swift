@@ -19,6 +19,7 @@ struct TelemetryChart: View, Equatable {
     let segments: [[ChartSample]]
     let title: String
     let color: Color
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// AlDente shades the sailing band on the level graph; one rectangle covers the whole window.
     var band: ClosedRange<Double>? = nil
     /// Optional fixed x interval. Health/Cycles pass the selected window so a long trailing
@@ -226,10 +227,15 @@ struct TelemetryChart: View, Equatable {
         return base.locale(CopyText.locale)
     }
     private func styled<Content: View>(_ content: Content) -> some View {
-        content.frame(height: 95).chartXAxis {
+        // The plot grows with the text: at accessibility sizes the scaled axis labels would
+        // otherwise consume almost the whole 95 pt chart (relay7 R7-43).
+        content.frame(height: dynamicTypeSize.isAccessibilitySize ? 160 : 95).chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 3)) { mark in
                 if let date = mark.as(Date.self) {
-                    AxisValueLabel(date.formatted(Self.xAxisFormat(spanHours: xSpanHours)))
+                    AxisValueLabel {
+                        Text(date.formatted(Self.xAxisFormat(spanHours: xSpanHours)))
+                            .dsFont(size: DS.Font.caption2Size)
+                    }
                 } else {
                     AxisValueLabel()
                 }
@@ -238,7 +244,10 @@ struct TelemetryChart: View, Equatable {
             AxisMarks(values: .automatic(desiredCount: 3)) { mark in
                 AxisGridLine()
                 if let axisTickText, let value = mark.as(Double.self) {
-                    AxisValueLabel(axisTickText(value))
+                    AxisValueLabel {
+                        Text(axisTickText(value))
+                            .dsFont(size: DS.Font.caption2Size)
+                    }
                 } else {
                     AxisValueLabel()
                 }

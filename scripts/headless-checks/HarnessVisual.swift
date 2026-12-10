@@ -376,6 +376,12 @@ func enhancementContrastChecks() {
     let tabsSource = (try? String(contentsOf: directory.appendingPathComponent("ReferenceLayout.swift"), encoding: .utf8)) ?? ""
     expect(tabsSource.contains("PageTabs(tabs: section.tabs") && tabsSource.contains(".accessibilityAddTraits(tab.id == selection ? .isSelected : [])"),
            "accessibility: settings page tabs are scalable pills with a selected trait")
+    let exportCard = (try? String(contentsOf: directory.appendingPathComponent("InsightsExportCard.swift"), encoding: .utf8)) ?? ""
+    expect(exportCard.contains("ForEach(TelemetryExportRange.allCases)") && exportCard.contains(".accessibilityAddTraits(range == option ? .isSelected : [])") && !exportCard.contains(".pickerStyle(.segmented)"),
+           "accessibility: telemetry range is a scalable pill group, not a fixed segmented control")
+    let chartSource = (try? String(contentsOf: directory.appendingPathComponent("WidgetsChartsTelemetryChart.swift"), encoding: .utf8)) ?? ""
+    expect(chartSource.contains(".dsFont(size: DS.Font.caption2Size)") && chartSource.contains("dynamicTypeSize.isAccessibilitySize ? 160 : 95"),
+           "accessibility: chart axis labels scale and the plot grows with large text")
     let rendererURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("scripts/offscreen-render/Render.swift")
     let renderer = (try? String(contentsOf: rendererURL, encoding: .utf8)) ?? ""
     let modes = (try? NSRegularExpression(pattern: #"if only == \["([a-z0-9]+)"\]"#))?.matches(in: renderer, range: NSRange(renderer.startIndex..., in: renderer)).compactMap {

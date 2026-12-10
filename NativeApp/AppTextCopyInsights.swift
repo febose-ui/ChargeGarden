@@ -9,7 +9,6 @@ extension AppText {
         static var export: String { CopyText.tr("Export") }
         static var yourRecordedDataAsPlainCsv: String { CopyText.tr("Your recorded data, as plain CSV.") }
         static var telemetry: String { CopyText.tr("Telemetry") }
-        static var telemetryRange: String { CopyText.tr("Telemetry range") }
         static var exportTelemetry: String { CopyText.tr("Export Telemetry…") }
         static var dailyHistory: String { CopyText.tr("Daily history") }
         static var oneRowPerDayIndependentOfThe: String { CopyText.tr("One row per day, independent of the telemetry range.") }

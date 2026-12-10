@@ -642,7 +642,6 @@ enum PortugueseCopy {
         "Task history cleared.": "Histórico de tarefas apagado.",
         "Tasks run while the app is open and the Mac is awake. Enable Open at login for regular use. Each task can catch up once after a missed run; old occurrences are not replayed in a burst.": "As tarefas são executadas enquanto a aplicação está aberta e o Mac está ativo. Ative Abrir no início de sessão para utilização regular. Cada tarefa pode ser recuperada uma vez após uma execução falhada; ocorrências antigas não são reproduzidas em sequência.",
         "Telemetry": "Telemetria",
-        "Telemetry range": "Faixa de telemetria",
         "Tells you when an action isn't possible (for example Top Up while unplugged), when the Mac charged above your limit and when macOS calibration needs the cable reconnected.": "Informa quando uma ação não é possível (por exemplo, completar a carga enquanto está desligado), quando o Mac carregou acima do seu limite e quando a calibração do macOS necessita que o cabo seja ligado novamente.",
         "Temperature": "Temperatura",
         "That doesn't affect your current {current} limit. ChargeGarden's helper can override this cap, so Top Up or Calibration may charge past {policy} — set macOS's Charge Limit to 100% for predictable behaviour.": "Isto não afeta o seu limite atual de {current}. O auxiliar do ChargeGarden pode sobrepor-se a este teto, pelo que a Carga completa ou a calibração podem carregar além de {policy} — defina o Limite de carga do macOS para 100% para um comportamento previsível.",
