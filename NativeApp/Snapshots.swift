@@ -41,8 +41,11 @@ import AppKit
             model.popoverEditing = false
             // Onboarding normally appears inside a themed sheet, so give the standalone render the
             // same background and colour scheme the sheet inherits from the main window.
-            await write(Themed(theme: theme, accent: model.accentColor) { OnboardingView(model: model) }, size: CGSize(width: 560, height: 470), dark: theme == "dark",
-                        to: directory.appendingPathComponent("\(prefix)-onboarding.png"))
+            for step in 0..<OnboardingView.stepCount {
+                let name = step == 0 ? "\(prefix)-onboarding.png" : "\(prefix)-onboarding-step\(step).png"
+                await write(Themed(theme: theme, accent: model.accentColor) { OnboardingView(model: model, initialStep: step) }, size: CGSize(width: 560, height: 470), dark: theme == "dark",
+                            to: directory.appendingPathComponent(name))
+            }
         }
         model.state.preferences.theme = savedTheme
 

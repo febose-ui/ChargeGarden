@@ -315,12 +315,19 @@ struct OnboardingView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
-    @State private var step = 0
+    @State private var step: Int
     @State private var usage = "mixed"
     @State private var preset = "minimalist"
     @State private var results: [String] = []
     @State private var applying = false
-    private let last = 5
+    /// Step count is static so snapshot renderers can capture every step, not just the first.
+    static let stepCount = 6
+    private var last: Int { Self.stepCount - 1 }
+
+    init(model: BatteryModel, initialStep: Int = 0) {
+        self.model = model
+        _step = State(initialValue: initialStep)
+    }
     var plan: SetupPlan { .recommend(usage: usage, popoverPreset: preset) }
     var body: some View {
         VStack(spacing: 0) {

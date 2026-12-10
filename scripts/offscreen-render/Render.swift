@@ -141,8 +141,11 @@ final class ReadOnlyHelper: ChargingBackend {
                 model.popoverEditing = true
                 await write(PopoverRoot(model: model), size: PopoverLayout.preferredSize, dark: dark, to: out.appendingPathComponent("\(theme)-popover-editing.png"))
                 model.popoverEditing = false
-                await write(Snapshots.Themed(theme: theme, accent: model.accentColor) { OnboardingView(model: model) }, size: CGSize(width: 560, height: 470), dark: dark,
-                            to: out.appendingPathComponent("\(theme)-onboarding.png"))
+                for step in 0..<OnboardingView.stepCount {
+                    let name = step == 0 ? "\(theme)-onboarding.png" : "\(theme)-onboarding-step\(step).png"
+                    await write(Snapshots.Themed(theme: theme, accent: model.accentColor) { OnboardingView(model: model, initialStep: step) }, size: CGSize(width: 560, height: 470), dark: dark,
+                                to: out.appendingPathComponent(name))
+                }
             }
             await write(Snapshots.IconSheet(), size: CGSize(width: 520, height: 150), dark: false, to: out.appendingPathComponent("status-icons.png"))
             print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
