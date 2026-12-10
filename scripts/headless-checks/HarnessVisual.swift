@@ -382,6 +382,9 @@ func enhancementContrastChecks() {
     let chartSource = (try? String(contentsOf: directory.appendingPathComponent("WidgetsChartsTelemetryChart.swift"), encoding: .utf8)) ?? ""
     expect(chartSource.contains(".dsFont(size: DS.Font.caption2Size)") && chartSource.contains("typeSize.isAccessibilitySize ? 160 : 95"),
            "accessibility: chart axis labels scale and the plot grows with large text")
+    let onboarding = (try? String(contentsOf: directory.appendingPathComponent("GuidanceViews.swift"), encoding: .utf8)) ?? ""
+    expect(onboarding.contains("ScrollView {") && onboarding.contains("dynamicTypeSize.isAccessibilitySize ? 640 : 470") && onboarding.contains(".fixedSize(horizontal: false, vertical: true)") && onboarding.contains("footerButton"),
+           "accessibility: onboarding scrolls, grows at large text, wraps its bullets and scales its footer")
     let rendererURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("scripts/offscreen-render/Render.swift")
     let renderer = (try? String(contentsOf: rendererURL, encoding: .utf8)) ?? ""
     let modes = (try? NSRegularExpression(pattern: #"if only == \["([a-z0-9]+)"\]"#))?.matches(in: renderer, range: NSRange(renderer.startIndex..., in: renderer)).compactMap {

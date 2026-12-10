@@ -205,6 +205,13 @@ final class ReadOnlyHelper: ChargingBackend {
                         }, size: CGSize(width: 560, height: 470), dark: dark,
                         to: out.appendingPathComponent("\(theme)-onboarding-\(page)\(langSuffix).png"))
                     }
+                    // Onboarding at accessibility-5: the fixed 560x470 sheet must not clip the step.
+                    for page in [0, 3, 5] {
+                        await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                            OnboardingView(model: model, initialStep: page)
+                        }.dynamicTypeSize(.accessibility5), size: CGSize(width: 560, height: 900), dark: dark,
+                        to: out.appendingPathComponent("\(theme)-onboarding-a11y-\(page)\(langSuffix).png"))
+                    }
                     // 7. macOS-limit conflict notice: the system caps below what ChargeGarden wants.
                     model.macOSPolicy = MacOSChargePolicy(limit: 75, reason: "manualChargeLimit")
                     await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {

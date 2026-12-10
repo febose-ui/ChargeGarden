@@ -158,6 +158,7 @@ struct OnboardingView: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Render/check seam: production leaves this zero and walks the flow interactively;
     /// offscreen evidence injects a step so every page can be reviewed without a pointer.
     var initialStep = 0
@@ -177,8 +178,9 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack { ForEach(0...last, id: \.self) { i in Capsule().fill(i <= step ? model.accentColor : Color.primary.opacity(0.12)).frame(height: 4) } }
                 .animation(reduceMotion ? nil : Motion.gentle, value: step)
-            Group {
-                switch step {
+            ScrollView {
+                Group {
+                    switch step {
                 case 0:
                     Label(AppText.Guidance.welcomeToChargegarden, systemImage: "leaf.fill").dsFont(style: .largeTitle, weight: .bold).readableForeground(model.accentColor)
                     Text(AppText.Guidance.chargegardenKeepsYourBatteryAtAHealthy)
@@ -196,14 +198,17 @@ struct OnboardingView: View {
                         HStack(spacing: DS.Space.s) {
                             SymbolTile(symbol: "battery.75percent", size: 20, color: Hue.charge)
                             Text(AppText.Guidance.holdACustomChargeLimitWithSailing).dsFont(style: .caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         HStack(spacing: DS.Space.s) {
                             SymbolTile(symbol: "calendar.badge.clock", size: 20, color: Hue.automation)
                             Text(AppText.Guidance.automateLimitsCalibrationAndLowPowerMode).dsFont(style: .caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         HStack(spacing: DS.Space.s) {
                             SymbolTile(symbol: "bolt.horizontal", size: 20, color: Hue.power)
                             Text(AppText.Guidance.keepSleepMagsafeLedAndLivePower).dsFont(style: .caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .padding(DS.Inset.callout)
@@ -233,20 +238,36 @@ struct OnboardingView: View {
                     ForEach(results.isEmpty ? plan.summary : results, id: \.self) { Label($0, systemImage: results.isEmpty ? "circle.fill" : "checkmark").dsFont(style: .callout) }
                     if results.isEmpty { Text(AppText.Guidance.youCanChangeAnyOfTheseLater).dsFont(style: .caption).foregroundStyle(.secondary) }
                 }
-            }.frame(maxWidth: .infinity, alignment: .leading)
-                .id(step)
-                .transition(Motion.Transition.page)
-            Spacer(minLength: 0)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                    .id(step)
+                    .transition(Motion.Transition.page)
+            }
             HStack {
-                if results.isEmpty { Button(AppText.Guidance.skipSetup) { finish() } }
+                if results.isEmpty { footerButton(AppText.Guidance.skipSetup) { finish() } }
                 Spacer()
-                if step > 0 && results.isEmpty { Button(AppText.Common.back) { Motion.run(reduceMotion) { step -= 1 } } }
-                if step < last { Button(step == 0 ? AppText.Guidance.getStarted : step == 2 ? AppText.Guidance.startSurvey : AppText.Guidance.continueSetup) { Motion.run(reduceMotion) { step += 1 } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction) }
-                else if results.isEmpty { Button(AppText.Guidance.applySettings) { applying = true; Task { results = await model.applySetup(plan); applying = false } }.buttonStyle(.borderedProminent).disabled(applying || model.busy) }
-                else { Button(AppText.Common.done) { finish() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction) }
+                if step > 0 && results.isEmpty { footerButton(AppText.Common.back) { Motion.run(reduceMotion) { step -= 1 } } }
+                if step < last {
+                    footerButton(step == 0 ? AppText.Guidance.getStarted : step == 2 ? AppText.Guidance.startSurvey : AppText.Guidance.continueSetup, prominent: true) { Motion.run(reduceMotion) { step += 1 } }
+                        .keyboardShortcut(.defaultAction)
+                } else if results.isEmpty {
+                    footerButton(AppText.Guidance.applySettings, prominent: true) { applying = true; Task { results = await model.applySetup(plan); applying = false } }
+                        .disabled(applying || model.busy)
+                } else {
+                    footerButton(AppText.Common.done, prominent: true) { finish() }
+                        .keyboardShortcut(.defaultAction)
+                }
                 if applying { ProgressView().controlSize(.small) }
             }
-        }.padding(DS.Layout.onboardingPadding).frame(width: 560, height: 470)
+        }.padding(DS.Layout.onboardingPadding).frame(width: 560, height: dynamicTypeSize.isAccessibilitySize ? 640 : 470)
+    }
+    /// Footer buttons use explicit scaled labels: native bordered-button titles ignore the
+    /// inherited font, and at accessibility sizes the onboarding actions must scale too.
+    @ViewBuilder private func footerButton(_ title: String, prominent: Bool = false, action: @escaping () -> Void) -> some View {
+        if prominent {
+            Button(action: action) { Text(title).dsFont(size: DS.Font.pageSubtitleSize) }.buttonStyle(.borderedProminent)
+        } else {
+            Button(action: action) { Text(title).dsFont(size: DS.Font.pageSubtitleSize) }.buttonStyle(.bordered)
+        }
     }
     func choices(_ items: [(String, String, String)], selection: Binding<String>) -> some View {
         VStack(spacing: DS.Space.s) {
