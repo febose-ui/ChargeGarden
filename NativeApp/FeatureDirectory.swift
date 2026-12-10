@@ -27,7 +27,8 @@ struct FeatureDirectory: View {
         ("Onboarding, Quick Setup Survey and Reset Settings", "Guided setup with recommended settings, or reset everything to defaults.", "general", "none"),
         ("macOS Charge Limit and Optimized Charging Check", "Detects when macOS's own limit stops ChargeGarden charging higher.", "charge", "none"),
         ("Notifications", "Alerts for blocked actions, charging above the limit and reconnecting the cable during macOS calibration.", "general", "none"),
-        ("Popover Styles", "Minimalist, Health Focused and Power User popover layouts.", "popover", "none")
+        ("Popover Styles", "Minimalist, Health Focused and Power User popover layouts.", "popover", "none"),
+        ("Keyboard Shortcuts", "Command shortcuts for pages, Settings, Refresh and Quit.", "help", "none")
     ]
     private func availability(_ requirement: String) -> String {
         if requirement == "none" { return "Available" }

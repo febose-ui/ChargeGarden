@@ -859,6 +859,15 @@ struct SupportSettings: View {
             DisclosureGroup("Diagnostics") { Text(model.details).font(.system(size: 10, design: .monospaced)).textSelection(.enabled) }
             Link("Battery backend community", destination: URL(string: "https://github.com/charlie0129/batt")!)
         }
+        CareCard(title: "Keyboard Shortcuts", symbol: "keyboard", hue: Hue.help) {
+            SettingsGroup {
+                SettingsValueRow(title: "Go to a page", value: "⌘1 – ⌘7", first: true)
+                SettingsValueRow(title: "Open Settings", value: "⌘,")
+                SettingsValueRow(title: "Refresh battery reading", value: "⌘R")
+                SettingsValueRow(title: "Quit ChargeGarden", value: "⌘Q")
+            }
+            Text("The Go and Battery menus are in the menu bar while ChargeGarden is active.").font(.caption2).foregroundStyle(.secondary)
+        }
     }
 }
 extension BatteryModel {
