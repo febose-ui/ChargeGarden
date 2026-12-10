@@ -299,6 +299,20 @@ final class ReadOnlyHelper: ChargingBackend {
             exit(0)
         }
 
+        // Menu-bar settings page at default and accessibility-1 type, for row/chip layout review.
+        if only == ["menubarpage"] {
+            for theme in ["light", "dark"] {
+                model.state.preferences.theme = theme
+                model.selectedTab = "menubar"
+                for (sizeSuffix, size) in [("", DynamicTypeSize.large), ("-a11y", DynamicTypeSize.accessibility1)] {
+                    await write(ReferenceAppView(model: model).dynamicTypeSize(size), size: CGSize(width: 1000, height: 1500), dark: theme == "dark",
+                                to: out.appendingPathComponent("\(theme)-menubar\(sizeSuffix).png"))
+                }
+            }
+            print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
+            exit(0)
+        }
+
         // Populated daily history for the Insights trend and date formatting (relay7 R7-22).
         if only == ["dailydata"] {
             for age in stride(from: 14, through: 0, by: -1) {
