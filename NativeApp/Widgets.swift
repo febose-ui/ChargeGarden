@@ -51,35 +51,57 @@ struct WidgetEditRow: View {
     let order: [String]
     let move: (String, String) -> Void
     let remove: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovered = false
 
     var body: some View {
+        let dark = colorScheme == .dark
         let index = order.firstIndex(of: id)
         let previous = index.flatMap { $0 > 0 ? order[$0 - 1] : nil }
         let next = index.flatMap { $0 + 1 < order.count ? order[$0 + 1] : nil }
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Image(systemName: "line.3.horizontal")
-                .padding(4)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .padding(.vertical, 3)
+                .padding(.horizontal, 2)
                 .contentShape(Rectangle())
                 .draggable(id)
                 .help("Drag to reorder")
-                .accessibilityLabel("Drag to reorder")
+                .accessibilityLabel("Drag to reorder \(title)")
             Text(title)
-                .font(.caption.weight(.medium))
-            Spacer(minLength: 0)
-            Button { if let previous { move(id, previous) } } label: { Image(systemName: "chevron.up") }
-                .disabled(previous == nil)
-                .accessibilityLabel("Move \(title) up")
-                .help("Move up")
-            Button { if let next { move(next, id) } } label: { Image(systemName: "chevron.down") }
-                .disabled(next == nil)
-                .accessibilityLabel("Move \(title) down")
-                .help("Move down")
-            Button(action: remove) { Image(systemName: "minus.circle") }
-                .accessibilityLabel("Remove \(title)")
-                .help("Remove widget")
+                .font(.system(size: 11.5, weight: .semibold))
+                .lineLimit(1)
+            Spacer(minLength: DS.Space.s)
+            editButton("chevron.up", label: "Move \(title) up", disabled: previous == nil) {
+                if let previous { move(id, previous) }
+            }
+            editButton("chevron.down", label: "Move \(title) down", disabled: next == nil) {
+                if let next { move(next, id) }
+            }
+            editButton("minus.circle", label: "Remove \(title)", disabled: false, action: remove)
         }
-        .buttonStyle(.borderless)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .background(DS.insetFill(dark: dark), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(DS.hairline(dark: dark), lineWidth: 1))
+        .onHover { hovered = $0 }
+        .animation(reduceMotion ? nil : Motion.gentle, value: hovered)
+        .opacity(hovered ? 1 : 0.92)
+    }
+    private func editButton(_ symbol: String, label: String, disabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .semibold))
+                .frame(width: 18, height: 16)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
         .foregroundStyle(.secondary)
+        .disabled(disabled)
+        .accessibilityLabel(label)
+        .help(label)
     }
 }
 
@@ -109,7 +131,8 @@ struct WidgetDashboard: View {
                 .disabled(available.isEmpty)
                 .fixedSize()
                 if editing {
-                    Button("Done") { toggleEditing() }.buttonStyle(.borderedProminent)
+                    Button("Done") { toggleEditing() }
+                        .buttonStyle(PillButtonStyle(color: model.accentColor, prominent: true))
                 } else {
                     Button { toggleEditing() } label: { Label("Edit Layout", systemImage: "slider.horizontal.3") }
                 }

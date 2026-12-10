@@ -778,7 +778,9 @@ struct CollectingProgress: View {
             }
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(DS.insetFill(dark: dark))
+                    // The track must read on both a card and an inset well: DS.insetFill disappears
+                    // when this component sits inside a SettingsGroup, which uses the same fill.
+                    Capsule().fill(Color.primary.opacity(dark ? 0.14 : 0.09))
                     Capsule()
                         .fill(fill.color)
                         .frame(width: counts.fraction > 0 ? min(proxy.size.width, max(6, proxy.size.width * counts.fraction)) : 0)

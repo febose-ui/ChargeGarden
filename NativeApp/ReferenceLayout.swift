@@ -69,8 +69,10 @@ struct NavSection: Identifiable {
 struct ReferenceAppView: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @Namespace private var sidebarSelection
     @State private var confirmingHelperUpdate = false
+    @State private var hoveredSection: String?
     var menu = false
     var body: some View {
         Group {
@@ -136,12 +138,13 @@ struct ReferenceAppView: View {
     }
     func nav(_ section: NavSection) -> some View {
         let selected = NavSection.section(for: model.selectedTab).id == section.id
+        let hovered = hoveredSection == section.id
         return Button { Motion.run(reduceMotion) { model.selectedTab = section.tabs[0].id } } label: {
             HStack(spacing: 10) {
                 SymbolTile(symbol: section.symbol, size: 24, color: section.color)
                 Text(section.title)
                     .font(.system(size: 13, weight: selected ? .semibold : .regular))
-                    .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.85))
+                    .foregroundStyle(selected ? Color.primary : Color.primary.opacity(hovered ? 1 : 0.85))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 8)
@@ -151,6 +154,9 @@ struct ReferenceAppView: View {
                     RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
                         .fill(section.color.opacity(0.18))
                         .matchedGeometryEffect(id: "sidebarActive", in: sidebarSelection)
+                } else if hovered {
+                    RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
+                        .fill(Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.045))
                 }
             }
             .contentShape(Rectangle())
@@ -158,6 +164,11 @@ struct ReferenceAppView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(section.title)
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .onHover { inside in
+            if inside { hoveredSection = section.id }
+            else if hoveredSection == section.id { hoveredSection = nil }
+        }
+        .animation(reduceMotion ? nil : Motion.gentle, value: hovered)
     }
     @ViewBuilder var page: some View {
         let tab = NavSection.canonical(model.selectedTab)

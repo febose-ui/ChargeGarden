@@ -293,12 +293,17 @@ struct NoticeBanners: View {
 }
 struct MacOSPolicyStatus: View {
     @ObservedObject var model: BatteryModel
+    @Environment(\.colorScheme) private var colorScheme
     var body: some View {
+        let dark = colorScheme == .dark
+        // The success line sits on the tinted Charge Control card. The bright accent itself is
+        // only a graphic colour in light mode, so deepen it until it reaches text contrast.
+        let ok = Contrast.ink(Hue.charge, on: Contrast.cardBackground(hue: Hue.charge, dark: dark), dark: dark).color
         if let policy = model.macOSPolicy {
             Label("macOS is limiting charging to \(policy.limit)% (\(policy.source)).", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(model.macOSLimitConflict == nil ? Color.secondary : Color.orange)
             if model.macOSLimitConflict == nil { Text("That doesn't affect your current \(model.currentLimit)% limit. ChargeGarden's helper can override this cap, so Top Up or Calibration may charge past \(policy.limit)% — set macOS's Charge Limit to 100% for predictable behaviour.").font(.caption).foregroundStyle(.secondary) }
         } else {
-            Label("macOS isn't limiting charging right now.", systemImage: "checkmark.circle").font(.caption).foregroundStyle(model.accentColor)
+            Label("macOS isn't limiting charging right now.", systemImage: "checkmark.circle").font(.caption).foregroundStyle(ok)
         }
         Text("macOS records Optimized Battery Charging only while it is holding the battery, so make sure it's off in System Settings → Battery.").font(.caption).foregroundStyle(.secondary)
         Button("Open Battery Settings") { model.openBatterySettings() }
@@ -309,6 +314,7 @@ struct OnboardingView: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @State private var step = 0
     @State private var usage = "mixed"
     @State private var preset = "minimalist"
@@ -317,94 +323,359 @@ struct OnboardingView: View {
     private let last = 5
     var plan: SetupPlan { .recommend(usage: usage, popoverPreset: preset) }
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack { ForEach(0...last, id: \.self) { i in Capsule().fill(i <= step ? model.accentColor : Color.primary.opacity(0.12)).frame(height: 4) } }
-                .animation(reduceMotion ? nil : Motion.gentle, value: step)
-            Group {
-                switch step {
-                case 0:
-                    Label("Welcome to ChargeGarden", systemImage: "leaf.fill").font(.largeTitle.bold()).foregroundStyle(model.accentColor)
-                    Text("ChargeGarden keeps your battery at a healthy charge level instead of always at 100%. This short setup installs the helper, checks macOS's own charging settings and picks settings that suit how you use your Mac.")
-                    VStack(alignment: .leading, spacing: 10) {
-                        AnimatedBatteryBar(
-                            percent: model.battery.available ? model.battery.percent : 80,
-                            limit: 80,
-                            sailingLower: 75,
-                            mode: .holding,
-                            color: model.accentColor,
-                            animate: !reduceMotion,
-                            height: 22,
-                            compact: false
-                        )
-                        HStack(spacing: DS.Space.s) {
-                            SymbolTile(symbol: "battery.75percent", size: 20, color: Hue.charge)
-                            Text("Hold a custom charge limit with Sailing & Heat Protection").font(.caption).foregroundStyle(.secondary)
-                        }
-                        HStack(spacing: DS.Space.s) {
-                            SymbolTile(symbol: "calendar.badge.clock", size: 20, color: Hue.automation)
-                            Text("Automate limits, calibration, and Low Power Mode via Schedules & Shortcuts").font(.caption).foregroundStyle(.secondary)
-                        }
-                        HStack(spacing: DS.Space.s) {
-                            SymbolTile(symbol: "bolt.horizontal", size: 20, color: Hue.power)
-                            Text("Keep sleep, MagSafe LED, and live power telemetry under your control").font(.caption).foregroundStyle(.secondary)
-                        }
+        VStack(spacing: 0) {
+            progress
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Color.clear.frame(height: 0).id("top")
+                        stepContent
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, DS.Space.l)
+                            .padding(.bottom, DS.Space.s)
                     }
-                    .padding(14)
-                    .background(Color.accentColor.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.primary.opacity(0.08), lineWidth: 1))
-                case 1:
-                    Text("First things first: install the helper").font(.title2.bold())
-                    Text("To control charging, ChargeGarden needs a small helper that runs in the background. It talks to macOS and the battery hardware to manage the charge limit, Discharge, Heat Protection and the rest. It uses very little energy and keeps your limit while ChargeGarden is closed.")
-                    Text(BatteryModel.helperV4Explanation).font(.caption).foregroundStyle(.secondary)
-                    Text("You can remove the helper at any time from General → Setup → Remove charging helper…, or as the README describes.").font(.caption).foregroundStyle(.secondary)
-                    if model.gardenReady { Label("Helper installed and connected", systemImage: "checkmark.circle.fill").foregroundStyle(model.accentColor) }
-                    else { Button(model.ready ? "Update Helper…" : "Install Helper…") { Task { await model.install() } }.disabled(model.busy || !model.battery.available).buttonStyle(.borderedProminent) }
-                case 2:
-                    Text("macOS charging settings").font(.title2.bold())
-                    Text("macOS has its own Charge Limit and Optimized Battery Charging. While either is holding the battery, ChargeGarden can't charge past it. For ChargeGarden to have full control, set macOS's Charge Limit to 100% and turn off Optimized Battery Charging.")
-                    MacOSPolicyStatus(model: model)
-                case 3:
-                    Text("Quick Setup Survey").font(.title2.bold())
-                    Text("How often do you use your Mac on the go?")
-                    choices(SetupPlan.usages.map { ($0.id, $0.title, $0.detail) }, selection: $usage)
-                case 4:
-                    Text("Choose your preferred popover style").font(.title2.bold())
-                    Text("This is what opens when you click the menu bar icon. You can change it any time under Popover.").font(.caption).foregroundStyle(.secondary)
-                    choices(PopoverPreset.all.map { ($0.id, $0.title, $0.detail) }, selection: $preset)
-                default:
-                    Text(results.isEmpty ? "ChargeGarden will be set up with these settings:" : "ChargeGarden is now set up").font(.title2.bold())
-                    ForEach(results.isEmpty ? plan.summary : results, id: \.self) { Label($0, systemImage: results.isEmpty ? "circle.fill" : "checkmark").font(.callout) }
-                    if results.isEmpty { Text("You can change any of these later in Charge Control and Popover.").font(.caption).foregroundStyle(.secondary) }
                 }
-            }.frame(maxWidth: .infinity, alignment: .leading)
-                .id(step)
-                .transition(Motion.Transition.page)
-            Spacer(minLength: 0)
-            HStack {
-                if results.isEmpty { Button("Skip Setup") { finish() } }
-                Spacer()
-                if step > 0 && results.isEmpty { Button("Back") { Motion.run(reduceMotion) { step -= 1 } } }
-                if step < last { Button(step == 0 ? "Get Started" : step == 2 ? "Start Survey" : "Continue") { Motion.run(reduceMotion) { step += 1 } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction) }
-                else if results.isEmpty { Button("Apply Settings") { applying = true; Task { results = await model.applySetup(plan); applying = false } }.buttonStyle(.borderedProminent).disabled(applying || model.busy) }
-                else { Button("Done") { finish() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction) }
-                if applying { ProgressView().controlSize(.small) }
+                .scrollIndicators(.automatic)
+                .onChange(of: step) { _, _ in proxy.scrollTo("top", anchor: .top) }
             }
-        }.padding(28).frame(width: 560, height: 470)
+            footer
+        }
+        .padding(.horizontal, DS.Space.xl)
+        .padding(.top, DS.Space.l)
+        .padding(.bottom, DS.Space.l)
+        .frame(width: 560, height: 470)
+        .background(alignment: .top) {
+            // A quiet wash of the brand colour behind the header; the sheet itself stays neutral.
+            LinearGradient(colors: [model.accentColor.opacity(colorScheme == .dark ? 0.16 : 0.09), .clear],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: 220)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
-    func choices(_ items: [(String, String, String)], selection: Binding<String>) -> some View {
-        VStack(spacing: 8) {
-            ForEach(items, id: \.0) { item in
-                Button { selection.wrappedValue = item.0 } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) { Text(item.1).font(.headline); Text(item.2).font(.caption).foregroundStyle(.secondary) }
-                        Spacer()
-                        Image(systemName: selection.wrappedValue == item.0 ? "checkmark.circle.fill" : "circle").foregroundStyle(model.accentColor)
-                    }.padding(12).contentShape(Rectangle())
-                    .background(selection.wrappedValue == item.0 ? model.accentColor.opacity(0.12) : Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
-                    .animation(reduceMotion ? nil : Motion.gentle, value: selection.wrappedValue)
-                }.buttonStyle(SpringButtonStyle())
+
+    /// Segmented stepper: completed steps are a softer tint, the current step is solid.
+    private var progress: some View {
+        let dark = colorScheme == .dark
+        let track = Color.primary.opacity(dark ? 0.16 : 0.10)
+        let fill = Contrast.readable(Contrast.RGB(model.accentColor), on: Contrast.window(dark: dark), minimum: Contrast.graphic, dark: dark).color
+        return HStack(spacing: 6) {
+            ForEach(0...last, id: \.self) { index in
+                Capsule()
+                    .fill(index > step ? track : fill.opacity(index == step ? 1 : 0.55))
+                    .frame(height: 5)
+            }
+        }
+        .animation(reduceMotion ? nil : Motion.gentle, value: step)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Setup progress")
+        .accessibilityValue("Step \(step + 1) of \(last + 1)")
+    }
+
+    @ViewBuilder private var stepContent: some View {
+        Group {
+            switch step {
+            case 0: welcome
+            case 1: installStep
+            case 2: macSettingsStep
+            case 3: usageStep
+            case 4: popoverStep
+            default: summaryStep
+            }
+        }
+        .id(step)
+        .transition(Motion.Transition.page)
+    }
+
+    private var welcome: some View {
+        VStack(alignment: .leading, spacing: DS.Space.m) {
+            OnboardingStepHeader(symbol: "leaf.fill", title: "Welcome to ChargeGarden", color: model.accentColor)
+            Text("ChargeGarden keeps your battery at a healthy charge level instead of always at 100%. This short setup installs the helper, checks macOS's own charging settings and picks settings that suit how you use your Mac.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: DS.Space.m) {
+                AnimatedBatteryBar(
+                    percent: model.battery.available ? model.battery.percent : 80,
+                    limit: 80,
+                    sailingLower: 75,
+                    mode: .holding,
+                    color: model.accentColor,
+                    animate: !reduceMotion,
+                    height: 24,
+                    compact: false
+                )
+                VStack(alignment: .leading, spacing: 10) {
+                    capability("battery.75percent", Hue.charge, "Hold a custom charge limit with Sailing & Heat Protection")
+                    capability("calendar.badge.clock", Hue.automation, "Automate limits, calibration, and Low Power Mode via Schedules & Shortcuts")
+                    capability("bolt.horizontal", Hue.power, "Keep sleep, MagSafe LED, and live power telemetry under your control")
+                }
+            }
+            .padding(DS.Space.l)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardSurface(hue: model.accentColor)
+        }
+    }
+
+    private func capability(_ symbol: String, _ color: Color, _ text: String) -> some View {
+        HStack(alignment: .center, spacing: DS.Space.s) {
+            SymbolTile(symbol: symbol, size: 22, color: color)
+            Text(text)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var installStep: some View {
+        VStack(alignment: .leading, spacing: DS.Space.m) {
+            OnboardingStepHeader(symbol: "shippingbox.fill", title: "First things first: install the helper", color: model.accentColor)
+            Text("To control charging, ChargeGarden needs a small helper that runs in the background. It talks to macOS and the battery hardware to manage the charge limit, Discharge, Heat Protection and the rest. It uses very little energy and keeps your limit while ChargeGarden is closed.")
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: DS.Space.s) {
+                Text(BatteryModel.helperV4Explanation).fixedSize(horizontal: false, vertical: true)
+                Text("You can remove the helper at any time from General → Setup → Remove charging helper…, or as the README describes.").fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(DS.Space.m)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(DS.insetFill(dark: colorScheme == .dark), in: RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous))
+            if model.gardenReady {
+                installedChip
+            } else {
+                Button { Task { await model.install() } } label: {
+                    Label(model.ready ? "Update Helper…" : "Install Helper…", systemImage: "arrow.down.circle.fill")
+                }
+                .buttonStyle(PillButtonStyle(color: model.accentColor, prominent: true))
+                .disabled(model.busy || !model.battery.available)
             }
         }
     }
+
+    private var installedChip: some View {
+        let dark = colorScheme == .dark
+        let background = Contrast.tinted(model.accentColor, alpha: Contrast.pillAlpha, context: nil, dark: dark)
+        let ink = Contrast.ink(model.accentColor, on: background, dark: dark)
+        return Label("Helper installed and connected", systemImage: "checkmark.circle.fill")
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(ink.color)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(background.color, in: Capsule())
+            .accessibilityElement(children: .combine)
+    }
+
+    private var macSettingsStep: some View {
+        VStack(alignment: .leading, spacing: DS.Space.m) {
+            OnboardingStepHeader(symbol: "apple.logo", title: "macOS charging settings", color: model.accentColor)
+            Text("macOS has its own Charge Limit and Optimized Battery Charging. While either is holding the battery, ChargeGarden can't charge past it. For ChargeGarden to have full control, set macOS's Charge Limit to 100% and turn off Optimized Battery Charging.")
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: DS.Space.s) {
+                MacOSPolicyStatus(model: model)
+            }
+            .padding(DS.Space.l)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardSurface()
+        }
+    }
+
+    private var usageStep: some View {
+        VStack(alignment: .leading, spacing: DS.Space.m) {
+            OnboardingStepHeader(symbol: "slider.horizontal.3", title: "Quick Setup Survey", color: model.accentColor)
+            Text("How often do you use your Mac on the go?")
+                .font(.callout.weight(.medium))
+                .fixedSize(horizontal: false, vertical: true)
+            choices(SetupPlan.usages.map { ($0.id, $0.title, $0.detail) }, selection: $usage)
+        }
+    }
+
+    private var popoverStep: some View {
+        VStack(alignment: .leading, spacing: DS.Space.m) {
+            OnboardingStepHeader(symbol: "rectangle.3.group", title: "Choose your preferred popover style", color: model.accentColor)
+            Text("This is what opens when you click the menu bar icon. You can change it any time under Popover.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            choices(PopoverPreset.all.map { ($0.id, $0.title, $0.detail) }, selection: $preset)
+        }
+    }
+
+    private var summaryStep: some View {
+        let lines = results.isEmpty ? plan.summary : results
+        return VStack(alignment: .leading, spacing: DS.Space.m) {
+            OnboardingStepHeader(symbol: results.isEmpty ? "checkmark.seal" : "checkmark.seal.fill",
+                                 title: results.isEmpty ? "ChargeGarden will be set up with these settings:" : "ChargeGarden is now set up",
+                                 color: model.accentColor)
+            SettingsGroup {
+                ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                    summaryRow(line, index: index, count: lines.count)
+                }
+            }
+            if results.isEmpty {
+                Text("You can change any of these later in Charge Control and Popover.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func summaryRow(_ line: String, index: Int, count: Int) -> some View {
+        let dark = colorScheme == .dark
+        let planned = results.isEmpty
+        let failed = !planned && (line.localizedCaseInsensitiveContains("not changed") || line.localizedCaseInsensitiveContains("needs direct charge control"))
+        let hue = failed ? Hue.heat : model.accentColor
+        let ink = Contrast.readable(Contrast.RGB(hue), on: Contrast.card(dark: dark), minimum: Contrast.graphic, dark: dark).color
+        return HStack(alignment: .top, spacing: DS.Space.s) {
+            Image(systemName: failed ? "exclamationmark.triangle.fill" : planned ? "circle.fill" : "checkmark.circle.fill")
+                .font(.system(size: planned ? 7 : 12, weight: .semibold))
+                .foregroundStyle(ink)
+                .frame(width: 16)
+                .padding(.top, planned ? 5 : 2)
+                .accessibilityHidden(true)
+            Text(line)
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, DS.Space.m)
+        .padding(.vertical, 9)
+        .overlay(alignment: .bottom) {
+            if index < count - 1 {
+                Rectangle().fill(DS.hairline(dark: dark)).frame(height: 1)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var footer: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1)
+            HStack(spacing: DS.Space.s) {
+                if results.isEmpty {
+                    Button("Skip Setup") { finish() }
+                        .buttonStyle(PillButtonStyle(color: Hue.settings))
+                }
+                Spacer(minLength: DS.Space.s)
+                if step > 0 && results.isEmpty {
+                    Button { Motion.run(reduceMotion) { step -= 1 } } label: {
+                        Label("Back", systemImage: "chevron.left")
+                    }
+                    .buttonStyle(PillButtonStyle(color: model.accentColor))
+                }
+                if step < last {
+                    Button { Motion.run(reduceMotion) { step += 1 } } label: {
+                        Label(step == 0 ? "Get Started" : step == 2 ? "Start Survey" : "Continue", systemImage: "arrow.right")
+                    }
+                    .buttonStyle(PillButtonStyle(color: model.accentColor, prominent: true))
+                    .keyboardShortcut(.defaultAction)
+                } else if results.isEmpty {
+                    Button { applying = true; Task { results = await model.applySetup(plan); applying = false } } label: {
+                        Label("Apply Settings", systemImage: "checkmark.circle")
+                    }
+                    .buttonStyle(PillButtonStyle(color: model.accentColor, prominent: true))
+                    .disabled(applying || model.busy)
+                    .keyboardShortcut(.defaultAction)
+                } else {
+                    Button { finish() } label: {
+                        Label("Done", systemImage: "checkmark")
+                    }
+                    .buttonStyle(PillButtonStyle(color: model.accentColor, prominent: true))
+                    .keyboardShortcut(.defaultAction)
+                }
+                // Keep the footer from shifting when the apply task starts.
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(width: 16)
+                    .opacity(applying ? 1 : 0)
+                    .accessibilityHidden(!applying)
+            }
+            .padding(.top, DS.Space.m)
+        }
+    }
+
+    private func choices(_ items: [(String, String, String)], selection: Binding<String>) -> some View {
+        VStack(spacing: DS.Space.s) {
+            ForEach(items, id: \.0) { item in
+                OnboardingChoice(title: item.1,
+                                 detail: item.2,
+                                 isSelected: selection.wrappedValue == item.0,
+                                 accent: model.accentColor) {
+                    selection.wrappedValue = item.0
+                }
+            }
+        }
+    }
+
     func finish() { model.customize { $0.onboardingCompleted = true }; dismiss() }
+}
+
+/// The title block every onboarding step shares: a coloured symbol tile and one wrapping title.
+private struct OnboardingStepHeader: View {
+    var symbol: String
+    var title: String
+    var color: Color
+    var body: some View {
+        HStack(alignment: .center, spacing: DS.Space.m) {
+            SymbolTile(symbol: symbol, size: 36, color: color)
+            Text(title)
+                .font(.title2.bold())
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+/// A radio-style survey option. The whole card is one button with one accessible name; the
+/// detail line becomes its hint and the selected state is exposed as a trait, not just colour.
+private struct OnboardingChoice: View {
+    var title: String
+    var detail: String
+    var isSelected: Bool
+    var accent: Color
+    var action: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovered = false
+    var body: some View {
+        let dark = colorScheme == .dark
+        let selectedFill = Contrast.tinted(accent, alpha: (dark: 0.16, light: 0.10), context: nil, dark: dark)
+        let checkInk = Contrast.ink(accent, on: selectedFill, dark: dark).color
+        let fill: Color = isSelected ? accent.opacity(dark ? 0.16 : 0.10)
+            : hovered ? Color.primary.opacity(dark ? 0.06 : 0.035) : DS.insetFill(dark: dark)
+        let border: Color = isSelected ? accent.opacity(dark ? 0.65 : 0.55) : DS.hairline(dark: dark)
+        Button(action: action) {
+            HStack(alignment: .center, spacing: DS.Space.m) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.subheadline.weight(.semibold))
+                    Text(detail).font(.caption).foregroundStyle(.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: DS.Space.s)
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(isSelected ? checkInk : Color.secondary.opacity(0.7))
+                    .accessibilityHidden(true)
+            }
+            .padding(DS.Space.m)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .background(fill, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
+                .strokeBorder(border, lineWidth: 1))
+        }
+        .buttonStyle(SpringButtonStyle())
+        .accessibilityLabel(title)
+        .accessibilityHint(detail)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .onHover { hovered = $0 }
+        .animation(reduceMotion ? nil : Motion.gentle, value: hovered)
+        .animation(reduceMotion ? nil : Motion.gentle, value: isSelected)
+    }
 }

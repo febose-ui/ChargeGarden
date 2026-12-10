@@ -324,14 +324,16 @@ struct AnimatedBatteryBar: View {
                     if !compact {
                         Text("Limit \(Int(limit.rounded()))%")
                             .font(.system(size: 10, weight: .medium).monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            // This label can sit on the filled part of the bar, so use primary ink
+                            // rather than secondary gray to keep it readable over the accent fill.
+                            .foregroundStyle(.primary.opacity(0.78))
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
                             .background(Color.primary.opacity(0.06), in: Capsule())
                     } else {
                         Text(sailingLower.map { "\(Int($0.rounded()))–\(Int(limit.rounded()))%" } ?? "Limit \(Int(limit.rounded()))%")
                             .font(.system(size: 9, weight: .medium).monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.primary.opacity(0.78))
                             .padding(.horizontal, 4)
                             .padding(.vertical, 1)
                             .background(Color.primary.opacity(0.06), in: Capsule())

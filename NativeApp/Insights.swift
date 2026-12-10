@@ -632,6 +632,7 @@ struct TelemetryExportCard: View {
     var message: String = ""
     var onExportTelemetry: (TelemetryExportRange) -> Void = { _ in }
     var onExportDaily: () -> Void = {}
+    @Environment(\.colorScheme) private var colorScheme
 
     private var preview: TelemetryExportSelection {
         InsightsMath.telemetryExportSelection(points, range: range, now: previewNow)
@@ -640,7 +641,17 @@ struct TelemetryExportCard: View {
     var body: some View {
         CareCard(title: "Export", symbol: "square.and.arrow.up") {
             Text("Your recorded data, as plain CSV.").font(.caption).foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 8) {
+            // Two independent exports: the raw telemetry window and the one-row-per-day record.
+            telemetrySection
+            Divider()
+            dailySection
+            if !message.isEmpty { statusLine }
+        }
+    }
+
+    private var telemetrySection: some View {
+        SettingsGroup {
+            VStack(alignment: .leading, spacing: DS.Space.s) {
                 Text("Telemetry").font(.subheadline.weight(.semibold))
                 Picker("Telemetry range", selection: $range) {
                     ForEach(TelemetryExportRange.allCases) { option in
@@ -648,27 +659,58 @@ struct TelemetryExportCard: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                .controlSize(.small)
                 .accessibilityLabel(TelemetryExportCopy.pickerLabel)
                 .accessibilityValue(range.title)
                 .accessibilityHint(TelemetryExportCopy.pickerHint)
                 let preview = preview
-                if preview.isEmpty {
-                    Text(TelemetryExportCopy.empty(range: range)).font(.caption).foregroundStyle(.secondary)
-                } else {
-                    Text(TelemetryExportCopy.preview(count: preview.points.count, range: range)).font(.caption).foregroundStyle(.secondary)
-                }
+                Text(preview.isEmpty
+                     ? TelemetryExportCopy.empty(range: range)
+                     : TelemetryExportCopy.preview(count: preview.points.count, range: range))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Button("Export Telemetry…") { onExportTelemetry(range) }
+                    .buttonStyle(PillButtonStyle(color: Hue.time, prominent: true))
                     .accessibilityHint(TelemetryExportCopy.exportHint)
             }
-            if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.secondary) }
-            Divider()
-            VStack(alignment: .leading, spacing: 6) {
+            .padding(DS.Space.m)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var dailySection: some View {
+        SettingsGroup {
+            VStack(alignment: .leading, spacing: DS.Space.s) {
                 Text("Daily history").font(.subheadline.weight(.semibold))
-                Text("One row per day, independent of the telemetry range.").font(.caption).foregroundStyle(.secondary)
-                Text(TelemetryExportCopy.dailyCount(dailyEntries)).font(.caption).foregroundStyle(.secondary)
+                Text("One row per day, independent of the telemetry range.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(TelemetryExportCopy.dailyCount(dailyEntries))
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 Button("Daily history…") { onExportDaily() }
+                    .buttonStyle(PillButtonStyle(color: Hue.time))
                     .accessibilityHint(TelemetryExportCopy.dailyHint)
             }
+            .padding(DS.Space.m)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// The result of the last export. The wording is unchanged; the symbol just says whether it
+    /// saved, failed or had nothing to write.
+    private var statusLine: some View {
+        let dark = colorScheme == .dark
+        let saved = message.hasPrefix("Saved ")
+        let failed = message.hasPrefix("Could not save")
+        let symbol = saved ? "checkmark.circle.fill" : failed ? "exclamationmark.triangle.fill" : "info.circle"
+        let tint = Contrast.readable(Contrast.RGB(saved ? Hue.charge : failed ? Hue.heat : Hue.time),
+                                     on: Contrast.cardBackground(hue: Hue.time, dark: dark),
+                                     minimum: Contrast.graphic, dark: dark).color
+        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: symbol).font(.caption).foregroundStyle(tint).accessibilityHidden(true)
+            Text(message).font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
         }
     }
 }
@@ -694,11 +736,15 @@ struct InsightsPage: View {
     }
 
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(alignment: .leading, spacing: 20) {
             exposureCard
             trendCard
-            plannerCard
-            exportCard
+            // The one action the history supports sits beside the data-out card once the page is
+            // wide enough; below that both keep their full width in one column.
+            MasonryLayout(columns: 2, spacing: 20, minColumnWidth: 340) {
+                plannerCard
+                exportCard
+            }
         }
     }
 
@@ -709,54 +755,108 @@ struct InsightsPage: View {
             let now = Date()
             let exposure = InsightsMath.exposure(history.points, limit: chargeLimit, now: now)
             if let exposure {
-                let recorded = exposure.recordedHours
                 let tiles = [
                     StatTile(label: "Plugged in", value: ExposureSplitBar.hours(exposure.hoursPlugged), detail: nil, symbol: "powerplug.fill", color: Hue.adapter),
                     StatTile(label: "On battery", value: ExposureSplitBar.hours(exposure.hoursOnBattery), detail: nil, symbol: "battery.75percent", color: Hue.time),
                     StatTile(label: "At or above \(Int(chargeLimit.rounded()))%", value: ExposureSplitBar.hours(exposure.hoursAtOrAboveLimit), detail: nil, symbol: "arrow.up.to.line", color: Hue.heat),
                     StatTile(label: "Average level", value: ExposureSplitBar.percent(exposure.averageLevel), detail: nil, symbol: "percent", color: Hue.charge)
                 ]
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: DS.Space.s) { ForEach(0..<tiles.count, id: \.self) { tiles[$0].frame(minWidth: 130) } }
-                    Grid(horizontalSpacing: DS.Space.s, verticalSpacing: DS.Space.s) {
-                        GridRow { tiles[0]; tiles[1] }
-                        GridRow { tiles[2]; tiles[3] }
-                    }
-                }
-                ExposureSplitBar(plugged: exposure.hoursPlugged, battery: exposure.hoursOnBattery, high: exposure.hoursAtOrAboveLimit)
-                Text("From \(String(format: "%.1f", recorded)) h of recorded readings. Time at high charge — not cycle count — is what ages a battery; the sailing band and a lower limit keep this number down.")
-                    .font(.caption).foregroundStyle(.secondary)
+                exposureTiles(tiles)
+                exposurePanel(exposure)
             } else {
                 EmptyState(symbol: "bolt.horizontal", message: "No readings recorded in the last day yet.", hint: "The insight fills in as ChargeGarden runs.")
             }
             Divider()
-            Text("Sessions (last day, newest first)").font(.subheadline.weight(.semibold))
-            let list = Array(InsightsMath.sessions(history.points, now: now).prefix(6))
+            sessionsSection(now: now)
+        }
+    }
+
+    /// Four equal tiles while they fit on one line, a 2×2 grid when the page is narrow. The tiles
+    /// are the reading; the bar below is the same numbers as one picture.
+    @ViewBuilder
+    private func exposureTiles(_ tiles: [StatTile]) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: DS.Space.s) {
+                ForEach(0..<tiles.count, id: \.self) { tiles[$0].frame(minWidth: 130) }
+            }
+            Grid(horizontalSpacing: DS.Space.s, verticalSpacing: DS.Space.s) {
+                GridRow { tiles[0]; tiles[1] }
+                GridRow { tiles[2]; tiles[3] }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// The split bar, its legend and the sample-coverage note framed as one figure, so the bar
+    /// never reads as a loose stripe between other rows.
+    private func exposurePanel(_ exposure: InsightsMath.Exposure) -> some View {
+        let recorded = exposure.recordedHours
+        return SettingsGroup {
+            VStack(alignment: .leading, spacing: DS.Space.s) {
+                ExposureSplitBar(plugged: exposure.hoursPlugged, battery: exposure.hoursOnBattery, high: exposure.hoursAtOrAboveLimit)
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "info.circle").font(.caption2).foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    Text("From \(String(format: "%.1f", recorded)) h of recorded readings. Time at high charge — not cycle count — is what ages a battery; the sailing band and a lower limit keep this number down.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(DS.Space.m)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// The charged sessions as a ruled list under their own heading, matching the settings rows
+    /// used elsewhere in the app.
+    private func sessionsSection(now: Date) -> some View {
+        let list = Array(InsightsMath.sessions(history.points, now: now).prefix(6))
+        return VStack(alignment: .leading, spacing: DS.Space.s) {
+            Text("Sessions (last day, newest first)")
+                .font(.subheadline.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
             if list.isEmpty {
                 EmptyState(symbol: "bolt.horizontal", message: "No charging session recorded yet.")
             } else {
-                VStack(spacing: 0) {
+                SettingsGroup {
                     ForEach(Array(list.enumerated()), id: \.element.id) { index, session in
-                        HStack {
-                            Image(systemName: session.end == nil ? "bolt.fill" : "bolt")
-                                .font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
-                                .frame(width: 18, height: 18)
-                                .background(LinearGradient(colors: [Hue.charge, Hue.deep(Hue.charge)], startPoint: .top, endPoint: .bottom), in: Circle())
-                                .opacity(session.end == nil ? 1 : 0.7)
-                                .accessibilityHidden(true)
-                            Text(Self.timeRange(session)).monospacedDigit()
-                            Spacer()
-                            if let gained = session.gainedPercent { Text((gained >= 0 ? "+" : "") + "\(Int(gained))%").monospacedDigit().foregroundStyle(model.accentColor) }
-                            if let watts = session.averageChargeWatts { Text(String(format: "%.0f W", watts)).monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 38, alignment: .trailing) }
-                        }
-                        .font(.callout)
-                        .padding(.vertical, 5)
-                        if index < list.count - 1 {
-                            Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1).padding(.leading, 26)
-                        }
+                        sessionRow(session, first: index == 0)
                     }
                 }
             }
+        }
+    }
+
+    private func sessionRow(_ session: InsightsMath.ChargingSession, first: Bool) -> some View {
+        let dark = colorScheme == .dark
+        let disc = Contrast.tile(Hue.charge)
+        return VStack(spacing: 0) {
+            if !first {
+                Rectangle().fill(DS.hairline(dark: dark)).frame(height: 1).padding(.leading, 10 + 22 + DS.Space.m)
+            }
+            HStack(spacing: DS.Space.m) {
+                Image(systemName: session.end == nil ? "bolt.fill" : "bolt")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(disc.ink)
+                    .frame(width: 22, height: 22)
+                    .background(LinearGradient(colors: [disc.top, disc.bottom], startPoint: .top, endPoint: .bottom), in: Circle())
+                    .opacity(session.end == nil ? 1 : 0.7)
+                    .accessibilityHidden(true)
+                Text(Self.timeRange(session)).font(.callout).monospacedDigit()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let gained = session.gainedPercent {
+                    Text((gained >= 0 ? "+" : "") + "\(Int(gained))%")
+                        .font(.callout.weight(.semibold)).monospacedDigit()
+                        .foregroundStyle(Contrast.readable(Contrast.RGB(model.accentColor),
+                                                          on: Contrast.cardBackground(hue: Hue.charge, dark: dark),
+                                                          minimum: Contrast.text, dark: dark).color)
+                }
+                if let watts = session.averageChargeWatts {
+                    Text(String(format: "%.0f W", watts)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        .frame(minWidth: 38, alignment: .trailing)
+                }
+            }
+            .padding(.horizontal, 10).padding(.vertical, 8)
         }
     }
 
@@ -775,40 +875,79 @@ struct InsightsPage: View {
             let segments = InsightsMath.dailyCapacitySegments(entries)
             let samples = segments.flatMap { $0 }
             if samples.count >= 2 {
-                TelemetryChart(segments: segments, title: "Max capacity (mAh)", color: model.accentColor).equatable()
+                SettingsGroup {
+                    TelemetryChart(segments: segments, title: "Max capacity (mAh)", color: model.accentColor).equatable()
+                        .padding(.horizontal, DS.Space.s).padding(.vertical, DS.Space.s)
+                }
             } else if entries.isEmpty {
-                Text("Recording one row per day — the trend starts after a few days.").font(.caption).foregroundStyle(.secondary)
+                EmptyState(symbol: "chart.line.uptrend.xyaxis", message: "Recording one row per day — the trend starts after a few days.")
             } else {
-                Text("Waiting for a second measured capacity day — partial readings are not charted as zero.").font(.caption).foregroundStyle(.secondary)
+                EmptyState(symbol: "chart.line.uptrend.xyaxis", message: "Waiting for a second measured capacity day — partial readings are not charted as zero.")
             }
-            let capacity = InsightsMath.capacityTrend(entries, now: Date())
-            if let date = capacity.dateAt80Percent {
-                Text(String(format: "Recent decline: %.0f mAh/day. At that rate the battery reaches 80%% of design around %@. A trend from your recent rates, not a guarantee — wear is not linear.", capacity.mAhPerDay, date.formatted(date: .abbreviated, time: .omitted))).font(.caption).foregroundStyle(.secondary)
-            } else if let reason = capacity.reason {
-                if let progress = Self.collecting(reason) {
-                    CollectingProgress(label: "Capacity trend", done: progress.done, total: progress.total, color: Hue.health)
-                    Text(capacityDetail(entries)).font(.caption).foregroundStyle(.secondary)
-                } else {
-                    Text(reason + " " + capacityDetail(entries)).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            let cycles = InsightsMath.cycleTrend(entries, now: Date())
-            let latestCycles = entries.last(where: { $0.measuredCycles != nil })?.measuredCycles
-            if let date = cycles.dateNextHundred {
-                Text(String(format: "Cycles: %d (rate %.2f/day) — the next 100-cycle milestone lands around %@.", latestCycles ?? 0, cycles.cyclesPerDay, date.formatted(date: .abbreviated, time: .omitted))).font(.caption).foregroundStyle(.secondary)
-            } else if let reason = cycles.reason {
-                let liveCycles = model.battery.cycleCountReported ? String(model.battery.cycles) : "not recorded yet"
-                if let progress = Self.collecting(reason) {
-                    CollectingProgress(label: "Cycle trend", done: progress.done, total: progress.total, color: Hue.cycles)
-                    Text("Cycles: " + (latestCycles.map(String.init) ?? liveCycles) + ".").font(.caption).foregroundStyle(.secondary)
-                } else {
-                    Text(reason + " Cycles: " + (latestCycles.map(String.init) ?? liveCycles) + ".").font(.caption).foregroundStyle(.secondary)
-                }
-            }
+            trendStatus(entries)
             let partial = entries.filter(\.isPartial)
             if let latest = partial.last {
                 Text("\(partial.count) day\(partial.count == 1 ? "" : "s") have partial readings; missing fields stay blank and are never charted as zero. Latest partial day: \(latest.day).")
                     .font(.caption2).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// A collecting trend in its own tinted well: the shared progress component draws its track
+    /// in the inset fill, which would disappear on the card, so it gets a surface one step tinted
+    /// toward its own hue. The count stays as text inside the component.
+    private func collectingWell(label: String, done: Int, total: Int, color: Color) -> some View {
+        let dark = colorScheme == .dark
+        let background = Contrast.tinted(color, alpha: (dark: 0.09, light: 0.07),
+                                         context: Hue.insights, dark: dark)
+        return CollectingProgress(label: label, done: done, total: total, color: color)
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .background(background.color, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
+                .strokeBorder(color.opacity(dark ? 0.30 : 0.22), lineWidth: 1))
+    }
+
+    /// The trend's two answers — capacity wear and cycle accumulation — as status rows: a forecast
+    /// sentence when the record supports one, and a labelled bar while it is still being collected.
+    @ViewBuilder
+    private func trendStatus(_ entries: [DailyStat]) -> some View {
+        let capacity = InsightsMath.capacityTrend(entries, now: Date())
+        let cycles = InsightsMath.cycleTrend(entries, now: Date())
+        let latestCycles = entries.last(where: { $0.measuredCycles != nil })?.measuredCycles
+        VStack(spacing: 0) {
+            InsightStatusRow(symbol: "heart.fill", color: Hue.health, first: true) {
+                if let date = capacity.dateAt80Percent {
+                    Text(String(format: "Recent decline: %.0f mAh/day. At that rate the battery reaches 80%% of design around %@. A trend from your recent rates, not a guarantee — wear is not linear.", capacity.mAhPerDay, date.formatted(date: .abbreviated, time: .omitted)))
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if let reason = capacity.reason {
+                    if let progress = Self.collecting(reason) {
+                        collectingWell(label: "Capacity trend", done: progress.done, total: progress.total, color: Hue.health)
+                        Text(capacityDetail(entries)).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text(reason + " " + capacityDetail(entries)).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            InsightStatusRow(symbol: "arrow.triangle.2.circlepath", color: Hue.cycles) {
+                if let date = cycles.dateNextHundred {
+                    Text(String(format: "Cycles: %d (rate %.2f/day) — the next 100-cycle milestone lands around %@.", latestCycles ?? 0, cycles.cyclesPerDay, date.formatted(date: .abbreviated, time: .omitted)))
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if let reason = cycles.reason {
+                    let liveCycles = model.battery.cycleCountReported ? String(model.battery.cycles) : "not recorded yet"
+                    if let progress = Self.collecting(reason) {
+                        collectingWell(label: "Cycle trend", done: progress.done, total: progress.total, color: Hue.cycles)
+                        Text("Cycles: " + (latestCycles.map(String.init) ?? liveCycles) + ".").font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text(reason + " Cycles: " + (latestCycles.map(String.init) ?? liveCycles) + ".").font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
         }
     }
@@ -831,18 +970,50 @@ struct InsightsPage: View {
 
     private var plannerCard: some View {
         CareCard(title: "Charge Before…", symbol: "alarm") {
-            DatePicker("Be fully charged by", selection: $deadline, in: Date()...Date().addingTimeInterval(48 * 3600))
             let rate = InsightsMath.measuredChargeRate(history.points, capacity: model.battery.capacity, voltage: model.battery.voltage, window: 3 * 3600, now: Date())
             let plan = InsightsMath.chargePlan(currentPercent: Double(model.battery.percent), target: 100, by: deadline, ratePercentPerHour: rate)
+            // The only input first, as a labelled settings row, so the date field never floats.
+            SettingsGroup {
+                SettingsRow(title: "Be fully charged by", first: true) {
+                    DatePicker("Be fully charged by", selection: $deadline, in: Date()...Date().addingTimeInterval(48 * 3600))
+                        .labelsHidden()
+                        .fixedSize()
+                        .accessibilityLabel("Be fully charged by")
+                }
+            }
             if model.battery.percent >= 99 {
-                Text("The battery is already fully charged.").font(.caption).foregroundStyle(.secondary)
+                EmptyState(symbol: "battery.100", message: "The battery is already fully charged.")
             } else if rate == nil {
-                Text("No measured charging rate yet — plug in and charge for a while, then come back to plan a timed full charge.").font(.caption).foregroundStyle(.secondary)
+                EmptyState(symbol: "bolt.slash", message: "No measured charging rate yet — plug in and charge for a while, then come back to plan a timed full charge.")
             } else if let rate, let plan {
+                planPanel(rate: rate, plan: plan)
+            } else {
+                // A measured rate exists but no plan could be made — a deadline in the past
+                // (the picker's range clamps new choices, but a page left open across midnight
+                // keeps its old value). Never a silent dead end.
+                EmptyState(symbol: "clock", message: "That time has already passed — pick a time within the next 48 hours to plan a full charge.")
+            }
+        }
+    }
+
+    /// The plan as its own framed result: the measured rate and start time in reading size, the
+    /// action directly under it, and the caveat last.
+    private func planPanel(rate: Double, plan: InsightsMath.ChargePlan) -> some View {
+        let dark = colorScheme == .dark
+        let warningInk = Contrast.readable(Contrast.RGB(Hue.heat),
+                                           on: Contrast.cardBackground(hue: Hue.automation, dark: dark),
+                                           minimum: Contrast.text, dark: dark).color
+        return SettingsGroup {
+            VStack(alignment: .leading, spacing: DS.Space.m) {
                 Text(String(format: "Your recent charging rate is %.0f%%/hour. Charging %.0f%% takes about %.1f h — start a one-shot Top Up at %@.", rate, 100 - Double(model.battery.percent), plan.hoursNeeded, plan.start.formatted(date: .abbreviated, time: .shortened)))
-                    .font(.caption).foregroundStyle(.secondary)
-                if !plan.meetsDeadline { Text("Starting now still misses that time — the plan begins immediately.").font(.caption).foregroundStyle(.orange) }
-                Button("Schedule One-Shot Top Up") {
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !plan.meetsDeadline {
+                    Label("Starting now still misses that time — the plan begins immediately.", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(warningInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Button {
                     var task = ScheduledTask()
                     task.name = "Top up before " + deadline.formatted(date: .abbreviated, time: .shortened)
                     task.action = .topUp
@@ -851,14 +1022,17 @@ struct InsightsPage: View {
                     model.saveSchedule(task)
                     model.message = "Scheduled: Top Up at " + plan.start.formatted(date: .abbreviated, time: .shortened) + ". It charges to 100% and holds until you unplug."
                     model.selectedTab = "schedule"
-                }.disabled(!model.ready || model.busy || model.calibrationActive)
-                Text("The Top Up holds 100% until you unplug, then your \(Int(chargeLimit.rounded()))% limit returns. The estimate needs the Mac to stay plugged in from the start time.").font(.caption2).foregroundStyle(.secondary)
-            } else {
-                // A measured rate exists but no plan could be made — a deadline in the past
-                // (the picker's range clamps new choices, but a page left open across midnight
-                // keeps its old value). Never a silent dead end.
-                Text("That time has already passed — pick a time within the next 48 hours to plan a full charge.").font(.caption).foregroundStyle(.secondary)
+                } label: {
+                    Label("Schedule One-Shot Top Up", systemImage: "calendar.badge.plus")
+                }
+                .buttonStyle(PillButtonStyle(color: Hue.charge, prominent: true))
+                .disabled(!model.ready || model.busy || model.calibrationActive)
+                Text("The Top Up holds 100% until you unplug, then your \(Int(chargeLimit.rounded()))% limit returns. The estimate needs the Mac to stay plugged in from the start time.")
+                    .font(.caption2).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(DS.Space.m)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -898,6 +1072,36 @@ struct InsightsPage: View {
             exportMessage = InsightsMath.telemetryExportMessage(.saved(url.lastPathComponent))
         } catch {
             exportMessage = InsightsMath.telemetryExportMessage(.failed(error.localizedDescription))
+        }
+    }
+}
+
+/// One status row in the health-trend card: a tinted symbol, then the measured state or the
+/// progress toward having one. It follows the hairline rhythm of SettingsRow without a control.
+private struct InsightStatusRow<Content: View>: View {
+    var symbol: String
+    var color: Color
+    var first = false
+    @ViewBuilder var content: () -> Content
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.cardHue) private var cardHue
+    var body: some View {
+        let dark = colorScheme == .dark
+        let disc = Contrast.tinted(color, alpha: Contrast.tileAlpha, context: cardHue, dark: dark)
+        VStack(spacing: 0) {
+            if !first { Rectangle().fill(DS.hairline(dark: dark)).frame(height: 1) }
+            HStack(alignment: .top, spacing: DS.Space.m) {
+                Image(systemName: symbol)
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(Contrast.ink(color, on: disc, dark: dark).color)
+                    .frame(width: 22, height: 22)
+                    .background(disc.color, in: Circle())
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 6) { content() }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, DS.Space.m)
+            .padding(.vertical, 9)
         }
     }
 }
@@ -971,7 +1175,7 @@ struct ExposureSplitBar: View {
                 .clipShape(Capsule())
                 .background(Capsule().fill(DS.insetFill(dark: dark)))
             }
-            .frame(height: 8)
+            .frame(height: 10)
             .accessibilityHidden(true)
             HStack(spacing: DS.Space.m) {
                 legend("Plugged in", pluggedColor, striped: false, text: muted)
@@ -991,7 +1195,7 @@ struct ExposureSplitBar: View {
         HStack(spacing: 4) {
             RoundedRectangle(cornerRadius: 2).fill(color)
                 .overlay { if striped { Stripes().stroke(Color.white.opacity(0.6), lineWidth: 1).clipShape(RoundedRectangle(cornerRadius: 2)) } }
-                .frame(width: 10, height: 8)
+                .frame(width: 10, height: 10)
             Text(title).font(.caption2).foregroundStyle(text)
         }
     }
