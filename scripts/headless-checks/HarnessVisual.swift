@@ -285,6 +285,7 @@ func enhancementContrastChecks() {
     expect(ChargeActionAvailability.message(.noAdapter, for: .topUp) == "A carga completa só é possível com o adaptador de corrente ligado.", "actions: Top Up adapter reason in Portuguese")
     expect(ChargeActionAvailability.message(.target, for: .discharge) == "Introduza um objetivo abaixo do nível atual da bateria.", "actions: discharge target reason in Portuguese")
     expect(ChargeActionAvailability.message(.firmware, for: .stop) == "Este auxiliar não pode pausar o carregamento diretamente.", "actions: pause firmware reason in Portuguese")
+    expect(AppText.ActionCopy.lowPowerUnavailable == "O modo de baixo consumo não está disponível neste Mac.", "actions: low-power menu reason in Portuguese")
     expect(ChargePresetAvailability.message(.gated, target: 50) == "Ative primeiro os limites de carga abaixo de 80% no Controlo de carga.", "presets: below-80 reason in Portuguese")
     expect(AppText.WidgetCalibration.progressValue(step: 2, count: 4, stage: "10%") == "Passo 2 de 4: 10%", "calibration: progress value in Portuguese")
     CopyText.setPreference("system")
@@ -300,6 +301,9 @@ func enhancementContrastChecks() {
     let presets = (try? String(contentsOf: directory.appendingPathComponent("EnhancementsPresets.swift"), encoding: .utf8)) ?? ""
     expect(presets.contains(".accessibilityHint(presetHelp(preset, gated: gated))"),
            "presets: VoiceOver gets the same disabled reason as the tooltip")
+    let menu = (try? String(contentsOf: directory.appendingPathComponent("StatusBarActions.swift"), encoding: .utf8)) ?? ""
+    expect(menu.contains("action.isEnabled = topUpBlocker == .none") && menu.contains("action.isEnabled = chargeBlocker == .none") && menu.contains("action.isEnabled = lowPowerReason == nil"),
+           "menu bar: Top Up, charging and Low Power items are enabled only when the action can run")
     let ring = (try? String(contentsOf: directory.appendingPathComponent("EnhancementsChargeRing.swift"), encoding: .utf8)) ?? ""
     expect(ring.contains("Contrast.readable(Contrast.RGB(rawColor), on: card, minimum: Contrast.graphic"),
            "charge ring: the arc uses the contrast-checked colour, not the raw accent")

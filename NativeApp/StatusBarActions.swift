@@ -30,6 +30,9 @@ extension StatusBarController {
     /// item the user sees, instead of a duplicate copy of its state.
     func makeContextMenu() -> NSMenu {
         let menu = NSMenu()
+        // Explicit enable states must stand: with auto-enabling the menu would re-enable an item
+        // whose target merely responds to the selector, undoing the reason-based disabling.
+        menu.autoenablesItems = false
         if let item = MenuBarReadoutText.retryItem(model: model) {
             let retry = NSMenuItem(title: item.title, action: #selector(retryBatteryReading), keyEquivalent: "")
             retry.target = self
@@ -39,8 +42,34 @@ extension StatusBarController {
             menu.addItem(.separator())
         }
         let charging = model.care?.paused == true ? AppText.StatusBarController.startCharging : AppText.StatusBarController.stopCharging
+        // The popover disables these when the helper, adapter, calibration or firmware cannot run
+        // them; the menu bar must not silently attempt the same impossible action (relay7 R7-9).
+        let topUpBlocker = ChargeActionAvailability.topUpBlocker(
+            ready: model.ready, gardenReady: model.gardenReady, busy: model.busy,
+            calibrating: model.calibrationActive, calibrationStopped: model.calibrationStopped,
+            physicalAdapter: model.battery.physicalAdapter)
+        let chargeBlocker = ChargeActionAvailability.stopBlocker(
+            ready: model.ready, gardenReady: model.gardenReady, busy: model.busy,
+            calibrating: model.calibrationActive, calibrationStopped: model.calibrationStopped,
+            directControl: model.directControl)
+        let topUpReason = ChargeActionAvailability.message(topUpBlocker, for: .topUp)
+        let chargeReason = ChargeActionAvailability.message(chargeBlocker, for: .stop)
+        let lowPowerReason = model.lowPowerSupported ? nil : AppText.ActionCopy.lowPowerUnavailable
         for (title, selector) in [(AppText.StatusBarController.topUp, #selector(topUp)), (charging, #selector(toggleChargingAction)), (AppText.StatusBarController.turnLowPowerMode(active: lowPowerActive), #selector(toggleLowPowerAction)), (AppText.StatusBarController.dashboard, #selector(showMain)), (AppText.StatusBarController.quit, #selector(quit))] {
-            let action = NSMenuItem(title: title, action: selector, keyEquivalent: ""); action.target = self; menu.addItem(action)
+            let action = NSMenuItem(title: title, action: selector, keyEquivalent: ""); action.target = self
+            switch selector {
+            case #selector(topUp):
+                action.isEnabled = topUpBlocker == .none
+                action.toolTip = topUpReason
+            case #selector(toggleChargingAction):
+                action.isEnabled = chargeBlocker == .none
+                action.toolTip = chargeReason
+            case #selector(toggleLowPowerAction):
+                action.isEnabled = lowPowerReason == nil
+                action.toolTip = lowPowerReason
+            default: break
+            }
+            menu.addItem(action)
         }
         return menu
     }
