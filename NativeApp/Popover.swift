@@ -45,6 +45,7 @@ struct PopoverRoot: View {
 struct PopoverHeader: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.staticRendering) private var staticRendering
     @Environment(\.colorScheme) private var colorScheme
     private var editing: Bool { model.popoverEditing }
     var showMain: () -> Void
@@ -56,7 +57,7 @@ struct PopoverHeader: View {
     }
     var body: some View {
         let powerSource = model.powerSourceReadout
-        let livePulse = model.uiVisible && !reduce && !powerSource.isNeutral
+        let livePulse = model.uiVisible && !reduce && !staticRendering && !powerSource.isNeutral
             && (model.liveState == .charging || model.care?.topUp == true || model.calibrationActive)
         let headerSymbol = StatusIcon.symbol(for: model.liveState, powerSource: powerSource).base
         let watts = model.battery.watts
@@ -376,6 +377,7 @@ struct BatteryReadoutLine: View {
 struct StatusWidget: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.staticRendering) private var staticRendering
     @Environment(\.cardDensity) private var density
     var body: some View {
         if density == .compact { compactBody } else { regularBody }
@@ -407,7 +409,7 @@ struct StatusWidget: View {
         let powerSource = model.powerSourceReadout
         let status = model.statusReadout
         let symbols = StatusIcon.symbol(for: state, powerSource: powerSource)
-        let activePulse = model.uiVisible && !reduce && !powerSource.isNeutral && (state == .charging || model.care?.topUp == true || model.calibrationActive)
+        let activePulse = model.uiVisible && !reduce && !staticRendering && !powerSource.isNeutral && (state == .charging || model.care?.topUp == true || model.calibrationActive)
         CareCard(title: "Status", symbol: "leaf") {
             HStack(alignment: .top, spacing: 12) {
                 ZStack(alignment: .bottomTrailing) {

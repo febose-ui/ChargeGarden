@@ -318,6 +318,7 @@ struct PowerFlowDiagram: View {
     var compact = false
     var toggle: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.staticRendering) private var staticRendering
     @Environment(\.colorScheme) private var colorScheme
 
     private var adapterFlows: Bool { flow.adapterToMac + flow.adapterToBattery >= PowerFlowModel.threshold }
@@ -413,7 +414,7 @@ struct PowerFlowDiagram: View {
                 // Adaptive energy pulses + comet trails glide along active cubic Bezier streams;
                 // pauses completely when hidden, idle (no active stream), or under Reduce Motion.
                 let anyFlow = adapterFlows || batterySupplies
-                let flowInterval = BatteryAnimationPacing.flowInterval(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, active: animate && !reduceMotion, anyFlow: anyFlow)
+                let flowInterval = BatteryAnimationPacing.flowInterval(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, active: animate && !reduceMotion && !staticRendering, anyFlow: anyFlow)
                 let running = flowInterval != nil
                 TimelineView(.animation(minimumInterval: flowInterval ?? 1.0, paused: !running)) { timeline in
                     let t = running ? timeline.date.timeIntervalSinceReferenceDate : 0

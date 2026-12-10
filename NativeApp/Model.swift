@@ -583,7 +583,7 @@ import ServiceManagement
         let previousFingerprint = readout.snapshot.menuFingerprint
         let snapshot = await refreshBatteryReadout(background: background)
         let fingerprintChanged = readout.snapshot.menuFingerprint != previousFingerprint
-        if visible && onScreen["flow", default: 0] > 0 { sampleSoCPower() }
+        if polling && visible && onScreen["flow", default: 0] > 0 { sampleSoCPower() }
         if polling {
             milestones.observe(snapshot)
             dailyStats.record(snapshot)

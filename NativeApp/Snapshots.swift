@@ -52,7 +52,7 @@ import AppKit
     }
 
     private static func write<V: View>(_ view: V, size: CGSize, dark: Bool = false, to url: URL) async {
-        let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
+        let host = NSHostingView(rootView: view.environment(\.staticRendering, true).frame(width: size.width, height: size.height))
         host.frame = CGRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: size.width, height: size.height), styleMask: [.borderless], backing: .buffered, defer: false)
         // SwiftUI's preferredColorScheme recolours SwiftUI views but AppKit-backed controls (menu

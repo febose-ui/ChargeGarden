@@ -725,7 +725,7 @@ struct InsightsPage: View {
     @ObservedObject private var history: TelemetryHistory
     @ObservedObject private var daily: DailyStatsStore
     @Environment(\.colorScheme) private var colorScheme
-    @State private var deadline = Date().addingTimeInterval(8 * 3600)
+    @State private var deadline: Date
     @State private var exportRange: TelemetryExportRange = .day
     @State private var exportMessage = ""
 
@@ -733,6 +733,7 @@ struct InsightsPage: View {
         self.model = model
         self.history = model.telemetry
         self.daily = model.dailyStats
+        _deadline = State(initialValue: model.now().addingTimeInterval(8 * 3600))
     }
 
     var body: some View {
@@ -752,7 +753,7 @@ struct InsightsPage: View {
 
     private var exposureCard: some View {
         CareCard(title: "Charging Today", symbol: "bolt.horizontal") {
-            let now = Date()
+            let now = model.now()
             let exposure = InsightsMath.exposure(history.points, limit: chargeLimit, now: now)
             if let exposure {
                 let tiles = [
@@ -912,8 +913,8 @@ struct InsightsPage: View {
     /// sentence when the record supports one, and a labelled bar while it is still being collected.
     @ViewBuilder
     private func trendStatus(_ entries: [DailyStat]) -> some View {
-        let capacity = InsightsMath.capacityTrend(entries, now: Date())
-        let cycles = InsightsMath.cycleTrend(entries, now: Date())
+        let capacity = InsightsMath.capacityTrend(entries, now: model.now())
+        let cycles = InsightsMath.cycleTrend(entries, now: model.now())
         let latestCycles = entries.last(where: { $0.measuredCycles != nil })?.measuredCycles
         VStack(spacing: 0) {
             InsightStatusRow(symbol: "heart.fill", color: Hue.health, first: true) {
@@ -970,12 +971,13 @@ struct InsightsPage: View {
 
     private var plannerCard: some View {
         CareCard(title: "Charge Before…", symbol: "alarm") {
-            let rate = InsightsMath.measuredChargeRate(history.points, capacity: model.battery.capacity, voltage: model.battery.voltage, window: 3 * 3600, now: Date())
-            let plan = InsightsMath.chargePlan(currentPercent: Double(model.battery.percent), target: 100, by: deadline, ratePercentPerHour: rate)
+            let now = model.now()
+            let rate = InsightsMath.measuredChargeRate(history.points, capacity: model.battery.capacity, voltage: model.battery.voltage, window: 3 * 3600, now: now)
+            let plan = InsightsMath.chargePlan(currentPercent: Double(model.battery.percent), target: 100, by: deadline, ratePercentPerHour: rate, now: now)
             // The only input first, as a labelled settings row, so the date field never floats.
             SettingsGroup {
                 SettingsRow(title: "Be fully charged by", first: true) {
-                    DatePicker("Be fully charged by", selection: $deadline, in: Date()...Date().addingTimeInterval(48 * 3600))
+                    DatePicker("Be fully charged by", selection: $deadline, in: now...now.addingTimeInterval(48 * 3600))
                         .labelsHidden()
                         .fixedSize()
                         .accessibilityLabel("Be fully charged by")
@@ -1038,7 +1040,7 @@ struct InsightsPage: View {
 
     private var exportCard: some View {
         TelemetryExportCard(points: history.points, dailyEntries: daily.entries, range: $exportRange,
-                            previewNow: Date(), message: exportMessage,
+                            previewNow: model.now(), message: exportMessage,
                             onExportTelemetry: { exportTelemetry(range: $0) },
                             onExportDaily: { exportDaily() })
     }
@@ -1046,7 +1048,7 @@ struct InsightsPage: View {
     /// Capture the clock once, select the raw samples once, and never open the Save panel for an
     /// empty range. CSV is rendered only after the user confirms a destination.
     private func exportTelemetry(range: TelemetryExportRange) {
-        let now = Date()
+        let now = model.now()
         let selection = InsightsMath.telemetryExportSelection(history.points, range: range, now: now)
         guard !selection.isEmpty else {
             exportMessage = InsightsMath.telemetryExportMessage(.empty(range))

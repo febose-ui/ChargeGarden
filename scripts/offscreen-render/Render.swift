@@ -60,6 +60,7 @@ final class ReadOnlyHelper: ChargingBackend {
         let helper = ReadOnlyHelper()
         let model = BatteryModel(backend: helper, store: StateStore(url: temp.appendingPathComponent("state.json")), startPolling: false, expectedHelperRelease: helper.bundled,
                                  batteryReader: { fixed }, now: { now }, dailyStats: DailyStatsStore(url: temp.appendingPathComponent("daily.json")))
+        model.socPower = SoCPower(cpu: 5.4, gpu: 2.1, neuralEngine: 0.3, memory: 1.4, display: 0.7, media: 0.2, other: 1.5)
         model.state.preferences.onboardingCompleted = true
         model.state.preferences.restoreWindowLayout = false
         await model.refresh()
@@ -171,7 +172,7 @@ final class ReadOnlyHelper: ChargingBackend {
     }
 
     @MainActor static func write<V: View>(_ view: V, size: CGSize, dark: Bool, to url: URL) async {
-        let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
+        let host = NSHostingView(rootView: view.environment(\.staticRendering, true).frame(width: size.width, height: size.height))
         host.frame = CGRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: size.width, height: size.height), styleMask: [.borderless], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)

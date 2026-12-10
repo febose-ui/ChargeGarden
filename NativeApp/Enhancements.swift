@@ -282,6 +282,7 @@ struct AnimatedBatteryBar: View {
     var available = true
     var powerSourceKnown = true
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.staticRendering) private var staticRendering
 
     private struct Key: Equatable { let percent: Int; let limit: Double; let lower: Double?; let mode: BatteryVisualMode }
 
@@ -291,7 +292,7 @@ struct AnimatedBatteryBar: View {
         let limitFraction = min(1, max(0, limit / 100))
         let activeColor: Color = mode == .discharging ? .orange : color
         let key = Key(percent: clamped, limit: limit, lower: sailingLower, mode: mode)
-        let liveAnimate = animate && !reduce && available && powerSourceKnown
+        let liveAnimate = animate && !reduce && !staticRendering && available && powerSourceKnown
 
         HStack(spacing: 2) {
             ZStack(alignment: .leading) {
@@ -438,6 +439,7 @@ enum BatteryHealth {
 struct BatteryHealthGauge: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.staticRendering) private var staticRendering
     @State private var appeared = false
     var body: some View {
         let raw = model.battery.maximumHealth
@@ -447,8 +449,8 @@ struct BatteryHealthGauge: View {
         let cyclesReported = model.battery.cycleCountReported
         let conditionReported = model.battery.conditionReported
         let grade = BatteryHealth.grade(maximumCapacity: health, cycles: cycles)
-        let target = appeared && available ? Double(health) / 100 : 0
-        let liveAnimate = model.uiVisible && !reduce
+        let target = (appeared || staticRendering) && available ? Double(health) / 100 : 0
+        let liveAnimate = model.uiVisible && !reduce && !staticRendering
         CareCard(title: "Health at a Glance", symbol: "heart.circle.fill") {
             HStack(spacing: 18) {
                 ZStack {
@@ -510,6 +512,7 @@ struct BatteryHealthGauge: View {
 struct ChargeRing: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.staticRendering) private var staticRendering
     var size: CGFloat = 82
     /// The hero passes the state colour; elsewhere the ring keeps the app accent.
     var tint: Color? = nil
@@ -523,7 +526,7 @@ struct ChargeRing: View {
         let mode = BatteryVisualMode.resolve(state: model.liveState, topUp: model.care?.topUp == true, calibrating: model.calibrationActive)
         let key = Key(percent: percent, limit: limit, lower: lower, available: readout.available, mode: mode)
         let color: Color = mode == .discharging ? Hue.power : (tint ?? model.accentColor)
-        let liveAnimate = model.uiVisible && !reduce && !model.powerSourceReadout.isNeutral
+        let liveAnimate = model.uiVisible && !reduce && !staticRendering && !model.powerSourceReadout.isNeutral
         let frac = CGFloat(percent) / 100
         let radius = (size - 7) / 2
 

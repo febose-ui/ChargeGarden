@@ -14,6 +14,16 @@ extension EnvironmentValues {
     }
 }
 
+private struct StaticRenderingKey: EnvironmentKey {
+    static let defaultValue = false
+}
+extension EnvironmentValues {
+    var staticRendering: Bool {
+        get { self[StaticRenderingKey.self] }
+        set { self[StaticRenderingKey.self] = newValue }
+    }
+}
+
 extension BatteryModel {
     var accentColor: Color { switch state.preferences.accent { case "blue": return .cyan; case "orange": return .orange; case "purple": return .purple; default: return Color(red: 0.54, green: 0.85, blue: 0.61) } }
 }
