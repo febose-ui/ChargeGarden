@@ -346,6 +346,8 @@ func enhancementContrastChecks() {
     expect(appSource.contains("@ObservedObject private var copyModel = BatteryModel.shared"), "app menu: the scene observes the model so command titles follow a live language switch")
     let primitives = (try? String(contentsOf: directory.appendingPathComponent("LayoutPrimitives.swift"), encoding: .utf8)) ?? ""
     expect(primitives.contains(".accessibilityElement(children: .combine)"), "accessibility: each spec row reads its label and value as one element")
+    let featureSource = (try? String(contentsOf: directory.appendingPathComponent("FeatureDirectory.swift"), encoding: .utf8)) ?? ""
+    expect(featureSource.contains(".accessibilityHint(status)"), "accessibility: a disabled Feature Finder Open button says why through its status")
     let rendererURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("scripts/offscreen-render/Render.swift")
     let renderer = (try? String(contentsOf: rendererURL, encoding: .utf8)) ?? ""
     let modes = (try? NSRegularExpression(pattern: #"if only == \["([a-z0-9]+)"\]"#))?.matches(in: renderer, range: NSRange(renderer.startIndex..., in: renderer)).compactMap {

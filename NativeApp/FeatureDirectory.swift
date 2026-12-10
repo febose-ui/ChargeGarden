@@ -81,6 +81,7 @@ struct FeatureDirectory: View {
                         Spacer()
                         Button(AppText.Common.open) { model.selectedTab = feature.page }.disabled(!usable)
                             .accessibilityLabel(AppText.FeatureDirectory.openFeature(feature.title))
+                            .accessibilityHint(status)
                     }
                     Text(feature.detail).dsFont(style: .caption).foregroundStyle(.secondary)
                     Text(status).dsFont(style: .caption2).readableForeground(usable ? model.accentColor : nil)
