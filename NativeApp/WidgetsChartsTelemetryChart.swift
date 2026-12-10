@@ -24,6 +24,10 @@ struct TelemetryChart: View, Equatable {
     /// Optional fixed x interval. Health/Cycles pass the selected window so a long trailing
     /// unknown interval still occupies the axis; nil keeps the existing auto-scaling.
     var domain: ClosedRange<Date>? = nil
+    /// Optional fixed y interval. Health/Cycles/temperature pass a padded data range so a real
+    /// trend is not flattened onto a zero-based axis by the area fill; level keeps 0–100 and
+    /// power keeps zero included (relay7 R7-23).
+    var yDomain: ClosedRange<Double>? = nil
     /// Health/Cycles opt in so a run holding one measured sample is still visible even when it
     /// is the chart's only run. Other charts keep their previous mark behavior.
     var plotsIsolatedPoints = false
@@ -48,23 +52,23 @@ struct TelemetryChart: View, Equatable {
     /// distinguishable in greyscale and colour-blind vision.
     var lineDash: [CGFloat] = []
     init(samples: [ChartSample], title: String, color: Color, band: ClosedRange<Double>? = nil,
-         domain: ClosedRange<Date>? = nil, plotsIsolatedPoints: Bool = false,
+         domain: ClosedRange<Date>? = nil, yDomain: ClosedRange<Double>? = nil, plotsIsolatedPoints: Bool = false,
          inspected: ChartInspectionMarker? = nil, inspectedSpan: ChartInspectionSpan? = nil,
          interactive: Bool = false, onPointerTime: ((Date?) -> Void)? = nil,
          summaryValueText: @escaping (Double) -> String = { DisplayFormat.decimal($0, digits: 1) },
          axisTickText: ((Double) -> String)? = nil, lineDash: [CGFloat] = []) {
-        self.init(segments: [samples], title: title, color: color, band: band, domain: domain,
+        self.init(segments: [samples], title: title, color: color, band: band, domain: domain, yDomain: yDomain,
                   plotsIsolatedPoints: plotsIsolatedPoints, inspected: inspected, inspectedSpan: inspectedSpan,
                   interactive: interactive, onPointerTime: onPointerTime, summaryValueText: summaryValueText, axisTickText: axisTickText, lineDash: lineDash)
     }
     init(segments: [[ChartSample]], title: String, color: Color, band: ClosedRange<Double>? = nil,
-         domain: ClosedRange<Date>? = nil, plotsIsolatedPoints: Bool = false,
+         domain: ClosedRange<Date>? = nil, yDomain: ClosedRange<Double>? = nil, plotsIsolatedPoints: Bool = false,
          inspected: ChartInspectionMarker? = nil, inspectedSpan: ChartInspectionSpan? = nil,
          interactive: Bool = false, onPointerTime: ((Date?) -> Void)? = nil,
          summaryValueText: @escaping (Double) -> String = { DisplayFormat.decimal($0, digits: 1) },
          axisTickText: ((Double) -> String)? = nil, lineDash: [CGFloat] = []) {
         self.segments = segments; self.title = title; self.color = color; self.band = band
-        self.domain = domain; self.plotsIsolatedPoints = plotsIsolatedPoints
+        self.domain = domain; self.yDomain = yDomain; self.plotsIsolatedPoints = plotsIsolatedPoints
         self.inspected = inspected; self.inspectedSpan = inspectedSpan
         self.interactive = interactive; self.onPointerTime = onPointerTime
         self.summaryValueText = summaryValueText
@@ -73,7 +77,7 @@ struct TelemetryChart: View, Equatable {
     }
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.segments == rhs.segments && lhs.title == rhs.title && lhs.color == rhs.color &&
-        lhs.band == rhs.band && lhs.domain == rhs.domain &&
+        lhs.band == rhs.band && lhs.domain == rhs.domain && lhs.yDomain == rhs.yDomain &&
         lhs.plotsIsolatedPoints == rhs.plotsIsolatedPoints &&
         lhs.inspected == rhs.inspected && lhs.inspectedSpan == rhs.inspectedSpan &&
         lhs.interactive == rhs.interactive && lhs.lineDash == rhs.lineDash
@@ -92,6 +96,10 @@ struct TelemetryChart: View, Equatable {
     func markStyle(for segment: [ChartSample]) -> ChartMarkStyle {
         Self.markStyle(segmentCount: segment.count, totalSegments: segments.count, plotsIsolatedPoints: plotsIsolatedPoints)
     }
+    /// An area fill is anchored to the axis bottom. With a padded data range that bottom is far
+    /// below the visible samples and Charts spills the fill outside the card, so line-only is the
+    /// right mark there; zero-based level/power charts keep their area.
+    private var showsArea: Bool { yDomain == nil || (yDomain?.lowerBound ?? 0) <= 0 }
     private var chart: some View {
         let samples = segments.flatMap { $0 }
         return Chart {
@@ -113,9 +121,11 @@ struct TelemetryChart: View, Equatable {
                         // never measured. Each sample's area must reach only its own value.
                         // Split at a gap, each segment is its own area series, so the fill
                         // stops where the line stops.
-                        AreaMark(x: .value(AppText.WidgetsChartsTelemetryChart.time, sample.time), y: .value(title, sample.value), series: .value(AppText.WidgetsChartsTelemetryChart.segment, index), stacking: .unstacked)
-                            .foregroundStyle(LinearGradient(colors: [color.opacity(0.22), color.opacity(0.01)], startPoint: .top, endPoint: .bottom))
-                            .interpolationMethod(.linear)
+                        if showsArea {
+                            AreaMark(x: .value(AppText.WidgetsChartsTelemetryChart.time, sample.time), y: .value(title, sample.value), series: .value(AppText.WidgetsChartsTelemetryChart.segment, index), stacking: .unstacked)
+                                .foregroundStyle(LinearGradient(colors: [color.opacity(0.22), color.opacity(0.01)], startPoint: .top, endPoint: .bottom))
+                                .interpolationMethod(.linear)
+                        }
                         LineMark(x: .value(AppText.WidgetsChartsTelemetryChart.time, sample.time), y: .value(title, sample.value), series: .value(AppText.WidgetsChartsTelemetryChart.segment, index))
                             .foregroundStyle(color)
                             .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round, dash: lineDash))
@@ -238,6 +248,27 @@ struct TelemetryChart: View, Equatable {
             .accessibilityLabel(Self.accessibilitySummary(segments: segments, title: title, valueText: summaryValueText))
     }
     var body: some View {
-        if let domain { styled(pointerOverlay(chart.chartXScale(domain: domain))) } else { styled(pointerOverlay(chart)) }
+        Group {
+            if let domain, let yDomain {
+                styled(pointerOverlay(chart.chartXScale(domain: domain).chartYScale(domain: yDomain)))
+            } else if let domain {
+                styled(pointerOverlay(chart.chartXScale(domain: domain)))
+            } else if let yDomain {
+                styled(pointerOverlay(chart.chartYScale(domain: yDomain)))
+            } else {
+                styled(pointerOverlay(chart))
+            }
+        }
+    }
+
+    /// A padded data range for metrics whose zero baseline hides the trend (capacity, cycles,
+    /// temperature). Around a constant run the padding keeps a finite, non-empty axis.
+    static func paddedValueDomain(_ values: [Double], includesZero: Bool) -> ClosedRange<Double>? {
+        let finite = values.filter { $0.isFinite }
+        guard let low = finite.min(), let high = finite.max() else { return nil }
+        let pad = high == low ? max(0.5, abs(high) * 0.02) : (high - low) * 0.10
+        let lower = includesZero ? min(0, low - pad) : low - pad
+        let upper = high + pad
+        return lower < upper ? lower...upper : nil
     }
 }

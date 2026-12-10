@@ -299,6 +299,28 @@ final class ReadOnlyHelper: ChargingBackend {
             exit(0)
         }
 
+        // Populated daily history for the Insights trend and date formatting (relay7 R7-22).
+        if only == ["dailydata"] {
+            for age in stride(from: 14, through: 0, by: -1) {
+                var reading = fixed
+                reading.rawMaximumCapacity = 4400 - (14 - age) * 6
+                reading.cycles = 660 + (14 - age) * 2
+                model.dailyStats.record(reading, now: now.addingTimeInterval(-Double(age) * 86_400))
+            }
+            for theme in ["light", "dark"] {
+                model.state.preferences.theme = theme
+                for (langSuffix, lang) in [("", "english"), ("-pt", "portuguese")] {
+                    CopyText.setPreference(lang)
+                    model.selectedTab = "insights"
+                    await write(ReferenceAppView(model: model), size: CGSize(width: 1000, height: 1500), dark: theme == "dark",
+                                to: out.appendingPathComponent("\(theme)-insights-dailydata\(langSuffix).png"))
+                }
+            }
+            CopyText.setPreference("system")
+            print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
+            exit(0)
+        }
+
         // Display-accessibility evidence (item 17): the system Increase Contrast and the app's
         // Reduce Transparency states. SwiftUI's accessibility environment keys are read-only, so
         // Increase Contrast renders drive the same production stroke-strengthening path through

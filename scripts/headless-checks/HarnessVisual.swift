@@ -360,6 +360,27 @@ func enhancementContrastChecks() {
     expect(!restoring.showsPause && restoring.showsStop && !restoring.showsStoppedDetail, "calibration: Restore cannot pause, as the daemon reports")
 }
 
+/// Relay7 R7-23: chart y-axis policy. A zero-based area chart flattened the capacity trend;
+/// level stays 0–100, power keeps zero, and capacity/cycles/temperature use a padded data range.
+func chartScaleChecks() {
+    let data = TelemetryChart.paddedValueDomain([4300, 4400], includesZero: false)
+    expect(data != nil && data!.lowerBound < 4300 && data!.upperBound > 4400, "chart scale: a padded data range contains every value")
+    let zero = TelemetryChart.paddedValueDomain([4300, 4400], includesZero: true)
+    expect(zero?.lowerBound == 0, "chart scale: a zero-inclusive range keeps the zero baseline")
+    let constant = TelemetryChart.paddedValueDomain([100], includesZero: false)
+    expect(constant != nil && constant!.lowerBound < 100 && constant!.upperBound > 100, "chart scale: a constant run gets a finite non-empty axis")
+    expect(TelemetryChart.paddedValueDomain([], includesZero: false) == nil, "chart scale: no values means no fixed domain")
+    expect(TelemetryChart.paddedValueDomain([.nan, .infinity], includesZero: false) == nil, "chart scale: non-finite values are ignored")
+    let points = [TelemetryPoint(percent: 50, batteryWatts: 0, health: 4300, cycles: 660),
+                  TelemetryPoint(percent: 55, batteryWatts: 0, health: 4400, cycles: 690)]
+    expect(TelemetryGraph.yDomain(kind: "levelGraph", points: points, value: { $0.health }) == 0...100, "chart scale: level is always 0–100")
+    expect(TelemetryGraph.yDomain(kind: "powerGraph", points: points, value: { $0.batteryWatts }) == nil, "chart scale: power keeps the default zero-inclusive axis")
+    let health = TelemetryGraph.yDomain(kind: "healthGraph", points: points, value: { $0.health })
+    expect(health != nil && health!.lowerBound < 4300 && health!.upperBound > 4400, "chart scale: health uses the padded data range")
+    let cycles = TelemetryGraph.yDomain(kind: "cyclesGraph", points: points, value: { $0.cycles.map(Double.init) })
+    expect(cycles != nil && cycles!.lowerBound < 660 && cycles!.upperBound > 690, "chart scale: cycles uses the padded data range")
+}
+
 func chartAccessibilitySummaryChecks() {
     let t0 = Date(timeIntervalSinceReferenceDate: 786_000_000)
     let empty = TelemetryChart.accessibilitySummary(segments: [], title: "Battery Level")

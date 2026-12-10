@@ -41,6 +41,7 @@ import AppKit
         designTokenSourceAudit()
         contentStateSelection()
         chartAccessibilitySummaryChecks()
+        chartScaleChecks()
         contrastProperties()
         enhancementContrastChecks()
         enhancementAccessibilityChecks()

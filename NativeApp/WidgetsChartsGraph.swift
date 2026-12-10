@@ -70,6 +70,16 @@ struct TelemetryGraph: View {
     /// SwiftUI republish. Samples cannot arrive faster than that interval, so the smaller end
     /// movement is invisible while allowing the derived-series memo to hit between unrelated
     /// model republishes. Tests can still inject an exact end time.
+    /// The y-axis policy per metric: level is a percentage (always 0–100), power keeps zero
+    /// because the sign is meaningful, and capacity/cycles/temperature use a padded data range
+    /// so the area fill cannot flatten a real trend onto a zero baseline (relay7 R7-23).
+    static func yDomain(kind: String, points: [TelemetryPoint], value: (TelemetryPoint) -> Double?) -> ClosedRange<Double>? {
+        switch kind {
+        case "levelGraph": return 0...100
+        case "powerGraph": return nil
+        default: return TelemetryChart.paddedValueDomain(points.compactMap(value), includesZero: false)
+        }
+    }
     static func productionEndTime(_ time: Date, updateInterval: TimeInterval) -> Date {
         let bucket = max(1, min(60, updateInterval))
         let seconds = time.timeIntervalSinceReferenceDate
@@ -289,7 +299,7 @@ struct TelemetryGraph: View {
                 } else {
                     let band = kind == "levelGraph" ? model.activeSailingBand : nil
                     TelemetryChart(segments: segments, title: definition.title, color: Self.hue(kind), band: band,
-                                   domain: chartDomain, plotsIsolatedPoints: true,
+                                   domain: chartDomain, yDomain: Self.yDomain(kind: kind, points: points, value: value), plotsIsolatedPoints: true,
                                    inspected: marker, inspectedSpan: span, interactive: selection != nil,
                                    onPointerTime: { time in
                                        guard selection != nil else { return }
