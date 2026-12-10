@@ -59,6 +59,9 @@ import SwiftUI
            "raw copy audit self-test: an enum source constant is not copy")
     expect(!flagsWithKeys(#".init(id: "x", titleKey: "Menu Bar", detailKey: "Configure", page: "p")"#, keys: ["Menu Bar"]),
            "raw copy audit self-test: settings-search catalog keys resolve through CopyText")
+    expect(flags(#"return status + " · failed""#), "raw copy audit self-test: a one-word suffix joined with + is flagged")
+    expect(flags(#"let text = "hours" + value"#), "raw copy audit self-test: a one-word prefix joined with + is flagged")
+    expect(!flags(#"return hours + "h " + minutes + "m""#), "raw copy audit self-test: unit separators joined with + pass")
 }
 
 /// Lines whose literals are machine text, not copy: logging, AppleScript, popover-close reasons
@@ -66,7 +69,7 @@ import SwiftUI
 /// the system metadata processor and localised through bundle string tables, not `CopyText`, so
 /// they are an honest, documented gap rather than something this audit can fix.
 func rawCopyTechnicalLine(file: String, line: String) -> Bool {
-    let markers = ["perfLog.", "Logger(", "logger.", "privacy:", "closePopover(reason:", "do shell script", "DispatchQueue(label:"]
+    let markers = ["perfLog.", "Logger(", "logger.", "privacy:", "closePopover(reason:", "do shell script", "DispatchQueue(label:", "installed + \"", "#\"(?i)", "replacing(\"", "replacing(#\""]
     if markers.contains(where: line.contains) { return true }
     if file == "Intents.swift" && !line.contains("log(") { return true }
     return false
@@ -78,6 +81,9 @@ func rawCopyTechnicalLine(file: String, line: String) -> Bool {
 func rawCopyMachineLiteral(_ value: String) -> Bool {
     if value.contains("Application Support/") { return true }
     if value.hasPrefix("NSStatusItem ") { return true }
+    if ["ChargeGarden · ", "ChargeGarden 3\n", "chargegarden.", "ChargeGarden.value."].contains(value) { return true }
+    // Pure unit suffixes are identical in both languages and are appended by the formatter.
+    if [" mAh", " W", " V", " A", " h", " °C", " °F", "h ", "m"].contains(value) { return true }
     return ["AC Power:", "Energy Model", "CPU Energy", "ChargeGarden Sleep Control"].contains(value)
 }
 
@@ -118,7 +124,13 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
             let rawUnit = unitRegex.firstMatch(in: raw, range: range) != nil
             let presented = copyAuditRemovingInterpolations(raw).range(of: "^[A-Z][A-Za-z]+|[A-Za-z]{3,}", options: .regularExpression) != nil
                 && presentedRegex.firstMatch(in: prefix, range: prefixRange) != nil
-            if prose || rawUnit || presented { offenders.append("\(file):\(index + 1) ‘\(raw.prefix(48))’") }
+            // A suffix/prefix joined with `+` is copy even when it is one word: the power-flow
+            // chip shipped " · failed" this way. Separators (" · ", "h ") carry no 3+ letter word.
+            let after = ns.substring(from: match.range.upperBound)
+            let joined = prefix.range(of: #"\+\s*$"#, options: .regularExpression) != nil
+                || after.range(of: #"^\s*\+"#, options: .regularExpression) != nil
+            let concatenated = joined && value.range(of: #"[A-Za-z]{3,}"#, options: .regularExpression) != nil
+            if prose || rawUnit || presented || concatenated { offenders.append("\(file):\(index + 1) ‘\(raw.prefix(48))’") }
         }
     }
     return offenders
