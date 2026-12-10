@@ -32,10 +32,11 @@ enum ChargePresetBadge {
 /// Why a quick preset cannot be applied, in the same order the model checks its gates. Pure so
 /// the harness can prove the priority without a live helper; the view maps a blocker to copy.
 enum ChargePresetAvailability {
-    enum Blocker: Equatable { case none, unsupported, needsHelper, calibration, busy, gated }
-    static func blocker(chargingSupported: Bool, ready: Bool, gardenReady: Bool, busy: Bool, calibrating: Bool, systemOverride: Bool, presetFitsRange: Bool) -> Blocker {
+    enum Blocker: Equatable { case none, unsupported, needsHelper, calibrationStopped, calibration, busy, gated }
+    static func blocker(chargingSupported: Bool, ready: Bool, gardenReady: Bool, busy: Bool, calibrating: Bool, systemOverride: Bool, calibrationStopped: Bool = false, presetFitsRange: Bool) -> Blocker {
         if !chargingSupported { return .unsupported }
         if !ready || !gardenReady { return .needsHelper }
+        if calibrationStopped { return .calibrationStopped }
         if calibrating || systemOverride { return .calibration }
         if busy { return .busy }
         if !presetFitsRange { return .gated }
@@ -45,6 +46,7 @@ enum ChargePresetAvailability {
         switch blocker {
         case .unsupported: return AppText.EnhancementsPresets.unavailableUnsupported
         case .needsHelper: return AppText.EnhancementsPresets.unavailableNeedsHelper
+        case .calibrationStopped: return AppText.EnhancementsPresets.unavailableCalibrationStopped
         case .calibration: return AppText.EnhancementsPresets.unavailableDuringCalibration
         case .busy: return AppText.EnhancementsPresets.unavailableWhileBusy
         case .gated: return AppText.EnhancementsPresets.enableBelow80First
@@ -115,6 +117,7 @@ struct ChargePresetBar: View {    @ObservedObject var model: BatteryModel
             busy: model.busy,
             calibrating: model.calibrationActive,
             systemOverride: model.careValues["systemOverride"] as? Bool == true,
+            calibrationStopped: model.calibrationStopped,
             presetFitsRange: !gated
         )
         return ChargePresetAvailability.message(blocker, target: preset.target)

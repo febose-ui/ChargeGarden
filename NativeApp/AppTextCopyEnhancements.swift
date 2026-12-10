@@ -40,6 +40,7 @@ extension AppText {
         static var unavailableNeedsHelper: String { CopyText.tr("Charge controls need the charging helper.") }
         static var unavailableWhileBusy: String { CopyText.tr("Wait for the current action to finish.") }
         static var unavailableDuringCalibration: String { CopyText.tr("Charge controls are paused during calibration.") }
+        static var unavailableCalibrationStopped: String { CopyText.tr("End the stopped calibration to change charge controls.") }
         static var unavailableUnsupported: String { CopyText.tr("This Mac doesn't support charge limits.") }
     }
 }

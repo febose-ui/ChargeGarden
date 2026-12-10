@@ -15,6 +15,21 @@ enum CalibrationPhaseProgress {
     }
 }
 
+/// What controls the calibration card offers for a phase. The helper's own `canPause`/`canCancel`
+/// flags are authoritative when present; the phase fallback keeps older helpers usable. The error
+/// phase used to show an enabled Pause button even though the daemon reports `canPause: false`,
+/// and it gave no reason beyond "Needs attention" (relay7 R7-7).
+struct CalibrationControlState: Equatable {
+    var showsPause: Bool
+    var showsStop: Bool
+    var showsStoppedDetail: Bool
+    static func resolve(active: Bool, failed: Bool, canPause: Bool?, canStop: Bool?) -> Self {
+        .init(showsPause: canPause ?? (active && !failed),
+              showsStop: canStop ?? active,
+              showsStoppedDetail: failed)
+    }
+}
+
 
 struct CalibrationWidget: View {
     @ObservedObject var model: BatteryModel
@@ -22,8 +37,12 @@ struct CalibrationWidget: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.cardHue) private var cardHue
     var body: some View {
-        let phase = model.calibration["phase"] as? String ?? "Idle"
+        let phase = model.calibrationPhase
         let activeStep = CalibrationPhaseProgress.activeStep(for: phase)
+        let controls = CalibrationControlState.resolve(active: model.calibrationActive,
+                                                       failed: model.calibrationStopped,
+                                                       canPause: model.calibration["canPause"] as? Bool,
+                                                       canStop: model.calibration["canCancel"] as? Bool)
         let card = Contrast.cardBackground(hue: cardHue, dark: colorScheme == .dark)
         // The step capsules are the value's visual encoding, so they read against the card at
         // 3:1. Raw accent hues fall below 2:1 on light cards; the shared readable path deepens
@@ -51,9 +70,19 @@ struct CalibrationWidget: View {
                 .accessibilityValue(AppText.WidgetCalibration.progressValue(step: activeStep + 1, count: steps.count, stage: steps[activeStep]))
             }
             if model.calibrationActive {
+                if controls.showsStoppedDetail {
+                    Text(AppText.WidgetCalibration.stoppedDetail)
+                        .dsFont(style: .caption)
+                        .readableForeground(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 HStack {
-                    Button(model.calibration["paused"] as? Bool == true ? AppText.WidgetCalibration.resume : AppText.WidgetCalibration.pause) { Task { await model.backendSetting(["calibration", model.calibration["paused"] as? Bool == true ? "resume" : "pause"]) } }
-                    Button(AppText.Common.stop) { Task { await model.backendSetting(["calibration", "cancel"]) } }
+                    if controls.showsPause {
+                        Button(model.calibration["paused"] as? Bool == true ? AppText.WidgetCalibration.resume : AppText.WidgetCalibration.pause) { Task { await model.backendSetting(["calibration", model.calibration["paused"] as? Bool == true ? "resume" : "pause"]) } }
+                    }
+                    if controls.showsStop {
+                        Button(AppText.Common.stop) { Task { await model.backendSetting(["calibration", "cancel"]) } }
+                    }
                 }.disabled(model.busy || model.careValues["systemOverride"] as? Bool == true)
             } else {
                 Button(AppText.WidgetCalibration.startCalibration) { confirming = true }

@@ -228,15 +228,16 @@ func enhancementContrastChecks() {
 /// progress is one VoiceOver step instead of four loose labels.
 @MainActor func enhancementAccessibilityChecks() {
     func blocker(charging: Bool = true, ready: Bool = true, garden: Bool = true, busy: Bool = false,
-                 calibrating: Bool = false, override: Bool = false, fits: Bool = true) -> ChargePresetAvailability.Blocker {
+                 calibrating: Bool = false, override: Bool = false, stopped: Bool = false, fits: Bool = true) -> ChargePresetAvailability.Blocker {
         ChargePresetAvailability.blocker(chargingSupported: charging, ready: ready, gardenReady: garden,
                                          busy: busy, calibrating: calibrating, systemOverride: override,
-                                         presetFitsRange: fits)
+                                         calibrationStopped: stopped, presetFitsRange: fits)
     }
     expect(blocker(charging: false, ready: false) == .unsupported, "presets: unsupported hardware is the root reason")
     expect(blocker(ready: false, busy: true, fits: false) == .needsHelper, "presets: a missing helper is named before busy or range")
     expect(blocker(garden: false) == .needsHelper, "presets: a missing helper garden is the helper reason")
     expect(blocker(busy: true, calibrating: true) == .calibration, "presets: calibration is named before busy")
+    expect(blocker(busy: true, calibrating: true, stopped: true, fits: false) == .calibrationStopped, "presets: a stopped calibration has its own reason before an active one")
     expect(blocker(override: true) == .calibration, "presets: a macOS override is the calibration reason")
     expect(blocker(busy: true, fits: false) == .busy, "presets: a running action is named before the range")
     expect(blocker(fits: false) == .gated, "presets: only the below-80 gate maps to the permission message")
@@ -245,10 +246,13 @@ func enhancementContrastChecks() {
     CopyText.setPreference("english")
     expect(ChargePresetAvailability.message(.none, target: 50) == "Set the charge limit to 50%", "presets: enabled tooltip keeps its English wording")
     expect(ChargePresetAvailability.message(.needsHelper, target: 50) == "Charge controls need the charging helper.", "presets: helper reason in English")
+    expect(ChargePresetAvailability.message(.calibrationStopped, target: 50) == "End the stopped calibration to change charge controls.", "presets: stopped-calibration reason in English")
     expect(AppText.WidgetCalibration.progressValue(step: 2, count: 4, stage: "10%") == "Step 2 of 4: 10%", "calibration: progress value in English")
     CopyText.setPreference("portuguese")
     expect(ChargePresetAvailability.message(.none, target: 50) == "Defina o limite de carga para 50%", "presets: enabled tooltip in Portuguese")
     expect(ChargePresetAvailability.message(.needsHelper, target: 50) == "Os controlos de carga precisam do auxiliar de carregamento.", "presets: helper reason in Portuguese")
+    expect(ChargePresetAvailability.message(.calibrationStopped, target: 50) == "Termine a calibração parada para alterar os controlos de carga.", "presets: stopped-calibration reason in Portuguese")
+    expect(AppText.WidgetCalibration.stoppedDetail == "A calibração parou antes de terminar. Verifique o adaptador de corrente, pare-a e tente novamente.", "calibration: stopped detail is translated")
     expect(ChargePresetAvailability.message(.gated, target: 50) == "Ative primeiro os limites de carga abaixo de 80% no Controlo de carga.", "presets: below-80 reason in Portuguese")
     expect(AppText.WidgetCalibration.progressValue(step: 2, count: 4, stage: "10%") == "Passo 2 de 4: 10%", "calibration: progress value in Portuguese")
     CopyText.setPreference("system")
@@ -277,6 +281,15 @@ func enhancementContrastChecks() {
            "dashboard stats: normal text sizes keep the five-tile row")
     expect(DashboardStats.columnCount(for: .accessibility1) == 2 && DashboardStats.columnCount(for: .accessibility5) == 2,
            "dashboard stats: accessibility sizes use two roomy columns")
+    // Calibration error state: the daemon's canPause/canCancel flags win, and an error hides Pause.
+    let failed = CalibrationControlState.resolve(active: true, failed: true, canPause: false, canStop: true)
+    expect(!failed.showsPause && failed.showsStop && failed.showsStoppedDetail, "calibration: the error phase has no Pause, keeps Stop and explains itself")
+    let failedLegacy = CalibrationControlState.resolve(active: true, failed: true, canPause: nil, canStop: nil)
+    expect(!failedLegacy.showsPause && failedLegacy.showsStop && failedLegacy.showsStoppedDetail, "calibration: older helpers still hide Pause on error")
+    let running = CalibrationControlState.resolve(active: true, failed: false, canPause: true, canStop: true)
+    expect(running.showsPause && running.showsStop && !running.showsStoppedDetail, "calibration: a running phase keeps Pause and Stop")
+    let restoring = CalibrationControlState.resolve(active: true, failed: false, canPause: false, canStop: true)
+    expect(!restoring.showsPause && restoring.showsStop && !restoring.showsStoppedDetail, "calibration: Restore cannot pause, as the daemon reports")
 }
 
 func chartAccessibilitySummaryChecks() {

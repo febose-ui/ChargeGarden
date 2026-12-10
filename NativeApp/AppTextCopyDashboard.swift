@@ -75,6 +75,7 @@ extension AppText {
         static func progressValue(step: Int, count: Int, stage: String) -> String {
             CopyText.format("Step {step} of {count}: {stage}", values: ["step": "\(step)", "count": "\(count)", "stage": stage])
         }
+        static var stoppedDetail: String { CopyText.tr("Calibration stopped before it finished. Check the power adapter, then stop it and try again.") }
     }
 }
 

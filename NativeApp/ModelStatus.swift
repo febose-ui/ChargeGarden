@@ -67,6 +67,11 @@ extension BatteryModel {
 
 extension BatteryModel {
     var calibrationActive: Bool { let phase = calibration["phase"] as? String ?? "Idle"; return phase != "Idle" }
+    /// The helper's phase identifier, read once so views do not compare raw protocol strings.
+    var calibrationPhase: String { calibration["phase"] as? String ?? "Idle" }
+    /// The daemon sets the Error phase when a calibration could not finish; the card explains it
+    /// and offers only the controls the helper allows (relay7 R7-7).
+    var calibrationStopped: Bool { calibrationPhase == "Error" }
 
     var calibrationPhaseTitle: String {
         AppText.ActionCopy.calibrationPhase(calibration["phase"] as? String ?? "Idle")

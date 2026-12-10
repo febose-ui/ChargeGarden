@@ -167,6 +167,14 @@ final class ReadOnlyHelper: ChargingBackend {
                         CalibrationWidget(model: model).dynamicTypeSize(.accessibility1).padding(DS.Space.l).frame(width: 420)
                     }, size: CGSize(width: 452, height: 340), dark: dark,
                     to: out.appendingPathComponent("\(theme)-calibration-active-a11y\(langSuffix).png"))
+                    // Error phase: the helper says Pause is unavailable; the card must explain the
+                    // stop and offer only the controls the daemon allows.
+                    model.calibration = ["phase": "Error", "paused": false, "canPause": false, "canCancel": true]
+                    await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                        CalibrationWidget(model: model).padding(DS.Space.l).frame(width: 420)
+                    }, size: CGSize(width: 452, height: 300), dark: dark,
+                    to: out.appendingPathComponent("\(theme)-calibration-error\(langSuffix).png"))
+                    model.calibration = ["phase": "DischargeToThreshold", "paused": false]
                     // 3. Schedule editor sheet content with a weekly catch-up task.
                     var task = ScheduledTask()
                     task.repeatRule = .weekly; task.weekdays = [2, 4, 6]; task.catchUp = true

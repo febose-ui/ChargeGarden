@@ -181,6 +181,9 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
         measure("StatusIcon cached image", iterations: 50_000) {
             _ = StatusIcon.image(base: "leaf.fill", badge: nil, description: "Charging")
         }
+        measure("MenuMetric.catalog lookup", iterations: 20_000) {
+            _ = MenuMetric.catalog.first { $0.id == "health" }
+        }
 
         history.points = alternating
         measure("points(in:), 8640 alternating (window)", iterations: 20) {
