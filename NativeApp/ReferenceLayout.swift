@@ -863,6 +863,7 @@ struct SupportSettings: View {
             SettingsGroup {
                 SettingsValueRow(title: "Go to a page", value: "⌘1 – ⌘7", first: true)
                 SettingsValueRow(title: "Open Settings", value: "⌘,")
+                SettingsValueRow(title: "Open Help", value: "⌘?")
                 SettingsValueRow(title: "Refresh battery reading", value: "⌘R")
                 SettingsValueRow(title: "Quit ChargeGarden", value: "⌘Q")
             }

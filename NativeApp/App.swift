@@ -170,6 +170,10 @@ import UserNotifications
                     Button("Settings…") { open("general") }
                         .keyboardShortcut(",", modifiers: .command)
                 }
+                CommandGroup(replacing: .help) {
+                    Button("ChargeGarden Help") { open("help") }
+                        .keyboardShortcut("?", modifiers: .command)
+                }
                 CommandMenu("Go") {
                     ForEach(Array(NavSection.all.enumerated()), id: \.element.id) { index, section in
                         Button(section.title) { open(section.tabs[0].id) }
