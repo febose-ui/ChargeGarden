@@ -1014,6 +1014,7 @@ enum PortugueseCopy {
         "Settings file is not a dictionary.": "O ficheiro de definições não é um dicionário.",
         "Settings restored. Hardware controls are unchanged until applied.": "Definições restauradas. Os controlos de hardware permanecem inalterados até serem aplicados.",
         "Settings were not restored: {error}": "As definições não foram restauradas: {error}",
+        "That file isn't a ChargeGarden settings backup.": "Esse ficheiro não é um backup das definições do ChargeGarden.",
         "Settings were not saved: {error}": "As definições não foram guardadas: {error}",
         "Setup did not complete: {error}": "A configuração não terminou: {error}",
         "Setup ran, but the expected helper did not connect. Check the diagnostic report.": "A configuração foi executada, mas o auxiliar esperado não se ligou. Consulte o relatório de diagnóstico.",

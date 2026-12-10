@@ -108,6 +108,8 @@ extension BatteryModel {
         do {
             try replaceSettings(StateStore(url: url).load(), backupExtension: "before-restore")
             message = AppText.ActionCopy.settingsRestored
+        } catch is DecodingError {
+            message = AppText.ActionCopy.settingsFileInvalid
         } catch { message = AppText.ActionCopy.settingsNotRestored(error.localizedDescription) }
     }
 }

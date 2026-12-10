@@ -117,6 +117,7 @@ extension AppText {
         static func settingsNotRestored(_ error: String) -> String {
             CopyText.format("Settings were not restored: {error}", values: ["error": error])
         }
+        static var settingsFileInvalid: String { CopyText.tr("That file isn't a ChargeGarden settings backup.") }
         static var screenLockUnavailableVersion: String { CopyText.tr("Screen lock is unavailable on this macOS version.") }
         static var screenLockFrameworkUnavailable: String { CopyText.tr("Screen lock framework is unavailable.") }
 

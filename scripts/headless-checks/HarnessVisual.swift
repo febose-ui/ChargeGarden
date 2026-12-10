@@ -296,6 +296,7 @@ func enhancementContrastChecks() {
            "settings: the power-mode widget description uses the translated option names")
     expect(AppText.ReferenceLayout.chargeControlModeText("legacy") == "controlo direto" && AppText.ReferenceLayout.chargeControlModeText("firmware") == "controlo por firmware" && AppText.ReferenceLayout.chargeControlModeText("unknown") == "não comunicado",
            "diagnostics: Portuguese hardware backend values are localised, never raw protocol identifiers")
+    expect(AppText.ActionCopy.settingsFileInvalid == "Esse ficheiro não é um backup das definições do ChargeGarden.", "settings restore: an invalid file is explained in Portuguese")
     expect(AppText.WidgetCalibration.progressValue(step: 2, count: 4, stage: "10%") == "Passo 2 de 4: 10%", "calibration: progress value in Portuguese")
     expect(AppText.FeatureDirectory.openFeature("Painel") == "Abrir Painel" && AppText.ReferenceLayout.useStyle("Minimalista") == "Utilizar Minimalista", "accessibility: repeated Open/Use buttons name their target in Portuguese")
     expect(AppText.SettingsViews.editTask("Carga da manhã") == "Editar Carga da manhã", "accessibility: the schedule Edit names the task in Portuguese")
