@@ -96,6 +96,7 @@ struct SettingsSearchField: View {
         VStack(alignment: .leading, spacing: DS.Space.xs) {
             TextField(AppText.ReferenceLayout.searchSettings, text: $query)
                 .textFieldStyle(.roundedBorder)
+                .dsFont(size: DS.Font.pageSubtitleSize)
                 .accessibilityLabel(AppText.ReferenceLayout.searchSettings)
                 .onSubmit { open(results.first) }
             if !query.isEmpty {

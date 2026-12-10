@@ -26,6 +26,8 @@ struct SpecRows: View {
 }
 
 /// Title, one line of context and an optional trailing control at the top of every page.
+/// At narrow widths or large text the control moves below the title instead of compressing the
+/// title into a letter-wide column (relay7 R7-39).
 struct PageHeader<Accessory: View>: View {
     var title: String
     var subtitle: String?
@@ -33,14 +35,26 @@ struct PageHeader<Accessory: View>: View {
     var color: Color? = nil
     @ViewBuilder var accessory: () -> Accessory
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: DS.Space.m) {
+                label
+                Spacer(minLength: DS.Space.m)
+                accessory()
+            }
+            VStack(alignment: .leading, spacing: DS.Space.s) {
+                label
+                accessory()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+    private var label: some View {
         HStack(alignment: .center, spacing: DS.Space.m) {
             if let symbol { SymbolTile(symbol: symbol, size: 40, color: color) }
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(DS.Font.pageTitle).accessibilityAddTraits(.isHeader)
-                if let subtitle { Text(subtitle).font(DS.Font.pageSubtitle).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                Text(title).dsFont(size: DS.Font.pageTitleSize, weight: .bold).accessibilityAddTraits(.isHeader)
+                if let subtitle { Text(subtitle).dsFont(size: DS.Font.pageSubtitleSize).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             }
-            Spacer(minLength: DS.Space.m)
-            accessory()
         }
     }
 }

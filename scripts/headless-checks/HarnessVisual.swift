@@ -355,6 +355,14 @@ func enhancementContrastChecks() {
     expect(styles.contains("configuration.label\n                .dsFont(size: DS.Font.pageSubtitleSize)"), "accessibility: every settings switch label scales with large text")
     let layout = (try? String(contentsOf: directory.appendingPathComponent("ReferenceLayout.swift"), encoding: .utf8)) ?? ""
     expect(layout.contains("settingsPage(tab).dsFont(size: DS.Font.pageSubtitleSize)"), "accessibility: settings pages scale their native control labels")
+    let reference = (try? String(contentsOf: directory.appendingPathComponent("ReferenceLayout.swift"), encoding: .utf8)) ?? ""
+    expect(reference.contains("dynamicTypeSize.isAccessibilitySize ? 280 : 220") && reference.contains(".dsFont(size: DS.Font.sidebarRowSize"),
+           "accessibility: sidebar labels scale and the sidebar widens at accessibility sizes")
+    let primitivesHeader = (try? String(contentsOf: directory.appendingPathComponent("LayoutPrimitives.swift"), encoding: .utf8)) ?? ""
+    expect(primitivesHeader.contains("ViewThatFits(in: .horizontal)") && primitivesHeader.contains(".dsFont(size: DS.Font.pageTitleSize"),
+           "accessibility: a page header reflows below the title and scales the title")
+    let search = (try? String(contentsOf: directory.appendingPathComponent("SettingsSearch.swift"), encoding: .utf8)) ?? ""
+    expect(search.contains(".dsFont(size: DS.Font.pageSubtitleSize)"), "accessibility: the settings search field scales")
     let rendererURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("scripts/offscreen-render/Render.swift")
     let renderer = (try? String(contentsOf: rendererURL, encoding: .utf8)) ?? ""
     let modes = (try? NSRegularExpression(pattern: #"if only == \["([a-z0-9]+)"\]"#))?.matches(in: renderer, range: NSRange(renderer.startIndex..., in: renderer)).compactMap {

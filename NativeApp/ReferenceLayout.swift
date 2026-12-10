@@ -55,6 +55,7 @@ struct NavSection: Identifiable {
 struct ReferenceAppView: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Namespace private var sidebarSelection
     @State private var confirmingHelperUpdate = false
     var menu = false
@@ -64,7 +65,7 @@ struct ReferenceAppView: View {
                 PopoverView(model: model)
             } else {
                 HStack(spacing: DS.Space.none) {
-                    sidebar.frame(width: 220)
+                    sidebar.frame(width: dynamicTypeSize.isAccessibilitySize ? 280 : 220)
                     Divider()
                     VStack(spacing: DS.Space.none) {
                         ScrollViewReader { proxy in
@@ -115,7 +116,7 @@ struct ReferenceAppView: View {
             Divider().opacity(0.6)
             Button { NSApplication.shared.terminate(nil) } label: {
                 Label(AppText.Common.quitChargeGarden, systemImage: "power")
-                    .font(DS.Font.rowDetail)
+                    .dsFont(size: DS.Font.rowDetailSize)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, DS.Layout.sidebarContentHorizontal).padding(.vertical, DS.Space.s)
                     .contentShape(Rectangle())
@@ -132,7 +133,7 @@ struct ReferenceAppView: View {
             HStack(spacing: 10) {
                 SymbolTile(symbol: section.symbol, size: 24, color: section.color)
                 Text(section.title)
-                    .font(.system(size: DS.Font.sidebarRowSize, weight: selected ? .semibold : .regular))
+                    .dsFont(size: DS.Font.sidebarRowSize, weight: selected ? .semibold : .regular)
                     .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.85))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -255,7 +256,7 @@ struct SidebarBrand: View {
                             in: RoundedRectangle(cornerRadius: DS.Radius.inset, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(AppText.ReferenceLayout.chargegarden).font(DS.Font.cardTitle)
+                Text(AppText.ReferenceLayout.chargegarden).dsFont(size: DS.Font.cardTitleSize, weight: .semibold)
                 Text(BatteryReadoutCopy.percentageText(percent: model.battery.percent, available: model.battery.available) + " · " + model.statusTitle)
                     .dsFont(style: .caption).foregroundStyle(.secondary).lineLimit(1)
                     .contentTransition(.numericTextUnlessReduced(reduce))
