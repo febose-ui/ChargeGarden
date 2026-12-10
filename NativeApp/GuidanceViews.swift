@@ -178,6 +178,9 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack { ForEach(0...last, id: \.self) { i in Capsule().fill(i <= step ? model.accentColor : Color.primary.opacity(0.12)).frame(height: 4) } }
                 .animation(reduceMotion ? nil : Motion.gentle, value: step)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(AppText.Guidance.setupProgress)
+                .accessibilityValue(AppText.Guidance.setupStep(step: step + 1, count: last + 1))
             ScrollView {
                 Group {
                     switch step {
@@ -280,7 +283,9 @@ struct OnboardingView: View {
                     }.padding(DS.Space.m).contentShape(Rectangle())
                     .background(selection.wrappedValue == item.0 ? model.accentColor.opacity(0.12) : Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: DS.Radius.picker))
                     .animation(reduceMotion ? nil : Motion.gentle, value: selection.wrappedValue)
-                }.buttonStyle(SpringButtonStyle())
+                }
+                .buttonStyle(SpringButtonStyle())
+                .accessibilityAddTraits(selection.wrappedValue == item.0 ? .isSelected : [])
             }
         }
     }

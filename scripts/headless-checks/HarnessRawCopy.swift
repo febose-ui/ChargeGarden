@@ -223,6 +223,7 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
             expect(AppText.ReferenceLayout.chargeControlModeText("legacy") == "direct control" && AppText.ReferenceLayout.chargeControlModeText("firmware") == "firmware control" && AppText.ReferenceLayout.chargeControlModeText("unknown") == "not reported",
                    "diagnostics: English hardware backend values read as words, not protocol identifiers")
             expect(AppText.ActionCopy.settingsFileInvalid == "That file isn't a ChargeGarden settings backup.", "settings restore: the invalid-file message is unchanged in English")
+            expect(AppText.Guidance.setupProgress == "Setup progress" && AppText.Guidance.setupStep(step: 3, count: 6) == "Step 3 of 6", "onboarding: progress is announced in English")
             expect(AppText.Popover.addsWidget == "Adds this widget to the popover.", "popover: the add-widget hint is unchanged in English")
             expect(FeatureCatalog.matching("calibration").contains { $0.title == "Calibration Mode" },
                    "feature finder: English search still matches an English title")

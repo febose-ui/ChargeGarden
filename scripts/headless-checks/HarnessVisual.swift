@@ -296,6 +296,7 @@ func enhancementContrastChecks() {
            "settings: the power-mode widget description uses the translated option names")
     expect(AppText.ReferenceLayout.chargeControlModeText("legacy") == "controlo direto" && AppText.ReferenceLayout.chargeControlModeText("firmware") == "controlo por firmware" && AppText.ReferenceLayout.chargeControlModeText("unknown") == "não comunicado",
            "diagnostics: Portuguese hardware backend values are localised, never raw protocol identifiers")
+    expect(AppText.Guidance.setupProgress == "Progresso da configuração" && AppText.Guidance.setupStep(step: 3, count: 6) == "Passo 3 de 6", "onboarding: progress is announced in Portuguese")
     expect(AppText.ActionCopy.settingsFileInvalid == "Esse ficheiro não é um backup das definições do ChargeGarden.", "settings restore: an invalid file is explained in Portuguese")
     expect(AppText.Popover.addsWidget == "Adiciona este widget ao popover.", "popover: the add-widget hint is Portuguese")
     expect(MenuBarLayout.moving("b", in: ["a", "b", "c"], offset: -1) == ["b", "a", "c"], "menu bar: an item moves up one place")
@@ -385,6 +386,9 @@ func enhancementContrastChecks() {
     let onboarding = (try? String(contentsOf: directory.appendingPathComponent("GuidanceViews.swift"), encoding: .utf8)) ?? ""
     expect(onboarding.contains("ScrollView {") && onboarding.contains("dynamicTypeSize.isAccessibilitySize ? 640 : 470") && onboarding.contains(".fixedSize(horizontal: false, vertical: true)") && onboarding.contains("footerButton"),
            "accessibility: onboarding scrolls, grows at large text, wraps its bullets and scales its footer")
+    let onboardingSource = (try? String(contentsOf: directory.appendingPathComponent("GuidanceViews.swift"), encoding: .utf8)) ?? ""
+    expect(onboardingSource.contains(".accessibilityAddTraits(selection.wrappedValue == item.0 ? .isSelected : [])") && onboardingSource.contains(".accessibilityValue(AppText.Guidance.setupStep(step: step + 1, count: last + 1))"),
+           "onboarding: the chosen option and the current step are exposed to VoiceOver")
     let rendererURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("scripts/offscreen-render/Render.swift")
     let renderer = (try? String(contentsOf: rendererURL, encoding: .utf8)) ?? ""
     let modes = (try? NSRegularExpression(pattern: #"if only == \["([a-z0-9]+)"\]"#))?.matches(in: renderer, range: NSRange(renderer.startIndex..., in: renderer)).compactMap {

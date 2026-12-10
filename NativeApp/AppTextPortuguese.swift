@@ -701,6 +701,8 @@ enum PortugueseCopy {
         "Voltage": "Voltagem",
         "Waiting for a second measured capacity day.": "Aguarda-se um segundo dia de capacidade medida.",
         "Welcome to ChargeGarden": "Bem-vindo ao ChargeGarden",
+        "Setup progress": "Progresso da configuração",
+        "Step {step} of {count}": "Passo {step} de {count}",
         "When ChargeGarden opened, the battery was at {percent}, above your {limit} limit. This can happen while the Mac is shut down, before the helper was set up or during macOS calibration, and isn't necessarily a problem. ChargeGarden can't pause charging while your Mac is powered off. {follow}": "Quando o ChargeGarden abriu, a bateria estava em {percent}, acima do seu limite de {limit}. Isto pode acontecer enquanto o Mac está desligado, antes de o auxiliar estar configurado ou durante a calibração do macOS, e não é necessariamente um problema. O ChargeGarden não pode pausar o carregamento enquanto o Mac está desligado. {follow}",
         "When macOS finishes charging to full": "Quando o macOS terminar de carregar totalmente",
         "When the battery is above your limit, automatically runs on battery until the limit is reached.": "Quando a bateria está acima do seu limite, funciona automaticamente com bateria até que o limite seja atingido.",

@@ -49,6 +49,10 @@ extension AppText {
         static var macOSIsnTLimitingChargingRightNow: String { CopyText.tr("macOS isn't limiting charging right now.") }
         static var macOSRecordsOptimizedBatteryChargingOnlyWhile: String { CopyText.tr("macOS records Optimized Battery Charging only while it is holding the battery, so make sure it's off in System Settings → Battery.") }
         static var welcomeToChargegarden: String { CopyText.tr("Welcome to ChargeGarden") }
+        static var setupProgress: String { CopyText.tr("Setup progress") }
+        static func setupStep(step: Int, count: Int) -> String {
+            CopyText.format("Step {step} of {count}", values: ["step": "\(step)", "count": "\(count)"])
+        }
         static var chargegardenKeepsYourBatteryAtAHealthy: String { CopyText.tr("ChargeGarden keeps your battery at a healthy charge level instead of always at 100%. This short setup installs the helper, checks macOS's own charging settings and picks settings that suit how you use your Mac.") }
         static var holdACustomChargeLimitWithSailing: String { CopyText.tr("Hold a custom charge limit with Sailing & Heat Protection") }
         static var automateLimitsCalibrationAndLowPowerMode: String { CopyText.tr("Automate limits, calibration, and Low Power Mode via Schedules & Shortcuts") }
