@@ -287,6 +287,8 @@ func enhancementContrastChecks() {
     expect(ChargeActionAvailability.message(.firmware, for: .stop) == "Este auxiliar não pode pausar o carregamento diretamente.", "actions: pause firmware reason in Portuguese")
     expect(AppText.ActionCopy.lowPowerUnavailable == "O modo de baixo consumo não está disponível neste Mac.", "actions: low-power menu reason in Portuguese")
     expect(ChargePresetAvailability.message(.gated, target: 50) == "Ative primeiro os limites de carga abaixo de 80% no Controlo de carga.", "presets: below-80 reason in Portuguese")
+    expect(AppText.ReferenceLayout.fullAlwaysShowsPowerModeControlsCompact == "Completo mostra sempre os controlos do modo de energia; Compacto oculta o widget até que o modo de baixo ou alto consumo de energia esteja ativo.",
+           "settings: the power-mode widget description uses the translated option names")
     expect(AppText.ReferenceLayout.chargeControlModeText("legacy") == "controlo direto" && AppText.ReferenceLayout.chargeControlModeText("firmware") == "controlo por firmware" && AppText.ReferenceLayout.chargeControlModeText("unknown") == "não comunicado",
            "diagnostics: Portuguese hardware backend values are localised, never raw protocol identifiers")
     expect(AppText.WidgetCalibration.progressValue(step: 2, count: 4, stage: "10%") == "Passo 2 de 4: 10%", "calibration: progress value in Portuguese")

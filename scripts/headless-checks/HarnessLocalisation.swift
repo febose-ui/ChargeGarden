@@ -109,7 +109,7 @@ import Foundation
     // Feature names the user sees translated on buttons and tabs must not leak back into
     // Portuguese sentences in English — "use o Top Up" when the button says "Carga completa"
     // strands the reader. MagSafe is excluded by design: it is an Apple trademark.
-    let featureTerms = ["Top Up", "Sailing", "Heat Protection", "Low Power Mode", "Charge Control"]
+    let featureTerms = ["Top Up", "Sailing", "Heat Protection", "Low Power Mode", "Charge Control", "Full", "Compact"]
     var embeddedEnglish: [String] = []
     for (key, value) in PortugueseCopy.table {
         for term in featureTerms where value.range(of: "\\b" + NSRegularExpression.escapedPattern(for: term) + "\\b", options: .regularExpression) != nil {

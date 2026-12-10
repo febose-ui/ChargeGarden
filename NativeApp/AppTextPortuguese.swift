@@ -240,7 +240,7 @@ enum PortugueseCopy {
         "From": "De",
         "From {hours} of recorded readings. Time at high charge — not cycle count — is what ages a battery; the sailing band and a lower limit keep this number down.": "A partir de {hours} de leituras registadas. O tempo com carga elevada — e não a contagem de ciclos — é o que envelhece uma bateria; o intervalo de oscilação e um limite mais baixo mantêm este número reduzido.",
         "Full": "Completo",
-        "Full always shows power-mode controls; Compact hides the widget until Low or High Power Mode is active.": "Full mostra sempre os controlos do modo de energia; Compact oculta o widget até que o modo de baixo ou alto consumo de energia esteja ativo.",
+        "Full always shows power-mode controls; Compact hides the widget until Low or High Power Mode is active.": "Completo mostra sempre os controlos do modo de energia; Compacto oculta o widget até que o modo de baixo ou alto consumo de energia esteja ativo.",
         "Full charge {date}": "Carga completa {date}",
         "Full-charge and discharge sequence with pause, resume and cancel controls.": "Sequência de carga e descarga completa com controlos de pausa, retoma e cancelamento.",
         "Gap between items: {points} pt (needs at least two items)": "Diferença entre itens: {points} pt (necessita de pelo menos dois itens)",
