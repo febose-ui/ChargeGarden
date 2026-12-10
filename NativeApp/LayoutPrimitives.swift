@@ -97,9 +97,10 @@ struct StatTile: View {
         .accessibilityLabel(label)
         .accessibilityValue(Self.spokenValue(value: value, detail: detail))
     }
-    /// "2.0 h" reads as "2.0 hours"; a dash reads as "not available"; the detail follows.
+    /// "2.0 h" reads as "2.0 hours" / "2,0 horas"; a dash reads as "not available"; the detail follows.
     static func spokenValue(value: String, detail: String?) -> String {
-        let spoken = value == "—" || value.isEmpty ? AppText.LayoutPrimitives.notAvailable : value.replacingOccurrences(of: " h", with: " hours")
+        let spoken = value == "—" || value.isEmpty ? AppText.LayoutPrimitives.notAvailable
+            : value.replacingOccurrences(of: " h", with: " " + AppText.LayoutPrimitives.hoursUnit)
         return [spoken, detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

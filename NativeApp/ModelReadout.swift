@@ -4,7 +4,10 @@ import ServiceManagement
 
 enum DiagnosticsReport {
     static func make(osVersion: String, percent: Int, temperature: String, details: String, homeDirectory: String = NSHomeDirectory()) -> String {
-        redact("ChargeGarden 3\n" + osVersion + "\nBattery: \(percent)% · \(temperature)\n\n" + details, homeDirectory: homeDirectory)
+        // Support reports follow the copy language like the rest of the app: the old header was a
+        // raw English "Battery: NN% · …" with a locale-independent percent.
+        let batteryLine = CopyText.format("Battery: {percent} · {temperature}", values: ["percent": DisplayFormat.percent(Double(percent)), "temperature": temperature])
+        return redact("ChargeGarden 3\n" + osVersion + "\n" + batteryLine + "\n\n" + details, homeDirectory: homeDirectory)
     }
     /// Diagnostics are meant to be shared. They contain helper state, never credentials; this
     /// second line of defence strips secret-looking JSON values and private home paths anyway.

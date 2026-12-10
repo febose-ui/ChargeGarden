@@ -131,8 +131,8 @@ extension AppText.Insights {
     }
     static func partialReadingDays(count: Int, latestDay: String) -> String {
         let template = count == 1
-            ? "{count} day has partial readings; missing fields stay blank and are never charted as zero. Latest partial day: {latest}."
-            : "{count} days have partial readings; missing fields stay blank and are never charted as zero. Latest partial day: {latest}."
+            ? CopyText.tr("{count} day has partial readings; missing fields stay blank and are never charted as zero. Latest partial day: {latest}.")
+            : CopyText.tr("{count} days have partial readings; missing fields stay blank and are never charted as zero. Latest partial day: {latest}.")
         return CopyText.format(template, values: ["count": DisplayFormat.decimal(Double(count), digits: 0, grouped: true), "latest": latestDay])
     }
     static var capacityUnavailable: String { CopyText.tr("capacity unavailable") }
@@ -154,6 +154,7 @@ extension AppText.Insights {
 }
 
 extension AppText.LayoutPrimitives {
+    static var hoursUnit: String { CopyText.tr("hours") }
     static func daysShown(shown: Int, total: Int) -> String {
         CopyText.format("{shown} of {total} days", values: ["shown": DisplayFormat.decimal(Double(shown), digits: 0, grouped: true), "total": DisplayFormat.decimal(Double(total), digits: 0, grouped: true)])
     }
@@ -210,7 +211,7 @@ extension AppText.StatusBarController {
 
 extension AppText.PowerFlow {
     static func spokenValue(_ spoken: String, active: Bool) -> String {
-        active ? spoken : spoken + ", idle"
+        active ? spoken : CopyText.format("{value}, idle", values: ["value": spoken])
     }
 }
 

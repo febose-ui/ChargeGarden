@@ -83,8 +83,8 @@ enum TelemetryExportCopy {
 
     static func preview(count: Int, range: TelemetryExportRange) -> String {
         let template = count == 1
-            ? "{count} raw sample in the last {range} — no chart thinning."
-            : "{count} raw samples in the last {range} — no chart thinning."
+            ? CopyText.tr("{count} raw sample in the last {range} — no chart thinning.")
+            : CopyText.tr("{count} raw samples in the last {range} — no chart thinning.")
         return CopyText.format(template, values: [
             "count": DisplayFormat.decimal(Double(count), digits: 0, grouped: true),
             "range": range.title
@@ -111,7 +111,7 @@ enum TelemetryExportCopy {
 
     static func dailyCount(_ entries: [DailyStat]) -> String {
         if entries.isEmpty { return CopyText.tr("No daily rows recorded yet.") }
-        let template = entries.count == 1 ? "{count} daily row recorded." : "{count} daily rows recorded."
+        let template = entries.count == 1 ? CopyText.tr("{count} daily row recorded.") : CopyText.tr("{count} daily rows recorded.")
         return CopyText.format(template, values: ["count": DisplayFormat.decimal(Double(entries.count), digits: 0, grouped: true)])
     }
 }

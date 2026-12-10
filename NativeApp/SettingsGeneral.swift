@@ -111,7 +111,9 @@ struct WidgetSettings: View {
             Text(AppText.ReferenceLayout.opensThePopoverOnceAfterChargegardenLaunches).dsFont(style: .caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.popupAnimation, isOn: model.preference(\.popupAnimation))
             Text(AppText.ReferenceLayout.animatesThePopoverAsItOpensAnd).dsFont(style: .caption).foregroundStyle(.secondary)
-            Picker(AppText.ReferenceLayout.graphHistory, selection: model.preference(\.graphMinutes)) { Text("15 minutes").tag(15); Text("1 hour").tag(60); Text("6 hours").tag(360); Text("24 hours").tag(1440) }
+            Picker(AppText.ReferenceLayout.graphHistory, selection: model.preference(\.graphMinutes)) {
+                ForEach(TelemetryExportRange.allCases) { range in Text(range.title).tag(range.minutes) }
+            }
             Text(AppText.ReferenceLayout.setsHowMuchHistoryThePopoverAnd).dsFont(style: .caption).foregroundStyle(.secondary)
         }
         CareCard(title: AppText.ReferenceLayout.popoverStyles, symbol: "rectangle.on.rectangle") {

@@ -135,6 +135,9 @@ enum BatteryRuntimeEstimate: Equatable {
         case average(minutes: Int)
     }
     enum Unavailable: String, Equatable {
+        // Raw values are machine source constants, never copy: every user-visible reason is
+        // mapped through BatteryRuntimeEstimateCopy.unavailableReason and the raw-copy audit
+        // exempts `case name = "…"` for exactly this shape.
         case noBatteryReading = "no current battery reading"
         case incompleteBatteryReading = "current battery reading is incomplete"
         case noCurrentStateOfCharge = "no current state of charge"

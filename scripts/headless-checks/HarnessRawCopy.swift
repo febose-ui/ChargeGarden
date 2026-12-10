@@ -44,6 +44,21 @@ import SwiftUI
     expect(flags(#"Button("30 minutes") { start(30) }; Button("1 hour") { start(60) }"#), "raw copy audit self-test: raw duration menu items are flagged")
     expect(!flags(#"Text("\(flow.visibleBreakdown.count)")"#), "raw copy audit self-test: interpolation-only literals pass")
     expect(flags(#"Self.longevityFact(symbol: "paperplane", color: Hue.adapter, text: "45–50% sailing")"#), "raw copy audit self-test: digit-led copy passed as text: is flagged")
+    // Relay7 blind spot: a raw literal whose exact text already exists in the Portuguese table
+    // was treated as localised, even when the call site never looked it up. The Settings graph
+    // picker shipped "15 minutes"/"1 hour"/"6 hours"/"24 hours" in English because of this.
+    let durationKeys: Set<String> = ["15 minutes", "1 hour"]
+    func flagsWithKeys(_ line: String, keys: Set<String>) -> Bool { !rawCopyOffenders(file: "Probe.swift", text: line, keys: keys).isEmpty }
+    expect(flagsWithKeys(#"Picker("Graph") { Text("15 minutes").tag(15); Text("1 hour").tag(60) }"#, keys: durationKeys),
+           "raw copy audit self-test: a raw presenter literal is flagged even when the same text is a table key")
+    expect(!flagsWithKeys(#"Text(CopyText.tr("15 minutes"))"#, keys: durationKeys),
+           "raw copy audit self-test: the same literal passes inside CopyText")
+    expect(!flagsWithKeys(#"case "Check Battery": return CopyText.tr("Check Battery")"#, keys: ["Check Battery"]),
+           "raw copy audit self-test: a switch match token is not copy")
+    expect(!flagsWithKeys(#"case noBatteryReading = "no current battery reading""#, keys: []),
+           "raw copy audit self-test: an enum source constant is not copy")
+    expect(!flagsWithKeys(#".init(id: "x", titleKey: "Menu Bar", detailKey: "Configure", page: "p")"#, keys: ["Menu Bar"]),
+           "raw copy audit self-test: settings-search catalog keys resolve through CopyText")
 }
 
 /// Lines whose literals are machine text, not copy: logging, AppleScript, popover-close reasons
@@ -73,6 +88,13 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
           // title/message parameter, help/accessibility text or a task-history entry — is copy
           // even as a single word ("Completed") or hyphenated ("Fine-tune").
           let presentedRegex = try? NSRegularExpression(pattern: #"(?:\b(?:Text|Label|Button|Toggle|Picker|Menu|TextField)\(\s*|\b(?:title|message|detail|hint|caption|subtitle|withTitle|text)\s*:\s*|\.(?:help|accessibilityLabel|accessibilityValue|accessibilityHint)\(\s*|\blog\((?:[^"]*,\s*)?)$"#),
+          // A table key is only localised when the call site actually asks for it. A raw literal
+          // that merely matches some key elsewhere is still raw English (relay7 R7-3).
+          let copyCallRegex = try? NSRegularExpression(pattern: #"CopyText\.(?:tr|format)\([^)]*$"#),
+          // Literals that are match tokens or catalog keys, never copy at the call site: a value
+          // after `switch … case` is compared with a machine token (macOS condition strings), and
+          // `titleKey:`/`detailKey:` entries are resolved through CopyText by the settings search.
+          let machinePrefixRegex = try? NSRegularExpression(pattern: #"(?:\bcase\s+|\bcase\s+\w+\s*=\s*|\b(?:titleKey|detailKey):\s*)$"#),
           let unitRegex = try? NSRegularExpression(pattern: #"\\\([^"]*\)\s?(?:%|mAh)$"#) else {
         return ["regex failed to compile"]
     }
@@ -85,13 +107,17 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
         for match in literalRegex.matches(in: line, range: NSRange(location: 0, length: ns.length)) {
             let raw = ns.substring(with: match.range(at: 1))
             let value = raw.replacingOccurrences(of: "\\\"", with: "\"").replacingOccurrences(of: "\\n", with: "\n").replacingOccurrences(of: "\\\\", with: "\\")
-            if keys.contains(value) || rawCopyMachineLiteral(value) { continue }
+            let prefix = ns.substring(to: match.range.location)
+            let prefixRange = NSRange(location: 0, length: (prefix as NSString).length)
+            let insideCopyCall = copyCallRegex.firstMatch(in: prefix, range: prefixRange) != nil
+            if keys.contains(value) && insideCopyCall { continue }
+            if machinePrefixRegex.firstMatch(in: prefix, range: prefixRange) != nil { continue }
+            if rawCopyMachineLiteral(value) { continue }
             let range = NSRange(location: 0, length: (raw as NSString).length)
             let prose = proseRegex.firstMatch(in: copyAuditRemovingInterpolations(raw), range: NSRange(location: 0, length: (copyAuditRemovingInterpolations(raw) as NSString).length)) != nil
             let rawUnit = unitRegex.firstMatch(in: raw, range: range) != nil
-            let prefix = ns.substring(to: match.range.location)
             let presented = copyAuditRemovingInterpolations(raw).range(of: "^[A-Z][A-Za-z]+|[A-Za-z]{3,}", options: .regularExpression) != nil
-                && presentedRegex.firstMatch(in: prefix, range: NSRange(location: 0, length: (prefix as NSString).length)) != nil
+                && presentedRegex.firstMatch(in: prefix, range: prefixRange) != nil
             if prose || rawUnit || presented { offenders.append("\(file):\(index + 1) ‘\(raw.prefix(48))’") }
         }
     }
@@ -140,6 +166,11 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
             expect(ChargePreset.daily.title == DisplayFormat.percent(80, locale: ptLocale), "raw copy: Portuguese preset title uses pt-PT percent — \(ChargePreset.daily.title)")
             expect(AppText.ActionCopy.longevityRollbackLabel("preventIdleSleep") == "impedir a suspensão por inatividade", "raw copy: rollback labels are localised, not raw keys")
             expect(AppText.ActionCopy.shortcutHistoryTitle(CareAction.setLimit.title) == "Atalho · " + CareAction.setLimit.title, "raw copy: Portuguese Shortcut history title")
+            expect(TelemetryExportRange.allCases.map(\.title) == ["15 minutos", "1 hora", "6 horas", "24 horas"], "raw copy: Portuguese graph-history picker titles — \(TelemetryExportRange.allCases.map(\.title))")
+            expect(FlowNode.spokenValue(value: "25,6 W", active: false) == "25,6 watts, sem fluxo", "raw copy: Portuguese idle flow node is spoken in Portuguese — \(FlowNode.spokenValue(value: "25,6 W", active: false))")
+            expect(StatTile.spokenValue(value: "2,0 h", detail: nil) == "2,0 horas", "raw copy: Portuguese stat tile speaks hours in Portuguese — \(StatTile.spokenValue(value: "2,0 h", detail: nil))")
+            let report = DiagnosticsReport.make(osVersion: "macOS 15", percent: 77, temperature: "29,7 °C", details: "x", homeDirectory: "/Users/ops")
+            expect(report.contains("Bateria: 77% · 29,7 °C") && !report.contains("Battery:"), "raw copy: Portuguese diagnostics header — \(report.prefix(60))")
         } else {
             expect(empty?.message == "No readings in this time range" && empty?.hint == "Telemetry appears after ChargeGarden records samples.", "raw copy: English chart empty state unchanged")
             expect(missing?.message == "No Battery Health measurements in this time range", "raw copy: English unavailable state unchanged — \(String(describing: missing))")
@@ -152,6 +183,11 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
                    "raw copy: English preset and signed session percentages unchanged")
             expect(AppText.ActionCopy.shortcutHistoryTitle(CareAction.setLimit.title) == "Shortcut · Set charge limit", "raw copy: English Shortcut history title uses the action's title, not its raw identifier")
             expect(AppText.ActionCopy.longevityRollbackLabel("care") == "heat and discharge settings", "raw copy: English rollback label")
+            expect(TelemetryExportRange.allCases.map(\.title) == ["15 minutes", "1 hour", "6 hours", "24 hours"], "raw copy: English graph-history picker titles unchanged")
+            expect(FlowNode.spokenValue(value: "25.6 W", active: false) == "25.6 watts, idle", "raw copy: English idle flow node unchanged — \(FlowNode.spokenValue(value: "25.6 W", active: false))")
+            expect(StatTile.spokenValue(value: "2.0 h", detail: nil) == "2.0 hours", "raw copy: English stat tile spoken hours unchanged — \(StatTile.spokenValue(value: "2.0 h", detail: nil))")
+            let report = DiagnosticsReport.make(osVersion: "macOS 15", percent: 77, temperature: "29.7 °C", details: "x", homeDirectory: "/Users/ops")
+            expect(report.contains("Battery: 77% · 29.7 °C"), "raw copy: English diagnostics header unchanged — \(report.prefix(60))")
         }
     }
 }

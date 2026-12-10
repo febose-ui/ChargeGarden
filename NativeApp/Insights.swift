@@ -299,7 +299,7 @@ struct ExposureSplitBar: View {
         return gap > 0 && (parts.plugged <= 0 || parts.battery <= 0) ? split(gap: 0) : parts
     }
 
-    static func hours(_ value: Double, locale: Locale = .current) -> String { value.isFinite && value >= 0 ? DisplayFormat.hours(value, locale: locale) : "—" }
+    static func hours(_ value: Double, locale: Locale = CopyText.locale) -> String { value.isFinite && value >= 0 ? DisplayFormat.hours(value, locale: locale) : "—" }
     static func percent(_ value: Double) -> String { value.isFinite ? DisplayFormat.percent(min(100, max(0, value))) : "—" }
 
     var body: some View {
@@ -342,8 +342,10 @@ struct ExposureSplitBar: View {
         .accessibilityLabel(AppText.Insights.timeToday)
         .accessibilityValue(AppText.Insights.exposureAccessibility(plugged: Self.spoken(plugged), high: Self.spoken(min(high, plugged)), battery: Self.spoken(battery)))
     }
-    static func spoken(_ value: Double, locale: Locale = .current) -> String {
-        value.isFinite && value >= 0 ? DisplayFormat.decimal(value, digits: 1, locale: locale) + " hours" : AppText.Insights.notRecorded
+    static func spoken(_ value: Double, locale: Locale = CopyText.locale) -> String {
+        // Whole-word spoken duration in the copy language ("6 hours 30 minutes" / "6 horas e 30
+        // minutos"), never a raw " hours" suffix or the system locale.
+        value.isFinite && value >= 0 ? DisplayFormat.spokenDuration(minutes: Int((value * 60).rounded()), locale: locale) : AppText.Insights.notRecorded
     }
     private func legend(_ title: String, _ color: Color, striped: Bool, text: Color) -> some View {
         HStack(spacing: DS.Space.xs) {
