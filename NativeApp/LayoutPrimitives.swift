@@ -16,6 +16,7 @@ struct SpecRows: View {
                 }
                 .dsFont(size: DS.Font.captionSize)
                 .padding(.vertical, DS.Inset.rowVertical)
+                .accessibilityElement(children: .combine)
                 if index < rows.count - 1 {
                     Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1)
                 }
