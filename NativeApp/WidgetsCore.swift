@@ -131,7 +131,7 @@ struct WidgetDashboard: View {
                 if editing {
                     Button(AppText.Common.done) { toggleEditing() }.buttonStyle(.borderedProminent)
                 } else {
-                    Button { toggleEditing() } label: { Label(AppText.WidgetsCore.editLayout, systemImage: "slider.horizontal.3") }
+                    Button { toggleEditing() } label: { Label(AppText.WidgetsCore.editLayout, systemImage: "slider.horizontal.3").dsFont(size: DS.Font.pageSubtitleSize) }
                 }
             }
             HelperMissingBanner(model: model)

@@ -39,11 +39,12 @@ struct PageHeader<Accessory: View>: View {
             HStack(alignment: .center, spacing: DS.Space.m) {
                 label
                 Spacer(minLength: DS.Space.m)
-                accessory()
+                accessory().dsFont(size: DS.Font.pageSubtitleSize)
             }
             VStack(alignment: .leading, spacing: DS.Space.s) {
                 label
                 accessory()
+                    .dsFont(size: DS.Font.pageSubtitleSize)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -87,13 +88,14 @@ struct StatTile: View {
                     .background(LinearGradient(colors: [disc.fill.color, Hue.deep(disc.fill.color)], startPoint: .top, endPoint: .bottom), in: Circle())
                     .accessibilityHidden(true)
                 Text(label)
-                    .font(DS.Font.statLabel)
+                    .dsFont(size: DS.Font.statLabelSize, weight: .medium)
                     .foregroundStyle(Contrast.ink(color, on: background, dark: dark).color)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
             Text(value)
-                .font(DS.Font.statValue)
+                .dsFont(size: DS.Font.statValueSize, weight: .bold, design: .rounded)
+                .monospacedDigit()
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)

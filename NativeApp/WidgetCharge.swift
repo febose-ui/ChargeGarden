@@ -113,7 +113,7 @@ struct ChargeWidget: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ActiveModesStrip(model: model)
                     Text(status.title)
-                        .font(DS.Font.heroStatus)
+                        .dsFont(size: DS.Font.heroStatusSize, weight: .bold, design: .rounded)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(status.explanation)
                         .dsFont(style: .callout)

@@ -35,7 +35,7 @@ struct HeroSectionLabel: View {
     var body: some View {
         let dark = colorScheme == .dark
         let background = onWindow ? Contrast.window(dark: dark) : Contrast.cardBackground(hue: cardHue, dark: dark)
-        Text(title.uppercased()).font(DS.Font.sectionLabel).kerning(0.6)
+        Text(title.uppercased()).dsFont(size: DS.Font.sectionLabelSize, weight: .semibold).kerning(0.6)
             .foregroundStyle(Contrast.muted(on: background, dark: dark).color)
             .accessibilityLabel(title).accessibilityAddTraits(.isHeader)
     }

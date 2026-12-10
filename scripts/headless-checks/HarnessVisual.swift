@@ -363,6 +363,13 @@ func enhancementContrastChecks() {
            "accessibility: a page header reflows below the title and scales the title")
     let search = (try? String(contentsOf: directory.appendingPathComponent("SettingsSearch.swift"), encoding: .utf8)) ?? ""
     expect(search.contains(".dsFont(size: DS.Font.pageSubtitleSize)"), "accessibility: the settings search field scales")
+    let primitivesSource = (try? String(contentsOf: directory.appendingPathComponent("LayoutPrimitives.swift"), encoding: .utf8)) ?? ""
+    expect(primitivesSource.contains(".dsFont(size: DS.Font.statLabelSize, weight: .medium)") && primitivesSource.contains(".dsFont(size: DS.Font.statValueSize, weight: .bold, design: .rounded)"),
+           "accessibility: stat tile label and value scale with large text")
+    let heroSource = (try? String(contentsOf: directory.appendingPathComponent("WidgetCharge.swift"), encoding: .utf8)) ?? ""
+    let heroLabels = (try? String(contentsOf: directory.appendingPathComponent("WidgetHero.swift"), encoding: .utf8)) ?? ""
+    expect(heroSource.contains(".dsFont(size: DS.Font.heroStatusSize, weight: .bold, design: .rounded)") && heroLabels.contains(".dsFont(size: DS.Font.sectionLabelSize, weight: .semibold)"),
+           "accessibility: the hero status and section labels scale with large text")
     let rendererURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("scripts/offscreen-render/Render.swift")
     let renderer = (try? String(contentsOf: rendererURL, encoding: .utf8)) ?? ""
     let modes = (try? NSRegularExpression(pattern: #"if only == \["([a-z0-9]+)"\]"#))?.matches(in: renderer, range: NSRange(renderer.startIndex..., in: renderer)).compactMap {
