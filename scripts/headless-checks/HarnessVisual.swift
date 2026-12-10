@@ -370,6 +370,9 @@ func enhancementContrastChecks() {
     let heroLabels = (try? String(contentsOf: directory.appendingPathComponent("WidgetHero.swift"), encoding: .utf8)) ?? ""
     expect(heroSource.contains(".dsFont(size: DS.Font.heroStatusSize, weight: .bold, design: .rounded)") && heroLabels.contains(".dsFont(size: DS.Font.sectionLabelSize, weight: .semibold)"),
            "accessibility: the hero status and section labels scale with large text")
+    let insightsLayout = (try? String(contentsOf: directory.appendingPathComponent("Insights.swift"), encoding: .utf8)) ?? ""
+    expect(insightsLayout.contains("ViewThatFits(in: .horizontal)") && insightsLayout.contains(".dsFont(size: DS.Font.popoverValueSize, weight: .bold, design: .rounded)"),
+           "accessibility: health-window tiles stack and their delta scales at large text")
     let rendererURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("scripts/offscreen-render/Render.swift")
     let renderer = (try? String(contentsOf: rendererURL, encoding: .utf8)) ?? ""
     let modes = (try? NSRegularExpression(pattern: #"if only == \["([a-z0-9]+)"\]"#))?.matches(in: renderer, range: NSRange(renderer.startIndex..., in: renderer)).compactMap {

@@ -338,6 +338,8 @@ final class ReadOnlyHelper: ChargingBackend {
                     model.selectedTab = "insights"
                     await write(ReferenceAppView(model: model), size: CGSize(width: 1000, height: 1500), dark: theme == "dark",
                                 to: out.appendingPathComponent("\(theme)-insights-dailydata\(langSuffix).png"))
+                    await write(ReferenceAppView(model: model).dynamicTypeSize(.accessibility5), size: CGSize(width: 1000, height: 1900), dark: theme == "dark",
+                                to: out.appendingPathComponent("\(theme)-insights-dailydata-a11y\(langSuffix).png"))
                 }
             }
             CopyText.setPreference("system")

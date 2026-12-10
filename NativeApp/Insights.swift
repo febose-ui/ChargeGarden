@@ -112,9 +112,16 @@ struct InsightsPage: View {
                 EmptyState(symbol: "chart.line.uptrend.xyaxis", message: AppText.Insights.waitingForASecondMeasuredCapacityDay, hint: AppText.Insights.partialReadingsStayBlankAndAreNever)
             }
             Text(AppText.Insights.capacityChange).dsFont(style: .caption, weight: .semibold).foregroundStyle(.secondary)
-            HStack(spacing: DS.Space.s) {
-                ForEach([30, 90, 365], id: \.self) { window in
-                    healthWindowTile(entries, window: window)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: DS.Space.s) {
+                    ForEach([30, 90, 365], id: \.self) { window in
+                        healthWindowTile(entries, window: window)
+                    }
+                }
+                VStack(alignment: .leading, spacing: DS.Space.s) {
+                    ForEach([30, 90, 365], id: \.self) { window in
+                        healthWindowTile(entries, window: window)
+                    }
                 }
             }
             let capacity = InsightsMath.capacityTrend(entries, now: model.now())
@@ -177,7 +184,7 @@ struct InsightsPage: View {
         VStack(alignment: .leading, spacing: DS.Space.xs) {
             Text(AppText.Insights.daysWindow(window)).dsFont(style: .caption, weight: .semibold).foregroundStyle(.secondary)
             if let delta = trend.deltaMilliampHours, let percent = trend.deltaPercentOfDesign {
-                Text(AppText.Insights.capacityWindowDelta(mAh: delta, percent: percent)).font(DS.Font.popoverValue)
+                Text(AppText.Insights.capacityWindowDelta(mAh: delta, percent: percent)).dsFont(size: DS.Font.popoverValueSize, weight: .bold, design: .rounded)
                 Text(Self.healthWindowDetail(measuredDays: trend.measuredDays, confidence: confidenceCopy(trend.confidence), hasDelta: true)).dsFont(style: .caption2).foregroundStyle(.secondary)
             } else {
                 Text(AppText.Insights.notEnoughData).dsFont(style: .caption).foregroundStyle(.secondary)
