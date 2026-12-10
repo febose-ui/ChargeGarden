@@ -61,6 +61,7 @@ private struct SettingsSwitchRow: View {
     var body: some View {
         HStack(alignment: .center, spacing: DS.Space.m) {
             configuration.label
+                .dsFont(size: DS.Font.pageSubtitleSize)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityHidden(true)
             SettingsSwitch(configuration: configuration)
