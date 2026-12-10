@@ -191,6 +191,8 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
             let report = DiagnosticsReport.make(osVersion: "macOS 15", percent: 77, temperature: "29.7 °C", details: "x", homeDirectory: "/Users/ops")
             expect(report.contains("Battery: 77% · 29.7 °C"), "raw copy: English diagnostics header unchanged — \(report.prefix(60))")
             expect(InsightsPage.healthWindowDetail(measuredDays: 0, confidence: AppText.Insights.notEnoughData, hasDelta: false) == "0 measured days", "raw copy: English health window detail unchanged")
+            expect(AppText.ReferenceLayout.chargeControlModeText("legacy") == "direct control" && AppText.ReferenceLayout.chargeControlModeText("firmware") == "firmware control" && AppText.ReferenceLayout.chargeControlModeText("unknown") == "not reported",
+                   "diagnostics: English hardware backend values read as words, not protocol identifiers")
         }
     }
 }

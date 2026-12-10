@@ -106,6 +106,11 @@ final class ReadOnlyHelper: ChargingBackend {
         model.popoverShown = true
         try? await Task.sleep(nanoseconds: 400_000_000)
 
+        // Focused evidence in a chosen copy language: docs/states/narrow loops set their own
+        // language per iteration, but a single-surface render otherwise follows the system
+        // language (relay7 R7-4).
+        if let language = ProcessInfo.processInfo.environment["RENDER_LANG"] { CopyText.setPreference(language) }
+
         // Narrowest supported widths, normal and largest text: the window at its 920 pt minimum,
         // the power-flow strip at the 328/408 pt widths the native checks use, the popover.
         if only == ["narrow"] {
@@ -641,6 +646,8 @@ final class ReadOnlyHelper: ChargingBackend {
             ]
             var popoverModels: [BatteryModel] = []
             for state in states { popoverModels.append(await stateModel(state.id)) }
+            // Per-state models re-sync the copy preference; apply the requested language after them.
+            if let language = ProcessInfo.processInfo.environment["RENDER_LANG"] { CopyText.setPreference(language) }
             for theme in ["light", "dark"] {
                 let dark = theme == "dark"
                 for model in popoverModels { model.state.preferences.theme = theme }
@@ -735,9 +742,6 @@ final class ReadOnlyHelper: ChargingBackend {
             exit(0)
         }
 
-        // Focused page evidence in a chosen copy language: docs/states/narrow set their own
-        // language, but a single-page render otherwise follows the system language (relay7 R7-4).
-        if let language = ProcessInfo.processInfo.environment["RENDER_LANG"] { CopyText.setPreference(language) }
         for theme in ["light", "dark"] {
             model.state.preferences.theme = theme
             let dark = theme == "dark"

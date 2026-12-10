@@ -219,7 +219,7 @@ struct SupportSettings: View {
     var body: some View {
         CareCard(title: AppText.ReferenceLayout.helpDiagnostics, symbol: "questionmark.circle") {
             Text(AppText.ReferenceLayout.chargegardenIsAnIndependentBatteryCareApp)
-            Text(AppText.ReferenceLayout.hardwareBackend + model.capabilities.chargeControlMode).dsFont(style: .caption)
+            Text(AppText.ReferenceLayout.hardwareBackend + AppText.ReferenceLayout.chargeControlModeText(model.capabilities.chargeControlMode)).dsFont(style: .caption)
             Button(AppText.ReferenceLayout.exportDebugFile) { model.exportDiagnostics() }
             Toggle(AppText.ReferenceLayout.detailedHelperLogging, isOn: Binding(get: { model.helperDebugLogging }, set: { value in Task { await model.changeCare(["logLevel": value ? "debug" : "info"]) } })).disabled(!model.helperCurrent || model.busy)
             Text(AppText.ReferenceLayout.detailedLoggingRecordsChargingDecisionsForTroubleshooting).dsFont(style: .caption).foregroundStyle(.secondary)

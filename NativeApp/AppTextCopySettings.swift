@@ -194,6 +194,15 @@ extension AppText {
         static var helpDiagnostics: String { CopyText.tr("Help & Diagnostics") }
         static var chargegardenIsAnIndependentBatteryCareApp: String { CopyText.tr("ChargeGarden is an independent battery-care app. Full source is included in the app's Resources folder.") }
         static var hardwareBackend: String { CopyText.tr("Hardware backend: ") }
+        /// The helper's protocol value is a machine identifier ("legacy", "firmware"); the
+        /// diagnostics card must not print it raw inside a Portuguese UI (relay7 R7-10).
+        static func chargeControlModeText(_ mode: String) -> String {
+            switch mode {
+            case "legacy": return CopyText.tr("direct control")
+            case "firmware": return CopyText.tr("firmware control")
+            default: return CopyText.tr("not reported")
+            }
+        }
         static var exportDebugFile: String { CopyText.tr("Export Debug File…") }
         static var detailedHelperLogging: String { CopyText.tr("Detailed Helper Logging") }
         static var detailedLoggingRecordsChargingDecisionsForTroubleshooting: String { CopyText.tr("Detailed logging records charging decisions for troubleshooting. The helper caps the log at 2 MB and keeps one older copy.") }
