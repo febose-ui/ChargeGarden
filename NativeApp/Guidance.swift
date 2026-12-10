@@ -137,7 +137,7 @@ extension BatteryModel {
         do {
             try replaceSettings(updated, backupExtension: "before-reset")
             message = AppText.Guidance.settingsReset(target: fresh.target)
-        } catch { message = AppText.Guidance.settingsWereNotReset + error.localizedDescription }
+        } catch { message = AppText.Guidance.settingsWereNotReset + AppText.ActionCopy.settingsSaveFailure(error) }
     }
 }
 

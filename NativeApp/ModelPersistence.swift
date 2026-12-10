@@ -5,7 +5,7 @@ import ServiceManagement
 // Split from Model.swift (relay3 item 3): settings persistence and preference application.
 extension BatteryModel {
     func persist() {
-        do { try store.save(state) } catch { message = AppText.ActionCopy.settingsNotSaved(error.localizedDescription) }
+        do { try store.save(state) } catch { message = AppText.ActionCopy.settingsSaveFailure(error) }
     }
 
     func customize(_ change: (inout Preferences) -> Void) {

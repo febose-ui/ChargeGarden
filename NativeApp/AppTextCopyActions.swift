@@ -100,8 +100,15 @@ extension AppText {
             CopyText.format("The helper could not be removed: {error}", values: ["error": output])
         }
 
-        static func settingsNotSaved(_ error: String) -> String {
-            CopyText.format("Settings were not saved: {error}", values: ["error": error])
+        /// Friendly, localised settings-save failures. The same Cocoa write-error classification
+        /// as exports, but with copy that says "settings", not "export" (relay7 R7-30).
+        static func settingsSaveFailure(_ error: Error) -> String {
+            switch ExportFailure.classify(error) {
+            case .permission: return CopyText.tr("macOS won't let ChargeGarden save its settings. Check the folder's permissions and try again.")
+            case .noSpace: return CopyText.tr("The disk is full, so the settings weren't saved.")
+            case .missingDestination: return CopyText.tr("The settings folder is no longer available.")
+            case .other(let detail): return CopyText.format("The settings couldn't be saved ({error}).", values: ["error": detail])
+            }
         }
         static var energyModeUpdated: String { CopyText.tr("Energy mode updated.") }
         static func lowPowerPolicy(_ title: String) -> String {
