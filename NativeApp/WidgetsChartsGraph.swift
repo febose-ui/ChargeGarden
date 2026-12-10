@@ -27,6 +27,7 @@ struct TelemetryChartNote: Equatable {
 
 struct TelemetryGraph: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ObservedObject var model: BatteryModel
     @ObservedObject var history: TelemetryHistory
     var kind: String
@@ -305,7 +306,8 @@ struct TelemetryGraph: View {
                                        guard selection != nil else { return }
                                        pointerTarget = time.map { ChartInspection.target(in: window.points, at: $0) }
                                    }, summaryValueText: { self.valueText($0) },
-                                      axisTickText: kind == "cyclesGraph" ? nil : { self.valueText($0) }, lineDash: Self.lineDash(kind)).equatable()
+                                      axisTickText: kind == "cyclesGraph" ? nil : { self.valueText($0) }, lineDash: Self.lineDash(kind),
+                                      typeSize: dynamicTypeSize).equatable()
                 }
                 if let readout {
                     ChartInspectionBar(valueText: inspectionValueText(readout), detailText: inspectionDetailText(readout),

@@ -19,7 +19,9 @@ struct TelemetryChart: View, Equatable {
     let segments: [[ChartSample]]
     let title: String
     let color: Color
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// Passed explicitly (not read from the environment) so it participates in `==`: the chart is
+    /// used with `.equatable()` and must re-layout when the text size changes (relay7 R7-45).
+    var typeSize: DynamicTypeSize = .large
     /// AlDente shades the sailing band on the level graph; one rectangle covers the whole window.
     var band: ClosedRange<Double>? = nil
     /// Optional fixed x interval. Health/Cycles pass the selected window so a long trailing
@@ -57,18 +59,20 @@ struct TelemetryChart: View, Equatable {
          inspected: ChartInspectionMarker? = nil, inspectedSpan: ChartInspectionSpan? = nil,
          interactive: Bool = false, onPointerTime: ((Date?) -> Void)? = nil,
          summaryValueText: @escaping (Double) -> String = { DisplayFormat.decimal($0, digits: 1) },
-         axisTickText: ((Double) -> String)? = nil, lineDash: [CGFloat] = []) {
+         axisTickText: ((Double) -> String)? = nil, lineDash: [CGFloat] = [], typeSize: DynamicTypeSize = .large) {
         self.init(segments: [samples], title: title, color: color, band: band, domain: domain, yDomain: yDomain,
                   plotsIsolatedPoints: plotsIsolatedPoints, inspected: inspected, inspectedSpan: inspectedSpan,
-                  interactive: interactive, onPointerTime: onPointerTime, summaryValueText: summaryValueText, axisTickText: axisTickText, lineDash: lineDash)
+                  interactive: interactive, onPointerTime: onPointerTime, summaryValueText: summaryValueText, axisTickText: axisTickText, lineDash: lineDash,
+                  typeSize: typeSize)
     }
     init(segments: [[ChartSample]], title: String, color: Color, band: ClosedRange<Double>? = nil,
          domain: ClosedRange<Date>? = nil, yDomain: ClosedRange<Double>? = nil, plotsIsolatedPoints: Bool = false,
          inspected: ChartInspectionMarker? = nil, inspectedSpan: ChartInspectionSpan? = nil,
          interactive: Bool = false, onPointerTime: ((Date?) -> Void)? = nil,
          summaryValueText: @escaping (Double) -> String = { DisplayFormat.decimal($0, digits: 1) },
-         axisTickText: ((Double) -> String)? = nil, lineDash: [CGFloat] = []) {
+         axisTickText: ((Double) -> String)? = nil, lineDash: [CGFloat] = [], typeSize: DynamicTypeSize = .large) {
         self.segments = segments; self.title = title; self.color = color; self.band = band
+        self.typeSize = typeSize
         self.domain = domain; self.yDomain = yDomain; self.plotsIsolatedPoints = plotsIsolatedPoints
         self.inspected = inspected; self.inspectedSpan = inspectedSpan
         self.interactive = interactive; self.onPointerTime = onPointerTime
@@ -81,7 +85,7 @@ struct TelemetryChart: View, Equatable {
         lhs.band == rhs.band && lhs.domain == rhs.domain && lhs.yDomain == rhs.yDomain &&
         lhs.plotsIsolatedPoints == rhs.plotsIsolatedPoints &&
         lhs.inspected == rhs.inspected && lhs.inspectedSpan == rhs.inspectedSpan &&
-        lhs.interactive == rhs.interactive && lhs.lineDash == rhs.lineDash
+        lhs.interactive == rhs.interactive && lhs.lineDash == rhs.lineDash && lhs.typeSize == rhs.typeSize
     }
     /// Bounds of a shaded span. An open side reaches the fixed domain edge when there is one,
     /// otherwise the outermost plotted sample; with neither, only the known bound is drawn.
@@ -229,7 +233,7 @@ struct TelemetryChart: View, Equatable {
     private func styled<Content: View>(_ content: Content) -> some View {
         // The plot grows with the text: at accessibility sizes the scaled axis labels would
         // otherwise consume almost the whole 95 pt chart (relay7 R7-43).
-        content.frame(height: dynamicTypeSize.isAccessibilitySize ? 160 : 95).chartXAxis {
+        content.frame(height: typeSize.isAccessibilitySize ? 160 : 95).chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 3)) { mark in
                 if let date = mark.as(Date.self) {
                     AxisValueLabel {

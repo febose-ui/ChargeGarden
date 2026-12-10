@@ -380,7 +380,7 @@ func enhancementContrastChecks() {
     expect(exportCard.contains("ForEach(TelemetryExportRange.allCases)") && exportCard.contains(".accessibilityAddTraits(range == option ? .isSelected : [])") && !exportCard.contains(".pickerStyle(.segmented)"),
            "accessibility: telemetry range is a scalable pill group, not a fixed segmented control")
     let chartSource = (try? String(contentsOf: directory.appendingPathComponent("WidgetsChartsTelemetryChart.swift"), encoding: .utf8)) ?? ""
-    expect(chartSource.contains(".dsFont(size: DS.Font.caption2Size)") && chartSource.contains("dynamicTypeSize.isAccessibilitySize ? 160 : 95"),
+    expect(chartSource.contains(".dsFont(size: DS.Font.caption2Size)") && chartSource.contains("typeSize.isAccessibilitySize ? 160 : 95"),
            "accessibility: chart axis labels scale and the plot grows with large text")
     let rendererURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("scripts/offscreen-render/Render.swift")
     let renderer = (try? String(contentsOf: rendererURL, encoding: .utf8)) ?? ""
@@ -431,6 +431,14 @@ func chartScaleChecks() {
     expect(health != nil && health!.lowerBound < 4300 && health!.upperBound > 4400, "chart scale: health uses the padded data range")
     let cycles = TelemetryGraph.yDomain(kind: "cyclesGraph", points: points, value: { $0.cycles.map(Double.init) })
     expect(cycles != nil && cycles!.lowerBound < 660 && cycles!.upperBound > 690, "chart scale: cycles uses the padded data range")
+    // R7-45: the chart is used with `.equatable()`; a text-size change must invalidate it so the
+    // plot height and axis labels re-layout instead of being skipped as unchanged.
+    let sample = [ChartSample(time: Date(timeIntervalSinceReferenceDate: 790_000_000), value: 50)]
+    let normal = TelemetryChart(samples: sample, title: "Battery", color: .green)
+    let large = TelemetryChart(samples: sample, title: "Battery", color: .green, typeSize: .accessibility5)
+    let same = TelemetryChart(samples: sample, title: "Battery", color: .green)
+    expect(normal != large, "chart equality: a Dynamic Type change invalidates the chart")
+    expect(normal == same, "chart equality: identical inputs and type size remain equal")
 }
 
 func chartAccessibilitySummaryChecks() {

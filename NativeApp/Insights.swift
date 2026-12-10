@@ -12,6 +12,7 @@ struct InsightsPage: View {
     @ObservedObject private var history: TelemetryHistory
     @ObservedObject private var daily: DailyStatsStore
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private static let sessionBadgeSize: CGFloat = 18
     private static let sessionSeparatorLeading = sessionBadgeSize + DS.Space.s
     @State private var deadline: Date
@@ -105,7 +106,8 @@ struct InsightsPage: View {
             if samples.count >= 2 {
                 TelemetryChart(segments: segments, title: AppText.Insights.maxCapacityMah, color: model.accentColor,
                                yDomain: TelemetryChart.paddedValueDomain(samples.map(\.value), includesZero: false),
-                               summaryValueText: { DisplayFormat.milliampHours(Int($0.rounded())) }).equatable()
+                               summaryValueText: { DisplayFormat.milliampHours(Int($0.rounded())) },
+                               typeSize: dynamicTypeSize).equatable()
             } else if entries.isEmpty {
                 EmptyState(symbol: "chart.line.uptrend.xyaxis", message: AppText.Insights.recordingOneRowPerDay, hint: AppText.Insights.theTrendStartsAfterAFewDays)
             } else {
