@@ -194,6 +194,58 @@ func enhancementContrastChecks() {
                    "level bar fill reads against the card (dark \(dark))")
         }
     }
+    // Calibration progress (relay7): the step capsules are the value's visual encoding on the
+    // cycles-tinted card, so the same readable path must hold 3:1 there for every accent.
+    for color in [Color(red: 0.54, green: 0.85, blue: 0.61), .cyan, .orange, .purple] {
+        for dark in [false, true] {
+            let card = Contrast.cardBackground(hue: Hue.cycles, dark: dark)
+            let fill = Contrast.readable(RGB(color), on: card, minimum: Contrast.graphic, dark: dark)
+            expect(Contrast.ratio(fill, card) >= Contrast.graphic - 0.005,
+                   "calibration progress fill reads against its card (dark \(dark))")
+        }
+    }
+}
+
+/// Relay7: the Enhancements presets explain the real reason they are disabled, and calibration
+/// progress is one VoiceOver step instead of four loose labels.
+@MainActor func enhancementAccessibilityChecks() {
+    func blocker(charging: Bool = true, ready: Bool = true, garden: Bool = true, busy: Bool = false,
+                 calibrating: Bool = false, override: Bool = false, fits: Bool = true) -> ChargePresetAvailability.Blocker {
+        ChargePresetAvailability.blocker(chargingSupported: charging, ready: ready, gardenReady: garden,
+                                         busy: busy, calibrating: calibrating, systemOverride: override,
+                                         presetFitsRange: fits)
+    }
+    expect(blocker(charging: false, ready: false) == .unsupported, "presets: unsupported hardware is the root reason")
+    expect(blocker(ready: false, busy: true, fits: false) == .needsHelper, "presets: a missing helper is named before busy or range")
+    expect(blocker(garden: false) == .needsHelper, "presets: a missing helper garden is the helper reason")
+    expect(blocker(busy: true, calibrating: true) == .calibration, "presets: calibration is named before busy")
+    expect(blocker(override: true) == .calibration, "presets: a macOS override is the calibration reason")
+    expect(blocker(busy: true, fits: false) == .busy, "presets: a running action is named before the range")
+    expect(blocker(fits: false) == .gated, "presets: only the below-80 gate maps to the permission message")
+    expect(blocker() == .none, "presets: a usable preset has no blocker")
+
+    CopyText.setPreference("english")
+    expect(ChargePresetAvailability.message(.none, target: 50) == "Set the charge limit to 50%", "presets: enabled tooltip keeps its English wording")
+    expect(ChargePresetAvailability.message(.needsHelper, target: 50) == "Charge controls need the charging helper.", "presets: helper reason in English")
+    expect(AppText.WidgetCalibration.progressValue(step: 2, count: 4, stage: "10%") == "Step 2 of 4: 10%", "calibration: progress value in English")
+    CopyText.setPreference("portuguese")
+    expect(ChargePresetAvailability.message(.none, target: 50) == "Defina o limite de carga para 50%", "presets: enabled tooltip in Portuguese")
+    expect(ChargePresetAvailability.message(.needsHelper, target: 50) == "Os controlos de carga precisam do auxiliar de carregamento.", "presets: helper reason in Portuguese")
+    expect(ChargePresetAvailability.message(.gated, target: 50) == "Ative primeiro os limites de carga abaixo de 80% no Controlo de carga.", "presets: below-80 reason in Portuguese")
+    expect(AppText.WidgetCalibration.progressValue(step: 2, count: 4, stage: "10%") == "Passo 2 de 4: 10%", "calibration: progress value in Portuguese")
+    CopyText.setPreference("system")
+
+    let directory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("NativeApp")
+    let calibration = (try? String(contentsOf: directory.appendingPathComponent("WidgetCalibration.swift"), encoding: .utf8)) ?? ""
+    expect(calibration.contains(".accessibilityLabel(AppText.WidgetCalibration.progressLabel)"),
+           "calibration: the progress row has one explicit accessibility label")
+    expect(calibration.contains(".accessibilityValue(AppText.WidgetCalibration.progressValue("),
+           "calibration: the progress row speaks the current step and stage")
+    expect(calibration.contains("Contrast.readable(Contrast.RGB(model.accentColor), on: card, minimum: Contrast.graphic"),
+           "calibration: step capsules use the contrast-checked fill, not the raw accent")
+    let presets = (try? String(contentsOf: directory.appendingPathComponent("EnhancementsPresets.swift"), encoding: .utf8)) ?? ""
+    expect(presets.contains(".accessibilityHint(presetHelp(preset, gated: gated))"),
+           "presets: VoiceOver gets the same disabled reason as the tooltip")
 }
 
 func chartAccessibilitySummaryChecks() {

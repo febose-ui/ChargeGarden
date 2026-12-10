@@ -71,6 +71,10 @@ extension AppText {
         static var startCalibrationConfirmation: String { CopyText.tr("Start Calibration?") }
         static var start: String { CopyText.tr("Start") }
         static var keepThePowerAdapterConnectedTheFull: String { CopyText.tr("Keep the power adapter connected. The full cycle can take several hours.") }
+        static var progressLabel: String { CopyText.tr("Calibration progress") }
+        static func progressValue(step: Int, count: Int, stage: String) -> String {
+            CopyText.format("Step {step} of {count}: {stage}", values: ["step": "\(step)", "count": "\(count)", "stage": stage])
+        }
     }
 }
 

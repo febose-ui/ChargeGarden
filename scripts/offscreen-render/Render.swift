@@ -162,6 +162,11 @@ final class ReadOnlyHelper: ChargingBackend {
                         CalibrationWidget(model: model).padding(DS.Space.l).frame(width: 420)
                     }, size: CGSize(width: 452, height: 260), dark: dark,
                     to: out.appendingPathComponent("\(theme)-calibration-active\(langSuffix).png"))
+                    // Largest text: four step labels and their capsules must not clip or overlap.
+                    await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                        CalibrationWidget(model: model).dynamicTypeSize(.accessibility1).padding(DS.Space.l).frame(width: 420)
+                    }, size: CGSize(width: 452, height: 340), dark: dark,
+                    to: out.appendingPathComponent("\(theme)-calibration-active-a11y\(langSuffix).png"))
                     // 3. Schedule editor sheet content with a weekly catch-up task.
                     var task = ScheduledTask()
                     task.repeatRule = .weekly; task.weekdays = [2, 4, 6]; task.catchUp = true

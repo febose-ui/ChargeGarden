@@ -29,9 +29,32 @@ enum ChargePresetBadge {
     }
 }
 
+/// Why a quick preset cannot be applied, in the same order the model checks its gates. Pure so
+/// the harness can prove the priority without a live helper; the view maps a blocker to copy.
+enum ChargePresetAvailability {
+    enum Blocker: Equatable { case none, unsupported, needsHelper, calibration, busy, gated }
+    static func blocker(chargingSupported: Bool, ready: Bool, gardenReady: Bool, busy: Bool, calibrating: Bool, systemOverride: Bool, presetFitsRange: Bool) -> Blocker {
+        if !chargingSupported { return .unsupported }
+        if !ready || !gardenReady { return .needsHelper }
+        if calibrating || systemOverride { return .calibration }
+        if busy { return .busy }
+        if !presetFitsRange { return .gated }
+        return .none
+    }
+    static func message(_ blocker: Blocker, target: Int) -> String {
+        switch blocker {
+        case .unsupported: return AppText.EnhancementsPresets.unavailableUnsupported
+        case .needsHelper: return AppText.EnhancementsPresets.unavailableNeedsHelper
+        case .calibration: return AppText.EnhancementsPresets.unavailableDuringCalibration
+        case .busy: return AppText.EnhancementsPresets.unavailableWhileBusy
+        case .gated: return AppText.EnhancementsPresets.enableBelow80First
+        case .none: return AppText.EnhancementsPresets.setChargeLimit(target: target)
+        }
+    }
+}
+
 /// One-tap charge limits for the three ways people actually use a Mac, with an animated selection.
-struct ChargePresetBar: View {
-    @ObservedObject var model: BatteryModel
+struct ChargePresetBar: View {    @ObservedObject var model: BatteryModel
     let apply: (Int) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.colorScheme) private var colorScheme
@@ -74,9 +97,26 @@ struct ChargePresetBar: View {
                 .buttonStyle(SpringButtonStyle())
                 .disabled(gated || !model.canSetChargeLimit)
                 .accessibilityAddTraits(selected ? .isSelected : [])
-                .help(gated ? AppText.EnhancementsPresets.enableBelow80First : AppText.EnhancementsPresets.setChargeLimit(target: preset.target))
+                .help(presetHelp(preset, gated: gated))
+                .accessibilityHint(presetHelp(preset, gated: gated))
             }
         }
         .animation(reduce ? nil : Motion.tab, value: current)
+    }
+
+    /// Why this preset cannot be applied, in the order the app itself checks the gates. Before
+    /// relay7 every disabled preset claimed the below-80 permission was missing — false when the
+    /// helper is unreachable, an action is running or macOS owns charging.
+    private func presetHelp(_ preset: ChargePreset, gated: Bool) -> String {
+        let blocker = ChargePresetAvailability.blocker(
+            chargingSupported: model.capabilities.chargingControl,
+            ready: model.ready,
+            gardenReady: model.gardenReady,
+            busy: model.busy,
+            calibrating: model.calibrationActive,
+            systemOverride: model.careValues["systemOverride"] as? Bool == true,
+            presetFitsRange: !gated
+        )
+        return ChargePresetAvailability.message(blocker, target: preset.target)
     }
 }

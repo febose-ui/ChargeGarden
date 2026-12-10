@@ -34,5 +34,12 @@ extension AppText {
         static var storage: String { CopyText.tr("Storage") }
         static var everyday: String { CopyText.tr("Everyday") }
         static var travel: String { CopyText.tr("Travel") }
+        // The real reason a preset is disabled. Until relay7 every disabled preset claimed the
+        // below-80 permission was missing, even when the helper was unreachable or macOS owned
+        // charging — a false instruction in the most common first-run state.
+        static var unavailableNeedsHelper: String { CopyText.tr("Charge controls need the charging helper.") }
+        static var unavailableWhileBusy: String { CopyText.tr("Wait for the current action to finish.") }
+        static var unavailableDuringCalibration: String { CopyText.tr("Charge controls are paused during calibration.") }
+        static var unavailableUnsupported: String { CopyText.tr("This Mac doesn't support charge limits.") }
     }
 }
