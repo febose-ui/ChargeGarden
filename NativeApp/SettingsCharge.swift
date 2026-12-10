@@ -43,6 +43,7 @@ struct ChargeReferenceSettings: View {
                 Stepper(AppText.ReferenceLayout.sailingLevel(sailing), value: $sailing, in: 1...maximumSailing)
                 Button(AppText.Common.apply) { Task { await model.setSailing(sailing) } }
                     .disabled(sailing == model.config["lowerLimitDelta"] as? Int)
+                    .accessibilityLabel(AppText.ReferenceLayout.applySailingRange)
             }
             .disabled(!canEditSailing)
             Text(AppText.ReferenceLayout.sailingPausesMicroChargingUntilTheLower).dsFont(style: .caption).foregroundStyle(.secondary)
@@ -55,6 +56,7 @@ struct ChargeReferenceSettings: View {
                 // same unchanged-value guard.
                 Button(AppText.Common.apply) { Task { await model.changeCare(["maxTemperature": maxTemperature]) } }
                     .disabled(maxTemperature == model.care?.maxTemperature)
+                    .accessibilityLabel(AppText.ReferenceLayout.applyMaximumTemperature)
             }
             .disabled(!model.gardenReady || model.busy)
         }

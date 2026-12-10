@@ -299,6 +299,7 @@ struct ChargeWidget: View {
             Button(AppText.Common.apply, action: applyTypedLimit)
                 .buttonStyle(PillButtonStyle(color: Hue.settings))
                 .disabled(!canApply)
+                .accessibilityLabel(AppText.WidgetCharge.applyChargeLimit)
         }
         .fixedSize()
     }

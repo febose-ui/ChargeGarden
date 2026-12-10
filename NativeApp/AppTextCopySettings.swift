@@ -123,6 +123,9 @@ extension AppText {
         static var popoverStyles: String { CopyText.tr("Popover Styles") }
         static var inUse: String { CopyText.tr("In use") }
         static var use: String { CopyText.tr("Use") }
+        static func useStyle(_ style: String) -> String { CopyText.format("Use {style}", values: ["style": style]) }
+        static var applySailingRange: String { CopyText.tr("Apply sailing range") }
+        static var applyMaximumTemperature: String { CopyText.tr("Apply maximum temperature") }
         static var aStyleOnlyFillsThePopoverS: String { CopyText.tr("A style only fills the popover's widget list; edit it freely afterwards.") }
         static var appearance: String { CopyText.tr("Appearance") }
         static var showDockIcon: String { CopyText.tr("Show Dock Icon") }

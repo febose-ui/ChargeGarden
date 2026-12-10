@@ -277,6 +277,10 @@ func enhancementContrastChecks() {
     expect(ChargeActionAvailability.message(.firmware, for: .stop) == "This helper can't pause charging directly.", "actions: pause firmware reason in English")
     expect(ChargeActionAvailability.message(.none, for: .topUp) == nil, "actions: enabled actions have no reason")
     expect(AppText.WidgetCalibration.progressValue(step: 2, count: 4, stage: "10%") == "Step 2 of 4: 10%", "calibration: progress value in English")
+    expect(AppText.FeatureDirectory.openFeature("Dashboard") == "Open Dashboard", "accessibility: Feature Finder Open names the feature")
+    expect(AppText.ReferenceLayout.useStyle("Minimalist") == "Use Minimalist", "accessibility: popover style button names the style")
+    expect(AppText.ReferenceLayout.applySailingRange == "Apply sailing range" && AppText.ReferenceLayout.applyMaximumTemperature == "Apply maximum temperature" && AppText.WidgetCharge.applyChargeLimit == "Apply charge limit",
+           "accessibility: the three Apply buttons are distinguishable in English")
     CopyText.setPreference("portuguese")
     expect(ChargePresetAvailability.message(.none, target: 50) == "Defina o limite de carga para 50%", "presets: enabled tooltip in Portuguese")
     expect(ChargePresetAvailability.message(.needsHelper, target: 50) == "Os controlos de carga precisam do auxiliar de carregamento.", "presets: helper reason in Portuguese")
@@ -292,6 +296,9 @@ func enhancementContrastChecks() {
     expect(AppText.ReferenceLayout.chargeControlModeText("legacy") == "controlo direto" && AppText.ReferenceLayout.chargeControlModeText("firmware") == "controlo por firmware" && AppText.ReferenceLayout.chargeControlModeText("unknown") == "não comunicado",
            "diagnostics: Portuguese hardware backend values are localised, never raw protocol identifiers")
     expect(AppText.WidgetCalibration.progressValue(step: 2, count: 4, stage: "10%") == "Passo 2 de 4: 10%", "calibration: progress value in Portuguese")
+    expect(AppText.FeatureDirectory.openFeature("Painel") == "Abrir Painel" && AppText.ReferenceLayout.useStyle("Minimalista") == "Utilizar Minimalista", "accessibility: repeated Open/Use buttons name their target in Portuguese")
+    expect(AppText.ReferenceLayout.applySailingRange == "Aplicar oscilação" && AppText.ReferenceLayout.applyMaximumTemperature == "Aplicar temperatura máxima" && AppText.WidgetCharge.applyChargeLimit == "Aplicar limite de carga",
+           "accessibility: the three Apply buttons are distinguishable in Portuguese")
     CopyText.setPreference("system")
 
     let directory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("NativeApp")
@@ -308,6 +315,14 @@ func enhancementContrastChecks() {
     let menu = (try? String(contentsOf: directory.appendingPathComponent("StatusBarActions.swift"), encoding: .utf8)) ?? ""
     expect(menu.contains("action.isEnabled = topUpBlocker == .none") && menu.contains("action.isEnabled = chargeBlocker == .none") && menu.contains("action.isEnabled = lowPowerReason == nil"),
            "menu bar: Top Up, charging and Low Power items are enabled only when the action can run")
+    let features = (try? String(contentsOf: directory.appendingPathComponent("FeatureDirectory.swift"), encoding: .utf8)) ?? ""
+    expect(features.contains(".accessibilityLabel(AppText.FeatureDirectory.openFeature(feature.title))"), "accessibility: Feature Finder rows label their Open button with the feature")
+    let general = (try? String(contentsOf: directory.appendingPathComponent("SettingsGeneral.swift"), encoding: .utf8)) ?? ""
+    expect(general.contains(".accessibilityLabel(AppText.ReferenceLayout.useStyle(preset.title))"), "accessibility: popover style rows label their Use button with the style")
+    let chargeSettings = (try? String(contentsOf: directory.appendingPathComponent("SettingsCharge.swift"), encoding: .utf8)) ?? ""
+    let chargeWidget = (try? String(contentsOf: directory.appendingPathComponent("WidgetCharge.swift"), encoding: .utf8)) ?? ""
+    expect(chargeSettings.contains(".accessibilityLabel(AppText.ReferenceLayout.applySailingRange)") && chargeSettings.contains(".accessibilityLabel(AppText.ReferenceLayout.applyMaximumTemperature)") && chargeWidget.contains(".accessibilityLabel(AppText.WidgetCharge.applyChargeLimit)"),
+           "accessibility: every generic Apply button has a specific label")
     let rendererURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("scripts/offscreen-render/Render.swift")
     let renderer = (try? String(contentsOf: rendererURL, encoding: .utf8)) ?? ""
     let modes = (try? NSRegularExpression(pattern: #"if only == \["([a-z0-9]+)"\]"#))?.matches(in: renderer, range: NSRange(renderer.startIndex..., in: renderer)).compactMap {

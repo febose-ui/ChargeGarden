@@ -122,6 +122,7 @@ struct WidgetSettings: View {
                     VStack(alignment: .leading, spacing: DS.Space.xxs) { Text(preset.title).dsFont(style: .subheadline, weight: .semibold); Text(preset.detail).dsFont(style: .caption).foregroundStyle(.secondary) }
                     Spacer()
                     Button(model.state.preferences.popoverWidgets == preset.widgets ? AppText.ReferenceLayout.inUse : AppText.ReferenceLayout.use) { model.customize { $0.popoverWidgets = preset.widgets } }.disabled(model.state.preferences.popoverWidgets == preset.widgets)
+                        .accessibilityLabel(AppText.ReferenceLayout.useStyle(preset.title))
                 }
             }
             Text(AppText.ReferenceLayout.aStyleOnlyFillsThePopoverS).dsFont(style: .caption).foregroundStyle(.secondary)

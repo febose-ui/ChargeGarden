@@ -45,6 +45,7 @@ extension AppText {
 
 extension AppText {
     enum FeatureDirectory {
+        static func openFeature(_ feature: String) -> String { CopyText.format("Open {feature}", values: ["feature": feature]) }
         static var dashboardHeroAndWidgets: String { CopyText.tr("Dashboard Hero and Widgets") }
         static var seeChargeHealthPowerAndHistoryAt: String { CopyText.tr("See charge, health, power and history at a glance; add or rearrange dashboard widgets.") }
         static var chargeLimitTopUpAndPause: String { CopyText.tr("Charge Limit, Top Up and Pause") }
