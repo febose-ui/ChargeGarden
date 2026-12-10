@@ -80,7 +80,7 @@ struct PopoverHeader: View {
                     .strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
+                HStack(alignment: .center, spacing: DS.Space.s) {
                     if showPercentage {
                         Text(percentageText)
                             .font(.system(size: 26, weight: .bold, design: .rounded).monospacedDigit())
