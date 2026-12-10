@@ -25,6 +25,7 @@ struct BatteryHealthGauge: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.cardHue) private var cardHue
     @State private var appeared = false
     var body: some View {
         let raw = model.battery.maximumHealth
@@ -36,6 +37,11 @@ struct BatteryHealthGauge: View {
         let grade = BatteryHealth.grade(maximumCapacity: health, cycles: cycles)
         let target = appeared && available ? Double(health) / 100 : 0
         let liveAnimate = model.uiVisible && !reduce
+        let dark = colorScheme == .dark
+        // The arc is the value, so it must read against the card at 3:1. The raw grade colours
+        // measure 1.6–2.4:1 on light cards; the readable path deepens them only as far as needed.
+        let ringCard = Contrast.cardBackground(hue: cardHue, dark: dark)
+        let ring = Contrast.readable(Contrast.RGB(grade.color), on: ringCard, minimum: Contrast.graphic, dark: dark).color
         CareCard(title: AppText.EnhancementsHealth.healthAtAGlance, symbol: "heart.circle.fill") {
             HStack(spacing: 18) {
                 ZStack {
@@ -43,22 +49,25 @@ struct BatteryHealthGauge: View {
                     if available {
                         Circle()
                             .trim(from: 0, to: target)
-                            .stroke(LinearGradient(gradient: Gradient(colors: [grade.color.opacity(0.45), grade.color]), startPoint: .bottomLeading, endPoint: .topTrailing),
-                                    style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                            .stroke(ring, style: StrokeStyle(lineWidth: 9, lineCap: .round))
                             .rotationEffect(.degrees(-90))
-                            .shadow(color: grade.color.opacity(liveAnimate ? 0.32 : 0), radius: 5)
+                            .shadow(color: ring.opacity(liveAnimate ? 0.32 : 0), radius: 5)
                             .animation(reduce ? nil : Motion.gauge, value: target)
                         if target > 0.02 {
                             Circle()
                                 .fill(.white.opacity(0.9))
                                 .frame(width: 5, height: 5)
-                                .shadow(color: grade.color, radius: 3)
+                                .shadow(color: ring, radius: 3)
                                 .offset(y: -38.5)
                                 .rotationEffect(.degrees(target * 360))
                                 .animation(reduce ? nil : Motion.gauge, value: target)
                         }
                     } else {
-                        Circle().stroke(Color.secondary.opacity(0.25), style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                        // No reading yet: the same dashed neutral ring as the charge ring, never a
+                        // solid grey donut that could be mistaken for a complete 100% arc.
+                        Circle()
+                            .stroke(Color.secondary.opacity(0.45), style: StrokeStyle(lineWidth: 9, lineCap: .butt, dash: [2, 6]))
+                            .rotationEffect(.degrees(-90))
                     }
                     VStack(spacing: DS.Space.none) {
                         Text(available ? DisplayFormat.percent(Double(health)) : "—")

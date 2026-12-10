@@ -204,6 +204,24 @@ func enhancementContrastChecks() {
                    "calibration progress fill reads against its card (dark \(dark))")
         }
     }
+    // Circular gauges (relay7): the charge arc and health arc are the value, not decoration.
+    // Raw accents/grade colours measured 1.6–2.4:1 on their cards; the readable path fixes them.
+    for color in [Color(red: 0.54, green: 0.85, blue: 0.61), .cyan, .orange, .purple] {
+        for dark in [false, true] {
+            let card = Contrast.card(dark: dark)
+            let fill = Contrast.readable(RGB(color), on: card, minimum: Contrast.graphic, dark: dark)
+            expect(Contrast.ratio(fill, card) >= Contrast.graphic - 0.005,
+                   "charge ring arc reads against the plain card (dark \(dark))")
+        }
+    }
+    for color in [Color.green, Color(red: 0.55, green: 0.85, blue: 0.45), Color.orange, Color.red] {
+        for dark in [false, true] {
+            let card = Contrast.cardBackground(hue: Hue.health, dark: dark)
+            let fill = Contrast.readable(RGB(color), on: card, minimum: Contrast.graphic, dark: dark)
+            expect(Contrast.ratio(fill, card) >= Contrast.graphic - 0.005,
+                   "health gauge arc reads against its card (dark \(dark))")
+        }
+    }
 }
 
 /// Relay7: the Enhancements presets explain the real reason they are disabled, and calibration
@@ -246,6 +264,14 @@ func enhancementContrastChecks() {
     let presets = (try? String(contentsOf: directory.appendingPathComponent("EnhancementsPresets.swift"), encoding: .utf8)) ?? ""
     expect(presets.contains(".accessibilityHint(presetHelp(preset, gated: gated))"),
            "presets: VoiceOver gets the same disabled reason as the tooltip")
+    let ring = (try? String(contentsOf: directory.appendingPathComponent("EnhancementsChargeRing.swift"), encoding: .utf8)) ?? ""
+    expect(ring.contains("Contrast.readable(Contrast.RGB(rawColor), on: card, minimum: Contrast.graphic"),
+           "charge ring: the arc uses the contrast-checked colour, not the raw accent")
+    let gauge = (try? String(contentsOf: directory.appendingPathComponent("EnhancementsHealth.swift"), encoding: .utf8)) ?? ""
+    expect(gauge.contains("Contrast.readable(Contrast.RGB(grade.color), on: ringCard, minimum: Contrast.graphic"),
+           "health gauge: the arc uses the contrast-checked grade colour")
+    expect(gauge.contains("dash: [2, 6]"),
+           "health gauge: the no-reading placeholder is a dashed ring, not a solid donut")
 }
 
 func chartAccessibilitySummaryChecks() {

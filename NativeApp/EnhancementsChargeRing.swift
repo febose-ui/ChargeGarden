@@ -9,6 +9,8 @@ import AppKit
 struct ChargeRing: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.cardHue) private var cardHue
     var size: CGFloat = 82
     /// The hero passes the state colour; elsewhere the ring keeps the app accent.
     var tint: Color? = nil
@@ -21,7 +23,13 @@ struct ChargeRing: View {
         let lower = readout.sailingLower ?? limit
         let mode = BatteryVisualMode.resolve(state: model.liveState, topUp: model.care?.topUp == true, calibrating: model.calibrationActive)
         let key = Key(percent: percent, limit: limit, lower: lower, available: readout.available, mode: mode)
-        let color: Color = mode == .discharging ? Hue.power : (tint ?? model.accentColor)
+        // The arc is the value's visual encoding, so it reads against the card at 3:1. Raw accent
+        // hues fall to 1.6–2.2:1 on light cards; the shared readable path deepens the hue only as
+        // far as needed and leaves a state colour that already passes unchanged.
+        let rawColor: Color = mode == .discharging ? Hue.power : (tint ?? model.accentColor)
+        let dark = colorScheme == .dark
+        let card = Contrast.cardBackground(hue: cardHue, dark: dark)
+        let color = Contrast.readable(Contrast.RGB(rawColor), on: card, minimum: Contrast.graphic, dark: dark).color
         let liveAnimate = model.uiVisible && !reduce && !model.powerSourceReadout.isNeutral
         let frac = CGFloat(percent) / 100
         let radius = (size - 7) / 2
@@ -31,7 +39,7 @@ struct ChargeRing: View {
             if let sailingLower = readout.sailingLower {
                 Circle()
                     .trim(from: CGFloat(sailingLower) / 100, to: CGFloat(limit) / 100)
-                    .stroke(color.opacity(0.42), style: StrokeStyle(lineWidth: 7, lineCap: .butt, dash: [3, 3]))
+                    .stroke(color, style: StrokeStyle(lineWidth: 5, lineCap: .butt, dash: [3, 3]))
                     .rotationEffect(.degrees(-90))
                     .animation(reduce ? nil : Motion.gentle, value: key)
             }
@@ -44,15 +52,7 @@ struct ChargeRing: View {
                     ZStack {
                         Circle()
                             .trim(from: 0, to: frac)
-                            .stroke(
-                                AngularGradient(
-                                    gradient: Gradient(colors: [color.opacity(0.55), color, color.opacity(0.95)]),
-                                    center: .center,
-                                    startAngle: .degrees(-90),
-                                    endAngle: .degrees(-90 + Double(percent) * 3.6)
-                                ),
-                                style: StrokeStyle(lineWidth: 7, lineCap: .round)
-                            )
+                            .stroke(color, style: StrokeStyle(lineWidth: 7, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                             .shadow(color: color.opacity(liveAnimate ? (0.24 + 0.28 * pulse) : 0), radius: mode == .charging ? 6 : 3.5)
                             .animation(reduce ? nil : Motion.gauge, value: key)

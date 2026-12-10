@@ -216,6 +216,75 @@ final class ReadOnlyHelper: ChargingBackend {
             exit(0)
         }
 
+        // Enhancements screens (relay7): presets, health gauge, active modes and the charge ring
+        // in their empty, populated and largest-text states. These widgets are normal dashboard
+        // content and previously had no render that stressed long Portuguese copy.
+        if only == ["enhancements"] {
+            model.calibration = [:]
+            model.careValues["systemOverride"] = nil
+            for theme in ["light", "dark"] {
+                model.state.preferences.theme = theme
+                let dark = theme == "dark"
+                for (langSuffix, lang) in [("", "english"), ("-pt", "portuguese")] {
+                    CopyText.setPreference(lang)
+                    await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                        ChargePresetBar(model: model, apply: { _ in }).padding(DS.Space.m).frame(width: 430)
+                    }, size: CGSize(width: 462, height: 150), dark: dark,
+                    to: out.appendingPathComponent("\(theme)-enh-presets\(langSuffix).png"))
+                    await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                        ChargePresetBar(model: model, apply: { _ in }).dynamicTypeSize(.accessibility1).padding(DS.Space.m).frame(width: 430)
+                    }, size: CGSize(width: 462, height: 300), dark: dark,
+                    to: out.appendingPathComponent("\(theme)-enh-presets-a11y\(langSuffix).png"))
+                    await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                        BatteryHealthGauge(model: model).padding(DS.Space.l).frame(width: 420)
+                    }, size: CGSize(width: 452, height: 260), dark: dark,
+                    to: out.appendingPathComponent("\(theme)-enh-health\(langSuffix).png"))
+                    await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                        BatteryHealthGauge(model: model).dynamicTypeSize(.accessibility1).padding(DS.Space.l).frame(width: 420)
+                    }, size: CGSize(width: 452, height: 340), dark: dark,
+                    to: out.appendingPathComponent("\(theme)-enh-health-a11y\(langSuffix).png"))
+                    model.battery = BatterySnapshot()
+                    await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                        BatteryHealthGauge(model: model).padding(DS.Space.l).frame(width: 420)
+                    }, size: CGSize(width: 452, height: 260), dark: dark,
+                    to: out.appendingPathComponent("\(theme)-enh-health-empty\(langSuffix).png"))
+                    model.battery = fixed
+                    var modes = GardenStatus()
+                    modes.heatHeld = true; modes.topUp = true; modes.paused = true; modes.ownsAdapter = true
+                    model.care = modes
+                    model.calibration = ["phase": "DischargeToThreshold"]
+                    model.lowPowerBattery = true
+                    await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                        ActiveModesStrip(model: model).padding(DS.Space.m).frame(width: 430)
+                    }, size: CGSize(width: 462, height: 160), dark: dark,
+                    to: out.appendingPathComponent("\(theme)-enh-active-modes\(langSuffix).png"))
+                    await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                        ActiveModesStrip(model: model).dynamicTypeSize(.accessibility1).padding(DS.Space.m).frame(width: 430)
+                    }, size: CGSize(width: 462, height: 360), dark: dark,
+                    to: out.appendingPathComponent("\(theme)-enh-active-modes-a11y\(langSuffix).png"))
+                    model.care = GardenStatus()
+                    model.calibration = [:]
+                    model.lowPowerBattery = false
+                    await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                        HStack(spacing: 18) {
+                            ChargeRing(model: model)
+                            ChargeRing(model: model, size: 116, tint: model.stateHue)
+                        }.padding(DS.Space.l)
+                    }, size: CGSize(width: 360, height: 200), dark: dark,
+                    to: out.appendingPathComponent("\(theme)-enh-charge-rings\(langSuffix).png"))
+                    model.battery = BatterySnapshot()
+                    await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                        ChargeRing(model: model).padding(DS.Space.l)
+                    }, size: CGSize(width: 200, height: 200), dark: dark,
+                    to: out.appendingPathComponent("\(theme)-enh-charge-ring-empty\(langSuffix).png"))
+                    model.battery = fixed
+                }
+            }
+            CopyText.setPreference("system")
+            print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
+            exit(0)
+        }
+
         // Display-accessibility evidence (item 17): the system Increase Contrast and the app's
         // Reduce Transparency states. SwiftUI's accessibility environment keys are read-only, so
         // Increase Contrast renders drive the same production stroke-strengthening path through
