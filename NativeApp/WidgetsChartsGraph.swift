@@ -38,6 +38,7 @@ struct TelemetryGraph: View, Equatable {
     private let inputGraphMinutes: Int
     private let inputRemainingAverageMinutes: Int
     private let inputCopyLanguage: String
+    private let inputTemperatureFahrenheit: Bool
     private let inputUpdateInterval: TimeInterval
     private let inputVisibleUI: Bool
     private let inputSystemEstimateText: String
@@ -67,6 +68,7 @@ struct TelemetryGraph: View, Equatable {
         inputGraphMinutes = model.state.preferences.graphMinutes
         inputRemainingAverageMinutes = model.state.preferences.remainingAverageMinutes
         inputCopyLanguage = model.state.preferences.copyLanguage
+        inputTemperatureFahrenheit = model.state.preferences.temperatureFahrenheit
         inputUpdateInterval = model.state.preferences.updateInterval
         inputVisibleUI = model.visibleUI
         inputSystemEstimateText = kind == "levelGraph" ? model.systemTimeEstimateReadout(now: endTime).text : ""
@@ -90,6 +92,7 @@ struct TelemetryGraph: View, Equatable {
               lhs.inputGraphMinutes == rhs.inputGraphMinutes,
               lhs.inputRemainingAverageMinutes == rhs.inputRemainingAverageMinutes,
               lhs.inputCopyLanguage == rhs.inputCopyLanguage,
+              lhs.inputTemperatureFahrenheit == rhs.inputTemperatureFahrenheit,
               lhs.inputUpdateInterval == rhs.inputUpdateInterval,
               lhs.inputVisibleUI == rhs.inputVisibleUI else { return false }
         // Only the level card shows the sailing band and the OS time estimate; only the power
@@ -258,6 +261,8 @@ struct TelemetryGraph: View, Equatable {
         let kind: String
         let lower: TimeInterval
         let upper: TimeInterval
+        let copyLanguage: String
+        let temperatureFahrenheit: Bool
     }
     struct DerivedSeries {
         let window: TelemetryGraphWindow
@@ -293,7 +298,9 @@ struct TelemetryGraph: View, Equatable {
         let domain = selectedDomain
         let key = DerivedKey(historyID: ObjectIdentifier(history), revision: history.contentRevision,
                              kind: kind, lower: domain.lowerBound.timeIntervalSinceReferenceDate,
-                             upper: domain.upperBound.timeIntervalSinceReferenceDate)
+                             upper: domain.upperBound.timeIntervalSinceReferenceDate,
+                             copyLanguage: model.state.preferences.copyLanguage,
+                             temperatureFahrenheit: model.state.preferences.temperatureFahrenheit)
         let derived = Self.cachedDerived(key: key) {
             let rawWindow = self.selectedWindow
             return DerivedSeries(window: rawWindow, points: self.points(in: rawWindow), note: Self.chartNote(kind: self.kind, window: rawWindow, value: self.value))

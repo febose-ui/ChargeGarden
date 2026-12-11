@@ -212,7 +212,9 @@ import Combine
     func key() -> TelemetryGraph.DerivedKey {
         TelemetryGraph.DerivedKey(historyID: ObjectIdentifier(history), revision: history.contentRevision,
                                   kind: graph.kind, lower: domain.lowerBound.timeIntervalSinceReferenceDate,
-                                  upper: domain.upperBound.timeIntervalSinceReferenceDate)
+                                  upper: domain.upperBound.timeIntervalSinceReferenceDate,
+                                  copyLanguage: model.state.preferences.copyLanguage,
+                                  temperatureFahrenheit: model.state.preferences.temperatureFahrenheit)
     }
     func derive(_ k: TelemetryGraph.DerivedKey) -> TelemetryGraph.DerivedSeries {
         TelemetryGraph.cachedDerived(key: k) {
@@ -250,6 +252,46 @@ import Combine
     expect(bucketed == Date(timeIntervalSinceReferenceDate: 120), "production chart ends use update-interval buckets")
     expect(TelemetryGraph.productionEndTime(Date(timeIntervalSinceReferenceDate: 129.9), updateInterval: 2) == Date(timeIntervalSinceReferenceDate: 128),
            "a faster update interval keeps a finer chart-end bucket")
+
+    // Cached chart notes are user-visible localized copy. Switching the app language must not hit
+    // the old note entry merely because history, metric and window are unchanged.
+    let noteHistoryURL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("cache-language-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: noteHistoryURL) }
+    let noteHistory = TelemetryHistory(file: noteHistoryURL)
+    noteHistory.points = [
+        TelemetryPoint(time: base, percent: 70, temperature: 30, batteryWatts: -8, systemWatts: nil, health: 90, cycles: 100, plugged: false),
+        TelemetryPoint(time: base.addingTimeInterval(60), percent: 70, temperature: 30, batteryWatts: -8, systemWatts: nil, health: nil, cycles: nil, plugged: false),
+        TelemetryPoint(time: base.addingTimeInterval(120), percent: 70, temperature: 30, batteryWatts: -8, systemWatts: nil, health: 90, cycles: 100, plugged: false),
+    ]
+    model.customize { $0.copyLanguage = "english"; $0.graphMinutes = 60 }
+    TelemetryGraph.clearDerivedCache()
+    let noteEnd = base.addingTimeInterval(180)
+    _ = TelemetryGraph(model: model, history: noteHistory, kind: "healthGraph", endTime: noteEnd).body
+    let englishCacheCount = TelemetryGraph.derivedCache.count
+    let englishNote = TelemetryGraph.derivedCache.values.compactMap(\.note?.text).first
+    expect(englishCacheCount == 1 && englishNote?.hasPrefix("Chart gaps:") == true,
+           "cache language: English note is memoized before the switch (\(englishNote ?? "nil"))")
+    model.customize { $0.copyLanguage = "portuguese" }
+    _ = TelemetryGraph(model: model, history: noteHistory, kind: "healthGraph", endTime: noteEnd).body
+    let portugueseNote = TelemetryGraph.derivedCache.values.compactMap(\.note?.text).first { $0 != englishNote }
+    expect(TelemetryGraph.derivedCache.count == englishCacheCount + 1,
+           "cache language: switching copy language derives a new entry instead of hitting the old one")
+    expect(portugueseNote?.hasPrefix("Lacunas no gráfico:") == true,
+           "cache language: the new entry contains Portuguese copy (\(portugueseNote ?? "nil"))")
+    model.customize { $0.copyLanguage = "system"; $0.graphMinutes = 1440 }
+
+    // Temperature conversion is an input to the metric's value closure. Even though cached points
+    // are raw telemetry, the memo key names the unit so a future derived value cannot reuse a
+    // Celsius-shaped series after the visible unit changes.
+    model.customize { $0.temperatureFahrenheit = false }
+    TelemetryGraph.clearDerivedCache()
+    _ = TelemetryGraph(model: model, history: history, kind: "temperatureGraph", endTime: noteEnd).body
+    let celsiusCacheCount = TelemetryGraph.derivedCache.count
+    model.customize { $0.temperatureFahrenheit = true }
+    _ = TelemetryGraph(model: model, history: history, kind: "temperatureGraph", endTime: noteEnd).body
+    expect(TelemetryGraph.derivedCache.count == celsiusCacheCount + 1,
+           "cache units: switching temperature units derives a new entry instead of hitting the old one")
+    model.customize { $0.temperatureFahrenheit = false }
 
     TelemetryGraph.clearDerivedCache()
     expect(TelemetryGraph.derivedCache.isEmpty, "the clear hook empties the memo")
@@ -293,6 +335,12 @@ import Combine
     model.customize { $0.graphMinutes += 60 }
     expect(healthBefore != graph("healthGraph"), "graph equality: a changed selected window invalidates the chart")
     model.customize { $0.graphMinutes -= 60 }
+
+    let temperatureBefore = graph("temperatureGraph")
+    model.customize { $0.temperatureFahrenheit = true }
+    expect(temperatureBefore != graph("temperatureGraph"),
+           "graph equality: switching temperature units invalidates the Temperature card")
+    model.customize { $0.temperatureFahrenheit = false }
 
     model.config = ["limit": 80, "lowerLimitDelta": 5]
     expect(levelBefore != graph("levelGraph"), "graph equality: the visible sailing band invalidates only the Level card")

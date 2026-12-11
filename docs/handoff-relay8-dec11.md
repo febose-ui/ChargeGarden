@@ -173,3 +173,14 @@ Evidence and verification:
 - New settings-search keyboard regression coverage checks first/advance/wrap/no-result/clamp behaviour in the pure movement helper and blocks removal of the key handlers, clamped submit, visual selection and accessibility selected trait.
 - `scripts/check-headless.sh`: exit 0; **1,105,581 checks, 0 failures**, production compile typecheck passed.
 - `scripts/check-native.sh`: not run (opens windows), per the relay rules.
+
+### R8-15 — Chart redraw pruning no longer freezes unit or language changes
+
+The equatable chart leaf introduced earlier in this relay captured language but not the temperature-unit preference, so switching °C/°F could leave the Temperature card unevaluated. Separately, the derived-series memo key covered history, metric and window but not copy language or temperature units; a language change could therefore reuse a cached English chart-gap note in a Portuguese UI. Both inputs are now explicit: equality captures `temperatureFahrenheit`, and the memo key includes `copyLanguage` and `temperatureFahrenheit`.
+
+Evidence and verification:
+
+- The regression was written first and failed before the fix: language switching reused **1** cached English note entry and the Temperature card compared equal across a °C/°F switch. After the fix: language switching derives **2** entries and the new note is the shipped Portuguese text (`Lacunas no gráfico…`); the °C/°F switch invalidates the Temperature card; unit switching also derives a separate memo entry.
+- The same run reproduces the original cache-invalidation contract: append, rewrite and compaction still miss; ordinary unchanged renders still hit; the memo remains bounded.
+- `scripts/check-headless.sh`: exit 0; **1,105,586 checks, 0 failures**, production compile typecheck passed.
+- `scripts/check-native.sh`: not run (opens windows), per the relay rules.
