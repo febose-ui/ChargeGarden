@@ -674,7 +674,7 @@ final class ReadOnlyHelper: ChargingBackend {
                 report(name + " · host+update+layout", layoutTimes)
                 report(name + " · software raster", rasterTimes)
             }
-            func update<V: View>(_ name: String, size: CGSize, runs: Int = 15, _ make: () -> V) async {
+            func update<V: View>(_ name: String, size: CGSize, runs: Int = 15, recordHistory: Bool = false, _ make: () -> V) async {
                 let (h, w) = host(make(), size: size)
                 layout(h); raster(h)
                 try? await Task.sleep(nanoseconds: 300_000_000)
@@ -684,6 +684,7 @@ final class ReadOnlyHelper: ChargingBackend {
                     reading.percent = 60 + run % 20; reading.watts = Double(run % 7) - 3
                     let start = CFAbsoluteTimeGetCurrent()
                     _ = model.recordBatterySnapshot(reading, at: now.addingTimeInterval(Double(run + 1)))
+                    if recordHistory { model.telemetry.append(reading, minimumSpacing: 0) }
                     layout(h)
                     times.append((CFAbsoluteTimeGetCurrent() - start) * 1000)
                 }
@@ -701,6 +702,7 @@ final class ReadOnlyHelper: ChargingBackend {
             model.selectedTab = "dashboard"
             cold("dashboard cold (24 h)", size: CGSize(width: 1000, height: 1300)) { ReferenceAppView(model: model) }
             await update("dashboard live battery update (24 h)", size: CGSize(width: 1000, height: 1300)) { ReferenceAppView(model: model) }
+            await update("dashboard live telemetry update (24 h)", size: CGSize(width: 1000, height: 1300), recordHistory: true) { ReferenceAppView(model: model) }
             model.selectedTab = "insights"
             cold("insights cold", size: CGSize(width: 1000, height: 1300)) { ReferenceAppView(model: model) }
             print("helper writes attempted: \(helper.writes.count) \(helper.writes)")

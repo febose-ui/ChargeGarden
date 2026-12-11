@@ -53,6 +53,7 @@ import AppKit
         chartPeakSamplingRegression()
         chartSeriesCacheRegression()
         telemetryGraphEqualityRegression()
+        telemetryPublicationCoalescingRegression()
         await idleCostRegression()
         menuBarRedrawKeyChecks()
         visibilityInvalidationRegression()

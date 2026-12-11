@@ -107,6 +107,7 @@ extension BatteryModel {
     func refresh(background: Bool = false) async {
         let visible = uiVisible
         if visible != visibleUI { visibleUI = visible; visibilityRevision += 1; telemetry.publishesChanges = visible; restartTimer() }
+        if visible { telemetry.visiblePublishInterval = TelemetryHistory.visiblePublishInterval(pollInterval: pollInterval) }
         let previousFingerprint = readout.snapshot.menuFingerprint
         let snapshot = await refreshBatteryReadout(background: background)
         let fingerprintChanged = readout.snapshot.menuFingerprint != previousFingerprint

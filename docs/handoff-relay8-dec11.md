@@ -72,3 +72,13 @@ Evidence and verification:
 - New `telemetryGraphEqualityRegression`: identical inputs compare equal; battery-only republishes do not invalidate Health/Cycles; changed end time/window/sailing band do invalidate the relevant card; production construction uses `.equatable()`.
 - `scripts/check-headless.sh`: exit 0; **1,105,497 checks, 0 failures**, production compile typecheck passed.
 - `scripts/check-native.sh`: not run (opens windows), per the relay rules.
+### R8-6 — Visible telemetry history publication is coalesced
+
+Telemetry recording still happens at the user-selected update interval, but visible chart invalidation no longer happens for every stored sample. `TelemetryHistory` now coalesces visible `objectWillChange` publications to three visible polls, bounded to 12–30 s (`TelemetryHistory.visiblePublishInterval(pollInterval:)`); the data revision still increments for every mutation, the first due sample publishes all skipped points, and becoming visible flushes trailing hidden/throttled changes. At the default 10 s poll this turns roughly three or four per-tick chart invalidations into one; at the fastest setting it is every third sample. The hero, menu bar and other truly live widgets still update at full cadence — only historical chart publication is coalesced.
+
+Evidence and verification:
+
+- New `telemetryPublicationCoalescingRegression`: a controlled burst of four rapid visible mutations publishes once instead of four times, skipped mutations still advance `contentRevision`, the next due sample publishes them, hidden mutations emit nothing, becoming visible flushes once, and the 2/5/20 s poll cadence maps to exactly 12/15/30 s. Headless total: **1,105,507 checks, 0 failures**, production compile typecheck passed.
+- `scripts/bench-headless.sh`: exit 0. Week chart output remains bounded at 238/240 plotted points; two-year output remains bounded; derived-series cache hits remain ~0.0001 ms; visible idle IPC regression stays at **1** `/config` hit over six ticks.
+- The hosted perf renderer now has a separate `dashboard live telemetry update (24 h)` measurement that appends history as well as the battery read. Hosted timing medians during this item were not usable as a machine-independent before/after comparison because unrelated processes drove the host load average above 25 (even the unchanged battery-only control moved from ~78 ms to ~133 ms); the controlled publication-count regression is the reliable evidence for this item. Helper writes attempted remained **0**.
+- `scripts/check-native.sh`: not run (opens windows), per the relay rules.

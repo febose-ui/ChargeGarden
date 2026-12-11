@@ -10,8 +10,29 @@ import IOKit
     /// slept or sampling stopped), not a sampling cadence.
     static let storedSampleSpacing: TimeInterval = 60
     /// Not @Published: graphs are only told about new samples while they are on screen.
+    /// Visible publication is additionally coalesced. A five-second battery sample is far below
+    /// the horizontal resolution of a 24-hour chart, but used to re-layout every dashboard graph;
+    /// publishing every third-or-fourth sample preserves a live trend without a per-tick redraw.
+    var visiblePublishInterval: TimeInterval = 15
+    /// Three visible polls, bounded to 12–30 s: fast enough for a trend, slow enough to avoid
+    /// re-laying out every historical chart for movement far below one pixel.
+    static func visiblePublishInterval(pollInterval: TimeInterval) -> TimeInterval {
+        min(30, max(12, pollInterval * 3))
+    }
+    /// Test clock for the coalescer. Production uses the wall clock.
+    var publicationClock: () -> Date = { Date() }
     var points: [TelemetryPoint] = [] {
-        willSet { if publishesChanges { objectWillChange.send() } else { changedWhileHidden = true } }
+        willSet {
+            guard publishesChanges else { changedWhileHidden = true; return }
+            let now = publicationClock()
+            if now.timeIntervalSince(lastVisiblePublish) >= visiblePublishInterval {
+                lastVisiblePublish = now
+                changedWhileThrottled = false
+                objectWillChange.send()
+            } else {
+                changedWhileThrottled = true
+            }
+        }
         didSet { contentRevision += 1 }
     }
     /// Monotonic mutation count for memoized derived presentation. Unlike count+last-time it
@@ -19,7 +40,16 @@ import IOKit
     /// series can survive any history edit.
     private(set) var contentRevision = 0
     private var changedWhileHidden = false
-    var publishesChanges = true { didSet { if publishesChanges && !oldValue && changedWhileHidden { changedWhileHidden = false; objectWillChange.send() } } }
+    private var changedWhileThrottled = false
+    private var lastVisiblePublish = Date.distantPast
+    var publishesChanges = true {
+        didSet {
+            guard publishesChanges && !oldValue && (changedWhileHidden || changedWhileThrottled) else { return }
+            changedWhileHidden = false; changedWhileThrottled = false
+            lastVisiblePublish = publicationClock()
+            objectWillChange.send()
+        }
+    }
     private let file: URL
     private var lastSave = Date()
     private var lastPrune = Date.distantPast

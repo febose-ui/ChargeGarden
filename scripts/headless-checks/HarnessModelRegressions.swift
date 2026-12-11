@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import AppKit
+import Combine
 
 /// The Level line must stop at a recording gap instead of drawing readings that were never taken.
 @MainActor func levelGapRegression() {
@@ -301,5 +302,56 @@ import AppKit
                "graph equality: production dashboard/popover chart construction uses equatable pruning")
     } else {
         expect(false, "graph equality: production widget source is readable")
+    }
+}
+
+
+/// Visible history mutations are coalesced before they invalidate charts, but no mutation is
+/// lost: the revision still increments immediately, the next due sample publishes every skipped
+/// change, and becoming visible flushes a trailing skipped/hidden change.
+@MainActor func telemetryPublicationCoalescingRegression() {
+    let temp = FileManager.default.temporaryDirectory.appendingPathComponent("cg-telemetry-publish-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: temp) }
+    let history = TelemetryHistory(file: temp.appendingPathComponent("telemetry.json"))
+    var clock = Date(timeIntervalSinceReferenceDate: 790_000_000)
+    history.publicationClock = { clock }
+    history.visiblePublishInterval = 15
+    var publications = 0
+    let cancellable = history.objectWillChange.sink { _ in publications += 1 }
+    func point(_ offset: TimeInterval) -> TelemetryPoint {
+        TelemetryPoint(time: clock.addingTimeInterval(offset), percent: 70, temperature: 30, batteryWatts: -8, systemWatts: nil,
+                       health: 90, cycles: 10, plugged: false)
+    }
+    func mutate(_ advance: TimeInterval) {
+        clock = clock.addingTimeInterval(advance)
+        history.points.append(point(0))
+    }
+    mutate(0)
+    expect(publications == 1, "telemetry publication: first visible mutation publishes immediately")
+    mutate(4); mutate(4); mutate(4)
+    expect(publications == 1, "telemetry publication: visible mutations inside the interval are coalesced")
+    expect(history.contentRevision == 4, "telemetry publication: skipped redraws still advance the data revision")
+    mutate(4)
+    expect(publications == 2, "telemetry publication: the first due sample publishes skipped history")
+    history.publishesChanges = false
+    mutate(5)
+    expect(publications == 2, "telemetry publication: hidden mutations do not redraw charts")
+    history.publishesChanges = true
+    expect(publications == 3, "telemetry publication: becoming visible flushes hidden history once")
+    _ = cancellable
+
+    expect(TelemetryHistory.visiblePublishInterval(pollInterval: 2) == 12,
+           "telemetry publication: fast polling is bounded to a 12 s chart cadence")
+    expect(TelemetryHistory.visiblePublishInterval(pollInterval: 5) == 15,
+           "telemetry publication: default polling publishes charts about every third sample")
+    expect(TelemetryHistory.visiblePublishInterval(pollInterval: 20) == 30,
+           "telemetry publication: slow polling is capped at a 30 s chart cadence")
+
+    if let text = try? String(contentsOfFile: "NativeApp/ModelRefresh.swift", encoding: .utf8) {
+        expect(text.contains("TelemetryHistory.visiblePublishInterval(pollInterval: pollInterval)"),
+               "telemetry publication: production refresh applies the bounded visible cadence")
+    } else {
+        expect(false, "telemetry publication: production refresh source is readable")
     }
 }
