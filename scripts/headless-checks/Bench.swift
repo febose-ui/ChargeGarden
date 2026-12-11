@@ -325,6 +325,10 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
         let telemetryHits = countingBackend.hits["/telemetry?power=0"] ?? 0
         let configHits = countingBackend.hits["/config"] ?? 0
         print("visible idle ticks: 6; /telemetry?power=0 hits: \(telemetryHits); /config hits: \(configHits)")
+        if configHits > 1 {
+            print("BENCH FAIL: visible idle config polling is not coalesced (\(configHits) hits across 6 ticks)")
+            exit(1)
+        }
     }
 }
 

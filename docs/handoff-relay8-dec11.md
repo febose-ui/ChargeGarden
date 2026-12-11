@@ -51,3 +51,14 @@ Evidence and verification:
 - `scripts/check-headless.sh`: exit 0; **1,105,488 checks, 0 failures**, production compile typecheck passed. One earlier run during the work hit the existing timing-sensitive `large telemetry history load stays bounded and fast` budget while the machine was busy; the unchanged rerun and final gate passed.
 - `scripts/build-app.sh`: exit 0; app built and signed at `build/ChargeGarden.app`; both AppShortcuts string-table validations again returned `status: success` with empty messages. The installed app was not touched.
 - `scripts/check-native.sh`: not run (opens windows), per the relay rules.
+
+### R8-4 — Visible-idle helper config polling is coalesced
+
+The visible refresh loop no longer performs a `/config` Unix-socket round-trip on every idle tick. Care configuration changes rarely and every user-initiated mutation still uses a non-background refresh that reads it immediately; timer/notification-driven refreshes now reuse it for 30 s while UI is visible and 120 s hidden, so external/CLI edits are still discovered promptly. The correction is reset with the rest of the helper-reading cache when the helper disappears.
+
+Evidence and verification:
+
+- `scripts/bench-headless.sh` before: visible idle ticks **6**, `/telemetry?power=0` hits **1**, `/config` hits **6**; after: ticks **6**, `/telemetry?power=0` hits **1**, `/config` hits **1**. The benchmark now fails if visible-idle config polling rises above one hit across the six-tick burst. Exit 0.
+- The same after-run kept the chart budgets green: 238/240 plotted points for week histories and bounded two-year histories; cache hits remained ~0.0001 ms.
+- `scripts/check-headless.sh`: exit 0; **1,105,488 checks, 0 failures**, production compile typecheck passed.
+- `scripts/check-native.sh`: not run (opens windows), per the relay rules.

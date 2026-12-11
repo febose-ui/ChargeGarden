@@ -23,7 +23,7 @@ extension BatteryModel {
         powerModes = [:]
         lastConfigData = nil; lastCareData = nil; lastCalibrationData = nil; lastPowerData = nil
         lastHelperVersionCheckedFor = nil; lastHelperCurrent = false
-        lastVersionPoll = .distantPast; lastCalibrationPoll = .distantPast; lastBackgroundHelperPoll = .distantPast
+        lastVersionPoll = .distantPast; lastCalibrationPoll = .distantPast; lastBackgroundHelperPoll = .distantPast; lastConfigPoll = .distantPast
     }
 
     func restartTimer() {
@@ -129,8 +129,15 @@ extension BatteryModel {
         defer { refreshing = false }
         do {
             lastBackgroundHelperPoll = Date()
-            let data = try await backend.request("/config", payload: nil)
-            if data != lastConfigData { config = (try JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]; lastConfigData = data }
+            // Care configuration is almost static compared with the visible battery readout.
+            // User-initiated refreshes still fetch it immediately; background ticks reuse it for
+            // 30 s on screen (120 s hidden), avoiding a socket round-trip and JSON parse on every
+            // visible idle tick while still noticing CLI/external edits promptly.
+            if !background || lastConfigData == nil || Date().timeIntervalSince(lastConfigPoll) >= (visible ? 30 : 120) {
+                lastConfigPoll = Date()
+                let data = try await backend.request("/config", payload: nil)
+                if data != lastConfigData { config = (try JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]; lastConfigData = data }
+            }
             // Hardware capabilities do not change while the helper runs; re-read them rarely.
             if !ready || Date().timeIntervalSince(lastCompatibilityRead) >= 600 {
                 update(\.capabilities, try JSONDecoder().decode(Capabilities.self, from: await backend.request("/compatibility", payload: nil)))

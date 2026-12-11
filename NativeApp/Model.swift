@@ -104,6 +104,7 @@ enum HelperConnectionMessage: Equatable {
     var visibleUI = false
     var lastCompatibilityRead = Date.distantPast
     var lastConfigData: Data?
+    var lastConfigPoll = Date.distantPast
     var lastCareData: Data?
     var lastCalibrationData: Data?
     var lastPowerData: Data?
