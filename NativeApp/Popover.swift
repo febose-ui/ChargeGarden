@@ -153,6 +153,7 @@ struct PopoverView: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.colorScheme) private var colorScheme
     @State private var holdProgress = false
+    @FocusState private var editHandleFocused: Bool
     var editing: Bool { model.popoverEditing }
     private var widgetOrder: [String] {
         WidgetOrder.visible(model.state.preferences.popoverWidgets, allowed: PopoverCatalog.availableIDs)
@@ -232,9 +233,23 @@ struct PopoverView: View {
             }
             .frame(height: DS.Space.m).contentShape(Rectangle())
             .onLongPressGesture(minimumDuration: 0.6, perform: { Motion.run(reduce) { model.popoverEditing = true } }, onPressingChanged: { holdProgress = $0 })
+            .overlay {
+                RoundedRectangle(cornerRadius: DS.Radius.chip, style: .continuous)
+                    .strokeBorder(editHandleFocused ? model.accentColor : Color.clear, lineWidth: 1.5)
+                    .padding(.horizontal, DS.Space.xs)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            .focusable()
+            .focused($editHandleFocused)
+            .onKeyPress(keys: [.space, .return]) { _ in
+                Motion.run(reduce) { model.popoverEditing = true }
+                return .handled
+            }
             .help(AppText.Popover.holdToEdit)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(AppText.Popover.edit)
+            .accessibilityHint(AppText.Popover.holdToEdit)
             .accessibilityAction { Motion.run(reduce) { model.popoverEditing = true } }
         }
         .background(ThemedBackdrop())

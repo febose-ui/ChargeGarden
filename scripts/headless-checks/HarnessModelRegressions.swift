@@ -480,6 +480,22 @@ import Combine
     }
 }
 
+/// The popover's only tap-only interaction is its edit handle. It must also be in the keyboard
+/// focus chain, visibly show focus, and activate with Space or Return while retaining the VoiceOver action.
+func popoverKeyboardEditingRegression() {
+    guard let text = try? String(contentsOfFile: "NativeApp/Popover.swift", encoding: .utf8) else {
+        expect(false, "popover keyboard: Popover.swift is readable")
+        return
+    }
+    expect(text.contains("@FocusState private var editHandleFocused"), "popover keyboard: edit handle focus state exists")
+    expect(text.contains(".focusable()") && text.contains(".focused($editHandleFocused)"), "popover keyboard: edit handle is in the keyboard focus chain")
+    expect(text.contains(".onKeyPress(keys: [.space, .return])"), "popover keyboard: Space and Return activate edit mode")
+    expect(text.contains("strokeBorder(editHandleFocused ? model.accentColor : Color.clear"), "popover keyboard: edit handle has a visible focus ring")
+    expect(text.contains(".accessibilityAction { Motion.run(reduce) { model.popoverEditing = true } }"), "popover keyboard: VoiceOver activation remains available")
+    let tapOnly = text.components(separatedBy: .newlines).filter { $0.contains("onTapGesture") || $0.contains("onLongPressGesture") }
+    expect(tapOnly.count == 1 && tapOnly[0].contains("onLongPressGesture"), "popover keyboard: the edit handle remains the only tap-only popover interaction")
+}
+
 /// The fresh visual audit must cover every navigation page/settings tab in both themes, both copy
 /// languages and default/accessibility-5 type, plus the menu popover itself.
 func fullPageAuditMatrixRegression() {
