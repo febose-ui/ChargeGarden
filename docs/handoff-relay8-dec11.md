@@ -136,3 +136,29 @@ Evidence and verification:
 - `scripts/check-headless.sh`: exit 0; **1,105,563 checks, 0 failures**, production compile typecheck passed.
 - `scripts/check-native.sh`: not run (opens windows), per the relay rules.
 
+### R8-12 — Widget reordering no longer has dead VoiceOver stops
+
+The pointer-only drag grip in every dashboard/popover edit row was exposed to VoiceOver even though activating it could do nothing; keyboard and VoiceOver users already have explicit Move Up, Move Down and Remove buttons in the same row. The grip is now hidden from assistive technology while keeping its pointer drag behaviour and tooltip.
+
+Evidence and verification:
+
+- Before: **1** non-actionable VoiceOver stop per visible edit row. After: **0**; the three actionable controls per row remain labelled and keyboard reachable.
+- New `reorderVoiceOverRegression` blocks the grip label from returning and requires the explicit move/remove actions to remain.
+- `scripts/check-headless.sh`: exit 0; **1,105,568 checks, 0 failures**, production compile typecheck passed.
+- `scripts/check-native.sh`: not run (opens windows), per the relay rules.
+
+### R8-13 — Power Flow's breakdown control remains operable in VoiceOver
+
+The active Power Flow diagram wrapped its whole geometry canvas in one combined accessibility element. That gave a passive summary but flattened away the real button on the Mac node, so VoiceOver users could not open the per-component power breakdown. The diagram no longer combines the interactive branch into one element. Passive adapter/battery nodes now expose concise label/value pairs, the Mac button remains a separate labelled action with current Mac watts as its value, positional detail labels do not duplicate the accessible rows below, and the visible caption still carries the full sentence.
+
+Evidence and verification:
+
+- Before: **0** reachable VoiceOver actions for the Mac breakdown in the active diagram. After: **1** labelled action (`Show/Hide what is using the power`) with the current Mac wattage as its value; passive nodes remain readable without scattered text fragments.
+- New `powerFlowVoiceOverRegression` blocks the swallowing `.combine` modifier and requires the button value, concise passive nodes and non-duplicated detail rows.
+- `scripts/check-headless.sh`: exit 0; **1,105,573 checks, 0 failures**, production compile typecheck passed.
+- `scripts/check-native.sh`: not run (opens windows), per the relay rules.
+
+### Masonry measurement experiment — investigated and intentionally not committed
+
+A width-keyed `MasonryLayout` arrangement cache was prototyped after sampling showed repeated arrangement work. Harness-only counters were added temporarily to compare arrangement calculations, cache hits and child measurements in identical pre/post instrumented binaries. Across repeated dashboard battery/watts update runs both versions converged on the same distribution (typically **3–6 arrangements**, **4–8 hits** and **39–78 child measurements** per update; helper writes **0**), so the cache change had no measurable benefit. A focused update-loop sample also showed the large masonry measurement cost is concentrated in initial/cold layout rather than the repeated live-update path (only about **8** of roughly **417** repeated-layout samples touched masonry). The experiment was reverted rather than committed as speculative complexity. Remaining live-update cost is mostly SwiftUI/AttributeGraph invalidation and layout caching, not a simple arrangement-cache miss.
+
