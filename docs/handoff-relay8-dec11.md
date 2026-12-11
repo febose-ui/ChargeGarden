@@ -92,3 +92,47 @@ Evidence and verification:
 - New `hardwareWidgetEqualityRegression`: watts-only movement leaves all four cards equal; rendered temperature, capacity and unplug transitions invalidate the correct card; production construction contains all four `.equatable()` call sites. The first test version used a hidden/background readout and correctly exposed the model's menu-fingerprint optimisation; it now records non-background visible-model updates explicitly.
 - `scripts/check-headless.sh`: exit 0; **1,105,519 checks, 0 failures**, production compile typecheck passed.
 - `scripts/check-native.sh`: not run (opens windows), per the relay rules.
+
+### R8-8 — Full-page audit matrix and repeatable hosted perf timing
+
+The offscreen renderer now has an `audit` mode covering all 14 navigation pages/settings tabs plus the menu popover in light/dark × English/Portuguese × default/accessibility-5 text. That is 120 real hosted, offscreen renders rather than source-only review. The same tooling now measures synchronous host/update/layout work with main-thread CPU time rather than wall time and adds a realistic watts-only live-update case: percent stays constant while negative consumption watts jitter, instead of flipping charge/discharge sign on every sample. The renderer also restates its fixture sampler's `@unchecked Sendable` conformance cleanly.
+
+Evidence and verification:
+
+- Full audit render: **120 images**, exit 0, helper writes attempted **0**. Compact review sheets are committed in `docs/snapshots/relay8b/audit-matrix/` (`contact-light-en-default.jpg` through `contact-dark-pt-a11y5.jpg`); every sheet was visually inspected. The audit exposed the still-small settings switches fixed in R8-11. Large-type popovers use the existing scroll area rather than clipping; Portuguese's longer low-power/charge strings fit their stacked rows.
+- New `fullPageAuditMatrixRegression` requires all page ids, both themes, both languages, both Dynamic Type sizes and the popover render in the matrix.
+- `scripts/check-headless.sh` after the combined audit/performance/keyboard work: exit 0; **1,105,561 checks, 0 failures**, production compile typecheck passed.
+- `scripts/check-native.sh`: not run (opens windows), per the relay rules.
+
+### R8-9 — Control cards, mode chips and chart estimates are precise equatable leaves
+
+Power Mode, Energy/Apps Using Significant Energy and Manual Sleep no longer observe the whole `BatteryModel`. Each captures only the exact immutable helper/power-mode/energy/sleep/copy inputs it renders and is constructed with `.equatable()` in production; the sleep countdown remains live because its `Text(_:, style: .timer)` is part of the captured leaf rather than dependent on parent invalidation. `ActiveModesStrip` likewise captures only the ordered active-mode keys, accent and copy language, and production uses `.equatable()` in both the popover and charge card. Level/Power chart equality now compares the final displayed system/runtime estimate strings instead of entire battery/readout snapshots, so watt or temperature jitter that rounds to the same minute/hour copy no longer relayouts those chart cards.
+
+Evidence and verification:
+
+- Paired optimised binaries were built from the same renderer: pre-R8-9 (R8-7 product sources) and post-R8-9. Because unrelated machine load remained high, three alternating focused trials were run and the least-contaminated median per binary is compared (external load can only add main-thread/system time). Dashboard live battery update median **116.33 ms → 82.23 ms**; watts-only live update **110.27 ms → 80.31 ms** (about **27%** lower); telemetry update **112.67 ms → 77.70 ms** (about **31%** lower). Helper writes attempted remained **0** in every run. A second contaminated pair (138.68/141.39 battery medians) was discarded rather than treated as a regression.
+- New regressions: `controlWidgetEqualityRegression` (watts-only movement does not invalidate Power Mode/Energy/Sleep, while real mode/energy/sleep changes do), `activeModesEqualityRegression` (watts-only equality, heat-hold invalidation, production `.equatable()` construction), and `telemetryEstimateEqualityRegression` (exact final estimate strings, not whole-snapshot inputs).
+- `scripts/check-headless.sh`: exit 0; **1,105,561 checks, 0 failures**, production compile typecheck passed.
+- `scripts/check-native.sh`: not run (opens windows), per the relay rules.
+
+### R8-10 — Popover edit mode is keyboard reachable
+
+The popover's press-and-hold bottom edit handle is now in the keyboard focus chain, shows a visible accent focus ring and activates with Space or Return. The existing VoiceOver label/hint/action remain, so the same affordance is operable by pointer, keyboard and VoiceOver rather than being pointer-only.
+
+Evidence and verification:
+
+- New `popoverKeyboardEditingRegression`: the handle is focusable, focused, has Space/Return key handling and a visible focus ring; the long-press handle remains the only tap-only popover interaction. Keyboard activation paths before: **0**; after: **2** keys plus the existing VoiceOver action.
+- `scripts/check-headless.sh`: exit 0; **1,105,561 checks, 0 failures**, production compile typecheck passed.
+- `scripts/check-native.sh`: not run (opens windows), per the relay rules.
+
+### R8-11 — Settings switches scale with accessibility text
+
+The R8-8 audit showed that settings labels and scaled pop-up/date controls grew at accessibility-5 while the macOS switch artwork stayed at its small fixed size. `SettingsSwitch` now measures the same Dynamic Type scale as the settings font and scales the native SwiftUI switch itself, preserving AppKit/SwiftUI click, keyboard and VoiceOver behaviour. The reserved layout footprint uses the measured native control size, **54×24 pt**, so default-size layout is unchanged while accessibility-5 reserves **89.1×39.6 pt** instead of letting enlarged artwork overlap or clip.
+
+Evidence and verification:
+
+- Before/after visual evidence: pre-change `docs/snapshots/relay8b/controls-after/light-controls-appearance-a11y5.png` has small fixed switches beside scaled text; post-change `docs/snapshots/relay8b/switches-after/` shows the same surface at default, accessibility-5, light/dark and Portuguese with enlarged, unclipped switches and unchanged default layout. Offscreen controls render: exit 0, helper writes attempted **0**.
+- `scaledSettingsControlChecks` now requires the measured native footprint, Dynamic Type scaling and preserved native switch implementation.
+- `scripts/check-headless.sh`: exit 0; **1,105,563 checks, 0 failures**, production compile typecheck passed.
+- `scripts/check-native.sh`: not run (opens windows), per the relay rules.
+
