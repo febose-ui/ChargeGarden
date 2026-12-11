@@ -50,6 +50,26 @@ import IOKit
             objectWillChange.send()
         }
     }
+    /// Memo for the shared measured time-estimate rate window. The hero, Level chart and menu
+    /// metric all ask for the same window after one telemetry mutation; caching by content revision
+    /// and a five-second time bucket avoids three identical scans per refresh while keeping the
+    /// estimate visibly live. A new sample, compaction or restored history bumps `contentRevision`.
+    private var estimateRateCache: (revision: Int, windowMinutes: Int, bucket: TimeInterval, rates: BatteryTimeCalculation.RateWindow)?
+#if SELF_TEST
+    /// Exact recomputation count for cache regressions; absent from production builds.
+    var estimateRateComputations = 0
+#endif
+    func timeEstimateRates(windowMinutes: Int, now: Date) -> BatteryTimeCalculation.RateWindow {
+        let bucket = (now.timeIntervalSinceReferenceDate / 5).rounded(.down) * 5
+        if let cache = estimateRateCache, cache.revision == contentRevision, cache.windowMinutes == windowMinutes, cache.bucket == bucket { return cache.rates }
+        let rates = BatteryTimeCalculation.rates(points: points, windowMinutes: windowMinutes, now: now)
+#if SELF_TEST
+        estimateRateComputations += 1
+#endif
+        estimateRateCache = (contentRevision, windowMinutes, bucket, rates)
+        return rates
+    }
+
     private let file: URL
     private var lastSave = Date()
     private var lastPrune = Date.distantPast

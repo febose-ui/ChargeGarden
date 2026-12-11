@@ -125,3 +125,24 @@ Measured results after repair (`/tmp/relay8c-c4-bench-final.log`):
 Acceptance disposition: telemetry memory/disk were already bounded by the existing compaction and 24 h persisted-history policy, so no new production downsampler was needed. Added deterministic bench guards that fail if the one-second compacted shape exceeds **5,100 points**, **800 KiB JSON**, or **500 KiB array stride**; the existing chart-point budget remains unchanged. No bench budget was loosened.
 
 Regression evidence: `HarnessInsights` already pins bounded/fast large-history loading, truncated-tail salvage and export scale; the repaired bench now executes the week/two-year chart budget guards again. `scripts/bench-headless.sh` passes with the numbers above. Verification: `scripts/check-headless.sh` passed **1,105,683 checks, 0 failures** and production compile. `scripts/check-native.sh` was not run, per relay rules.
+### R8C-5 — Popover/menu-bar cost audit and estimate-window scan reduction
+
+Measurement and audit first. The hosted optimized offscreen perf mode (`scripts/render-offscreen.sh … perf` with `RENDER_FLAGS=-O`) reports main-thread CPU for host/update/layout separately from non-representative software rasterisation. On the inherited implementation the 2,101-point fixture measured: popover cold host+update+layout median **89.49 ms** (min 78.70), popover live battery update median **19.46 ms**, dashboard cold median **1,465.36 ms**, dashboard live update median **91.35 ms**. A later focused run measured cold popover host+update+layout at **60.67 ms** and reattaching the already-warm hosted view to a fresh cold window at **59.24 ms**. Those two runs are not a before/after performance claim (loop methodology and machine load differed); their useful result is diagnostic: warm SwiftUI view reuse does not materially reduce the cost when a new AppKit window still has to be attached and laid out, so the remaining open cost is dominated by window/layout work rather than telemetry arithmetic. Production already retains the real popover for 30 s, reuses it while warm, then releases the hosting controller and trims icon/image caches; the existing lifecycle regressions still pin that behavior.
+
+Idle menu-bar memory was inspected read-only with `scripts/measure-footprint.sh` against the installed running copy. Over a one-minute sample it stayed flat: **7 samples, 164.5–167.8 MB footprint, 3,360 KB spread**, and `ps` sampled **0.0% CPU**. This is not a controlled build of this branch and does not prove absence of a longer-term leak, but it found no idle growth during the audit window.
+
+The controllable per-tick defect was in the C3 unified measured estimate: the hero, Level chart and menu-bar `remaining` metric could each rescan the whole telemetry array for the same averaging window. Fixed it in two layers:
+
+- `BatteryTimeCalculation.rates` now binary-searches the time-ordered history to the exact averaging window instead of filtering every historical point. Boundary behavior is unchanged: both window endpoints are included and future samples are excluded.
+- `TelemetryHistory.timeEstimateRates` memoizes that window by telemetry content revision, averaging-window minutes, and a five-second time bucket. Multiple surfaces in one refresh share one scan, while a new sample, compaction/restoration or bucket rollover still invalidates it.
+
+Same-binary benchmark evidence (`build/bench-headless`, rerun after the final compile; log `/tmp/relay8c-c5-bench-rerun.log`):
+
+| Workload | Legacy all-history scan | Binary-searched scan | Shared-cache hit |
+|---|---:|---:|---:|
+| 4,981-point realistic worst shape (one-second compaction bound) | **0.0806 ms** | **0.0340 ms** | **0.0000 ms** |
+| 8,640-point hostile long history | **0.0600 ms** | **0.0038 ms** | **0.0000 ms** |
+
+Guards added in the headless gate: exact window-boundary expectations, a recomputation-count regression proving two same-bucket callers share one scan, bucket rollover recomputes, and telemetry-content mutation invalidates the cache. The benchmark also keeps a consumed legacy comparator so the before/after numbers cannot be optimized away. No timing budget was loosened.
+
+Verification: `scripts/check-headless.sh` passed **1,105,687 checks, 0 failures** and production compile; `scripts/bench-headless.sh` passed with the measurements above. `scripts/check-native.sh` was not run, per relay rules.

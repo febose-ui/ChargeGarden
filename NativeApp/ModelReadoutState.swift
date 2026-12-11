@@ -153,7 +153,7 @@ extension BatteryModel {
     /// Missing power measurements return no estimate rather than falling back to a different oracle.
     func measuredTimeEstimate(snapshot: BatterySnapshot? = nil, now: Date? = nil) -> BatteryTimeCalculation.Estimate? {
         let clock = now ?? self.now()
-        let rates = BatteryTimeCalculation.rates(points: telemetry.points, windowMinutes: state.preferences.remainingAverageMinutes, now: clock)
+        let rates = telemetry.timeEstimateRates(windowMinutes: state.preferences.remainingAverageMinutes, now: clock)
         // Fewer than three power-bearing samples cannot establish a trend. Current-only mode (0)
         // is explicitly instantaneous, while an average window with too little support is the
         // low-confidence state surfaced consistently by every estimate consumer.

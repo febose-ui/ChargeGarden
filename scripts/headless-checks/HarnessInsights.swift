@@ -87,6 +87,14 @@ import AppKit
     let smoothedRates = BatteryTimeCalculation.rates(points: smoothingPoints, windowMinutes: 15, now: now)
     expect(smoothedRates.powerSamples == 3 && smoothedRates.consumptionWatts == 10 && smoothedRates.chargeWatts == nil,
            "time estimate smoothing averages each power-bearing sample once inside the window")
+    let boundaryRates = BatteryTimeCalculation.rates(points: [
+        TelemetryPoint(time: now.addingTimeInterval(-901), percent: 60, temperature: nil, batteryWatts: -100, systemWatts: nil, plugged: false),
+        TelemetryPoint(time: now.addingTimeInterval(-900), percent: 60, temperature: nil, batteryWatts: -8, systemWatts: nil, plugged: false),
+        TelemetryPoint(time: now, percent: 60, temperature: nil, batteryWatts: -12, systemWatts: nil, plugged: false),
+        TelemetryPoint(time: now.addingTimeInterval(1), percent: 60, temperature: nil, batteryWatts: -100, systemWatts: nil, plugged: false)
+    ], windowMinutes: 15, now: now)
+    expect(boundaryRates.powerSamples == 2 && boundaryRates.consumptionWatts == 10,
+           "time estimate window binary search includes both boundaries and excludes future samples")
     let spikySnapshot = timeSnapshot(percent: 60, watts: -20, systemWatts: nil, charging: false, plugged: false)
     let smoothedRuntime = BatteryTimeCalculation.estimate(snapshot: spikySnapshot, targetLimit: 80,
                                                           consumptionWatts: smoothedRates.consumptionWatts, lowConfidence: false)
@@ -95,6 +103,18 @@ import AppKit
     expect(BatteryTimeCalculationCopy.menuText(BatteryTimeCalculation.Estimate(kind: .runtimeOnBattery, minutes: 140, lowConfidence: true)) == "~↓2h20"
            && BatteryTimeCalculationCopy.menuText(BatteryTimeCalculation.Estimate(kind: .chargingToLimit, minutes: 24)) == "↑24m",
            "menu estimate compactly preserves direction and the low-confidence marker")
+
+    let rateCacheHistory = TelemetryHistory(file: FileManager.default.temporaryDirectory.appendingPathComponent("rate-cache-\(UUID().uuidString).json"))
+    rateCacheHistory.points = smoothingPoints
+    rateCacheHistory.estimateRateComputations = 0
+    _ = rateCacheHistory.timeEstimateRates(windowMinutes: 15, now: now.addingTimeInterval(1))
+    _ = rateCacheHistory.timeEstimateRates(windowMinutes: 15, now: now.addingTimeInterval(4))
+    expect(rateCacheHistory.estimateRateComputations == 1, "time-estimate rate cache shares one scan across surfaces in the same refresh bucket")
+    _ = rateCacheHistory.timeEstimateRates(windowMinutes: 15, now: now.addingTimeInterval(6))
+    expect(rateCacheHistory.estimateRateComputations == 2, "time-estimate rate cache advances with the time bucket")
+    rateCacheHistory.points = rateCacheHistory.points + [smoothingPoints[0]]
+    _ = rateCacheHistory.timeEstimateRates(windowMinutes: 15, now: now.addingTimeInterval(6))
+    expect(rateCacheHistory.estimateRateComputations == 3, "time-estimate rate cache invalidates when telemetry content changes")
 
     var rows: [DailyStat] = []
     for day in 1...21 { rows.append(DailyStat(day: String(format: "2026-10-%02d", day), health: 90, capacity: 3700 - (day - 1) * 4, cycles: 600, designCapacity: 4000)) }

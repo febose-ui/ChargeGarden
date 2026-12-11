@@ -16,6 +16,9 @@ struct BenchRNG: RandomNumberGenerator {
     mutating func double() -> Double { Double(next() >> 11) / Double(1 << 53) }
 }
 
+@inline(never)
+func benchConsume<T>(_ value: T) {}
+
 @discardableResult
 func measure(_ name: String, iterations: Int, _ body: () -> Void) -> Double {
     body() // warm up
@@ -148,7 +151,7 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
             denseSecondDay.append(point(time, health: index % 60 == 0 ? 90 : nil, cycles: index % 60 == 0 ? 669 : nil, percent: rng.double() * 100))
         }
         let denseData = try! encoder.encode(denseSecondDay)
-        var compactedSecondHistory = TelemetryHistory(file: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("bench-one-second-telemetry.json"))
+        let compactedSecondHistory = TelemetryHistory(file: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("bench-one-second-telemetry.json"))
         compactedSecondHistory.points = denseSecondDay
         compactedSecondHistory.compact(before: base.addingTimeInterval(86_400 - 3600), spacing: 60)
         let compactedSecondData = try! encoder.encode(compactedSecondHistory.points)
@@ -225,6 +228,41 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
         }
         measure("TelemetryHistory.firstIndex(atOrAfter)", iterations: 100_000) {
             _ = history.firstIndex(atOrAfter: base.addingTimeInterval(43_200))
+        }
+
+        // Same-binary comparator for the old all-history scan and the binary-searched window. The
+        // 4,981-point shape is the production worst case after one-second compaction; 8,640 is a
+        // hostile long-history array. Legacy work is fully consumed so it cannot be optimized away.
+        func legacyRateScan(_ points: [TelemetryPoint], windowMinutes: Int, now: Date) -> Int {
+            let start = now.addingTimeInterval(-Double(windowMinutes) * 60)
+            let samples = points.filter { $0.time >= start && $0.time <= now }
+            let consumption = samples.compactMap(\.consumptionWatts)
+            let charge = samples.compactMap { point -> Double? in
+                guard let watts = point.measuredBatteryWatts, watts.isFinite, watts > MeasuredConsumption.minimumWatts else { return nil }
+                return watts
+            }
+            let powerBearingSamples = samples.filter { point in
+                point.consumptionWatts != nil || (point.measuredBatteryWatts ?? 0) > MeasuredConsumption.minimumWatts
+            }.count
+            return consumption.count + charge.count + powerBearingSamples
+        }
+        let estimateNow = base.addingTimeInterval(86_400)
+        measure("legacy estimate rates scan, 4981 realistic worst", iterations: 200) {
+            benchConsume(legacyRateScan(compactedSecondHistory.points, windowMinutes: 15, now: estimateNow))
+        }
+        measure("BatteryTimeCalculation.rates, 4981 realistic worst", iterations: 200) {
+            benchConsume(BatteryTimeCalculation.rates(points: compactedSecondHistory.points, windowMinutes: 15, now: estimateNow))
+        }
+        measure("legacy estimate rates scan, 8640 hostile history", iterations: 200) {
+            benchConsume(legacyRateScan(rawDay, windowMinutes: 15, now: estimateNow))
+        }
+        measure("BatteryTimeCalculation.rates, 8640 hostile history", iterations: 200) {
+            benchConsume(BatteryTimeCalculation.rates(points: rawDay, windowMinutes: 15, now: estimateNow))
+        }
+        history.points = compactedSecondHistory.points
+        _ = history.timeEstimateRates(windowMinutes: 15, now: estimateNow)
+        measure("TelemetryHistory.timeEstimateRates, cache hit", iterations: 100_000) {
+            benchConsume(history.timeEstimateRates(windowMinutes: 15, now: estimateNow))
         }
 
         // Visible-only auxiliary samplers: their per-entry cost is small but not free, so the

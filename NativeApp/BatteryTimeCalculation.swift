@@ -31,7 +31,20 @@ enum BatteryTimeCalculation {
     static func rates(points: [TelemetryPoint], windowMinutes: Int, now: Date) -> RateWindow {
         guard windowMinutes > 0 else { return RateWindow(consumptionWatts: nil, chargeWatts: nil, powerSamples: 0) }
         let start = now.addingTimeInterval(-Double(windowMinutes) * 60)
-        let samples = points.filter { $0.time >= start && $0.time <= now }
+        // Telemetry is time-ordered. Binary-search the window ends instead of scanning all of a
+        // long/corrupt history on every hero, chart and menu-bar refresh.
+        var lower = 0, upper = points.count
+        while lower < upper {
+            let middle = (lower + upper) / 2
+            if points[middle].time < start { lower = middle + 1 } else { upper = middle }
+        }
+        let first = lower
+        upper = points.count
+        while lower < upper {
+            let middle = (lower + upper) / 2
+            if points[middle].time <= now { lower = middle + 1 } else { upper = middle }
+        }
+        let samples = points[first..<lower]
         let consumption = samples.compactMap(\.consumptionWatts)
         let charge = samples.compactMap { point -> Double? in
             guard let watts = point.measuredBatteryWatts, watts.isFinite, watts > MeasuredConsumption.minimumWatts else { return nil }
