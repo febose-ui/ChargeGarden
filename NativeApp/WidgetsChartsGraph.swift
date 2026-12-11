@@ -25,10 +25,24 @@ struct TelemetryChartNote: Equatable {
     var accessibilityText: String
 }
 
-struct TelemetryGraph: View {
+struct TelemetryGraph: View, Equatable {
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @ObservedObject var model: BatteryModel
+    /// Deliberately not observed: a live battery read republishes the whole model many times
+    /// without changing this card. Production uses `.equatable()`, and the custom comparison below
+    /// names exactly the model-derived values each metric displays. History remains observed so a
+    /// new sample still invalidates the chart immediately.
+    let model: BatteryModel
+    // Immutable equality inputs. BatteryModel is a reference, so comparing its current properties
+    // would compare the same mutated object on both sides and could freeze a changed window.
+    private let inputGraphMinutes: Int
+    private let inputRemainingAverageMinutes: Int
+    private let inputCopyLanguage: String
+    private let inputUpdateInterval: TimeInterval
+    private let inputVisibleUI: Bool
+    private let inputBattery: BatterySnapshot
+    private let inputReadout: BatteryReadout
+    private let inputSailingBand: ClosedRange<Double>?
     @ObservedObject var history: TelemetryHistory
     var kind: String
     /// Fixed end of the selected window. The view is recreated on each render, so the default is
@@ -49,12 +63,35 @@ struct TelemetryGraph: View {
     /// would show (for example a gap) without synthesizing hover events.
     init(model: BatteryModel, history: TelemetryHistory, kind: String, endTime: Date = Date(),
          inspection: ChartInspectionSelection? = nil, pointerTarget: ChartInspectionTarget? = nil) {
-        _model = ObservedObject(wrappedValue: model)
+        self.model = model
+        inputGraphMinutes = model.state.preferences.graphMinutes
+        inputRemainingAverageMinutes = model.state.preferences.remainingAverageMinutes
+        inputCopyLanguage = model.state.preferences.copyLanguage
+        inputUpdateInterval = model.state.preferences.updateInterval
+        inputVisibleUI = model.visibleUI
+        inputBattery = model.battery
+        inputReadout = model.readout
+        inputSailingBand = model.activeSailingBand
         _history = ObservedObject(wrappedValue: history)
         self.kind = kind
         self.endTime = endTime
         _inspection = State(initialValue: inspection)
         _pointerTarget = State(initialValue: pointerTarget)
+    }
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        guard lhs.kind == rhs.kind, lhs.endTime == rhs.endTime, lhs.history === rhs.history,
+              lhs.inputGraphMinutes == rhs.inputGraphMinutes,
+              lhs.inputRemainingAverageMinutes == rhs.inputRemainingAverageMinutes,
+              lhs.inputCopyLanguage == rhs.inputCopyLanguage,
+              lhs.inputUpdateInterval == rhs.inputUpdateInterval,
+              lhs.inputVisibleUI == rhs.inputVisibleUI else { return false }
+        // Only the level card shows the sailing band and the OS time estimate; only the power
+        // card shows the battery-only runtime estimate. Comparing the final strings avoids a
+        // relayout when watts jitter does not change the rounded minute/hour copy.
+        if lhs.kind == "levelGraph" &&
+            (lhs.inputSailingBand != rhs.inputSailingBand || lhs.inputBattery != rhs.inputBattery || lhs.inputReadout != rhs.inputReadout) { return false }
+        if lhs.kind == "powerGraph" && (lhs.inputBattery != rhs.inputBattery || lhs.inputReadout != rhs.inputReadout) { return false }
+        return true
     }
     var definition: WidgetDefinition { WidgetDefinition.all.first(where: { $0.id == kind }) ?? WidgetDefinition.all.first(where: { $0.id == "levelGraph" })! }
     /// Ceiling for plotted points. Health/Cycles add absence markers on top of measured samples,

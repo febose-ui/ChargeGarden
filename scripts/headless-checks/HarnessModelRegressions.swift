@@ -255,3 +255,51 @@ import AppKit
     let fresh = derive(key())
     expect(shape(fresh) == shape(compacted), "re-derivation after clearing reproduces the series")
 }
+
+/// Chart cards are precise equatable leaves in production. A live battery read must not rebuild
+/// Health/Cycles/Temperature cards whose inputs did not change, while any input the card actually
+/// displays (window, language, sailing band or estimate copy) still invalidates it.
+@MainActor func telemetryGraphEqualityRegression() {
+    let temp = FileManager.default.temporaryDirectory.appendingPathComponent("cg-graph-equality-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: temp) }
+    var fixed = BatterySnapshot()
+    fixed.available = true; fixed.percent = 74; fixed.plugged = true; fixed.sourceKnown = true
+    let model = BatteryModel(backend: RefusingHelper(), store: StateStore(url: temp.appendingPathComponent("state.json")), startPolling: false,
+                             batteryReader: { fixed }, now: { Date(timeIntervalSinceReferenceDate: 790_000_000) },
+                             dailyStats: DailyStatsStore(url: temp.appendingPathComponent("daily.json")))
+    let history = TelemetryHistory(file: temp.appendingPathComponent("telemetry.json"))
+    let end = Date(timeIntervalSinceReferenceDate: 790_000_000)
+    func graph(_ kind: String, endTime: Date = end) -> TelemetryGraph {
+        TelemetryGraph(model: model, history: history, kind: kind, endTime: endTime)
+    }
+    let healthBefore = graph("healthGraph")
+    let cyclesBefore = graph("cyclesGraph")
+    let levelBefore = graph("levelGraph")
+    expect(healthBefore == graph("healthGraph"), "graph equality: identical health inputs compare equal")
+
+    // A battery-only republish changes neither Health nor Cycles: those cards display only history,
+    // their selected window and copy language. This is the redraw-pruning contract.
+    fixed.percent = 75; fixed.watts = -12.5
+    model.recordBatterySnapshot(fixed, at: end)
+    expect(healthBefore == graph("healthGraph"), "graph equality: battery-only republish does not invalidate Health")
+    expect(cyclesBefore == graph("cyclesGraph"), "graph equality: battery-only republish does not invalidate Cycles")
+
+    expect(healthBefore != graph("healthGraph", endTime: end.addingTimeInterval(60)),
+           "graph equality: a changed end time invalidates the chart")
+    expect(healthBefore == graph("healthGraph"), "graph equality: unchanged inputs compare equal again")
+    model.customize { $0.graphMinutes += 60 }
+    expect(healthBefore != graph("healthGraph"), "graph equality: a changed selected window invalidates the chart")
+    model.customize { $0.graphMinutes -= 60 }
+
+    model.config = ["limit": 80, "lowerLimitDelta": 5]
+    expect(levelBefore != graph("levelGraph"), "graph equality: the visible sailing band invalidates only the Level card")
+    expect(healthBefore == graph("healthGraph"), "graph equality: helper sailing state does not invalidate Health")
+
+    if let text = try? String(contentsOfFile: "NativeApp/WidgetsCore.swift", encoding: .utf8) {
+        expect(text.contains("TelemetryGraph(model: model, history: model.telemetry, kind: id") && text.contains(")).equatable()"),
+               "graph equality: production dashboard/popover chart construction uses equatable pruning")
+    } else {
+        expect(false, "graph equality: production widget source is readable")
+    }
+}

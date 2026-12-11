@@ -62,3 +62,13 @@ Evidence and verification:
 - The same after-run kept the chart budgets green: 238/240 plotted points for week histories and bounded two-year histories; cache hits remained ~0.0001 ms.
 - `scripts/check-headless.sh`: exit 0; **1,105,488 checks, 0 failures**, production compile typecheck passed.
 - `scripts/check-native.sh`: not run (opens windows), per the relay rules.
+### R8-5 — Dashboard chart cards are pruned from unrelated battery redraws
+
+`TelemetryGraph` no longer observes the whole `BatteryModel`. Production chart construction in `WidgetDashboard.widget` is now `.equatable()`, with immutable equality inputs captured at construction (window length/end time, copy language, update interval/visibility, averaging preference, battery/readout only for Level/Power, and the sailing band only for Level). Health, Cycles and Temperature cards therefore skip reconstruction when a live battery read changes unrelated model state, while a genuine displayed input still invalidates the exact card. History remains directly observed, so a newly recorded sample cannot be frozen by equality. The first draft compared mutable model properties through the shared reference; regression coverage caught that it could not distinguish old/new inputs, and the committed version captures value-type inputs instead.
+
+Evidence and verification:
+
+- Correct optimised hosted measurement (`RENDER_FLAGS=-O`; earlier debug numbers are not representative): before, dashboard live battery update median **93.34 ms** (min 61.65, max 102.50); after, **81.04 ms** (min 76.31, max 90.34), a **13% median reduction**. Popover live update remained **8.30→8.61 ms** (noise); helper writes attempted remained **0**. The remaining dashboard cost is dominated by the widgets that genuinely display live state plus full-tree layout, and is the next Area D target.
+- New `telemetryGraphEqualityRegression`: identical inputs compare equal; battery-only republishes do not invalidate Health/Cycles; changed end time/window/sailing band do invalidate the relevant card; production construction uses `.equatable()`.
+- `scripts/check-headless.sh`: exit 0; **1,105,497 checks, 0 failures**, production compile typecheck passed.
+- `scripts/check-native.sh`: not run (opens windows), per the relay rules.

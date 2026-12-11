@@ -52,6 +52,7 @@ import AppKit
         levelGapRegression()
         chartPeakSamplingRegression()
         chartSeriesCacheRegression()
+        telemetryGraphEqualityRegression()
         await idleCostRegression()
         menuBarRedrawKeyChecks()
         visibilityInvalidationRegression()
