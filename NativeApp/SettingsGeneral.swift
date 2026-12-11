@@ -258,7 +258,7 @@ struct SupportSettings: View {
             Button(AppText.ReferenceLayout.exportDebugFile) { model.exportDiagnostics() }
             Toggle(AppText.ReferenceLayout.detailedHelperLogging, isOn: Binding(get: { model.helperDebugLogging }, set: { value in Task { await model.changeCare(["logLevel": value ? "debug" : "info"]) } })).disabled(!model.helperCurrent || model.busy)
             Text(AppText.ReferenceLayout.detailedLoggingRecordsChargingDecisionsForTroubleshooting).dsFont(style: .caption).foregroundStyle(.secondary)
-            DisclosureGroup(AppText.ReferenceLayout.diagnostics) { Text(model.details).font(DS.Font.diagnostics).textSelection(.enabled) }
+            DisclosureGroup(AppText.ReferenceLayout.diagnostics) { Text(model.details).dsFont(size: DS.Font.diagnosticsSize, design: .monospaced).textSelection(.enabled) }
             Link(AppText.ReferenceLayout.batteryBackendCommunity, destination: URL(string: "https://github.com/charlie0129/batt")!)
         }
     }

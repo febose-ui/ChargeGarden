@@ -327,12 +327,12 @@ struct TelemetryGraph: View, Equatable {
             if let value = headline.value {
                 HStack(alignment: .firstTextBaseline, spacing: DS.Space.xs) {
                     Text(DisplayFormat.decimal(value, digits: kind == "temperatureGraph" || kind == "powerGraph" ? 1 : 0))
-                        .font(DS.Font.chartHeadline)
+                        .dsFont(size: DS.Font.chartHeadlineSize, weight: .bold, design: .rounded)
                         .foregroundStyle(LinearGradient(colors: [Self.hue(kind), Hue.deep(Self.hue(kind))], startPoint: .top, endPoint: .bottom))
                         .monospacedDigit()
                         .contentTransition(.numericTextUnlessReduced(reduce))
                     Text(unit)
-                        .font(DS.Font.chartCaption)
+                        .dsFont(size: DS.Font.chartCaptionSize, weight: .medium, design: .rounded)
                         .foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)

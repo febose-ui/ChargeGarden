@@ -295,9 +295,9 @@ struct FlowNode: View {
                 .opacity(active ? 1 : 0.6)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: DS.Space.none) {
-                Text(title).font(DS.Font.flowLabel)
+                Text(title).dsFont(size: DS.Font.flowLabelSize, weight: .medium)
                     .foregroundStyle(active ? Contrast.ink(color, on: strip, dark: dark).color : Contrast.muted(on: strip, dark: dark).color)
-                Text(value).font(DS.Font.flowValue)
+                Text(value).dsFont(size: DS.Font.flowValueSize, weight: .semibold, design: .rounded)
                     .foregroundStyle(active ? Color.primary : Contrast.muted(on: strip, dark: dark).color)
                     .contentTransition(.numericTextUnlessReduced(reduce))
             }

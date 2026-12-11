@@ -63,6 +63,29 @@ import Foundation
            "scaled controls: charge-ring target caption uses scaled type in hero and compact sizes")
     expect(!ring.contains(".font(size > 100 ?") && !ring.contains(".font(size > 100 ? .caption"),
            "scaled controls: frozen semantic charge-ring fonts do not return")
+
+    func source(_ name: String) -> String {
+        (try? String(contentsOf: root.appendingPathComponent(name), encoding: .utf8)) ?? ""
+    }
+    let charts = source("WidgetsChartsGraph.swift")
+    expect(charts.contains(".dsFont(size: DS.Font.chartHeadlineSize, weight: .bold, design: .rounded)") &&
+           charts.contains(".dsFont(size: DS.Font.chartCaptionSize, weight: .medium, design: .rounded)") &&
+           !charts.contains(".font(DS.Font.chartHeadline)") && !charts.contains(".font(DS.Font.chartCaption)"),
+           "scaled controls: chart headline and unit text scale with Dynamic Type")
+    let flow = source("PowerFlow.swift")
+    expect(flow.contains("Text(title).dsFont(size: DS.Font.flowLabelSize, weight: .medium)") &&
+           flow.contains("Text(value).dsFont(size: DS.Font.flowValueSize, weight: .semibold, design: .rounded)"),
+           "scaled controls: collapsed power-flow labels and readings scale with Dynamic Type")
+    let guidance = source("GuidanceViews.swift")
+    expect(guidance.contains(".dsFont(size: compact ? DS.Font.compactCardTitleSize : DS.Font.cardTitleSize, weight: .semibold)") &&
+           !guidance.contains(".font(compact ? DS.Font.compactCardTitle : DS.Font.cardTitle)"),
+           "scaled controls: helper-missing banner titles scale with Dynamic Type")
+    let general = source("SettingsGeneral.swift")
+    expect(general.contains(".dsFont(size: DS.Font.diagnosticsSize, design: .monospaced)") && !general.contains(".font(DS.Font.diagnostics)"),
+           "scaled controls: diagnostics details scale with Dynamic Type")
+    let settingsViews = source("SettingsViews.swift")
+    expect(settingsViews.contains(".dsFont(style: .caption, design: .monospaced)") && !settingsViews.contains(".font(DS.Font.codeCaption)"),
+           "scaled controls: automation URL text scales with Dynamic Type")
 }
 
 /// True only for a SwiftUI constructor token at a token boundary. `makeContextMenu()`,

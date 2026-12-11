@@ -66,7 +66,7 @@ struct AutomationSettings: View {
             if shortcutAction.needsTarget { ScaledStepper(title: AppText.SettingsViews.targetPercent(shortcutTarget), value: $shortcutTarget, range: 20...100) }
             let link = AutomationRequest(action: shortcutAction, target: shortcutTarget).url.absoluteString
             Text(link)
-                .font(DS.Font.codeCaption)
+                .dsFont(style: .caption, design: .monospaced)
                 .textSelection(.enabled)
                 .padding(.horizontal, DS.Inset.chipHorizontal)
                 .padding(.vertical, DS.Inset.rowVertical)

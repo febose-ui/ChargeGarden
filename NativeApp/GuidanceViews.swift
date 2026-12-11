@@ -60,7 +60,7 @@ struct HelperMissingBanner: View {
                     SymbolTile(symbol: "bolt.shield", size: compact ? 20 : 24, color: Hue.settings)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(LimitEnforcementCopy.title(limit: model.currentLimit))
-                            .font(compact ? DS.Font.compactCardTitle : DS.Font.cardTitle)
+                            .dsFont(size: compact ? DS.Font.compactCardTitleSize : DS.Font.cardTitleSize, weight: .semibold)
                             .fixedSize(horizontal: false, vertical: true)
                         Text(LimitEnforcementCopy.detail)
                             .dsFont(size: compact ? DS.Font.caption2Size : DS.Font.captionSize)

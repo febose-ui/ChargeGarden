@@ -602,6 +602,17 @@ final class ReadOnlyHelper: ChargingBackend {
                     .padding(18)
                 }, size: CGSize(width: 620, height: 1_460), dark: dark,
                             to: out.appendingPathComponent("\(theme)-chartpeak.png"))
+                await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                    VStack(spacing: 16) {
+                        TelemetryGraph(model: model, history: model.telemetry, kind: "levelGraph", endTime: now)
+                        TelemetryGraph(model: model, history: model.telemetry, kind: "powerGraph", endTime: now)
+                        TelemetryGraph(model: model, history: model.telemetry, kind: "temperatureGraph", endTime: now)
+                        TelemetryGraph(model: model, history: model.telemetry, kind: "healthGraph", endTime: now)
+                        TelemetryGraph(model: model, history: model.telemetry, kind: "cyclesGraph", endTime: now)
+                    }
+                    .padding(18)
+                }.dynamicTypeSize(.accessibility5), size: CGSize(width: 620, height: 2_100), dark: dark,
+                            to: out.appendingPathComponent("\(theme)-chartpeak-a11y5.png"))
             }
             print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
             exit(0)

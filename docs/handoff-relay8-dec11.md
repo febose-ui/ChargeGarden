@@ -223,3 +223,22 @@ Evidence and verification:
 - The scaled-controls regression now checks both compact and hero ring font paths and rejects the frozen conditional `.font(size > 100 ...)` implementation.
 - `scripts/check-headless.sh`: exit 0; **1,105,605 checks, 0 failures**, production compile typecheck passed.
 - `scripts/check-native.sh`: not run (opens windows), per the relay rules.
+### R8-19 — Remaining meaningful frozen text scales
+
+A final direct-font audit found a small set of meaningful user-facing text still bypassing the scaled-font path while the rest of the interface grew: chart headlines/units, the collapsed power-flow labels/readings, helper-missing banner titles, diagnostics details and the copyable automation URL. These now use `dsFont` with the same default point sizes, so default rendering is unchanged while accessibility sizes scale them with the rest of the app. Purely decorative badge/icon glyph fonts and the internal status-icon sheet labels intentionally remain fixed geometry.
+
+Before/after numbers at accessibility-5:
+
+- chart headline **32 pt → 52.8 pt**; chart unit **15 pt → 24.75 pt**;
+- collapsed power-flow label **10 pt → 16.5 pt** and reading **13 pt → 21.45 pt**;
+- helper-banner title **13 pt → 21.45 pt** (compact **12 pt → 19.8 pt**);
+- diagnostics and automation URL text **10 pt → 16.5 pt**.
+
+Evidence and verification:
+
+- Durable visual evidence: `docs/snapshots/relay8b/scaled-text/powerflow-a11y5-before-after.jpg` and `docs/snapshots/relay8b/scaled-text/chartpeak-light-a11y5.jpg`. At accessibility-5 the wide power-flow row correctly falls back to its designed compact summary rather than overflowing; the scaled readings remain legible, and the full flow remains available by expanding the row.
+- Full post-change audit render: all **120** hosted renders completed in `/tmp/relay8b-audit-r819/`; helper writes attempted **0**. Focused chart renders: `/tmp/relay8b-chart-r819/light-chartpeak-a11y5.png` and dark/default companions; helper writes attempted **0**. (Temporary paths are evidence locations from the render runs; the committed images above are the durable artifacts.)
+- `chartpeak` now has a dedicated accessibility-5 render so this surface stays visually reviewable.
+- The scaled-controls regression now rejects frozen direct fonts for these five meaningful surfaces while leaving decorative glyphs alone.
+- `scripts/check-headless.sh`: exit 0; **1,105,610 checks, 0 failures**, production compile typecheck passed.
+- `scripts/check-native.sh`: not run (opens windows), per the relay rules.
