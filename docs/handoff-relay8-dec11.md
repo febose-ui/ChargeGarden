@@ -162,3 +162,14 @@ Evidence and verification:
 
 A width-keyed `MasonryLayout` arrangement cache was prototyped after sampling showed repeated arrangement work. Harness-only counters were added temporarily to compare arrangement calculations, cache hits and child measurements in identical pre/post instrumented binaries. Across repeated dashboard battery/watts update runs both versions converged on the same distribution (typically **3–6 arrangements**, **4–8 hits** and **39–78 child measurements** per update; helper writes **0**), so the cache change had no measurable benefit. A focused update-loop sample also showed the large masonry measurement cost is concentrated in initial/cold layout rather than the repeated live-update path (only about **8** of roughly **417** repeated-layout samples touched masonry). The experiment was reverted rather than committed as speculative complexity. Remaining live-update cost is mostly SwiftUI/AttributeGraph invalidation and layout caching, not a simple arrangement-cache miss.
 
+
+### R8-14 — Settings search results are keyboard navigable
+
+Settings search previously required either a pointer click or a blind Return on the first result. The search field now keeps keyboard focus while Down/Up move a visible selection through the result list (wrapping at both ends), Return opens the selected result or the first match when nothing is selected, and Escape clears the query. The selected row has a stronger fill plus accent outline and exposes the selected state to assistive technology; result-count changes clamp the selection so Return cannot index a stale row.
+
+Evidence and verification:
+
+- Before: **0** arrow-key result-selection paths and **0** visible keyboard-selected rows. After: Up/Down selection with wrap, Return on the selected/clamped row and Escape clearing — **3** keyboard paths, while pointer and ordinary tab-to-button activation remain.
+- New settings-search keyboard regression coverage checks first/advance/wrap/no-result/clamp behaviour in the pure movement helper and blocks removal of the key handlers, clamped submit, visual selection and accessibility selected trait.
+- `scripts/check-headless.sh`: exit 0; **1,105,581 checks, 0 failures**, production compile typecheck passed.
+- `scripts/check-native.sh`: not run (opens windows), per the relay rules.

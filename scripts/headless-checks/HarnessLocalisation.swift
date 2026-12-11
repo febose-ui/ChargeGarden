@@ -148,6 +148,24 @@ import Foundation
     expect(SettingsSearchCatalog.search("temperatura").contains { $0.id == "heat" }, "settings search: Portuguese help text matches")
     expect(SettingsSearchCatalog.search("zzzz-not-a-setting").isEmpty, "settings search: no false positive")
 
+    // Keyboard navigation: Down enters at the first match, arrows wrap at both ends, Escape is
+    // wired in the field, Return uses the clamped selection and the selected row is visibly and
+    // accessibly distinct. These movement rules are pure so they do not depend on key-event injection.
+    expect(SettingsSearchKeyboard.movedIndex(current: nil, direction: 1, count: 3) == 0, "settings search keyboard: Down starts at the first result")
+    expect(SettingsSearchKeyboard.movedIndex(current: 1, direction: 1, count: 3) == 2, "settings search keyboard: Down advances")
+    expect(SettingsSearchKeyboard.movedIndex(current: 2, direction: 1, count: 3) == 0, "settings search keyboard: Down wraps to the first result")
+    expect(SettingsSearchKeyboard.movedIndex(current: nil, direction: -1, count: 3) == 2, "settings search keyboard: Up starts at the last result")
+    expect(SettingsSearchKeyboard.movedIndex(current: 0, direction: -1, count: 3) == 2, "settings search keyboard: Up wraps to the last result")
+    expect(SettingsSearchKeyboard.movedIndex(current: 1, direction: 1, count: 0) == nil, "settings search keyboard: no results has no selection")
+    expect(SettingsSearchKeyboard.clamped(9, count: 2) == 1 && SettingsSearchKeyboard.clamped(nil, count: 2) == nil, "settings search keyboard: selection is clamped after the result count changes")
+    let searchSource = (try? String(contentsOf: URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("NativeApp/SettingsSearch.swift"), encoding: .utf8)) ?? ""
+    expect(searchSource.contains(".onKeyPress(keys: [.downArrow, .upArrow])") && searchSource.contains(".onKeyPress(keys: [.escape])"),
+           "settings search keyboard: text field handles Up/Down/Escape")
+    expect(searchSource.contains("SettingsSearchKeyboard.clamped(selectedResult, count: results.count).map { results[$0] }"),
+           "settings search keyboard: Return opens the clamped selected result")
+    expect(searchSource.contains(".accessibilityAddTraits(selected ? .isSelected : [])") && searchSource.contains("model.accentColor.opacity(selected ? 0.55 : 0)"),
+           "settings search keyboard: selected result is visually and accessibly distinct")
+
     // Exact-jump contract: every result names a real canonical settings page and has a stable
     // source anchor on a control. This is deliberately a source/structure proof as well as a data
     // test; a search row must never jump merely to the top of a multi-card page because someone

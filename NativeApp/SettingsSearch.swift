@@ -20,6 +20,23 @@ struct SettingsSearchTarget: Equatable {
     var anchor: String { "settings-search-\(id)" }
 }
 
+/// Menu-like keyboard selection for the search results. The text field keeps focus while Up and
+/// Down choose a result; Return opens the selection (or the first match) and Escape clears the
+/// search. Keeping the movement pure makes the wrap/clamp behaviour testable without
+/// synthesizing key events.
+enum SettingsSearchKeyboard {
+    static func movedIndex(current: Int?, direction: Int, count: Int) -> Int? {
+        guard count > 0 else { return nil }
+        if direction > 0 { return ((current ?? -1) + 1) % count }
+        if direction < 0 { return current.map { $0 <= 0 ? count - 1 : $0 - 1 } ?? count - 1 }
+        return current.map { min(max(0, $0), count - 1) }
+    }
+    static func clamped(_ current: Int?, count: Int) -> Int? {
+        guard count > 0, let current else { return nil }
+        return min(max(0, current), count - 1)
+    }
+}
+
 extension View {
     /// Marks the control a settings-search result should scroll to. Keep one logical control per
     /// id on a page; ScrollViewReader resolves this stable id without using visual copy.
@@ -90,6 +107,7 @@ enum SettingsSearchCatalog {
 struct SettingsSearchField: View {
     @ObservedObject var model: BatteryModel
     @State private var query = ""
+    @State private var selectedResult: Int?
     private var results: [SettingsSearchEntry] { SettingsSearchCatalog.search(query, limit: 5) }
 
     var body: some View {
@@ -98,13 +116,27 @@ struct SettingsSearchField: View {
                 .textFieldStyle(.roundedBorder)
                 .dsFont(size: DS.Font.pageSubtitleSize)
                 .accessibilityLabel(AppText.ReferenceLayout.searchSettings)
-                .onSubmit { open(results.first) }
+                .onKeyPress(keys: [.downArrow, .upArrow]) { key in
+                    let direction = key.key == .downArrow ? 1 : -1
+                    selectedResult = SettingsSearchKeyboard.movedIndex(current: selectedResult, direction: direction, count: results.count)
+                    return selectedResult == nil ? .ignored : .handled
+                }
+                .onKeyPress(keys: [.escape]) { _ in
+                    guard !query.isEmpty else { return .ignored }
+                    query = ""
+                    selectedResult = nil
+                    return .handled
+                }
+                .onChange(of: query) { _, _ in selectedResult = nil }
+                .onChange(of: results.count) { _, count in selectedResult = SettingsSearchKeyboard.clamped(selectedResult, count: count) }
+                .onSubmit { open(SettingsSearchKeyboard.clamped(selectedResult, count: results.count).map { results[$0] } ?? results.first) }
             if !query.isEmpty {
                 if results.isEmpty {
                     Text(AppText.ReferenceLayout.noMatchingSettings).dsFont(style: .caption).foregroundStyle(.secondary)
                         .padding(.horizontal, DS.Space.xs)
                 } else {
-                    ForEach(results) { result in
+                    ForEach(Array(results.enumerated()), id: \.element.id) { index, result in
+                        let selected = selectedResult == index
                         Button { open(result) } label: {
                             VStack(alignment: .leading, spacing: DS.Space.xxs) {
                                 Text(result.title).dsFont(style: .caption, weight: .semibold).frame(maxWidth: .infinity, alignment: .leading)
@@ -112,11 +144,13 @@ struct SettingsSearchField: View {
                             }
                             .padding(.horizontal, DS.Space.s)
                             .padding(.vertical, DS.Space.xs)
-                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
+                            .background(Color.primary.opacity(selected ? 0.11 : 0.05), in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous).strokeBorder(model.accentColor.opacity(selected ? 0.55 : 0), lineWidth: 1))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint(AppText.ReferenceLayout.showsTheSettingOnItsPage)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
             }
@@ -130,5 +164,6 @@ struct SettingsSearchField: View {
         model.settingsSearchTarget = result.target
         model.selectedTab = result.page
         query = ""
+        selectedResult = nil
     }
 }
