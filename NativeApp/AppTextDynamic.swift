@@ -293,6 +293,15 @@ extension AppText.WidgetsChartsTelemetryChart {
     static func timeRange(first: Date, last: Date) -> String {
         CopyText.format("{first} to {last}", values: ["first": DisplayFormat.shortenedTime(first), "last": DisplayFormat.shortenedTime(last)])
     }
+    static func trendRising(first: String, last: String) -> String {
+        CopyText.format("Trend: rising from {first} to {last}.", values: ["first": first, "last": last])
+    }
+    static func trendFalling(first: String, last: String) -> String {
+        CopyText.format("Trend: falling from {first} to {last}.", values: ["first": first, "last": last])
+    }
+    static func trendSteady(value: String) -> String {
+        CopyText.format("Trend: roughly steady around {value}.", values: ["value": value])
+    }
     static func accessibilitySentence(title: String, sampleCount: Int, range: String, minimum: String, maximum: String, runs: String) -> String {
         let template = sampleCount == 1
             ? CopyText.tr("{title}: {count} measured sample from {range}. Values range from {minimum} to {maximum}, in {runs}.")

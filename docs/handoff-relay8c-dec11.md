@@ -169,3 +169,21 @@ Regression evidence:
 - Render evidence: `docs/snapshots/relay8c/c6-l10n/` contains six focused task-history images (light/dark × English/Portuguese/pseudo). The Portuguese image shows `Concluído`, `Não foi possível retomar a carga`, `Ocorrência perdida ignorada…`, `Atalho · Definir limite de carga` and footer `Auxiliar de carregamento ligado`; user-supplied schedule names remain unchanged. The pseudo image stretches those app-generated history sentences. `docs/snapshots/relay8c/c6-sleep/` contains light/dark Portuguese sleep renders with `Controlo de suspensão`, no embedded `Sleep Control`. Both render passes logged `helper writes attempted: 0 []`.
 
 Verification: `scripts/check-headless.sh` passed **1,105,700 checks, 0 failures** and production compile. `scripts/check-native.sh` was not run, per relay rules.
+### R8C-7 — accessibility fourth pass: chart trends plus ratchet audit
+
+Audit table:
+
+| class | evidence audited | result |
+|---|---|---|
+| Chart VoiceOver | `TelemetryChart.accessibilitySummary` and every chart call site | **Defect fixed.** Summaries already counted samples, range, min/max and gaps, but did not say the direction of the data. They now append localized overall trend copy: rising/falling endpoint movement or a roughly-steady mean. A 5%-of-visible-spread deadband avoids turning endpoint noise into a false trend. |
+| Reduce Motion | every `.animation`, `withAnimation`, `.transition` and continuous `TimelineView` candidate in `NativeApp` | No new defect. Shared `Motion` animations collapse to zero-duration under the system setting; power-flow, battery-bar, charge-ring and status-pulse continuous timelines are explicitly paused by Reduce Motion/low-power/hidden-state inputs. |
+| Increase Contrast | `DS.strokeOpacity`/`DS.hairline` implementation and all production source uses | No new defect. Faint hairlines strengthen to at least 0.5 opacity, strong strokes are unchanged, and raw Material remains banned. |
+| Keyboard reachability | action-bearing gestures, icon-only buttons, popover edit handle, chart inspection, settings search and menu-bar ordering controls | No new defect. The scanner still forbids action-bearing `.onTapGesture`; the popover handle is focusable and Space/Return-operable; charts inspect with arrows/Escape; settings results wrap/clamp with Up/Down and open with Return. |
+| Exact-control jump | `SettingsSearchCatalog` entries, anchor presence and `scrollToSettingsTarget` | No new defect. Every catalog entry has an exact anchor; jumps use an unanimated scroll under Reduce Motion. |
+| Focus order / onboarding | `GuidanceViews` and settings control construction | No new visual-order defect found. Onboarding uses native controls in reading order and now has a permanent regression pinning the primary Continue action's `.keyboardShortcut(.defaultAction)`. |
+
+Implementation: `accessibilityTrend(samples:valueText:)` sorts chart samples by time, compares first and last values with the deadband, and returns one of three localized sentences. Examples now covered by tests: `Trend: rising from 75.0 to 80.0.`, `Trend: falling from 80.0 to 75.0.`, and `Trend: roughly steady around …`. Portuguese translations are `Tendência: a subir…`, `a descer…` and `aproximadamente estável…`; placeholders are checked by the localisation scanner.
+
+Regression evidence: `chartAccessibilitySummaryChecks` now covers rising, falling and noisy-steady data; existing `accessibilityPass4Checks`, `popoverKeyboardAccessRegression`, `settingsSearchChecks`, exact-anchor catalog checks and onboarding VoiceOver/layout regressions remain green, and the onboarding default-action shortcut is now pinned.
+
+Verification: `scripts/check-headless.sh` passed **1,105,704 checks, 0 failures** and production compile. `scripts/check-native.sh` was not run, per relay rules.

@@ -212,7 +212,29 @@ struct TelemetryChart: View, Equatable {
         let range = AppText.WidgetsChartsTelemetryChart.timeRange(first: first, last: last)
         let minimum = values.min()!, maximum = values.max()!
         let runs = segments.count == 1 ? AppText.WidgetsChartsTelemetryChart.oneContinuousRun : AppText.WidgetsChartsTelemetryChart.separatedRuns(segments.count)
-        return AppText.WidgetsChartsTelemetryChart.accessibilitySentence(title: title, sampleCount: samples.count, range: range, minimum: valueText(minimum), maximum: valueText(maximum), runs: runs)
+        let sentence = AppText.WidgetsChartsTelemetryChart.accessibilitySentence(title: title, sampleCount: samples.count, range: range, minimum: valueText(minimum), maximum: valueText(maximum), runs: runs)
+        guard let trend = accessibilityTrend(samples: samples, valueText: valueText) else { return sentence }
+        return sentence + " " + trend
+    }
+
+    /// A concise overall direction for VoiceOver. Endpoints are factual and understandable, while
+    /// the five-percent-of-spread deadband keeps ordinary sampling noise from becoming a false
+    /// rising/falling claim. One instant (however many samples) has no direction.
+    static func accessibilityTrend(samples: [ChartSample], valueText: (Double) -> String) -> String? {
+        let ordered = samples.sorted { $0.time < $1.time }
+        guard let first = ordered.first, let last = ordered.last, last.time > first.time else { return nil }
+        let values = ordered.map(\.value)
+        guard let low = values.min(), let high = values.max() else { return nil }
+        let delta = last.value - first.value
+        let tolerance = max((high - low) * 0.05, 0.000001)
+        if delta > tolerance {
+            return AppText.WidgetsChartsTelemetryChart.trendRising(first: valueText(first.value), last: valueText(last.value))
+        }
+        if delta < -tolerance {
+            return AppText.WidgetsChartsTelemetryChart.trendFalling(first: valueText(first.value), last: valueText(last.value))
+        }
+        let mean = values.reduce(0, +) / Double(values.count)
+        return AppText.WidgetsChartsTelemetryChart.trendSteady(value: valueText(mean))
     }
     /// Hours spanned by the chart's x window, used to pick hour-vs-day tick labels.
     var xSpanHours: Double {

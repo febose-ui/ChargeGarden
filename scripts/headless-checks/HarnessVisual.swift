@@ -459,6 +459,8 @@ func enhancementContrastChecks() {
     let onboardingSource = (try? String(contentsOf: directory.appendingPathComponent("GuidanceViews.swift"), encoding: .utf8)) ?? ""
     expect(onboardingSource.contains(".accessibilityAddTraits(selection.wrappedValue == item.0 ? .isSelected : [])") && onboardingSource.contains(".accessibilityValue(AppText.Guidance.setupStep(step: step + 1, count: last + 1))"),
            "onboarding: the chosen option and the current step are exposed to VoiceOver")
+    expect(onboardingSource.contains(".keyboardShortcut(.defaultAction)"),
+           "onboarding: the primary next action is reachable with the keyboard default-action shortcut")
     let addEditor = (try? String(contentsOf: directory.appendingPathComponent("PopoverEditing.swift"), encoding: .utf8)) ?? ""
     expect(addEditor.contains(".buttonStyle(.plain)") && addEditor.contains(".background(Color.primary.opacity(0.06), in: Capsule())"),
            "accessibility: popover add chips use scaled labels in a plain capsule instead of a native button font")
@@ -593,6 +595,12 @@ func chartAccessibilitySummaryChecks() {
     expect(one.contains("2 measured samples"), "chart accessibility summary counts samples")
     expect(one.contains("75.0 to 80.0"), "chart accessibility summary gives the measured value range")
     expect(one.contains("one continuous run"), "chart accessibility summary describes continuous data")
+    expect(one.contains("Trend: rising from 75.0 to 80.0"), "chart accessibility summary describes the overall rising trend — \(one)")
+    let steadySamples = [ChartSample(time: t0, value: 75), ChartSample(time: t0.addingTimeInterval(60), value: 80), ChartSample(time: t0.addingTimeInterval(120), value: 75.2)]
+    let steady = TelemetryChart.accessibilitySummary(segments: [steadySamples], title: "Battery Level", valueText: { DisplayFormat.decimal($0, digits: 1, locale: enUS) })
+    expect(steady.contains("Trend: roughly steady around"), "chart accessibility summary does not turn endpoint noise into a direction — \(steady)")
+    let falling = TelemetryChart.accessibilitySummary(segments: [[ChartSample(time: t0, value: 80), ChartSample(time: t0.addingTimeInterval(60), value: 75)]], title: "Battery Level", valueText: { DisplayFormat.decimal($0, digits: 1, locale: enUS) })
+    expect(falling.contains("Trend: falling from 80.0 to 75.0"), "chart accessibility summary describes the overall falling trend — \(falling)")
     let german = TelemetryChart.accessibilitySummary(segments: [[ChartSample(time: t0, value: 75.5)]], title: "Battery Temperature", valueText: { DisplayFormat.temperature($0, fahrenheit: false, locale: Locale(identifier: "de_DE")) })
     expect(german.contains("75,5 °C"), "chart accessibility summary carries localized units")
     let split = TelemetryChart.accessibilitySummary(segments: [[ChartSample(time: t0, value: 75)], [ChartSample(time: t0.addingTimeInterval(600), value: 80)]], title: "Battery Level")
