@@ -77,12 +77,20 @@ private struct SettingsSwitchRow: View {
 private struct SettingsSwitch: View {
     let configuration: ToggleStyleConfiguration
     @Environment(\.cardHue) private var cardHue
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     var body: some View {
+        // AppKit keeps switch artwork at its fixed small-control size even when the app scales
+        // settings text. Scaling the native control preserves its keyboard, click and VoiceOver
+        // behaviour; the surrounding frame is scaled too, so the larger artwork is not clipped.
+        let scale = DS.Font.typeScale(dynamicTypeSize)
         Toggle(isOn: configuration.$isOn) { configuration.label }
             .toggleStyle(.switch)
             .labelsHidden()
             .controlSize(.small)
             .tint(cardHue)
+            .fixedSize()
+            .scaleEffect(scale, anchor: .center)
+            .frame(width: 54 * scale, height: 24 * scale)
     }
 }
 

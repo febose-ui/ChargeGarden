@@ -34,6 +34,11 @@ import Foundation
     expect(styles.contains(".accessibilityValue(selectedTitle)") && styles.contains(".accessibilityAddTraits(option.value == selection ? .isSelected : [])"),
            "scaled controls: replacement controls expose value and selection to VoiceOver")
 
+    expect(styles.contains("struct SettingsSwitch") && styles.contains("DS.Font.typeScale(dynamicTypeSize)") && styles.contains(".scaleEffect(scale, anchor: .center)"),
+           "scaled controls: settings switches keep native interaction while their artwork follows the text scale")
+    expect(styles.contains(".frame(width: 54 * scale, height: 24 * scale)"),
+           "scaled controls: scaled switch layout reserves the enlarged artwork size")
+
     // Scanner self-tests on the exact shapes that shipped before relay8b.
     func flagged(_ line: String) -> Bool {
         scaledControlConstructor(line, "Picker") || scaledControlConstructor(line, "Stepper") || scaledControlConstructor(line, "Menu") || scaledControlConstructor(line, "DatePicker") || line.contains("pickerStyle(.segmented)")
