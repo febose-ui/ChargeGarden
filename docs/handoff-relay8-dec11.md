@@ -297,3 +297,14 @@ Evidence and verification:
 - `scripts/check-headless.sh`: exit 0; **1,105,638 checks, 0 failures**, production compile typecheck passed.
 - `scripts/check-native.sh`: not run (opens windows), per the relay rules.
 - Scope note: this fixes the visible Time calculation and its presentation. It does not change the lower-level `SystemLoad`/adapter power-channel semantics or rewrite already-recorded telemetry history.
+
+### R8-23 — Adapter volts/amps are live measurements, not the charger contract
+
+The Power Adapter card mixed two different quantities: `AdapterDetails.Current`/`AdapterVoltage` are the negotiated contract ceiling, while `PowerTelemetryData.SystemPowerIn` is the live draw. On this Mac the card could therefore show something like **20 V × 3.4 A = 68 W** beside a live **13.6 W** power reading. The live evidence was unambiguous: macOS reported contract **20,000 mV / 3,400 mA / 68 W** but live input **20,069 mV / 679 mA / 13,636 mW**; the live pair multiplies to **13.627 W**, matching the reported 13.636 W within telemetry rounding. The parser now reads live voltage/current from `SystemVoltageIn`/`SystemCurrentIn`, keeps `AdapterDetails.Watts` only as Rated Power/contract evidence, and can derive adapter power from measured volts × amps when the direct power key is absent. Contract ceilings no longer pose as live measurements; if live telemetry is absent the rows dash rather than inventing zeros or repeating the ceiling.
+
+Evidence and verification:
+
+- Regression coverage pins the exact live fixture above: before the fix the same parsed dictionary produced **20.0 V / 3.4 A**; after it produces **20.069 V / 0.679 A / 13.636 W**, with volts × amps within **0.02 W** of the reported power. A contract-only dictionary now yields no live volts/amps while retaining the **68 W** rated maximum.
+- Durable visual evidence: `docs/snapshots/relay8b/adapter-live-before/light-dashboard.png` showed the inconsistent fixture at **1.74 A / 20.00 V / 25.6 W**; `docs/snapshots/relay8b/adapter-live-after/light-dashboard.png` shows the coherent **1.28 A / 20.00 V / 25.6 W** (**20 × 1.28 = 25.6**). Both focused offscreen renders reported helper writes attempted **0**.
+- `scripts/check-headless.sh`: exit 0; **1,105,644 checks, 0 failures**, production compile typecheck passed.
+- `scripts/check-native.sh`: not run (opens windows), per the relay rules.

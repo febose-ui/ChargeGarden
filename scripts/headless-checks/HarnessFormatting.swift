@@ -22,7 +22,8 @@ import AppKit
     let full = BatterySnapshot.parse(["CurrentCapacity": 72, "AppleRawCurrentCapacity": 3500, "AppleRawMaxCapacity": 4700,
                                       "DesignCapacity": 5000, "CycleCount": 312, "Temperature": 3100, "Voltage": 12600,
                                       "Amperage": -1500, "ExternalConnected": true, "AppleRawExternalConnected": true,
-                                      "AdapterDetails": ["Watts": 60, "Voltage": 20000, "Current": 3000]])
+                                      "PowerTelemetryData": ["SystemPowerIn": 30000, "SystemVoltageIn": 20000, "SystemCurrentIn": 1500],
+                                      "AdapterDetails": ["Watts": 60, "AdapterVoltage": 20000, "Current": 3000]])
     let empty = BatterySnapshot()
 
     // Percentage: live values render, unavailable reads dash.
@@ -64,7 +65,13 @@ import AppKit
     if full.physicalAdapter {
         expect(MetricFormatting.text("adapterVoltage", battery: full, fahrenheit: false)!.hasSuffix(" V"),
                "adapterVoltage: attached charger renders volts")
+        expect(MetricFormatting.text("adapterCurrent", battery: full, fahrenheit: false, locale: enUS) == "1.50 A",
+               "adapterCurrent: attached charger renders live telemetry amps")
     }
+    let contractOnly = BatterySnapshot.parse(["ExternalConnected": true, "AdapterDetails": ["Watts": 60, "AdapterVoltage": 20000, "Current": 3000]])
+    expect(MetricFormatting.text("adapterVoltage", battery: contractOnly, fahrenheit: false) == "—"
+           && MetricFormatting.text("adapterCurrent", battery: contractOnly, fahrenheit: false) == "—",
+           "adapterVoltage/current: contract ceilings dash instead of posing as live readings")
     expect(MetricFormatting.text("system", battery: empty, fahrenheit: false) == "—", "system: missing telemetry dashes")
     expect(MetricFormatting.text("adapterPower", battery: empty, fahrenheit: false) == "—", "adapterPower: missing telemetry dashes")
 

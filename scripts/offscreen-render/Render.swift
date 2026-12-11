@@ -56,7 +56,7 @@ final class ReadOnlyHelper: ChargingBackend {
         reading.physicalAdapter = true; reading.charging = false; reading.chargingKnown = true; reading.cycles = 676; reading.cycleCountAvailable = true
         reading.health = 79; reading.temperature = 29.7; reading.watts = 0; reading.adapterWatts = 25.6; reading.systemWatts = 16.2
         reading.adapterName = "35W USB-C Power Adapter"; reading.voltage = 12.23; reading.capacity = 3805; reading.design = 4629; reading.rawMaximumCapacity = 3678
-        reading.condition = "Check Battery"; reading.adapterVoltage = 20; reading.adapterCurrent = 1.74; reading.adapterMaxWatts = 35; reading.adapterManufacturer = "Apple Inc."; reading.adapterFirmware = "01070076"
+        reading.condition = "Check Battery"; reading.adapterVoltage = 20; reading.adapterCurrent = 1.28; reading.adapterMaxWatts = 35; reading.adapterManufacturer = "Apple Inc."; reading.adapterFirmware = "01070076"
         let fixed = reading
         let helper = ReadOnlyHelper()
         let model = BatteryModel(backend: helper, store: StateStore(url: temp.appendingPathComponent("state.json")), startPolling: false, expectedHelperRelease: helper.bundled,

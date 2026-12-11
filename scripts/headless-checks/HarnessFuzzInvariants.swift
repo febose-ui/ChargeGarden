@@ -113,6 +113,22 @@ import AppKit
                                                                       "AdapterEfficiencyLoss": NSNumber(value: Double.nan)]])
     expect(badTelemetry.adapterWatts == nil && badTelemetry.systemWatts == nil && badTelemetry.adapterLossWatts == nil,
            "negative, huge and non-finite power telemetry stay unavailable rather than measured zeros")
+    let liveAdapterTelemetry = BatterySnapshot.parse(["ExternalConnected": true,
+                                                      "PowerTelemetryData": ["SystemPowerIn": 13636, "SystemVoltageIn": 20069, "SystemCurrentIn": 679, "SystemLoad": 13636],
+                                                      "AdapterDetails": ["AdapterVoltage": 20000, "Current": 3400, "Watts": 68]])
+    expect(abs(liveAdapterTelemetry.adapterVoltage - 20.069) < 0.0001 && abs(liveAdapterTelemetry.adapterCurrent - 0.679) < 0.0001
+           && abs((liveAdapterTelemetry.adapterWatts ?? 0) - 13.636) < 0.0001 && liveAdapterTelemetry.adapterMaxWatts == 68,
+           "live adapter voltage and current come from telemetry, not the contract ceiling")
+    let liveImpliedPower = liveAdapterTelemetry.adapterVoltage * liveAdapterTelemetry.adapterCurrent
+    expect(abs(liveImpliedPower - (liveAdapterTelemetry.adapterWatts ?? 0)) < 0.02,
+           "live adapter volts, amps and watts agree within telemetry rounding")
+    let contractOnlyAdapter = BatterySnapshot.parse(["ExternalConnected": true, "AdapterDetails": ["AdapterVoltage": 20000, "Current": 3400, "Watts": 68]])
+    expect(contractOnlyAdapter.adapterVoltage == 0 && contractOnlyAdapter.adapterCurrent == 0 && contractOnlyAdapter.adapterWatts == nil
+           && contractOnlyAdapter.adapterMaxWatts == 68 && contractOnlyAdapter.physicalAdapter,
+           "the adapter contract ceiling is not presented as a live measurement")
+    let pairOnlyAdapter = BatterySnapshot.parse(["ExternalConnected": true, "PowerTelemetryData": ["SystemVoltageIn": 20069, "SystemCurrentIn": 679]])
+    expect(abs((pairOnlyAdapter.adapterWatts ?? 0) - 13.626851) < 0.0001,
+           "live adapter power falls back to measured volts times amps when the power key is absent")
     let badAdapter = BatterySnapshot.parse(["AdapterDetails": ["AdapterVoltage": NSNumber(value: -20000),
                                                                "Current": NSNumber(value: 1e12),
                                                                "Watts": NSNumber(value: Double.infinity)]])
@@ -146,6 +162,8 @@ import AppKit
         }
         if rng.int(0..<3) == 0 {
             values["PowerTelemetryData"] = ["SystemPowerIn": numbers[rng.int(0..<numbers.count)],
+                                            "SystemVoltageIn": numbers[rng.int(0..<numbers.count)],
+                                            "SystemCurrentIn": numbers[rng.int(0..<numbers.count)],
                                             "SystemLoad": numbers[rng.int(0..<numbers.count)],
                                             "AdapterEfficiencyLoss": numbers[rng.int(0..<numbers.count)]]
         }

@@ -221,9 +221,12 @@ struct BatterySnapshot: Equatable {
         s.systemTimeEstimate = systemTimeEstimate(values: values, charging: s.charging, chargingKnown: s.chargingKnown,
                                                   plugged: s.plugged, sourceKnown: s.sourceKnown, watts: s.watts)
         if let telemetry = values["PowerTelemetryData"] as? [String: Any] {
-            // Telemetry is milliwatts. Negative, non-finite and absurdly large values mean the
-            // measurement is unavailable; they must not become a displayed zero.
+            // Telemetry uses millivolts/milliamps/milliwatts. Negative, non-finite and absurdly
+            // large values mean the measurement is unavailable; they must not become displayed zeros.
             if let mw = number(telemetry["SystemPowerIn"], in: 0...1_000_000) { s.adapterWatts = mw / 1000 }
+            if let mv = number(telemetry["SystemVoltageIn"], in: 0...60_000) { s.adapterVoltage = mv / 1000 }
+            if let ma = number(telemetry["SystemCurrentIn"], in: 0...30_000) { s.adapterCurrent = ma / 1000 }
+            if s.adapterWatts == nil, s.adapterVoltage > 0, s.adapterCurrent > 0 { s.adapterWatts = s.adapterVoltage * s.adapterCurrent }
             if let mw = number(telemetry["SystemLoad"], in: 0...1_000_000) { s.systemWatts = mw / 1000 }
             if let mw = number(telemetry["AdapterEfficiencyLoss"], in: 0...1_000_000), s.adapterWatts ?? 0 > 0 { s.adapterLossWatts = mw / 1000 }
         }
@@ -231,8 +234,9 @@ struct BatterySnapshot: Equatable {
             s.adapterFirmware = adapter["FwVersion"] as? String
             s.adapterName = adapter["Name"] as? String
             s.adapterManufacturer = adapter["Manufacturer"] as? String ?? "—"
-            s.adapterVoltage = (number(adapter["AdapterVoltage"], in: 0...60_000) ?? 0) / 1000
-            s.adapterCurrent = (number(adapter["Current"], in: 0...30_000) ?? 0) / 1000
+            // AdapterDetails' voltage/current are the negotiated contract ceiling, not the live
+            // draw. Live readings come only from PowerTelemetryData above; Rated Power remains
+            // the contract value and live rows stay unavailable when telemetry is absent.
             s.adapterMaxWatts = number(adapter["Watts"], in: 0...500) ?? 0
             s.physicalAdapter = s.physicalAdapter || s.adapterMaxWatts > 0
         }

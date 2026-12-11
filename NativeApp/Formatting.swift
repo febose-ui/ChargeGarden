@@ -44,9 +44,10 @@ enum MetricFormatting {
         case "system": return battery.systemWatts.map { DisplayFormat.watts($0, locale: locale) } ?? "—"
         case "adapterPower": return battery.adapterWatts.map { DisplayFormat.watts($0, locale: locale) } ?? "—"
         // Adapter readings are only real while a charger is physically attached; without one
-        // the menu bar shows nothing (the item hides) instead of live-looking zeros.
-        case "adapterVoltage": return battery.physicalAdapter ? DisplayFormat.volts(battery.adapterVoltage, locale: locale) : ""
-        case "adapterCurrent": return battery.physicalAdapter ? DisplayFormat.amps(battery.adapterCurrent, locale: locale) : ""
+        // the menu bar shows nothing (the item hides) instead of live-looking zeros. A zero while
+        // attached means the live telemetry channel did not report, not a measured absence of draw.
+        case "adapterVoltage": return battery.physicalAdapter ? (battery.adapterVoltage > 0 ? DisplayFormat.volts(battery.adapterVoltage, locale: locale) : "—") : ""
+        case "adapterCurrent": return battery.physicalAdapter ? (battery.adapterCurrent > 0 ? DisplayFormat.amps(battery.adapterCurrent, locale: locale) : "—") : ""
         default: return nil
         }
     }
