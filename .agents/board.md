@@ -1,11 +1,13 @@
 # Claims
 | Agent | Files | Since |
 |---|---|---|
-| relay8b (T3 thread, worktree relay8b-chargegarden-de-2449c6f9ad091ca1, branch relay8b/chargegarden-dec11) | NativeApp/**, scripts/headless-checks/*, scripts/offscreen-render/*, docs/handoff-relay8-dec11.md, docs/snapshots/relay8b/**, .agents/board.md | 2026-12-10 22:25 |
+| relay8c (T3 thread, worktree relay8c-chargegarden-de-85b02f8d4f629779, branch relay8c/chargegarden-dec11b) | NativeApp/**, scripts/headless-checks/*, scripts/offscreen-render/*, scripts/render-offscreen.sh, docs/handoff-relay8c-dec11.md, docs/snapshots/relay8c/**, .agents/board.md | 2026-12-11 18:07 |
 
 - relay4 note (2026-12-09 08:39): the previous relay1b and relay3 claim rows were stale session leftovers; relay3 is completed and pushed per its handoff, so relay4 is taking over the board for this worktree only.
 
 - relay8b note (2026-12-10 22:25): the relay5 claim row was a stale completed-session leftover; relay7 finished at a4c0d41 and relay8 was abandoned without commits, so relay8b is taking over the board for this worktree only.
+
+- relay8c note (2026-12-11 18:07): the relay8b claim row was a completed-session leftover after R8-24 and push-level b225740, so relay8c is taking over the board for this worktree only.
 
 # Handoff log
 
