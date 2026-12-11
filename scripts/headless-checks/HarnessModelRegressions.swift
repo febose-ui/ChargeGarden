@@ -409,3 +409,18 @@ import Combine
         expect(false, "hardware equality: production widget source is readable")
     }
 }
+
+/// The fresh visual audit must cover every navigation page/settings tab in both themes, both copy
+/// languages and default/accessibility-5 type, plus the menu popover itself.
+func fullPageAuditMatrixRegression() {
+    guard let text = try? String(contentsOfFile: "scripts/offscreen-render/Render.swift", encoding: .utf8) else {
+        expect(false, "audit matrix: offscreen renderer source is readable")
+        return
+    }
+    let required = ["dashboard", "insights", "charge", "magsafe", "energy", "sleep", "schedule", "shortcuts", "menubar", "popover", "appearance", "general", "features", "help"]
+    for page in required { expect(text.contains("\"\(page)\""), "audit matrix: missing page \(page)") }
+    for fragment in ["if only == [\"audit\"]", "for theme in [\"light\", \"dark\"]", "(langSuffix, lang) in [(\"\", \"english\"), (\"-pt\", \"portuguese\")]", "DynamicTypeSize.accessibility5", "audit-menupopover"] {
+        expect(text.contains(fragment), "audit matrix: missing \(fragment)")
+    }
+}
+

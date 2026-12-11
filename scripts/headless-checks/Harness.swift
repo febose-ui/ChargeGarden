@@ -55,6 +55,7 @@ import AppKit
         telemetryGraphEqualityRegression()
         telemetryPublicationCoalescingRegression()
         hardwareWidgetEqualityRegression()
+        fullPageAuditMatrixRegression()
         await idleCostRegression()
         menuBarRedrawKeyChecks()
         visibilityInvalidationRegression()

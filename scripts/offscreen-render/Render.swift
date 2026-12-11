@@ -145,6 +145,35 @@ final class ReadOnlyHelper: ChargingBackend {
         }
 
 
+        // Fresh full-page audit matrix (relay8b): every navigation page/settings tab in both
+        // themes, both copy languages, default and accessibility-5 type, plus the popover. These
+        // are real hosted windows at the supported minimum width; tall viewports expose as much
+        // scrollable content as possible without resizing controls differently from the app.
+        if only == ["audit"] {
+            let pages = ["dashboard", "insights", "charge", "magsafe", "energy", "sleep", "schedule", "shortcuts", "menubar", "popover", "appearance", "general", "features", "help"]
+            for theme in ["light", "dark"] {
+                model.state.preferences.theme = theme
+                let dark = theme == "dark"
+                for (langSuffix, lang) in [("", "english"), ("-pt", "portuguese")] {
+                    CopyText.setPreference(lang)
+                    model.state.preferences.copyLanguage = lang
+                    for (suffix, size) in [("", DynamicTypeSize.large), ("-a11y5", DynamicTypeSize.accessibility5)] {
+                        let height: CGFloat = size == .large ? 1_250 : 1_800
+                        for page in pages {
+                            model.selectedTab = page
+                            await write(ReferenceAppView(model: model).dynamicTypeSize(size), size: CGSize(width: 920, height: height), dark: dark,
+                                        to: out.appendingPathComponent("\(theme)-audit-\(page)\(langSuffix)\(suffix).png"))
+                        }
+                        await write(PopoverRoot(model: model).dynamicTypeSize(size), size: PopoverLayout.preferredSize, dark: dark,
+                                    to: out.appendingPathComponent("\(theme)-audit-menupopover\(langSuffix)\(suffix).png"))
+                    }
+                }
+            }
+            CopyText.setPreference("system")
+            print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
+            exit(0)
+        }
+
         // Focused native-control evidence (relay8b): real settings surfaces in both themes,
         // both copy languages and default/accessibility-5 text. The same filenames are rendered
         // before and after control changes so the font growth is directly comparable.
@@ -657,36 +686,52 @@ final class ReadOnlyHelper: ChargingBackend {
             func raster(_ host: NSView) {
                 if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) { host.cacheDisplay(in: host.bounds, to: rep) }
             }
+            /// Wall timings balloon whenever another process preempts the offscreen renderer (this
+            /// build machine often runs several compiles at once). These closures are synchronous
+            /// main-thread work, so thread CPU time is the meaningful and reproducible cost.
+            func mainThreadTime() -> CFAbsoluteTime {
+                var value = timespec()
+                clock_gettime(CLOCK_THREAD_CPUTIME_ID, &value)
+                return CFAbsoluteTime(value.tv_sec) + CFAbsoluteTime(value.tv_nsec) / 1_000_000_000
+            }
             func report(_ name: String, _ values: [Double]) {
                 print(String(format: "PERF %-50@ median %8.2f ms  (min %.2f, max %.2f)", name as NSString, median(values), values.min()!, values.max()!))
             }
             func cold<V: View>(_ name: String, size: CGSize, runs: Int = 7, _ make: () -> V) {
                 var layoutTimes: [Double] = [], rasterTimes: [Double] = []
                 for _ in 0..<runs {
-                    let start = CFAbsoluteTimeGetCurrent()
+                    let start = mainThreadTime()
                     let (h, w) = host(make(), size: size)
                     layout(h)
-                    let mid = CFAbsoluteTimeGetCurrent()
+                    let mid = mainThreadTime()
                     raster(h)
-                    layoutTimes.append((mid - start) * 1000); rasterTimes.append((CFAbsoluteTimeGetCurrent() - mid) * 1000)
+                    layoutTimes.append((mid - start) * 1000); rasterTimes.append((mainThreadTime() - mid) * 1000)
                     w.orderOut(nil)
                 }
                 report(name + " · host+update+layout", layoutTimes)
                 report(name + " · software raster", rasterTimes)
             }
-            func update<V: View>(_ name: String, size: CGSize, runs: Int = 15, recordHistory: Bool = false, _ make: () -> V) async {
+            func update<V: View>(_ name: String, size: CGSize, runs: Int = 15, recordHistory: Bool = false, wattsOnly: Bool = false, _ make: () -> V) async {
                 let (h, w) = host(make(), size: size)
                 layout(h); raster(h)
                 try? await Task.sleep(nanoseconds: 300_000_000)
                 var times: [Double] = []
                 for run in 0..<runs {
                     var reading = fixed
-                    reading.percent = 60 + run % 20; reading.watts = Double(run % 7) - 3
-                    let start = CFAbsoluteTimeGetCurrent()
+                    if wattsOnly {
+                        // High-frequency reads mostly move watts while percent stays constant for many
+                        // minutes. Keep the sign negative too: flipping charge/discharge every sample is
+                        // a mode transition, not ordinary live jitter.
+                        reading.percent = 64; reading.plugged = false; reading.physicalAdapter = false; reading.charging = false
+                        reading.watts = -(6 + Double(run % 5) * 0.35)
+                    } else {
+                        reading.percent = 60 + run % 20; reading.watts = Double(run % 7) - 3
+                    }
+                    let start = mainThreadTime()
                     _ = model.recordBatterySnapshot(reading, at: now.addingTimeInterval(Double(run + 1)))
                     if recordHistory { model.telemetry.append(reading, minimumSpacing: 0) }
                     layout(h)
-                    times.append((CFAbsoluteTimeGetCurrent() - start) * 1000)
+                    times.append((mainThreadTime() - start) * 1000)
                 }
                 w.orderOut(nil)
                 report(name + " · update+layout", times)
@@ -702,6 +747,7 @@ final class ReadOnlyHelper: ChargingBackend {
             model.selectedTab = "dashboard"
             cold("dashboard cold (24 h)", size: CGSize(width: 1000, height: 1300)) { ReferenceAppView(model: model) }
             await update("dashboard live battery update (24 h)", size: CGSize(width: 1000, height: 1300)) { ReferenceAppView(model: model) }
+            await update("dashboard live watts update (24 h)", size: CGSize(width: 1000, height: 1300), wattsOnly: true) { ReferenceAppView(model: model) }
             await update("dashboard live telemetry update (24 h)", size: CGSize(width: 1000, height: 1300), recordHistory: true) { ReferenceAppView(model: model) }
             model.selectedTab = "insights"
             cold("insights cold", size: CGSize(width: 1000, height: 1300)) { ReferenceAppView(model: model) }
@@ -974,7 +1020,7 @@ final class ReadOnlyHelper: ChargingBackend {
 
 /// Deterministic stand-in for the IOReport sampler: offscreen renders must not read the host's
 /// live silicon power counters, or the power-flow strip changes between identical runs.
-private final class FixtureSoCSampler: SoCPowerSampler {
+private final class FixtureSoCSampler: SoCPowerSampler, @unchecked Sendable {
     override func sample(now: Date = Date()) -> SoCPower? {
         SoCPower(cpu: 2.4, gpu: 0.7, neuralEngine: 0, memory: 0.9, display: 0.4, media: 0.1, other: 0.3)
     }
