@@ -11,7 +11,7 @@ extension NativeCheckContext {
         // time-to-empty. A confirmed signed discharge while plugged in may legitimately have a
         // time-to-empty, but its copy must not imply the Mac is on battery.
         func eta(_ extra: [String: Any]) -> BatterySnapshot {
-            BatterySnapshot.parse(["CurrentCapacity": 72, "Voltage": 12000].merging(extra) { _, new in new })
+            BatterySnapshot.parse(["CurrentCapacity": 72, "Voltage": 12000, "NominalChargeCapacity": 5000].merging(extra) { _, new in new })
         }
         func hasEstimate(_ snapshot: BatterySnapshot, _ direction: BatterySystemTimeEstimate.Direction,
                          _ minutes: Int, _ basis: BatterySystemTimeEstimate.Basis) -> Bool {
@@ -98,8 +98,8 @@ extension NativeCheckContext {
               "An aged sample with no estimate says it is out of date, not that the latest refresh failed")
         // Deterministic provider sequence: live charging, a power-source transition, a fresh
         // unplugged read, a failed refresh, wake, recovery, then charging again. Rendering the
-        // real Level card must not add a provider call, and the menu metric is the same compact
-        // directional text the status bar shows.
+        // real Level card must not add a provider call. The OS readout keeps its directional
+        // copy for diagnostics, while the menu and Level card show the shared measured estimate.
         let etaClock = FakeClock(readoutStart)
         let etaReader = FixtureBatteryReader([etaCharging, etaUnplugged, BatterySnapshot(), etaUnplugged, etaCharging])
         let etaFake = FakeBackend()
@@ -111,8 +111,8 @@ extension NativeCheckContext {
         await etaModel.refreshBatteryReadout(background: false)
         let etaFirstCalls = await etaReader.callCount()
         check(etaFirstCalls == 1 && etaModel.systemTimeEstimateReadout(now: etaClock.now).text == "Time to Full: 1h 35m"
-              && etaModel.metric("remaining") == "↑1h35",
-              "A successful charging read presents its own direction in the card and optional menu metric")
+              && etaModel.metric("remaining") == "~↑24m",
+              "A successful charging read keeps OS diagnostics while the menu uses the measured charge estimate")
         etaModel.noteReadoutEvent(.powerSource)
         let etaPowerPause = etaModel.systemTimeEstimateReadout(now: etaClock.now)
         check(etaPowerPause.freshness == .waiting(.powerSource)
@@ -122,8 +122,8 @@ extension NativeCheckContext {
         etaClock.advance(1)
         await etaModel.refreshBatteryReadout(background: false)
         check(etaModel.systemTimeEstimateReadout(now: etaClock.now).text == "Time Remaining: 2h 05m"
-              && etaModel.metric("remaining") == "↓2h05",
-              "The post-event unplugged read switches direction to time remaining")
+              && etaModel.metric("remaining") == "~↓3h36",
+              "The post-event unplugged read switches the menu to measured time remaining")
         etaClock.advance(1)
         await etaModel.refreshBatteryReadout(background: false)
         let etaLastKnownTime = readoutStart.addingTimeInterval(1).formatted(date: .omitted, time: .standard)
@@ -173,20 +173,20 @@ extension NativeCheckContext {
         etaClock.advance(1)
         await etaModel.refreshBatteryReadout(background: false)
         check(!etaModel.readoutAttemptFailed && etaModel.systemTimeEstimateReadout(now: etaClock.now).text == "Time Remaining: 2h 05m"
-              && etaModel.metric("remaining") == "↓2h05",
-              "A post-wake read clears the pause and the failed attempt")
+              && etaModel.metric("remaining") == "~↓3h36",
+              "A post-wake read clears the pause and restores the measured menu estimate")
         etaClock.advance(1)
         await etaModel.refreshBatteryReadout(background: false)
         check(etaModel.systemTimeEstimateReadout(now: etaClock.now).text == "Time to Full: 1h 35m"
-              && etaModel.metric("remaining") == "↑1h35",
-              "A later charging read switches the same surfaces back to time to full")
+              && etaModel.metric("remaining") == "~↑24m",
+              "A later charging read switches the menu back to the measured time-to-limit estimate")
         let etaGraph = TelemetryGraph(model: etaModel, history: etaHistory, kind: "levelGraph", endTime: etaClock.now)
         let etaNormal = etaLayout(etaGraph, width: 408)
         let etaNarrow = etaLayout(etaGraph, width: 328)
-        check(etaGraph.systemTimeEstimateText == "Time to Full: 1h 35m"
+        check(etaGraph.systemTimeEstimateText == "Time to 80% limit: roughly 0h 24m"
               && etaNormal.image != nil && etaNormal.hosted != nil && etaNormal.size.width <= 408 && etaNormal.size.height > 100
               && etaNarrow.image != nil && etaNarrow.hosted != nil && etaNarrow.size.width <= 328 && etaNarrow.size.height > 100,
-              "The real Level card hosts the live directional estimate at normal and narrow widths")
+              "The real Level card hosts the low-confidence measured estimate at normal and narrow widths")
         let etaFinalCalls = await etaReader.callCount()
         check(etaFinalCalls == 5, "The ETA state changes and hosted cards used exactly five scripted provider reads")
         check(etaHistory.points.count == 10 && !FileManager.default.fileExists(atPath: etaHistoryURL.path) && etaFake.calls.isEmpty,

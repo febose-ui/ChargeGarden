@@ -147,6 +147,23 @@ extension BatteryModel {
                            lastKnown: battery.available && readoutAttemptFailed)
     }
 
+    /// The one measured time estimate used by the hero, charts and menu bar. The rate is smoothed
+    /// over the user's existing estimate window when enough telemetry exists; an instantaneous or
+    /// thinly sampled rate is still useful, but every surface carries the same low-confidence marker.
+    /// Missing power measurements return no estimate rather than falling back to a different oracle.
+    func measuredTimeEstimate(snapshot: BatterySnapshot? = nil, now: Date? = nil) -> BatteryTimeCalculation.Estimate? {
+        let clock = now ?? self.now()
+        let rates = BatteryTimeCalculation.rates(points: telemetry.points, windowMinutes: state.preferences.remainingAverageMinutes, now: clock)
+        // Fewer than three power-bearing samples cannot establish a trend. Current-only mode (0)
+        // is explicitly instantaneous, while an average window with too little support is the
+        // low-confidence state surfaced consistently by every estimate consumer.
+        let lowConfidence = state.preferences.remainingAverageMinutes > 0 && rates.powerSamples < 3
+        return BatteryTimeCalculation.estimate(snapshot: snapshot ?? battery, targetLimit: currentLimit,
+                                               consumptionWatts: rates.consumptionWatts,
+                                               chargeWatts: rates.chargeWatts,
+                                               lowConfidence: lowConfidence)
+    }
+
     /// Presentation-only system time estimate from the shared readout. It never reads the battery,
     /// starts a poll or feeds a policy/action; it only decides whether the retained OS value is
     /// live, last known, waiting for a post-event read, or unavailable.

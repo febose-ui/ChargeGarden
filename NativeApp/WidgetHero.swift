@@ -49,18 +49,31 @@ struct DashboardStats: View {
     var body: some View {
         let battery = model.battery
         let sailing = model.activeSailingBand.map { Int($0.lowerBound) }
-        let calculatedTime = BatteryTimeCalculation.estimate(snapshot: battery, targetLimit: model.currentLimit)
-        let time = model.systemTimeEstimateReadout().menuText
+        let timeFreshness = model.systemTimeEstimateReadout().freshness
+        let calculatedTime = model.measuredTimeEstimate()
         let pluggedIn = battery.available && battery.sourceKnown && battery.plugged
-        let timeValue = calculatedTime.map { DisplayFormat.compactDuration(minutes: $0.minutes) } ?? (time != "—" ? time : (pluggedIn ? AppText.WidgetCharge.onPower : "—"))
-        let calculatedTimeDetail: String? = calculatedTime.map { estimate in
-            switch estimate.kind {
-            case .chargingToLimit: return AppText.WidgetCharge.toLimit(model.currentLimit)
-            case .runtimeIfUnplugged: return AppText.WidgetCharge.ifUnplugged
-            case .runtimeOnBattery: return pluggedIn ? AppText.Snapshots.pluggedOnBattery : AppText.Insights.onBattery
+        let estimateUsable: Bool = {
+            switch timeFreshness {
+            case .live, .lastKnown: return true
+            case .waiting, .unavailable: return false
             }
+        }()
+        let shownTime = estimateUsable ? calculatedTime : nil
+        let timeValue = shownTime.map { DisplayFormat.compactDuration(minutes: $0.minutes) } ?? (pluggedIn ? AppText.WidgetCharge.onPower : "—")
+        let calculatedTimeDetail: String? = calculatedTime.map { estimate in
+            let direction: String
+            switch estimate.kind {
+            case .chargingToLimit: direction = AppText.WidgetCharge.toLimit(model.currentLimit)
+            case .runtimeIfUnplugged: direction = AppText.WidgetCharge.ifUnplugged
+            case .runtimeOnBattery: direction = pluggedIn ? AppText.Snapshots.pluggedOnBattery : AppText.Insights.onBattery
+            }
+            var detail = estimate.lowConfidence ? direction + " · " + AppText.WidgetCharge.roughEstimate : direction
+            if case .lastKnown(_, let attemptFailed) = timeFreshness {
+                detail += " · " + (attemptFailed ? AppText.WidgetCharge.lastKnownFailed : AppText.WidgetCharge.lastKnown)
+            }
+            return detail
         }
-        let timeDetail: String? = calculatedTimeDetail ?? (time != "—" ? nil : (pluggedIn ? AppText.WidgetCharge.noTimeEstimate : nil))
+        let timeDetail: String? = estimateUsable ? (calculatedTimeDetail ?? (pluggedIn ? AppText.WidgetCharge.noTimeEstimate : nil)) : (pluggedIn ? AppText.WidgetCharge.noTimeEstimate : nil)
         let health = model.metric("health")
         let mac = model.metric("system")
         let adapter = model.metric("adapterPower")

@@ -73,8 +73,28 @@ import AppKit
            "level chart plugged-idle copy labels the runtime as hypothetical")
     expect(batteryTime.map { BatteryTimeCalculationCopy.liveText($0, targetLimit: 80) } == "Time Remaining: 3h 36m",
            "level chart on-battery copy uses the time-remaining direction")
-    expect(BatteryTimeCalculationCopy.text(measured: heldTime, targetLimit: 80, freshness: .unavailable, fallback: "fallback") == "fallback",
-           "level chart does not present a measured estimate while its readout is not live")
+    expect(BatteryTimeCalculationCopy.text(measured: heldTime, targetLimit: 80, freshness: .unavailable) == "Time estimate unavailable — no successful battery reading yet",
+           "level chart does not substitute a different estimate while its readout is unavailable")
+    expect(BatteryTimeCalculationCopy.text(measured: nil, targetLimit: 80, freshness: .live) == "No measured time estimate",
+           "level chart says when measured power is missing instead of borrowing the OS estimate")
+
+
+    let smoothingPoints = [
+        TelemetryPoint(time: now.addingTimeInterval(-600), percent: 62, temperature: 30, batteryWatts: -8, systemWatts: nil, plugged: false),
+        TelemetryPoint(time: now.addingTimeInterval(-300), percent: 61, temperature: 30, batteryWatts: -12, systemWatts: nil, plugged: false),
+        TelemetryPoint(time: now.addingTimeInterval(-60), percent: 60, temperature: 30, batteryWatts: -10, systemWatts: nil, plugged: false)
+    ]
+    let smoothedRates = BatteryTimeCalculation.rates(points: smoothingPoints, windowMinutes: 15, now: now)
+    expect(smoothedRates.powerSamples == 3 && smoothedRates.consumptionWatts == 10 && smoothedRates.chargeWatts == nil,
+           "time estimate smoothing averages each power-bearing sample once inside the window")
+    let spikySnapshot = timeSnapshot(percent: 60, watts: -20, systemWatts: nil, charging: false, plugged: false)
+    let smoothedRuntime = BatteryTimeCalculation.estimate(snapshot: spikySnapshot, targetLimit: 80,
+                                                          consumptionWatts: smoothedRates.consumptionWatts, lowConfidence: false)
+    expect(smoothedRuntime == BatteryTimeCalculation.Estimate(kind: .runtimeOnBattery, minutes: 216),
+           "time estimate smoothing uses the window average rather than the latest power spike")
+    expect(BatteryTimeCalculationCopy.menuText(BatteryTimeCalculation.Estimate(kind: .runtimeOnBattery, minutes: 140, lowConfidence: true)) == "~↓2h20"
+           && BatteryTimeCalculationCopy.menuText(BatteryTimeCalculation.Estimate(kind: .chargingToLimit, minutes: 24)) == "↑24m",
+           "menu estimate compactly preserves direction and the low-confidence marker")
 
     var rows: [DailyStat] = []
     for day in 1...21 { rows.append(DailyStat(day: String(format: "2026-10-%02d", day), health: 90, capacity: 3700 - (day - 1) * 4, cycles: 600, designCapacity: 4000)) }

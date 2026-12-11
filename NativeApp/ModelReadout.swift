@@ -67,10 +67,12 @@ extension BatteryModel {
         if let pure = MetricFormatting.text(key, battery: battery, fahrenheit: state.preferences.temperatureFahrenheit) { return pure }
         switch key {
         case "lastFull": return milestones.lastFullCharge.map { DisplayFormat.abbreviatedDateTime($0) } ?? CopyText.tr("Not observed yet")
-        // The OS time estimate is directional and only valid for the condition it describes.
-        // A retained value is withheld here (the graph names it last known) so the menu bar
-        // cannot present a pre-wake, pre-unplug or failed-refresh estimate as live.
-        case "remaining": return systemTimeEstimateReadout().menuText
+        // The menu uses the same measured calculation as the hero and Level chart. A retained
+        // value is withheld here (the graph names its freshness) so a pre-wake, pre-unplug or
+        // failed-refresh estimate cannot masquerade as live in the menu strip.
+        case "remaining":
+            guard case .live = systemTimeEstimateReadout().freshness else { return "—" }
+            return measuredTimeEstimate(snapshot: battery).map { BatteryTimeCalculationCopy.menuText($0) } ?? "—"
         // Status items appear only while the feature is actually doing something.
         case "calibration": return calibrationActive ? CopyText.tr("Calibrating") : ""
         case "heat": return care?.heatHeld == true ? CopyText.tr("Cooling") : ""

@@ -271,9 +271,8 @@ final class ReadOnlyHelper: ChargingBackend {
                 var menuReading = fixed
                 menuReading.percent = 72; menuReading.hardwarePercent = 71.8; menuReading.plugged = false; menuReading.physicalAdapter = false
                 menuReading.charging = false; menuReading.watts = -12.5
-                menuReading.systemTimeEstimate = BatterySystemTimeEstimate(direction: .toEmpty, minutes: 125, basis: .unplugged)
                 let percent = MetricFormatting.text("percentage", battery: menuReading, fahrenheit: false) ?? "—"
-                let remaining = BatterySystemTimeEstimateCopy.menuText(menuReading.systemTimeEstimate!)
+                let remaining = model.measuredTimeEstimate(snapshot: menuReading, now: now).map { BatteryTimeCalculationCopy.menuText($0) } ?? "—"
                 let power = MetricFormatting.text("power", battery: menuReading, fahrenheit: false) ?? "—"
                 let ink: NSColor = dark ? .white : NSColor(calibratedWhite: 0.04, alpha: 1)
                 let base = StatusIcon.image(base: "leaf", badge: nil, description: "ChargeGarden menu bar fixture")
@@ -657,9 +656,8 @@ final class ReadOnlyHelper: ChargingBackend {
             menuReading.physicalAdapter = false
             menuReading.charging = false
             menuReading.watts = -12.5
-            menuReading.systemTimeEstimate = BatterySystemTimeEstimate(direction: .toEmpty, minutes: 125, basis: .unplugged)
             let percent = MetricFormatting.text("percentage", battery: menuReading, fahrenheit: false) ?? "—"
-            let remaining = BatterySystemTimeEstimateCopy.menuText(menuReading.systemTimeEstimate!)
+            let remaining = model.measuredTimeEstimate(snapshot: menuReading, now: now).map { BatteryTimeCalculationCopy.menuText($0) } ?? "—"
             let power = MetricFormatting.text("power", battery: menuReading, fahrenheit: false) ?? "—"
             let variants: [(name: String, values: [(key: String, value: String)], spacing: Double, hidden: [String], mainIcon: Bool)] = [
                 ("icon only", [], 5, [], true),

@@ -74,10 +74,9 @@ struct TelemetryGraph: View, Equatable {
         if kind == "levelGraph" {
             let estimateReadout = model.systemTimeEstimateReadout(now: endTime)
             inputSystemEstimateText = BatteryTimeCalculationCopy.text(
-                measured: BatteryTimeCalculation.estimate(snapshot: model.battery, targetLimit: model.currentLimit),
+                measured: model.measuredTimeEstimate(now: endTime),
                 targetLimit: model.currentLimit,
-                freshness: estimateReadout.freshness,
-                fallback: estimateReadout.text
+                freshness: estimateReadout.freshness
             )
         } else {
             inputSystemEstimateText = ""
@@ -105,7 +104,7 @@ struct TelemetryGraph: View, Equatable {
               lhs.inputTemperatureFahrenheit == rhs.inputTemperatureFahrenheit,
               lhs.inputUpdateInterval == rhs.inputUpdateInterval,
               lhs.inputVisibleUI == rhs.inputVisibleUI else { return false }
-        // Only the level card shows the sailing band and the OS time estimate; only the power
+        // Only the level card shows the sailing band and the measured time estimate; only the power
         // card shows the battery-only runtime estimate. Comparing the final strings avoids a
         // relayout when watts/temperature movement does not change the rounded minute/hour copy.
         if lhs.kind == "levelGraph" &&

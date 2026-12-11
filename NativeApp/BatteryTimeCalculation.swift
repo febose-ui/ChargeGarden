@@ -14,9 +14,44 @@ enum BatteryTimeCalculation {
     struct Estimate: Equatable {
         var kind: Kind
         var minutes: Int
+        /// Instantaneous or thinly sampled power is necessarily rough; every surface carries the
+        /// same confidence bit instead of presenting spike-driven precision.
+        var lowConfidence = false
     }
 
-    static func estimate(snapshot: BatterySnapshot, targetLimit: Int) -> Estimate? {
+    /// Smoothed measured rates over the user's existing estimate window. Consumption uses the
+    /// shared MeasuredConsumption rule (SystemLoad first, signed discharge second); charge rate
+    /// uses only real positive battery power. Missing battery operands do not become zero-rate
+    /// samples because TelemetryPoint carries the explicit availability flag.
+    struct RateWindow: Equatable {
+        var consumptionWatts: Double?
+        var chargeWatts: Double?
+        var powerSamples: Int
+    }
+    static func rates(points: [TelemetryPoint], windowMinutes: Int, now: Date) -> RateWindow {
+        guard windowMinutes > 0 else { return RateWindow(consumptionWatts: nil, chargeWatts: nil, powerSamples: 0) }
+        let start = now.addingTimeInterval(-Double(windowMinutes) * 60)
+        let samples = points.filter { $0.time >= start && $0.time <= now }
+        let consumption = samples.compactMap(\.consumptionWatts)
+        let charge = samples.compactMap { point -> Double? in
+            guard let watts = point.measuredBatteryWatts, watts.isFinite, watts > MeasuredConsumption.minimumWatts else { return nil }
+            return watts
+        }
+        let powerBearingSamples = samples.filter { point in
+            point.consumptionWatts != nil || (point.measuredBatteryWatts ?? 0) > MeasuredConsumption.minimumWatts
+        }.count
+        return RateWindow(consumptionWatts: consumption.isEmpty ? nil : consumption.reduce(0, +) / Double(consumption.count),
+                          chargeWatts: charge.isEmpty ? nil : charge.reduce(0, +) / Double(charge.count),
+                          powerSamples: powerBearingSamples)
+    }
+
+    /// The one measured estimate used by the hero, charts and menu bar. Optional rate arguments
+    /// are smoothed inputs; absent smoothing falls back to the current measured rate and is
+    /// marked low-confidence by the caller rather than silently changing the formula.
+    static func estimate(snapshot: BatterySnapshot, targetLimit: Int,
+                         consumptionWatts smoothedConsumption: Double? = nil,
+                         chargeWatts smoothedCharge: Double? = nil,
+                         lowConfidence: Bool = false) -> Estimate? {
         guard snapshot.available, snapshot.capacity > 0, snapshot.voltage.isFinite, snapshot.voltage > 0,
               (1...100).contains(snapshot.percent) else { return nil }
         let capacityWh = Double(snapshot.capacity) / 1000 * snapshot.voltage
@@ -24,17 +59,19 @@ enum BatteryTimeCalculation {
         let percent = Double(snapshot.percent)
         let target = Double(min(100, max(1, targetLimit)))
 
-        let charging = (snapshot.chargingKnown && snapshot.charging) || (snapshot.sourceKnown && snapshot.plugged && snapshot.watts > 0.5)
-        if charging, percent < target, snapshot.watts > 0.5 {
-            let hours = capacityWh * (target - percent) / 100 / snapshot.watts
-            if let minutes = roundedMinutes(hours) { return Estimate(kind: .chargingToLimit, minutes: minutes) }
+        let measuredWatts = snapshot.batteryPowerReported ? snapshot.watts : 0
+        let charging = (snapshot.chargingKnown && snapshot.charging) || (snapshot.sourceKnown && snapshot.plugged && measuredWatts > 0.5)
+        let chargeRate = smoothedCharge ?? measuredWatts
+        if charging, percent < target, chargeRate > 0.5 {
+            let hours = capacityWh * (target - percent) / 100 / chargeRate
+            if let minutes = roundedMinutes(hours) { return Estimate(kind: .chargingToLimit, minutes: minutes, lowConfidence: lowConfidence) }
         }
 
-        guard let consumption = snapshot.consumptionWatts, consumption.isFinite, consumption > MeasuredConsumption.minimumWatts else { return nil }
+        guard let consumption = smoothedConsumption ?? snapshot.consumptionWatts, consumption.isFinite, consumption > MeasuredConsumption.minimumWatts else { return nil }
         let hours = capacityWh * percent / 100 / consumption
         guard let minutes = roundedMinutes(hours) else { return nil }
-        let onBattery = (snapshot.sourceKnown && !snapshot.plugged) || snapshot.watts < -0.5
-        return Estimate(kind: onBattery ? .runtimeOnBattery : .runtimeIfUnplugged, minutes: minutes)
+        let onBattery = (snapshot.sourceKnown && !snapshot.plugged) || measuredWatts < -0.5
+        return Estimate(kind: onBattery ? .runtimeOnBattery : .runtimeIfUnplugged, minutes: minutes, lowConfidence: lowConfidence)
     }
 
     private static func roundedMinutes(_ hours: Double) -> Int? {
@@ -47,24 +84,56 @@ enum BatteryTimeCalculation {
 /// The measured value wins only for a live read; stale, paused or failed reads keep the shared
 /// freshness-aware fallback instead of presenting an old calculation as current.
 enum BatteryTimeCalculationCopy {
+    /// Full chart/specification sentence for the measured estimate. The fallback is never a
+    /// different operating-system estimate: missing data says so, stale data is labelled last
+    /// known, and a post-event transition waits rather than reusing the pre-event direction.
     static func text(measured: BatteryTimeCalculation.Estimate?, targetLimit: Int,
-                     freshness: BatterySystemTimeEstimateReadout.Freshness, fallback: String) -> String {
-        guard case .live = freshness, let measured else { return fallback }
-        return liveText(measured, targetLimit: targetLimit)
+                     freshness: BatterySystemTimeEstimateReadout.Freshness) -> String {
+        switch freshness {
+        case .live:
+            guard let measured else { return CopyText.tr("No measured time estimate") }
+            return liveText(measured, targetLimit: targetLimit)
+        case .unavailable:
+            return CopyText.tr("Time estimate unavailable — no successful battery reading yet")
+        case .waiting(let kind):
+            return CopyText.format("Time estimate paused {event} — waiting for a fresh battery reading", values: ["event": kind.afterText])
+        case .lastKnown(let date, let attemptFailed):
+            guard let measured else {
+                return attemptFailed ? CopyText.tr("Time estimate unavailable — latest refresh failed")
+                                     : CopyText.tr("Time estimate unavailable — battery reading is out of date")
+            }
+            return CopyText.format("Last known: {estimate} · {time}", values: [
+                "estimate": liveText(measured, targetLimit: targetLimit),
+                "time": DisplayFormat.time(date)
+            ])
+        }
     }
 
     static func liveText(_ estimate: BatteryTimeCalculation.Estimate, targetLimit: Int) -> String {
         let duration = DisplayFormat.compactDuration(minutes: estimate.minutes)
+        let value = estimate.lowConfidence ? CopyText.format("roughly {duration}", values: ["duration": duration]) : duration
         switch estimate.kind {
         case .chargingToLimit:
             return CopyText.format("Time to {target} limit: {duration}", values: [
                 "target": DisplayFormat.percent(Double(targetLimit)),
-                "duration": duration
+                "duration": value
             ])
         case .runtimeIfUnplugged:
-            return CopyText.format("Battery runtime if unplugged: {duration}", values: ["duration": duration])
+            return CopyText.format("Battery runtime if unplugged: {duration}", values: ["duration": value])
         case .runtimeOnBattery:
-            return CopyText.format("Time Remaining: {duration}", values: ["duration": duration])
+            return CopyText.format("Time Remaining: {duration}", values: ["duration": value])
         }
+    }
+    /// Compact menu-bar form of the same measured estimate. The arrow is direction, `~` is the
+    /// shared low-confidence marker; no separate macOS estimate is interleaved on this surface.
+    static func menuText(_ estimate: BatteryTimeCalculation.Estimate) -> String {
+        let arrow = estimate.kind == .chargingToLimit ? "↑" : "↓"
+        let compact: String
+        if estimate.minutes >= 60 {
+            compact = String(DisplayFormat.compactDuration(minutes: estimate.minutes).replacingOccurrences(of: "h ", with: "h").dropLast())
+        } else {
+            compact = DisplayFormat.decimal(Double(estimate.minutes), digits: 0) + "m"
+        }
+        return (estimate.lowConfidence ? "~" : "") + arrow + compact
     }
 }

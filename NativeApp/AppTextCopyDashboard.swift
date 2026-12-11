@@ -104,6 +104,9 @@ extension AppText {
         static var macOSIsRunningABatteryCalibration: String { CopyText.tr("macOS is running a battery calibration") }
         static var onPower: String { CopyText.tr("On power") }
         static var noTimeEstimate: String { CopyText.tr("No time estimate") }
+        static var roughEstimate: String { CopyText.tr("rough estimate") }
+        static var lastKnownFailed: String { CopyText.tr("last known · failed") }
+        static var lastKnown: String { CopyText.tr("last known") }
         static func toLimit(_ target: Int) -> String { CopyText.format("to {target} limit", values: ["target": DisplayFormat.percent(Double(target))]) }
         static var ifUnplugged: String { CopyText.tr("if unplugged") }
         static var time: String { CopyText.tr("Time") }

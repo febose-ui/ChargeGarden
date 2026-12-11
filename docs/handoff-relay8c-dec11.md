@@ -83,3 +83,32 @@ Regression evidence:
 - `scripts/offscreen-render/Render.swift` now gives the normal fixture an explicit measured zero current and adds a focused `missingpower` render mode covering dashboard, popover and menu-bar metric text in light/dark × English/Portuguese.
 - Render evidence: `docs/snapshots/relay8c/c2-missingpower/` contains 12 images (dashboard, popover and menu-bar metric text in light/dark × English/Portuguese). Example: `light-missingpower-dashboard.png` shows Battery Voltage `—`, Power Flow Battery `—`, and honest `On power / No time estimate` while independently reported adapter/system power remains visible; `light-missingpower-menubar.png` shows dashes rather than invented zeros. Render log: `helper writes attempted: 0 []`.
 - Verification: `scripts/check-headless.sh` passed **1,105,677 checks, 0 failures** and production compile.
+### R8C-3 — Unified measured time estimates with smoothing and confidence
+
+Surface audit:
+
+| Surface | Before | After |
+|---|---|---|
+| Dashboard hero Time tile | Instantaneous `BatteryTimeCalculation`, with the macOS directional estimate still used as a fallback value. | Uses `BatteryModel.measuredTimeEstimate`, the shared measured calculation with the configured averaging window. No macOS estimate is substituted when measured power is missing. |
+| Battery Level chart caption | Used the measured calculation only when live, but otherwise fell back to the OS directional sentence, so the chart could disagree with the hero. | Uses the same measured estimate. Missing data says `No measured time estimate`; stale data is prefixed as last known; post-wake/power-source transitions remain paused. |
+| Menu-bar `remaining` / Battery Specifications row | Showed the OS `AvgTimeToFull`/`AvgTimeToEmpty` compact value, a different oracle from the hero/chart. | Shows compact text generated from the same measured estimate (`↑` charging-to-limit, `↓` runtime), and withholds it unless the underlying battery readout is live. |
+| Popover | No independent estimate implementation; it hosts the same dashboard widgets. | Inherits the unified hero/chart behavior. |
+| Power chart runtime line | Already a distinct, explicitly labelled battery-only current/historical-average estimate. | Left semantically distinct rather than falsely collapsed into the directional hero estimate; it shares the same measured-consumption rules and is labelled `Battery-only` / average. |
+| Notifications, Shortcuts/App Intents results, history rows | Audit found no time-estimate value to route. | No code change. |
+| Website copy | Deferred to C10 because site accuracy is its own relay item. | No C3 change. |
+
+Implementation and defects fixed:
+
+- Added `BatteryTimeCalculation.rates` to average measured consumption/charge power inside the existing `remainingAverageMinutes` window. A positive charge rate comes only from measured positive battery watts; consumption continues to use the C2 `MeasuredConsumption` rule. Missing battery operands never contribute a zero-rate sample.
+- `BatteryModel.measuredTimeEstimate` is now the single model entry point used by the hero, Level chart and menu/specification metric. Current-only mode (`0`) remains explicitly instantaneous. In an averaging window with fewer than three power-bearing samples, the estimate is still shown but marked low-confidence rather than jumping around as if it were a stable average.
+- Low-confidence copy is consistent: full text uses `roughly …` / `cerca de …`; compact menu text prefixes `~`; the hero detail adds `rough estimate` / `estimativa aproximada`.
+- Stale data is no longer presented as live: the hero detail appends `last known` or `last known · failed`; the Level chart uses explicit last-known/out-of-date/paused copy; the menu strip remains `—` until a live post-transition read exists.
+- Offscreen menu-bar fixtures no longer hand-assemble an OS estimate with `BatterySystemTimeEstimateCopy`; they call the same `model.measuredTimeEstimate` path as production.
+
+Regression evidence:
+
+- `HarnessInsights` pins charging-to-limit, plugged-idle runtime, on-battery runtime, missing measured consumption, smoothed-window averaging, spike resistance, missing-data copy and compact direction/confidence menu text.
+- `telemetryEstimateEqualityRegression` now also pins cross-surface consistency: the model estimate, Level chart and menu metric agree in current mode (`Time Remaining: 2h 20m` / `↓2h20`), and an undersampled 15 minute average is consistently marked (`Time Remaining: roughly 2h 20m` / `~↓2h20`).
+- `ChecksEstimates` was updated so the GUI suite expects measured menu/chart values while retaining the OS parser/freshness diagnostics tests.
+- Render evidence: `docs/snapshots/relay8c/c3-time/` contains 11 images. `light-charttime.png` and `light-charttime-pt.png` show the hero and Level chart agreeing (`2h 50m`) in English and Portuguese; accessibility-5 variants wrap without truncation; `light-menubar-variants.png` and `dark-menubar-variants.png` show the compact measured menu estimate. Both render passes logged `helper writes attempted: 0 []`.
+- Verification after the production, renderer and native-check updates: `scripts/check-headless.sh` passed **1,105,683 checks, 0 failures** and production compile. `scripts/check-native.sh` was not run, per relay rules.
