@@ -308,3 +308,15 @@ Evidence and verification:
 - Durable visual evidence: `docs/snapshots/relay8b/adapter-live-before/light-dashboard.png` showed the inconsistent fixture at **1.74 A / 20.00 V / 25.6 W**; `docs/snapshots/relay8b/adapter-live-after/light-dashboard.png` shows the coherent **1.28 A / 20.00 V / 25.6 W** (**20 × 1.28 = 25.6**). Both focused offscreen renders reported helper writes attempted **0**.
 - `scripts/check-headless.sh`: exit 0; **1,105,644 checks, 0 failures**, production compile typecheck passed.
 - `scripts/check-native.sh`: not run (opens windows), per the relay rules.
+
+### R8-24 — Battery Level chart uses the same measured time estimate as the hero
+
+R8-22 fixed the hero Time tile, but the Battery Level chart still used only macOS's directional estimate. In the common plugged-in/holding state macOS reports no countdown, so one screen simultaneously showed **2h 13m if unplugged** in the hero and **Plugged in, not charging — no time estimate** under the chart. The Level chart now uses the same measured `BatteryTimeCalculation` as the hero when the readout is live: charging copy names the configured target, on-battery copy says time remaining, and plugged-idle copy explicitly says **Battery runtime if unplugged**. Stale, paused or failed reads do not present an old calculation as current; they keep the existing freshness-aware OS-estimate fallback and its explicit reasons. English and European Portuguese copy are covered.
+
+Evidence and verification:
+
+- Regression coverage pins all three measured copy kinds, proves a non-live readout falls back instead of showing a stale measured value, and proves the Level card text is **Time Remaining: 2h 20m** in a fixture where macOS reports no estimate. Graph equality now invalidates the Level card when watt movement changes its rounded measured estimate, while watt jitter that leaves the rounded copy unchanged still avoids a redraw.
+- Durable visual evidence: `docs/snapshots/relay8b/chart-time-before/light-dashboard.png` shows the old contradictory chart caption; `docs/snapshots/relay8b/chart-time-after/` contains focused paired Time-tile/Level-card renders in light/dark, English/Portuguese and default/accessibility-5 text. The after renders show **2h 13m if unplugged** in the Time tile and **Battery runtime if unplugged: 2h 13m** under the chart (Portuguese: `Autonomia da bateria se desligada da corrente: 2h 13m`). The focused renderer reported helper writes attempted **0**.
+- `scripts/check-headless.sh`: exit 0; **1,105,650 checks, 0 failures**, production compile typecheck passed.
+- `scripts/build-app.sh`: exit 0; built `build/ChargeGarden.app` with successful English and Portuguese App Intents metadata export and a replaced existing signature.
+- `scripts/check-native.sh`: not run (opens windows), per the relay rules.

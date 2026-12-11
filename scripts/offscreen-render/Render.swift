@@ -168,6 +168,38 @@ final class ReadOnlyHelper: ChargingBackend {
             exit(0)
         }
 
+        // Focused measured-time evidence (relay8b R8-24): the Battery Level card in both themes,
+        // both copy languages and default/accessibility-5 text. The fixture is plugged in and
+        // holding, so macOS has no directional estimate while the measured card does.
+        if only == ["charttime"] {
+            for theme in ["light", "dark"] {
+                model.state.preferences.theme = theme
+                let dark = theme == "dark"
+                for (langSuffix, lang) in [("", "english"), ("-pt", "portuguese")] {
+                    CopyText.setPreference(lang)
+                    model.state.preferences.copyLanguage = lang
+                    for (suffix, size) in [("", DynamicTypeSize.large), ("-a11y5", DynamicTypeSize.accessibility5)] {
+                        model.selectedTab = "dashboard"
+                        let height: CGFloat = size == .large ? 560 : 1_000
+                        await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                            VStack(spacing: DS.Space.l) {
+                                DashboardStats(model: model)
+                                TelemetryGraph(model: model, history: model.telemetry, kind: "levelGraph",
+                                               endTime: TelemetryGraph.productionEndTime(model.now(), updateInterval: model.state.preferences.updateInterval))
+                            }
+                            .padding(DS.Space.l)
+                            .frame(width: 880)
+                            .dynamicTypeSize(size)
+                        }, size: CGSize(width: 920, height: height), dark: dark,
+                                    to: out.appendingPathComponent("\(theme)-charttime\(langSuffix)\(suffix).png"))
+                    }
+                }
+            }
+            CopyText.setPreference("system")
+            print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
+            exit(0)
+        }
+
         // Fresh full-page audit matrix (relay8b): every navigation page/settings tab in both
         // themes, both copy languages, default and accessibility-5 type, plus the popover. These
         // are real hosted windows at the supported minimum width; tall viewports expose as much

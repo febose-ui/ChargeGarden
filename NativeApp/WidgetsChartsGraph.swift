@@ -71,7 +71,17 @@ struct TelemetryGraph: View, Equatable {
         inputTemperatureFahrenheit = model.state.preferences.temperatureFahrenheit
         inputUpdateInterval = model.state.preferences.updateInterval
         inputVisibleUI = model.visibleUI
-        inputSystemEstimateText = kind == "levelGraph" ? model.systemTimeEstimateReadout(now: endTime).text : ""
+        if kind == "levelGraph" {
+            let estimateReadout = model.systemTimeEstimateReadout(now: endTime)
+            inputSystemEstimateText = BatteryTimeCalculationCopy.text(
+                measured: BatteryTimeCalculation.estimate(snapshot: model.battery, targetLimit: model.currentLimit),
+                targetLimit: model.currentLimit,
+                freshness: estimateReadout.freshness,
+                fallback: estimateReadout.text
+            )
+        } else {
+            inputSystemEstimateText = ""
+        }
         if kind == "powerGraph" {
             let estimate = history.runtimeEstimate(snapshot: model.battery, averagingMinutes: model.state.preferences.remainingAverageMinutes, now: endTime)
             inputRuntimeEstimateText = BatteryRuntimeEstimateReadout(estimate: estimate, status: model.readoutStatus(now: endTime),
@@ -245,8 +255,9 @@ struct TelemetryGraph: View, Equatable {
                                       attemptFailed: model.readoutAttemptFailed)
     }
     var runtimeEstimateText: String { inputRuntimeEstimateText }
-    /// The OS's own directional estimate, presented through the shared readout at the same clock
-    /// as the chart. It is not the battery-only estimate above and never falls back to it.
+    /// The measured time estimate shown under the Level chart. When no live measured estimate is
+    /// available it falls back to the shared OS-estimate readout, including its freshness and
+    /// explicit unavailable reasons. It is not the battery-only power-graph estimate above.
     var systemTimeEstimateText: String { inputSystemEstimateText }
     /// A raw interval this many times the writer's slowest cadence is a recording gap. Three
     /// missed one-minute samples tolerate timer jitter and a single late refresh while still

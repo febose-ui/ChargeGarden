@@ -916,6 +916,8 @@ enum PortugueseCopy {
         "Plugged in, not charging — no time estimate": "Ligado à corrente, sem carregar — sem estimativa de tempo",
         "Power source and charging status not reported — no time estimate": "Fonte de energia e estado de carregamento não comunicados — sem estimativa de tempo",
         "Power source not reported — no time estimate": "Fonte de energia não comunicada — sem estimativa de tempo",
+        "Battery runtime if unplugged: {duration}": "Autonomia da bateria se desligada da corrente: {duration}",
+        "Time to {target} limit: {duration}": "Tempo até ao limite de {target}: {duration}",
         "Time Remaining: {duration}": "Tempo restante: {duration}",
         "Time estimate paused {event} — waiting for a fresh battery reading": "Estimativa de tempo em pausa {event} — a aguardar uma nova leitura da bateria",
         "Time estimate unavailable — battery reading is out of date": "Estimativa de tempo indisponível — a leitura da bateria está desatualizada",

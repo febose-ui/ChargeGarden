@@ -42,3 +42,29 @@ enum BatteryTimeCalculation {
         return max(1, Int((hours * 60).rounded()))
     }
 }
+
+/// One-sentence presentation of ChargeGarden's measured time estimate for the Level chart.
+/// The measured value wins only for a live read; stale, paused or failed reads keep the shared
+/// freshness-aware fallback instead of presenting an old calculation as current.
+enum BatteryTimeCalculationCopy {
+    static func text(measured: BatteryTimeCalculation.Estimate?, targetLimit: Int,
+                     freshness: BatterySystemTimeEstimateReadout.Freshness, fallback: String) -> String {
+        guard case .live = freshness, let measured else { return fallback }
+        return liveText(measured, targetLimit: targetLimit)
+    }
+
+    static func liveText(_ estimate: BatteryTimeCalculation.Estimate, targetLimit: Int) -> String {
+        let duration = DisplayFormat.compactDuration(minutes: estimate.minutes)
+        switch estimate.kind {
+        case .chargingToLimit:
+            return CopyText.format("Time to {target} limit: {duration}", values: [
+                "target": DisplayFormat.percent(Double(targetLimit)),
+                "duration": duration
+            ])
+        case .runtimeIfUnplugged:
+            return CopyText.format("Battery runtime if unplugged: {duration}", values: ["duration": duration])
+        case .runtimeOnBattery:
+            return CopyText.format("Time Remaining: {duration}", values: ["duration": duration])
+        }
+    }
+}

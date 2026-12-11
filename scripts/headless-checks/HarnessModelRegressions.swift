@@ -639,7 +639,7 @@ func fullPageAuditMatrixRegression() {
 
 /// Level/power chart equality uses the exact displayed estimate strings rather than whole battery
 /// snapshots. Temperature movement and watt jitter that leave the rounded copy unchanged do not
-/// redraw either chart; a watt change that does alter the power estimate still does.
+/// redraw either chart; a watt change that alters either measured estimate does.
 @MainActor func telemetryEstimateEqualityRegression() {
     let temp = FileManager.default.temporaryDirectory.appendingPathComponent("cg-estimate-equality-\(UUID().uuidString)")
     try? FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
@@ -656,14 +656,19 @@ func fullPageAuditMatrixRegression() {
     model.recordBatterySnapshot(fixed, at: at, background: false)
     let levelBefore = TelemetryGraph(model: model, history: model.telemetry, kind: "levelGraph", endTime: at)
     let powerBefore = TelemetryGraph(model: model, history: model.telemetry, kind: "powerGraph", endTime: at)
+    expect(levelBefore.systemTimeEstimateText == "Time Remaining: 2h 20m",
+           "level chart uses the same measured runtime as the dashboard tile, even when macOS reports none (\(levelBefore.systemTimeEstimateText))")
 
     fixed.temperature = 31.4
     model.recordBatterySnapshot(fixed, at: at, background: false)
     expect(levelBefore == TelemetryGraph(model: model, history: model.telemetry, kind: "levelGraph", endTime: at), "estimate equality: temperature movement does not invalidate the level chart")
     expect(powerBefore == TelemetryGraph(model: model, history: model.telemetry, kind: "powerGraph", endTime: at), "estimate equality: temperature movement does not invalidate the power chart")
 
+    fixed.watts = -10.0001
+    model.recordBatterySnapshot(fixed, at: at, background: false)
+    expect(levelBefore == TelemetryGraph(model: model, history: model.telemetry, kind: "levelGraph", endTime: at), "estimate equality: watt jitter that leaves the rounded level copy unchanged does not invalidate the chart")
     fixed.watts = -12
     model.recordBatterySnapshot(fixed, at: at, background: false)
-    expect(levelBefore == TelemetryGraph(model: model, history: model.telemetry, kind: "levelGraph", endTime: at), "estimate equality: watts-only movement does not invalidate the level chart")
+    expect(levelBefore != TelemetryGraph(model: model, history: model.telemetry, kind: "levelGraph", endTime: at), "estimate equality: a changed measured level estimate invalidates the level chart")
     expect(powerBefore != TelemetryGraph(model: model, history: model.telemetry, kind: "powerGraph", endTime: at), "estimate equality: a changed power estimate invalidates the power chart")
 }

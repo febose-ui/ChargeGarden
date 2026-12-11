@@ -67,6 +67,14 @@ import AppKit
            "time tile calculates time remaining while actually on battery")
     expect(BatteryTimeCalculation.estimate(snapshot: timeSnapshot(percent: 80, watts: 0, systemWatts: nil, charging: false, plugged: true), targetLimit: 80) == nil,
            "time tile does not invent an estimate without measured consumption")
+    expect(chargeTime.map { BatteryTimeCalculationCopy.liveText($0, targetLimit: 80) } == "Time to 80% limit: 0h 12m",
+           "level chart charging copy names the configured target rather than a full charge")
+    expect(heldTime.map { BatteryTimeCalculationCopy.liveText($0, targetLimit: 80) } == "Battery runtime if unplugged: 3h 12m",
+           "level chart plugged-idle copy labels the runtime as hypothetical")
+    expect(batteryTime.map { BatteryTimeCalculationCopy.liveText($0, targetLimit: 80) } == "Time Remaining: 3h 36m",
+           "level chart on-battery copy uses the time-remaining direction")
+    expect(BatteryTimeCalculationCopy.text(measured: heldTime, targetLimit: 80, freshness: .unavailable, fallback: "fallback") == "fallback",
+           "level chart does not present a measured estimate while its readout is not live")
 
     var rows: [DailyStat] = []
     for day in 1...21 { rows.append(DailyStat(day: String(format: "2026-10-%02d", day), health: 90, capacity: 3700 - (day - 1) * 4, cycles: 600, designCapacity: 4000)) }
