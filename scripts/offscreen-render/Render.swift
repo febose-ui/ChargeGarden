@@ -54,7 +54,7 @@ final class ReadOnlyHelper: ChargingBackend {
         var reading = BatterySnapshot()
         reading.available = true; reading.percent = 77; reading.hardwarePercent = 76.6; reading.plugged = true; reading.sourceKnown = true
         reading.physicalAdapter = true; reading.charging = false; reading.chargingKnown = true; reading.cycles = 676; reading.cycleCountAvailable = true
-        reading.health = 79; reading.temperature = 29.7; reading.watts = 0; reading.adapterWatts = 25.6; reading.systemWatts = 16.2
+        reading.health = 79; reading.temperature = 29.7; reading.watts = 0; reading.currentAmps = 0; reading.adapterWatts = 25.6; reading.systemWatts = 16.2
         reading.adapterName = "35W USB-C Power Adapter"; reading.voltage = 12.23; reading.capacity = 3805; reading.design = 4629; reading.rawMaximumCapacity = 3678
         reading.condition = "Check Battery"; reading.adapterVoltage = 20; reading.adapterCurrent = 1.28; reading.adapterMaxWatts = 35; reading.adapterManufacturer = "Apple Inc."; reading.adapterFirmware = "01070076"
         let fixed = reading
@@ -110,6 +110,39 @@ final class ReadOnlyHelper: ChargingBackend {
         // language per iteration, but a single-surface render otherwise follows the system
         // language (relay7 R7-4).
         if let language = ProcessInfo.processInfo.environment["RENDER_LANG"] { CopyText.setPreference(language) }
+
+        // Focused measured-value evidence: Voltage/Amperage are absent. Battery current, voltage
+        // and power must be unavailable rather than fabricated zeros, while adapter/system telemetry
+        // that was reported remains visible. This fixture never contacts the helper.
+        if only == ["missingpower"] {
+            var missingPower = fixed
+            missingPower.voltage = 0
+            missingPower.currentAmps = nil
+            missingPower.watts = 0
+            model.battery = missingPower
+            for theme in ["light", "dark"] {
+                model.state.preferences.theme = theme
+                let dark = theme == "dark"
+                for (langSuffix, lang) in [("", "english"), ("-pt", "portuguese")] {
+                    CopyText.setPreference(lang)
+                    model.state.preferences.copyLanguage = lang
+                    model.selectedTab = "dashboard"
+                    await write(ReferenceAppView(model: model), size: CGSize(width: 920, height: 1_250), dark: dark,
+                                to: out.appendingPathComponent("\(theme)-missingpower-dashboard\(langSuffix).png"))
+                    await write(PopoverRoot(model: model), size: PopoverLayout.preferredSize, dark: dark,
+                                to: out.appendingPathComponent("\(theme)-missingpower-popover\(langSuffix).png"))
+                    let ink: NSColor = dark ? .white : NSColor(calibratedWhite: 0.04, alpha: 1)
+                    let power = MetricFormatting.text("power", battery: missingPower, fahrenheit: false) ?? "—"
+                    let voltage = MetricFormatting.text("voltage", battery: missingPower, fahrenheit: false) ?? "—"
+                    let current = MetricFormatting.text("current", battery: missingPower, fahrenheit: false) ?? "—"
+                    let rows = [MenuBarReviewRow(name: "missing operands", icon: nil, title: MenuBarLayout.attributedTitle(values: [("power", power), ("voltage", voltage), ("current", current)], menuSpacing: 5, hiddenIcons: [], color: ink, tintKey: theme + langSuffix))]
+                    writeMenuBarReview(rows: rows, dark: dark, to: out.appendingPathComponent("\(theme)-missingpower-menubar\(langSuffix).png"))
+                }
+            }
+            CopyText.setPreference("system")
+            print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
+            exit(0)
+        }
 
         // Narrowest supported widths, normal and largest text: the window at its 920 pt minimum,
         // the power-flow strip at the 328/408 pt widths the native checks use, the popover.

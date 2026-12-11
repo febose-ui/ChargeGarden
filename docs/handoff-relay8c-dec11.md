@@ -47,3 +47,39 @@ Per-surface audit result:
 Structural regression coverage: `uiDeslopRegression` pins the adaptive stat grid, wrapping tile copy, minimum preset width, Feature Finder exception-only availability/trailing divider, distinct Low Power policy label, and shared dashboard-layout editing state. `fullPageAuditMatrixRegression` now requires the popover styles, onboarding and menu-bar audit coverage.
 
 Verification: `scripts/check-headless.sh` passed **1,105,663 checks, 0 failures** and production compile after all C1 source and renderer changes. `scripts/check-native.sh` was not run, per relay rules.
+
+### R8C-2 — Measured-value truthfulness sweep
+
+Source-key audit. “Correct” means the displayed quantity is the named source measurement (or a clearly labelled ratio/derived value), converted with the units below, and unavailable keys never become measured zeros.
+
+| Displayed value / surface | Source key(s) | Unit conversion / derivation | Audit result |
+|---|---|---|---|
+| Battery Percentage (menu/popover/dashboard/specs) | `CurrentCapacity` | integer percent, 0…100 | Correct; unavailable reading remains `—%`. |
+| Hardware Percentage | `AppleRawCurrentCapacity / AppleRawMaxCapacity` | ratio ×100, floored for display | Correct; distinct from macOS percentage and unavailable as `--`. |
+| Charging / power-source state | `IsCharging`, `ExternalConnected`, `AppleRawExternalConnected` | booleans only when the keys exist | Correct; missing keys remain unknown rather than false. |
+| Cycle Count | `CycleCount` | count | Correct; explicit availability distinguishes a real zero from absence. |
+| Design Capacity | `DesignCapacity` | mAh | Correct. |
+| Maximum Capacity / Health | `AppleRawMaxCapacity`, ratio over `DesignCapacity` | mAh and percent | Correct; the same maximum-capacity ratio feeds menu/spec/health surfaces. |
+| macOS Capacity | `NominalChargeCapacity` | mAh | Correct; not mixed with maximum capacity. |
+| macOS Condition | `BatteryHealth` / IOPS condition | enum-like OS text, translated only when recognised | Correct. |
+| Temperature | `Temperature` | deci-kelvin → °C (`raw/10 − 273.15`), optional °F display conversion | Correct. |
+| Battery Voltage | `Voltage` | mV → V | **Defect fixed:** a missing/implausible key previously rendered as `0.00 V`; now unavailable. |
+| Battery Current | `Amperage` | signed mA → A | **Defect fixed:** the UI derived current back out of watts/voltage, so a valid −1,000 mA reading with invalid/missing voltage became `+0.00 A`. The signed key is now stored directly; fixture renders `-1.00 A`. |
+| Battery Power | `Voltage × Amperage` | mV×mA → signed W | **Defect fixed:** missing operands previously became a fabricated idle `0 W` in metrics and Power Flow; now unavailable. A real measured zero remains zero. |
+| Power Flow adapter/battery/Mac paths | `SystemPowerIn`, signed battery power, `SystemLoad` | mW→W; conservation fallback only when battery power really exists | **Defect fixed:** absent battery operands no longer infer an adapter-only Mac load or suppress the “battery power isn't reported” explanation. |
+| Adapter Power | `PowerTelemetryData.SystemPowerIn` (fallback V×A only when both live telemetry fields exist) | mW → W | Correct. |
+| Adapter Voltage / Current | `PowerTelemetryData.SystemVoltageIn` / `.SystemCurrentIn` | mV→V, mA→A | Correct; `AdapterDetails` contract ceilings are not presented as live draw. |
+| Adapter Rated Power | `AdapterDetails.Watts` | contract ceiling W | Correct; labelled rated power and not mixed with live power. |
+| System Load / Mac power | `PowerTelemetryData.SystemLoad` | mW → W | Correct; unavailable telemetry remains a dash. |
+| Adapter conversion loss | `PowerTelemetryData.AdapterEfficiencyLoss` | mW → W | Correct internally; only accepted when adapter input exists. |
+| OS time estimate | `AvgTimeToFull` / `AvgTimeToEmpty` | minutes, direction gated by charging/source facts | Correct after R8-22/R8-24; re-audited here with no new unit defect. |
+| History battery power | live `Voltage × Amperage` | signed W stored beside explicit availability | **Defect fixed:** history/export previously wrote `0.00` when operands were absent. New rows write an availability flag; CSV exports blank for absent operands and `0.00` only for a real measured zero. Legacy nonzero values remain measurements; ambiguous legacy zero is treated conservatively as unavailable. |
+| History system power | live `PowerTelemetryData.SystemLoad` | W | Correct; optional and blank/unavailable when absent. |
+
+Regression evidence:
+
+- `metricFormattingProperties` pins the exact zero-voltage/valid-current fixture (`Voltage: 0`, `Amperage: -1000` → `-1.00 A`), absent-current/absent-voltage dashes, measured-idle zero, Power Flow missing-operand behaviour, the cross-surface availability invariant, and history CSV blank-vs-zero export.
+- `ChecksPowerSources.swift` also pins the missing-battery Power Flow copy for the GUI check suite.
+- `scripts/offscreen-render/Render.swift` now gives the normal fixture an explicit measured zero current and adds a focused `missingpower` render mode covering dashboard, popover and menu-bar metric text in light/dark × English/Portuguese.
+- Render evidence: `docs/snapshots/relay8c/c2-missingpower/` contains 12 images (dashboard, popover and menu-bar metric text in light/dark × English/Portuguese). Example: `light-missingpower-dashboard.png` shows Battery Voltage `—`, Power Flow Battery `—`, and honest `On power / No time estimate` while independently reported adapter/system power remains visible; `light-missingpower-menubar.png` shows dashes rather than invented zeros. Render log: `helper writes attempted: 0 []`.
+- Verification: `scripts/check-headless.sh` passed **1,105,677 checks, 0 failures** and production compile.

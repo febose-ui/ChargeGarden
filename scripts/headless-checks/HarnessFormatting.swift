@@ -47,10 +47,68 @@ import AppKit
     expect(MetricFormatting.text("voltage", battery: empty, fahrenheit: false) == "—", "voltage: unavailable dashes")
     expect(MetricFormatting.text("current", battery: empty, fahrenheit: false) == "—", "current: unavailable dashes")
 
-    // Zero-voltage batteries never divide to NaN.
+    // Current is a direct signed `Amperage` measurement. A missing/implausible voltage prevents
+    // watts, but must not erase or invert the current that IOKit did report.
     let zeroVolt = BatterySnapshot.parse(["CurrentCapacity": 50, "Voltage": 0, "Amperage": -1000])
-    expect(MetricFormatting.text("current", battery: zeroVolt, fahrenheit: false, locale: enUS) == "+0.00 A",
-           "current: zero voltage yields zero current, never NaN (\(MetricFormatting.text("current", battery: zeroVolt, fahrenheit: false)!))")
+    expect(zeroVolt.watts == 0 && zeroVolt.currentAmps == -1,
+           "current fixture: invalid voltage blocks derived watts but preserves measured amps")
+    expect(MetricFormatting.text("current", battery: zeroVolt, fahrenheit: false, locale: enUS) == "-1.00 A",
+           "current: invalid voltage does not erase the measured discharge current (\(MetricFormatting.text("current", battery: zeroVolt, fahrenheit: false)!))")
+    let noCurrent = BatterySnapshot.parse(["CurrentCapacity": 50, "Voltage": 12000])
+    expect(noCurrent.currentAmps == nil && MetricFormatting.text("current", battery: noCurrent, fahrenheit: false, locale: enUS) == "—",
+           "current: absent Amperage is unavailable rather than a derived zero")
+    expect(!noCurrent.batteryPowerReported && MetricFormatting.text("power", battery: noCurrent, fahrenheit: false, locale: enUS) == "—",
+           "power: absent Amperage is unavailable rather than a fabricated idle zero")
+    expect(MetricFormatting.text("voltage", battery: noCurrent, fahrenheit: false, locale: enUS) == "12.00 V",
+           "voltage: a reported terminal voltage still renders without current")
+    let noVoltage = BatterySnapshot.parse(["CurrentCapacity": 50, "Amperage": 0])
+    expect(!noVoltage.voltageReported && MetricFormatting.text("voltage", battery: noVoltage, fahrenheit: false, locale: enUS) == "—",
+           "voltage: absent Voltage is unavailable rather than 0.00 V")
+    expect(noVoltage.currentAmps == 0 && !noVoltage.batteryPowerReported && MetricFormatting.text("power", battery: noVoltage, fahrenheit: false, locale: enUS) == "—",
+           "power: absent Voltage is unavailable even when current is a measured zero")
+    let measuredIdle = BatterySnapshot.parse(["CurrentCapacity": 50, "Voltage": 12000, "Amperage": 0])
+    expect(measuredIdle.batteryPowerReported && MetricFormatting.text("power", battery: measuredIdle, fahrenheit: false, locale: enUS)?.contains("0") == true,
+           "power: a real zero-amp reading with valid voltage remains a measured idle zero")
+
+    // Power Flow receives the same availability fact: missing battery operands are nil, not a
+    // fabricated zero that both silences the explanatory copy and invents an adapter-only Mac load.
+    let missingBatteryFlow = PowerFlowModel.make(adapter: 20, battery: nil, system: nil, externalPower: true, sourceKnown: true, soc: 2)
+    expect(missingBatteryFlow.batteryWatts == nil && !missingBatteryFlow.macWattsAvailable,
+           "power flow: absent battery operands are unmeasured rather than idle zero")
+    let missingBatteryCopy = PowerFlowModel.make(adapter: 20, battery: nil, system: 8, externalPower: true, sourceKnown: true, soc: 2)
+    expect(missingBatteryCopy.caption == AppText.PowerFlow.pluggedInBatteryPowerIsnTReported,
+           "power flow: missing battery operands use the not-reported explanation")
+
+    // One consistency invariant across the menu metric, tooltip and Power Flow: missing operands
+    // are unavailable everywhere; a measured zero is a zero everywhere. The three surfaces read
+    // the same snapshot fields rather than applying local guesses.
+    expect(MetricFormatting.text("power", battery: noVoltage, fahrenheit: false, locale: enUS) == "—"
+           && MetricFormatting.text("power", battery: measuredIdle, fahrenheit: false, locale: enUS) != "—",
+           "measured consistency: menu power distinguishes absent operands from a measured zero")
+    expect(measuredIdle.batteryPowerReported && !noVoltage.batteryPowerReported,
+           "measured consistency: one availability bit drives every battery-power surface")
+
+    var nonZeroRetained = BatterySnapshot()
+    nonZeroRetained.available = true
+    nonZeroRetained.watts = -8
+    expect(nonZeroRetained.batteryPowerReported && MetricFormatting.text("power", battery: nonZeroRetained, fahrenheit: false, locale: enUS)?.contains("-") == true,
+           "power: a nonzero retained wattage is proof of measurement even when operands are no longer present")
+
+    // History keeps the legacy numeric key for file compatibility, but the explicit availability
+    // flag decides whether export/analysis may treat it as measured. A false missing-operand zero
+    // exports blank; a real zero-amp sample exports 0.00.
+    let missingHistory = TelemetryPoint(time: Date(timeIntervalSinceReferenceDate: 790_000_000), percent: 50, temperature: nil,
+                                        batteryWatts: 0, systemWatts: nil, batteryWattsAvailable: false,
+                                        health: nil, cycles: nil, healthAvailable: false, cyclesAvailable: false, plugged: true)
+    let idleHistory = TelemetryPoint(time: Date(timeIntervalSinceReferenceDate: 790_000_060), percent: 50, temperature: nil,
+                                     batteryWatts: 0, systemWatts: nil, batteryWattsAvailable: true,
+                                     health: nil, cycles: nil, healthAvailable: false, cyclesAvailable: false, plugged: true)
+    let historyCSV = InsightsMath.telemetryCSV([missingHistory, idleHistory])
+    let csvLines = historyCSV.components(separatedBy: "\n")
+    expect(csvLines.count >= 3 && csvLines[1].contains(",,,") && csvLines[2].contains("0.00"),
+           "history export: missing battery power is blank while a measured zero remains 0.00 — \(historyCSV)")
+    expect(missingHistory.measuredBatteryWatts == nil && idleHistory.measuredBatteryWatts == 0,
+           "history availability: one flag distinguishes missing operands from a measured idle zero")
 
     // Health/capacity/condition/cycles reflect per-field availability, never zeros.
     expect(MetricFormatting.text("cycles", battery: full, fahrenheit: false) == "312", "cycles: measured count renders")

@@ -322,7 +322,7 @@ enum InsightsMath {
         for point in points {
             let plugged = point.plugged.map { $0 ? "1" : "0" } ?? ""
             rows.append([formatter.string(from: point.time), String(format: "%.1f", locale: csvLocale, point.percent), point.temperature.map { String(format: "%.1f", locale: csvLocale, $0) } ?? "",
-                         String(format: "%.2f", locale: csvLocale, point.batteryWatts), point.systemWatts.map { String(format: "%.2f", locale: csvLocale, $0) } ?? "", plugged,
+                         point.measuredBatteryWatts.map { String(format: "%.2f", locale: csvLocale, $0) } ?? "", point.systemWatts.map { String(format: "%.2f", locale: csvLocale, $0) } ?? "", plugged,
                          point.health.map { String(format: "%.0f", locale: csvLocale, $0) } ?? "", point.cycles.map(String.init) ?? ""].joined(separator: ","))
         }
         return rows.joined(separator: "\n") + "\n"

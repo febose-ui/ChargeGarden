@@ -45,6 +45,10 @@ struct BatterySnapshot: Equatable {
     /// nil when macOS did not report a name; the view chooses localised fallback copy.
     var adapterName: String?
     var voltage = 0.0
+    /// Signed battery current in amps, exactly as reported by `Amperage` after unit conversion.
+    /// It is stored independently of voltage: a missing/implausible voltage must not erase a real
+    /// current measurement merely because watts cannot be calculated from the pair.
+    var currentAmps: Double?
     var capacity = 0
     var design = 0
     var condition = "Unknown"
@@ -84,6 +88,16 @@ struct BatterySnapshot: Equatable {
     }
     var healthAvailable: Bool { available && maximumHealth > 0 }
     var cycleCountReported: Bool { available && cycleCountAvailable }
+    /// A real terminal-voltage key. Zero/negative values are sentinel or missing data for a Mac
+    /// battery, not a measurable operating voltage.
+    var voltageReported: Bool { available && voltage > 0 }
+    /// Signed watts are measured when both operands existed. A nonzero wattage is also proof that
+    /// they existed when the value was produced (useful for retained/test snapshots); only the
+    /// default zero is ambiguous and therefore not evidence of an idle battery.
+    var batteryPowerReported: Bool {
+        guard available else { return false }
+        return (voltageReported && currentAmps != nil) || (watts.isFinite && watts != 0)
+    }
     static func temperatureCelsius(raw: Double) -> Double? {
         guard raw > 0 else { return nil }
         let value = raw / 10 - 273.15
@@ -215,8 +229,11 @@ struct BatterySnapshot: Equatable {
         // is a real discharge, but negative/implausible voltage cannot produce a meaningful wattage.
         let millivolts = number(values["Voltage"], in: 0...30_000)
         s.voltage = (millivolts ?? 0) / 1000
-        if let millivolts, millivolts > 0, let milliamps = number(values["Amperage"], in: -30_000...30_000) {
-            s.watts = milliamps * millivolts / 1_000_000
+        if let milliamps = number(values["Amperage"], in: -30_000...30_000) {
+            s.currentAmps = milliamps / 1000
+            if let millivolts, millivolts > 0 {
+                s.watts = milliamps * millivolts / 1_000_000
+            }
         }
         s.systemTimeEstimate = systemTimeEstimate(values: values, charging: s.charging, chargingKnown: s.chargingKnown,
                                                   plugged: s.plugged, sourceKnown: s.sourceKnown, watts: s.watts)

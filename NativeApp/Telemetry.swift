@@ -15,10 +15,10 @@ enum MeasuredConsumption {
     /// The existing noise floor: below this, neither SystemLoad nor a discharge is a usable rate.
     static let minimumWatts = 0.1
 
-    static func watts(systemWatts: Double?, batteryWatts: Double, available: Bool = true, charging: Bool? = nil) -> Double? {
+    static func watts(systemWatts: Double?, batteryWatts: Double?, available: Bool = true, charging: Bool? = nil) -> Double? {
         guard available else { return nil }
         if let systemWatts, systemWatts.isFinite, systemWatts > minimumWatts { return systemWatts }
-        guard batteryWatts.isFinite, charging != true else { return nil }
+        guard let batteryWatts, batteryWatts.isFinite, charging != true else { return nil }
         let discharge = -batteryWatts
         return discharge > minimumWatts ? discharge : nil
     }
@@ -30,6 +30,10 @@ struct TelemetryPoint: Codable, Identifiable {
     var temperature: Double?
     var batteryWatts: Double
     var systemWatts: Double?
+    /// Explicit availability written beside the legacy numeric battery-power key. nil means the
+    /// row predates the flag; nonzero watts are known measurements, while zero is ambiguous and
+    /// is treated as unavailable rather than exported as a fake idle measurement.
+    var batteryWattsAvailable: Bool? = nil
     /// nil when the snapshot did not carry enough operands for a real health calculation.
     var health: Double?
     var cycles: Int?
@@ -46,19 +50,26 @@ struct TelemetryPoint: Codable, Identifiable {
     /// immediately before this point. It never enters the file or the in-memory history; the
     /// chart uses it to end the previous line at the last real sample before the gap.
     var breakBefore = false
-    private enum CodingKeys: String, CodingKey { case time, percent, temperature, batteryWatts, systemWatts, health, cycles, healthAvailable, cyclesAvailable, plugged }
+    private enum CodingKeys: String, CodingKey { case time, percent, temperature, batteryWatts, systemWatts, batteryWattsAvailable, health, cycles, healthAvailable, cyclesAvailable, plugged }
     /// Consumption for battery-only estimates and the power graph, using the shared
     /// `MeasuredConsumption` rule. History rows do not store the charging flag, so a negative
     /// cell wattage is the only signed-discharge evidence they carry.
+    /// The signed battery power only when the original snapshot had both measurement operands
+    /// (or, for legacy rows, when a nonzero value proves they existed). The stored zero remains
+    /// for file compatibility; it is not enough evidence to export or consume as a measurement.
+    var measuredBatteryWatts: Double? {
+        if let batteryWattsAvailable { return batteryWattsAvailable ? batteryWatts : nil }
+        return batteryWatts != 0 ? batteryWatts : nil
+    }
     var consumptionWatts: Double? {
-        MeasuredConsumption.watts(systemWatts: systemWatts, batteryWatts: batteryWatts)
+        MeasuredConsumption.watts(systemWatts: systemWatts, batteryWatts: measuredBatteryWatts)
     }
 }
 extension BatterySnapshot {
     /// Live-snapshot form of the same rule. Unlike a history row, the snapshot carries the
     /// charging flag, so a negative wattage while charging is rejected as contradictory.
     var consumptionWatts: Double? {
-        MeasuredConsumption.watts(systemWatts: systemWatts, batteryWatts: watts, available: available, charging: charging)
+        MeasuredConsumption.watts(systemWatts: systemWatts, batteryWatts: batteryPowerReported ? watts : nil, available: available, charging: charging)
     }
 }
 extension TelemetryPoint {
@@ -87,6 +98,7 @@ extension TelemetryPoint {
         temperature = try container.decodeIfPresent(Double.self, forKey: .temperature)
         batteryWatts = try container.decode(Double.self, forKey: .batteryWatts)
         systemWatts = try container.decodeIfPresent(Double.self, forKey: .systemWatts)
+        batteryWattsAvailable = try container.decodeIfPresent(Bool.self, forKey: .batteryWattsAvailable)
         let storedHealth = try container.decodeIfPresent(Double.self, forKey: .health)
         if let available = try container.decodeIfPresent(Bool.self, forKey: .healthAvailable) {
             healthAvailable = available
@@ -113,6 +125,7 @@ extension TelemetryPoint {
         try container.encodeIfPresent(temperature, forKey: .temperature)
         try container.encode(batteryWatts, forKey: .batteryWatts)
         try container.encodeIfPresent(systemWatts, forKey: .systemWatts)
+        try container.encodeIfPresent(batteryWattsAvailable, forKey: .batteryWattsAvailable)
         // The previous committed reader requires this key. 0 is that reader's own placeholder
         // for missing operands; the flag, which it ignores, tells this build it is absence.
         try container.encode(health ?? 0, forKey: .health)

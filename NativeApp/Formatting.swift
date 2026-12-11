@@ -34,9 +34,9 @@ enum MetricFormatting {
         // Spec: whole percent, "--" when the battery management system value can't be read.
         case "hardware": return battery.hardwarePercent.map { DisplayFormat.percent($0.rounded(.down), locale: locale) } ?? "--"
         case "temperature": return TemperatureFormat.text(battery.temperature, fahrenheit: fahrenheit, locale: locale)
-        case "power": return battery.available ? DisplayFormat.watts(battery.watts, signed: true, locale: locale) : "—"
-        case "voltage": return battery.available ? DisplayFormat.volts(battery.voltage, locale: locale) : "—"
-        case "current": return battery.available ? DisplayFormat.amps(battery.voltage > 0 ? battery.watts / battery.voltage : 0, signed: true, locale: locale) : "—"
+        case "power": return battery.batteryPowerReported ? DisplayFormat.watts(battery.watts, signed: true, locale: locale) : "—"
+        case "voltage": return battery.voltageReported ? DisplayFormat.volts(battery.voltage, locale: locale) : "—"
+        case "current": return battery.available ? (battery.currentAmps.map { DisplayFormat.amps($0, signed: true, locale: locale) } ?? "—") : "—"
         case "cycles": return battery.cycleCountReported ? DisplayFormat.decimal(Double(battery.cycles), digits: 0, grouped: true, locale: locale) : "—"
         case "health": return battery.healthAvailable ? DisplayFormat.percent(Double(battery.maximumHealth), locale: locale) : "—"
         case "capacity": return battery.nominalCapacityAvailable ? DisplayFormat.milliampHours(battery.capacity, locale: locale) : "—"

@@ -159,7 +159,8 @@ import IOKit
         // 0-cycle dip. A CycleCount IOKit actually reported as 0 is kept as a real zero.
         // The explicit flags keep that distinction; the encoder still writes the old numeric
         // health key so a previous build can decode the file (see TelemetryPoint's extension).
-        points.append(.init(percent: Double(snapshot.percent), temperature: snapshot.temperature, batteryWatts: snapshot.watts, systemWatts: snapshot.systemWatts,
+        points.append(.init(percent: Double(snapshot.percent), temperature: snapshot.temperature, batteryWatts: snapshot.batteryPowerReported ? snapshot.watts : 0, systemWatts: snapshot.systemWatts,
+                            batteryWattsAvailable: snapshot.batteryPowerReported,
                             health: snapshot.healthAvailable ? Double(snapshot.maximumHealth) : nil,
                             cycles: snapshot.cycleCountReported ? snapshot.cycles : nil,
                             healthAvailable: snapshot.healthAvailable, cyclesAvailable: snapshot.cycleCountReported,
