@@ -184,3 +184,16 @@ Evidence and verification:
 - The same run reproduces the original cache-invalidation contract: append, rewrite and compaction still miss; ordinary unchanged renders still hit; the memo remains bounded.
 - `scripts/check-headless.sh`: exit 0; **1,105,586 checks, 0 failures**, production compile typecheck passed.
 - `scripts/check-native.sh`: not run (opens windows), per the relay rules.
+### R8-16 — Warm popover reopens reuse the popover window
+
+The popover already reused its SwiftUI hosting controller for rapid reopens, but every open still allocated a fresh `NSPopover` and therefore a fresh popover window/surface. Focused production-content hosting measurements split the cost: a fully cold hosted popover update/layout median was **54.90 ms**, while reusing the same hosted view but attaching it to a new window still cost **29.42 ms** — the window/surface half of the open remained even when the view graph was warm. An offscreen AppKit probe confirmed the missing piece: the same completed `NSPopover` retains the same `_NSPopoverWindow` after close, and re-showing that popover cost **7.50 ms** versus **49.97 ms** for its first show in the probe.
+
+The controller now keeps a cleanly closed popover object as bounded standby along with its hosted content for **30 seconds**. A reopen in that window consumes the same popover/window and hosting controller; after the timeout both are detached and released, so a one-off open still does not keep the graph resident indefinitely. A close that is interrupted by a reopen keeps the prior race protection: the old closing popover is detached and a fresh popover is used instead.
+
+Evidence and verification:
+
+- Before: **1** new `NSPopover`/window allocation and **1** hosting-controller attachment on every open; warm controller retention **12 s**. After: **0** new popover/window allocations and **0** controller reattachments for a clean reopen inside the bounded **30 s** warm window.
+- Offscreen measurements above: production-content cold hosted open **54.90 ms**; warm host but cold window **29.42 ms**; simple NSPopover object first show **49.97 ms** versus same-popover re-show **7.50 ms**. These are ordering/layout costs in disposable offscreen windows, not user-visible app windows.
+- New `popoverWarmReuseRegression` checks the exact 30-second bounded policy, standby consumption, clean-close eligibility, no unnecessary controller reattachment, expiry teardown and the focused renderer measurement hooks.
+- `scripts/check-headless.sh`: exit 0; **1,105,596 checks, 0 failures**, production compile typecheck passed.
+- `scripts/check-native.sh`: not run (opens windows), per the relay rules.

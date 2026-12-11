@@ -3,6 +3,14 @@ import AppKit
 import Combine
 
 // Split from StatusBarController.swift (relay3 item 5): popover lifecycle, positioning and event monitors.
+
+/// Warm-repeat policy for the menu popover. The first open still pays for a real window; habitual
+/// reopens inside this bounded window reuse the closed popover instead of allocating another one.
+/// The timeout keeps a one-off open from retaining the view/window graph indefinitely.
+enum PopoverWarmthPolicy {
+    static let retentionSeconds: TimeInterval = 30
+}
+
 extension StatusBarController {
     func obtainPopoverContent(size: CGSize) -> NSHostingController<PopoverRoot> {
         popoverReleaseWork?.cancel()
@@ -22,11 +30,13 @@ extension StatusBarController {
         popoverReleaseWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.activePopover == nil, self.closingPopover == nil else { return }
+            self.standbyPopover?.contentViewController = nil
+            self.standbyPopover = nil
             self.popoverContent = nil
             StatusIcon.trimCaches()
         }
         popoverReleaseWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 12, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + PopoverWarmthPolicy.retentionSeconds, execute: work)
     }
 
     func popoverWillShow(_ notification: Notification) {
@@ -46,8 +56,16 @@ extension StatusBarController {
             model.popoverShown = false
         }
         if closed === closingPopover { closingPopover = nil }
-        if let content = popoverContent, closed.contentViewController === content, activePopover?.contentViewController !== content {
-            closed.contentViewController = nil
+        if let content = popoverContent, closed.contentViewController === content {
+            if activePopover == nil {
+                // A completed close can be re-shown cheaply. Keep the popover object with the same
+                // hosted content attached; the bounded release above still tears both down. If a new
+                // popover somehow owns the content already, detach this old one instead.
+                if standbyPopover !== closed { standbyPopover?.contentViewController = nil }
+                standbyPopover = closed
+            } else if activePopover?.contentViewController !== content {
+                closed.contentViewController = nil
+            }
         }
         if activePopover == nil && closingPopover == nil {
             schedulePopoverRelease()
@@ -84,11 +102,17 @@ extension StatusBarController {
             closingPopover.contentViewController = nil
             self.closingPopover = nil
         }
-        let popover = NSPopover()
+        let popover: NSPopover
+        if let standbyPopover {
+            popover = standbyPopover
+            self.standbyPopover = nil
+        } else {
+            popover = NSPopover()
+        }
         popover.behavior = .applicationDefined
         popover.delegate = self
         popover.animates = model.state.preferences.popupAnimation && !Motion.reduced
-        popover.contentViewController = content
+        if popover.contentViewController !== content { popover.contentViewController = content }
         popover.contentSize = size
         activePopover = popover
         installPopoverMonitors()

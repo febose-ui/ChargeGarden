@@ -742,6 +742,49 @@ final class ReadOnlyHelper: ChargingBackend {
                 await update("dashboard live battery update (focus loop)", size: CGSize(width: 1000, height: 1300), runs: 400) { ReferenceAppView(model: model) }
                 exit(0)
             }
+            // CG_PERF_FOCUS=popovercold repeats only hosted popover creation/update/layout. It omits
+            // software rasterisation deliberately so a sample attributes the main-thread cost a user
+            // waits for when the popover's warm hosting controller has expired.
+            if ProcessInfo.processInfo.environment["CG_PERF_FOCUS"] == "popovercold" {
+                var popoverColdTimes: [Double] = []
+                for _ in 0..<240 {
+                    // Drain each host/window before the next iteration. Without this the loop measures
+                    // autorelease-pool growth rather than the repeatable cold-open cost.
+                    autoreleasepool {
+                        let start = mainThreadTime()
+                        let (h, w) = host(PopoverRoot(model: model), size: PopoverLayout.preferredSize)
+                        layout(h)
+                        popoverColdTimes.append((mainThreadTime() - start) * 1000)
+                        w.orderOut(nil)
+                    }
+                }
+                report("popover cold (focus loop) · host+update+layout", popoverColdTimes)
+
+                // Reattaching the same hosted view to a new window is the closest offscreen model of
+                // production's warm-hosting-controller/cold-popover-window reopen. It separates SwiftUI
+                // graph reuse from the unavoidable new window/surface cost.
+                var reattachTimes: [Double] = []
+                autoreleasepool {
+                    let (h, w) = host(PopoverRoot(model: model), size: PopoverLayout.preferredSize)
+                    layout(h)
+                    w.orderOut(nil)
+                    w.contentView = nil
+                    for _ in 0..<120 {
+                        autoreleasepool {
+                            let start = mainThreadTime()
+                            let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: PopoverLayout.preferredSize.width, height: PopoverLayout.preferredSize.height), styleMask: [.borderless], backing: .buffered, defer: false)
+                            window.contentView = h
+                            window.orderBack(nil)
+                            layout(h)
+                            reattachTimes.append((mainThreadTime() - start) * 1000)
+                            window.orderOut(nil)
+                            window.contentView = nil
+                        }
+                    }
+                }
+                report("popover warm host/cold window · attach+layout", reattachTimes)
+                exit(0)
+            }
             cold("popover cold", size: PopoverLayout.preferredSize) { PopoverRoot(model: model) }
             await update("popover live battery update", size: PopoverLayout.preferredSize) { PopoverRoot(model: model) }
             model.selectedTab = "dashboard"

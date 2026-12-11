@@ -94,9 +94,11 @@ import os
         RunLoop.main.add(timer, forMode: .common)
         metricTimer = timer
     }
-    // Built lazily on first click and released shortly after closing so closed menu-bar mode keeps
-    // zero SwiftUI/Metal/IOSurface backing stores resident while rapid toggles stay warm.
+    // Built lazily on first click. A cleanly closed popover is kept warm briefly (controller and
+    // popover window), then both are released so long-term closed menu-bar mode does not keep the
+    // SwiftUI/backing-store graph resident merely because someone opened the popover once.
     var popoverContent: NSHostingController<PopoverRoot>?
+    var standbyPopover: NSPopover?
     var popoverReleaseWork: DispatchWorkItem?
     /// Click-to-visible time, logged at debug level (`log stream --level debug --predicate 'subsystem == "local.chargegarden.app"'`).
     var lastDescription: String?

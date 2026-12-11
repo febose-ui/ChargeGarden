@@ -544,6 +544,34 @@ func popoverKeyboardEditingRegression() {
     expect(tapOnly.count == 1 && tapOnly[0].contains("onLongPressGesture"), "popover keyboard: the edit handle remains the only tap-only popover interaction")
 }
 
+
+/// Warm popover reopens reuse both the hosted SwiftUI controller and the completed NSPopover object
+/// for a bounded period. This is a lifecycle contract, not an always-resident popover: after the
+/// retention window the controller and window are detached so closed menu-bar mode can release their
+/// backing stores. The renderer keeps the cold-open/warm-host cost split used to size the fix.
+func popoverWarmReuseRegression() {
+    expect(PopoverWarmthPolicy.retentionSeconds == 30, "popover warm reuse: retention is exactly the bounded 30-second policy")
+    expect(PopoverWarmthPolicy.retentionSeconds >= 12 && PopoverWarmthPolicy.retentionSeconds <= 120,
+           "popover warm reuse: retention remains a short warm-cache window, not permanent residency")
+    guard let lifecycle = try? String(contentsOfFile: "NativeApp/StatusBarPopover.swift", encoding: .utf8),
+          let controller = try? String(contentsOfFile: "NativeApp/StatusBarController.swift", encoding: .utf8),
+          let renderer = try? String(contentsOfFile: "scripts/offscreen-render/Render.swift", encoding: .utf8) else {
+        expect(false, "popover warm reuse: lifecycle, controller and renderer sources are readable")
+        return
+    }
+    expect(controller.contains("var standbyPopover: NSPopover?"), "popover warm reuse: controller owns bounded standby popover storage")
+    expect(lifecycle.contains("if let standbyPopover {") && lifecycle.contains("self.standbyPopover = nil"),
+           "popover warm reuse: opening consumes the standby popover instead of allocating another one")
+    expect(lifecycle.contains("standbyPopover = closed"), "popover warm reuse: only a cleanly completed close becomes standby")
+    expect(lifecycle.contains("if popover.contentViewController !== content"), "popover warm reuse: an attached warm controller is not detached and reattached")
+    expect(lifecycle.contains("self.standbyPopover?.contentViewController = nil") && lifecycle.contains("self.popoverContent = nil"),
+           "popover warm reuse: expiry detaches both the popover window and hosted content")
+    expect(lifecycle.contains("PopoverWarmthPolicy.retentionSeconds"), "popover warm reuse: expiry uses the explicit bounded policy")
+    expect(!lifecycle.contains("        let popover = NSPopover()\n"), "popover warm reuse: popover allocation is no longer unconditional on every open")
+    expect(renderer.contains("CG_PERF_FOCUS") && renderer.contains("popovercold") && renderer.contains("popover warm host/cold window"),
+           "popover warm reuse: renderer keeps the focused cold-open/warm-host measurement")
+}
+
 /// Reorder grips are pointer affordances, not independent VoiceOver destinations. Keyboard and
 /// VoiceOver users already get explicit Move Up/Move Down/Remove buttons in the same row, so the
 /// grip must not add a dead traversal stop for every dashboard or popover widget.
