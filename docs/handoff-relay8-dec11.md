@@ -197,3 +197,18 @@ Evidence and verification:
 - New `popoverWarmReuseRegression` checks the exact 30-second bounded policy, standby consumption, clean-close eligibility, no unnecessary controller reattachment, expiry teardown and the focused renderer measurement hooks.
 - `scripts/check-headless.sh`: exit 0; **1,105,596 checks, 0 failures**, production compile typecheck passed.
 - `scripts/check-native.sh`: not run (opens windows), per the relay rules.
+### R8-17 — Popover header controls scale with accessibility text
+
+The accessibility audit's menu-popover render showed the opposite control-shape problem from the main window: the percentage and mode text grew at accessibility-5, while the circular Edit/Settings actions remained fixed at the compact **28 pt** header-control size even though their glyphs use scaled typography. The header now derives one Dynamic-Type-scaled side through `PopoverLayout.scaledControlRowHeight`, so the visible circles and click targets grow with the same 1.65 scale used elsewhere. The default-size layout is unchanged at exactly **28 pt**.
+
+Evidence and verification:
+
+- Before/after visual evidence: `docs/snapshots/relay8b/popover-controls/header-a11y5-before-after.jpg`. At accessibility-5 the header action side is **28 pt → 46.2 pt** (+65%); at the default text size it remains exactly **28 pt**. The editing state's Done button uses the same scaled minimum height and still fits.
+- Focused renders after the change: `/tmp/relay8b-popover-r817/light-popover-xxxl.png`, `light-popover-editing-xxxl.png` and `light-popover.png`; helper writes attempted **0**. (Temporary paths are evidence locations from the render run; the committed contact sheet above is the durable artifact.)
+- New `popoverControlScalingRegression`: exact default/accessibility-5 dimensions, proportional smaller sizes, environment wiring and no fixed 28 pt circular-header frame.
+- `scripts/check-headless.sh`: exit 0; **1,105,602 checks, 0 failures**, production compile typecheck passed.
+- `scripts/check-native.sh`: not run (opens windows), per the relay rules.
+
+#### Add Widget scaling investigation — negative result, not committed
+
+The same audit initially made the dashboard's disabled Add Widget menu look unscaled. A true paired enabled-control render was built by temporarily reconstructing the old inline native menu: at accessibility-5 its enabled label already scaled to essentially the same size as Edit Layout, so there was no user-facing font defect to fix. The extraction/scanner experiment was reverted rather than committed as speculative churn; the popover header-control defect above was the real fixed-size control exposed by the audit.

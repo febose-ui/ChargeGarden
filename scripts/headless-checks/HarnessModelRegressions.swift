@@ -528,6 +528,27 @@ import Combine
     }
 }
 
+/// Popover header actions are small circular controls at the default size, but they must not stay
+/// fixed there when accessibility text is enlarged. The hit target and visible circle use the same
+/// manual scale as the glyphs and settings switches; default layout is bit-for-bit unchanged.
+func popoverControlScalingRegression() {
+    expect(abs(PopoverLayout.scaledControlRowHeight(for: .large) - 28) < 0.001,
+           "popover control scaling: default side remains exactly 28 pt")
+    expect(abs(PopoverLayout.scaledControlRowHeight(for: .accessibility5) - 46.2) < 0.001,
+           "popover control scaling: accessibility-5 side grows exactly with the 1.65 type scale")
+    expect(PopoverLayout.scaledControlRowHeight(for: .xSmall) < PopoverLayout.scaledControlRowHeight(for: .large),
+           "popover control scaling: smaller type sizes use the same proportional contract")
+    guard let text = try? String(contentsOfFile: "NativeApp/Popover.swift", encoding: .utf8) else {
+        expect(false, "popover control scaling: Popover.swift is readable")
+        return
+    }
+    expect(text.contains("@Environment(\\.dynamicTypeSize) private var dynamicTypeSize") && text.contains("let controlSide = PopoverLayout.scaledControlRowHeight(for: dynamicTypeSize)"),
+           "popover control scaling: header reads the environment and derives one scaled side")
+    expect(!text.contains(".frame(width: PopoverLayout.controlRowHeight, height: PopoverLayout.controlRowHeight)"),
+           "popover control scaling: circular header buttons no longer use the fixed 28 pt frame")
+    expect(text.contains(".frame(width: controlSide, height: controlSide)"), "popover control scaling: circular header buttons use the scaled frame")
+}
+
 /// The popover's only tap-only interaction is its edit handle. It must also be in the keyboard
 /// focus chain, visibly show focus, and activate with Space or Return while retaining the VoiceOver action.
 func popoverKeyboardEditingRegression() {

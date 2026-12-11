@@ -26,6 +26,13 @@ enum PopoverLayout {
     /// squeezing or truncating them. At the default macOS size the compact row layout is unchanged.
     static func stacksControls(for typeSize: DynamicTypeSize) -> Bool { typeSize.isAccessibilitySize }
 
+    /// Circular header buttons follow the same manual Dynamic Type scale as their glyphs. At the
+    /// default size this is exactly `controlRowHeight`; at accessibility sizes both the hit target
+    /// and visible circle grow instead of leaving a small fixed control beside enlarged text.
+    static func scaledControlRowHeight(for typeSize: DynamicTypeSize) -> CGFloat {
+        controlRowHeight * DS.Font.typeScale(typeSize)
+    }
+
     static func size(on visibleSize: CGSize) -> CGSize {
         CGSize(width: min(preferredSize.width, max(1, visibleSize.width - 24)),
                height: min(preferredSize.height, max(1, floor(visibleSize.height * 0.48))))
@@ -50,6 +57,7 @@ struct PopoverHeader: View {
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var model: BatteryModel
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var editing: Bool { model.popoverEditing }
     var showMain: () -> Void
     var percentageText: String {
@@ -65,6 +73,7 @@ struct PopoverHeader: View {
         let headerSymbol = StatusIcon.symbol(for: model.liveState, powerSource: powerSource).base
         let watts = model.battery.watts
         let showPercentage = model.state.preferences.popoverShowPercentage
+        let controlSide = PopoverLayout.scaledControlRowHeight(for: dynamicTypeSize)
         HStack(alignment: .center, spacing: DS.Space.m) {
             Image(systemName: headerSymbol)
                 .font(DS.Font.cardHeadline)
@@ -110,12 +119,12 @@ struct PopoverHeader: View {
             if editing {
                 Button(AppText.Common.done) { Motion.run(reduce) { model.popoverEditing = false } }
                     .buttonStyle(PillButtonStyle(color: Hue.settings))
-                    .frame(minHeight: PopoverLayout.controlRowHeight)
+                    .frame(minHeight: controlSide)
             } else {
                 Button { Motion.run(reduce) { model.popoverEditing = true } } label: {
                     Image(systemName: "slider.horizontal.3")
                         .dsFont(size: DS.Font.popoverRowSize, weight: .semibold)
-                        .frame(width: PopoverLayout.controlRowHeight, height: PopoverLayout.controlRowHeight)
+                        .frame(width: controlSide, height: controlSide)
                         .background(Color.primary.opacity(0.08), in: Circle())
                         .overlay(Circle().stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
                 }
@@ -125,7 +134,7 @@ struct PopoverHeader: View {
                 Button { showMain() } label: {
                     Image(systemName: "gearshape")
                         .dsFont(size: DS.Font.popoverRowSize, weight: .semibold)
-                        .frame(width: PopoverLayout.controlRowHeight, height: PopoverLayout.controlRowHeight)
+                        .frame(width: controlSide, height: controlSide)
                         .background(Color.primary.opacity(0.08), in: Circle())
                         .overlay(Circle().stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
                 }
