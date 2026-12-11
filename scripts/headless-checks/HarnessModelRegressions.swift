@@ -266,8 +266,9 @@ import Combine
     defer { try? FileManager.default.removeItem(at: temp) }
     var fixed = BatterySnapshot()
     fixed.available = true; fixed.percent = 74; fixed.plugged = true; fixed.sourceKnown = true
+    let initialFixed = fixed
     let model = BatteryModel(backend: RefusingHelper(), store: StateStore(url: temp.appendingPathComponent("state.json")), startPolling: false,
-                             batteryReader: { fixed }, now: { Date(timeIntervalSinceReferenceDate: 790_000_000) },
+                             batteryReader: { initialFixed }, now: { Date(timeIntervalSinceReferenceDate: 790_000_000) },
                              dailyStats: DailyStatsStore(url: temp.appendingPathComponent("daily.json")))
     let history = TelemetryHistory(file: temp.appendingPathComponent("telemetry.json"))
     let end = Date(timeIntervalSinceReferenceDate: 790_000_000)
@@ -353,5 +354,58 @@ import Combine
                "telemetry publication: production refresh applies the bounded visible cadence")
     } else {
         expect(false, "telemetry publication: production refresh source is readable")
+    }
+}
+
+/// Slow hardware dashboard cards are precise equatable leaves. Watts-only live movement must not
+/// rebuild them; any value they actually render (temperature, capacity, cycles, plug state,
+/// language/visibility) still invalidates the exact card.
+@MainActor func hardwareWidgetEqualityRegression() {
+    let temp = FileManager.default.temporaryDirectory.appendingPathComponent("cg-hardware-equality-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: temp) }
+    var fixed = BatterySnapshot()
+    fixed.available = true; fixed.percent = 74; fixed.hardwarePercent = 73.8; fixed.watts = 8.5
+    fixed.plugged = true; fixed.sourceKnown = true; fixed.physicalAdapter = true
+    fixed.temperature = 30; fixed.design = 5_000; fixed.rawMaximumCapacity = 4_500; fixed.capacity = 4_600
+    fixed.cycles = 120; fixed.cycleCountAvailable = true; fixed.condition = "Normal"
+    fixed.adapterWatts = 52; fixed.adapterVoltage = 20; fixed.adapterCurrent = 2.6; fixed.adapterMaxWatts = 67
+    let initialFixed = fixed
+    let model = BatteryModel(backend: RefusingHelper(), store: StateStore(url: temp.appendingPathComponent("state.json")), startPolling: false,
+                             batteryReader: { initialFixed }, now: { Date(timeIntervalSinceReferenceDate: 790_000_000) },
+                             dailyStats: DailyStatsStore(url: temp.appendingPathComponent("daily.json")))
+    let at = Date(timeIntervalSinceReferenceDate: 790_000_000)
+    model.recordBatterySnapshot(fixed, at: at, background: false)
+
+    let specsBefore = SpecificationsWidget(model: model, type: "specs")
+    let healthBefore = SpecificationsWidget(model: model, type: "health")
+    let adapterBefore = SpecificationsWidget(model: model, type: "adapter")
+    let gaugeBefore = BatteryHealthGauge(model: model)
+    fixed.watts = 7.9
+    model.recordBatterySnapshot(fixed, at: at, background: false)
+    expect(specsBefore == SpecificationsWidget(model: model, type: "specs"), "hardware equality: watts-only movement does not invalidate specifications")
+    expect(healthBefore == SpecificationsWidget(model: model, type: "health"), "hardware equality: watts-only movement does not invalidate health rows")
+    expect(adapterBefore == SpecificationsWidget(model: model, type: "adapter"), "hardware equality: watts-only movement does not invalidate adapter rows")
+    expect(gaugeBefore == BatteryHealthGauge(model: model), "hardware equality: watts-only movement does not invalidate the health gauge")
+
+    fixed.temperature = 31
+    model.recordBatterySnapshot(fixed, at: at, background: false)
+    expect(specsBefore != SpecificationsWidget(model: model, type: "specs"), "hardware equality: a rendered temperature change invalidates specifications")
+
+    fixed.rawMaximumCapacity = 4_400
+    model.recordBatterySnapshot(fixed, at: at, background: false)
+    expect(healthBefore != SpecificationsWidget(model: model, type: "health"), "hardware equality: a rendered capacity change invalidates health rows")
+    expect(gaugeBefore != BatteryHealthGauge(model: model), "hardware equality: a rendered capacity change invalidates the gauge")
+
+    fixed.plugged = false
+    model.recordBatterySnapshot(fixed, at: at, background: false)
+    expect(adapterBefore != SpecificationsWidget(model: model, type: "adapter"), "hardware equality: unplugging invalidates the adapter card")
+
+    if let text = try? String(contentsOfFile: "NativeApp/WidgetsCore.swift", encoding: .utf8) {
+        for fragment in ["type: \"specs\").equatable()", "type: \"health\").equatable()", "type: \"adapter\").equatable()", "BatteryHealthGauge(model: model).equatable()"] {
+            expect(text.contains(fragment), "hardware equality: production construction missing \(fragment)")
+        }
+    } else {
+        expect(false, "hardware equality: production widget source is readable")
     }
 }

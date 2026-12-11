@@ -54,6 +54,7 @@ import AppKit
         chartSeriesCacheRegression()
         telemetryGraphEqualityRegression()
         telemetryPublicationCoalescingRegression()
+        hardwareWidgetEqualityRegression()
         await idleCostRegression()
         menuBarRedrawKeyChecks()
         visibilityInvalidationRegression()

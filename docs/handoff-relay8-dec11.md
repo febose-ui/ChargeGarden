@@ -82,3 +82,13 @@ Evidence and verification:
 - `scripts/bench-headless.sh`: exit 0. Week chart output remains bounded at 238/240 plotted points; two-year output remains bounded; derived-series cache hits remain ~0.0001 ms; visible idle IPC regression stays at **1** `/config` hit over six ticks.
 - The hosted perf renderer now has a separate `dashboard live telemetry update (24 h)` measurement that appends history as well as the battery read. Hosted timing medians during this item were not usable as a machine-independent before/after comparison because unrelated processes drove the host load average above 25 (even the unchanged battery-only control moved from ~78 ms to ~133 ms); the controlled publication-count regression is the reliable evidence for this item. Helper writes attempted remained **0**.
 - `scripts/check-native.sh`: not run (opens windows), per the relay rules.
+### R8-7 — Slow hardware cards are precise equatable leaves
+
+Specifications, Battery Health, Power Adapter and the Health Gauge no longer observe the whole `BatteryModel`. The three row cards capture the exact localised rows/title/note they render; the gauge captures only its scalar health, cycle, condition, full-charge-milestone, language and visibility inputs. Percent/watts-only live movement therefore skips those cards, while a rendered temperature/capacity/cycle/plug/language/visibility change still invalidates the exact card. Production dashboard/popover construction uses `.equatable()` for all four.
+
+Evidence and verification:
+
+- Stable optimised hosted measurement (`RENDER_FLAGS=-O`, load average back near 1.7): dashboard live battery update median **81.97 ms → 74.48 ms** (min 74.48/71.96, max 87.98/81.88), a further **9% median reduction** after R8-5. Popover live update remained noise-level (**7.50→8.04 ms**). Helper writes attempted remained **0**.
+- New `hardwareWidgetEqualityRegression`: watts-only movement leaves all four cards equal; rendered temperature, capacity and unplug transitions invalidate the correct card; production construction contains all four `.equatable()` call sites. The first test version used a hidden/background readout and correctly exposed the model's menu-fingerprint optimisation; it now records non-background visible-model updates explicitly.
+- `scripts/check-headless.sh`: exit 0; **1,105,519 checks, 0 failures**, production compile typecheck passed.
+- `scripts/check-native.sh`: not run (opens windows), per the relay rules.
