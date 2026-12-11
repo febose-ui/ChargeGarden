@@ -29,6 +29,12 @@ import Foundation
            "scaled controls: stepper keeps native buttons while scaling its value label")
     expect(styles.contains("struct ScaledMenuPicker") && styles.contains("struct ScaledMenuButton") && styles.contains("struct ScaledChoiceChips") && styles.contains("struct ScaledDatePicker"),
            "scaled controls: menu picker, menu button, segmented-choice and date-picker replacements exist")
+    expect(styles.contains("ScaledMenuFace(title: title, symbol: symbol, dynamicTypeSize: dynamicTypeSize)") && styles.contains("Image(systemName: symbol)"),
+           "scaled controls: menu buttons can keep their leading symbol without restoring a frozen native label")
+    expect(styles.contains("struct ScaledMenuButton") && styles.contains("@Environment(\\.dynamicTypeSize) private var dynamicTypeSize") &&
+           styles.contains("ScaledMenuFace(title: selectedTitle, dynamicTypeSize: dynamicTypeSize)") &&
+           styles.contains("DS.Font.scaled(size: DS.Font.pageSubtitleSize, weight: .medium, dynamicTypeSize: dynamicTypeSize)"),
+           "scaled controls: menu faces receive the accessibility text size captured outside the native menu boundary")
     expect(styles.contains("lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)") && styles.contains("fixedSize(horizontal: false, vertical: true)"),
            "scaled controls: menu values wrap rather than truncate at accessibility sizes")
     expect(styles.contains(".accessibilityValue(selectedTitle)") && styles.contains(".accessibilityAddTraits(option.value == selection ? .isSelected : [])"),
@@ -46,8 +52,10 @@ import Foundation
     expect(flagged(#"Picker("Language", selection: language) { Text("System").tag("system") }"#), "scaled controls: scanner self-test catches raw Picker")
     expect(flagged(#"Stepper("Target", value: target, in: 20...100)"#), "scaled controls: scanner self-test catches raw Stepper")
     expect(flagged(#"Menu("Prevent") { Button("1 hour") {} }"#), "scaled controls: scanner self-test catches raw Menu")
+    expect(flagged("Menu { Button(\"1 hour\") {} }"), "scaled controls: scanner self-test catches trailing-closure raw Menu")
     expect(flagged(#"Picker("Style", selection: style) {}.pickerStyle(.segmented)"#), "scaled controls: scanner self-test catches segmented picker")
     expect(!flagged(#"ScaledMenuPicker(title: title, selection: selection, options: options)"#), "scaled controls: scanner self-test passes scaled menu picker")
+    expect(!flagged(#"ScaledMenuButton(title: title, symbol: symbol) { content }"#), "scaled controls: scanner self-test passes scaled menu button")
     expect(!flagged(#"ScaledStepper(title: title, value: value, range: 1...5)"#), "scaled controls: scanner self-test passes scaled stepper")
     expect(flagged(#"DatePicker("Start", selection: start)"#), "scaled controls: scanner self-test catches raw DatePicker")
     expect(!flagged(#"ScaledDatePicker(title: title, selection: start)"#), "scaled controls: scanner self-test passes scaled date picker")
@@ -67,6 +75,9 @@ import Foundation
     func source(_ name: String) -> String {
         (try? String(contentsOf: root.appendingPathComponent(name), encoding: .utf8)) ?? ""
     }
+    let widgets = source("WidgetsCore.swift")
+    expect(widgets.contains("ScaledMenuButton(title: AppText.WidgetsCore.addWidget, symbol: \"plus\")"),
+           "scaled controls: dashboard Add Widget uses the scaled menu-button face")
     let charts = source("WidgetsChartsGraph.swift")
     expect(charts.contains(".dsFont(size: DS.Font.chartHeadlineSize, weight: .bold, design: .rounded)") &&
            charts.contains(".dsFont(size: DS.Font.chartCaptionSize, weight: .medium, design: .rounded)") &&
@@ -92,6 +103,6 @@ import Foundation
 /// `ScaledMenuPicker()` and `DatePicker()` contain the same letters but are not raw SwiftUI
 /// constructors of that control type.
 func scaledControlConstructor(_ line: String, _ token: String) -> Bool {
-    guard let regex = try? NSRegularExpression(pattern: #"(?<![A-Za-z0-9_])"# + token + #"\("#) else { return false }
+    guard let regex = try? NSRegularExpression(pattern: #"(?<![A-Za-z0-9_])"# + token + #"\s*(\(|\{)"#) else { return false }
     return regex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil
 }

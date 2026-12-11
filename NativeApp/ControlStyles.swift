@@ -114,19 +114,25 @@ struct ScaledStepper<Value: Strideable>: View where Value.Stride: SignedNumeric 
 /// default size, is replaced with scaled typography.
 private struct ScaledMenuFace: View {
     var title: String
+    var symbol: String? = nil
+    var dynamicTypeSize: DynamicTypeSize
     var showsChevron = true
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     var body: some View {
         HStack(spacing: DS.Space.xs) {
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(DS.Font.scaled(size: DS.Font.pageSubtitleSize, weight: .medium, dynamicTypeSize: dynamicTypeSize))
+                    .accessibilityHidden(true)
+            }
             Text(title)
-                .dsFont(size: DS.Font.pageSubtitleSize, weight: .medium)
+                .font(DS.Font.scaled(size: DS.Font.pageSubtitleSize, weight: .medium, dynamicTypeSize: dynamicTypeSize))
                 .foregroundStyle(.primary)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 .multilineTextAlignment(.trailing)
                 .fixedSize(horizontal: false, vertical: true)
             if showsChevron {
                 Image(systemName: "chevron.up.chevron.down")
-                    .dsFont(size: DS.Font.caption2Size, weight: .semibold)
+                    .font(DS.Font.scaled(size: DS.Font.caption2Size, weight: .semibold, dynamicTypeSize: dynamicTypeSize))
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
@@ -175,7 +181,7 @@ struct ScaledMenuPicker<Value: Hashable>: View {
                 }
             }
         } label: {
-            ScaledMenuFace(title: selectedTitle)
+            ScaledMenuFace(title: selectedTitle, dynamicTypeSize: dynamicTypeSize)
         }
         .tint(nil)
         .accessibilityLabel(title)
@@ -274,16 +280,19 @@ private struct AppKitScaledDatePicker: NSViewRepresentable {
 /// follows large text.
 struct ScaledMenuButton<Content: View>: View {
     var title: String
+    var symbol: String?
     var content: Content
-    init(title: String, @ViewBuilder content: () -> Content) {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    init(title: String, symbol: String? = nil, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.symbol = symbol
         self.content = content()
     }
     var body: some View {
         Menu {
             content
         } label: {
-            ScaledMenuFace(title: title)
+            ScaledMenuFace(title: title, symbol: symbol, dynamicTypeSize: dynamicTypeSize)
         }
         .tint(nil)
         .accessibilityLabel(title)

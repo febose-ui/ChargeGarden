@@ -145,6 +145,29 @@ final class ReadOnlyHelper: ChargingBackend {
         }
 
 
+        // Focused Add Widget evidence: hide one ordinary grid widget so the menu is enabled,
+        // then render default/accessibility text in both languages. The normal fixture has every
+        // widget visible, which is useful for the disabled face but cannot prove the enabled one.
+        if only == ["addmenu"] {
+            model.state.preferences.hiddenWidgets = ["sleep"]
+            for theme in ["light", "dark"] {
+                model.state.preferences.theme = theme
+                let dark = theme == "dark"
+                for (langSuffix, lang) in [("", "english"), ("-pt", "portuguese")] {
+                    CopyText.setPreference(lang)
+                    model.state.preferences.copyLanguage = lang
+                    for (suffix, size) in [("", DynamicTypeSize.large), ("-a11y5", DynamicTypeSize.accessibility5)] {
+                        model.selectedTab = "dashboard"
+                        await write(ReferenceAppView(model: model).dynamicTypeSize(size), size: CGSize(width: 920, height: 1100), dark: dark,
+                                    to: out.appendingPathComponent("\(theme)-addmenu\(langSuffix)\(suffix).png"))
+                    }
+                }
+            }
+            CopyText.setPreference("system")
+            print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
+            exit(0)
+        }
+
         // Fresh full-page audit matrix (relay8b): every navigation page/settings tab in both
         // themes, both copy languages, default and accessibility-5 type, plus the popover. These
         // are real hosted windows at the supported minimum width; tall viewports expose as much

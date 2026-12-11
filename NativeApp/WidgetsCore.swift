@@ -123,11 +123,11 @@ struct WidgetDashboard: View {
         let available = Self.editable.filter { !widgetOrder.contains($0.id) }
         VStack(alignment: .leading, spacing: DS.Space.l) {
             PageHeader(title: AppText.WidgetsCore.dashboard, subtitle: nil) {
-                Menu {
+                ScaledMenuButton(title: AppText.WidgetsCore.addWidget, symbol: "plus") {
                     ForEach(available) { item in
                         Button { show(item.id) } label: { Label(item.title, systemImage: item.symbol) }
                     }
-                } label: { Label(AppText.WidgetsCore.addWidget, systemImage: "plus") }
+                }
                 .disabled(available.isEmpty)
                 .fixedSize()
                 if editing {
