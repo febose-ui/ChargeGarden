@@ -138,6 +138,29 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
         let encoder = JSONEncoder(), decoder = JSONDecoder()
         let dayData = try! encoder.encode(rawDay)
         print("one raw day encodes to \(dayData.count / 1024) KiB")
+        // Worst realistic writer cadence: one sample every second for a day. Production compaction
+        // keeps the last hour dense and the previous 23 hours at one minute, so both memory and the
+        // persisted JSON stay bounded even if the poll interval is misconfigured down to 1 s.
+        var denseSecondDay: [TelemetryPoint] = []
+        time = base
+        for index in 0..<86_400 {
+            time = time.addingTimeInterval(1)
+            denseSecondDay.append(point(time, health: index % 60 == 0 ? 90 : nil, cycles: index % 60 == 0 ? 669 : nil, percent: rng.double() * 100))
+        }
+        let denseData = try! encoder.encode(denseSecondDay)
+        var compactedSecondHistory = TelemetryHistory(file: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("bench-one-second-telemetry.json"))
+        compactedSecondHistory.points = denseSecondDay
+        compactedSecondHistory.compact(before: base.addingTimeInterval(86_400 - 3600), spacing: 60)
+        let compactedSecondData = try! encoder.encode(compactedSecondHistory.points)
+        print("one-second day: raw \(denseSecondDay.count) points/\(denseData.count / 1024) KiB JSON; compacted \(compactedSecondHistory.points.count) points/\(compactedSecondData.count / 1024) KiB JSON; array stride \(MemoryLayout<TelemetryPoint>.stride * compactedSecondHistory.points.count / 1024) KiB")
+        if compactedSecondHistory.points.count > 5_100 || compactedSecondData.count > 800 * 1024 || MemoryLayout<TelemetryPoint>.stride * compactedSecondHistory.points.count > 500 * 1024 {
+            print("BENCH FAIL: one-second telemetry compaction exceeds the memory/disk bound")
+            exit(1)
+        }
+        measure("TelemetryHistory.compact, 86400 one-second day", iterations: 10) {
+            compactedSecondHistory.points = denseSecondDay
+            compactedSecondHistory.compact(before: base.addingTimeInterval(86_400 - 3600), spacing: 60)
+        }
         measure("JSON decode, 8640 points", iterations: 10) {
             _ = try! decoder.decode([TelemetryPoint].self, from: dayData)
         }
@@ -292,7 +315,9 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
         let domain = graph.selectedDomain
         let key = TelemetryGraph.DerivedKey(historyID: ObjectIdentifier(history), revision: history.contentRevision,
                                             kind: graph.kind, lower: domain.lowerBound.timeIntervalSinceReferenceDate,
-                                            upper: domain.upperBound.timeIntervalSinceReferenceDate)
+                                            upper: domain.upperBound.timeIntervalSinceReferenceDate,
+                                            copyLanguage: model.state.preferences.copyLanguage,
+                                            temperatureFahrenheit: model.state.preferences.temperatureFahrenheit)
         let dummy = TelemetryGraph.DerivedSeries(window: TelemetryGraphWindow(points: [], gapStarts: []), points: [], note: nil)
         measure("TelemetryGraph derived series, 8640 uncached", iterations: 20) {
             TelemetryGraph.clearDerivedCache()

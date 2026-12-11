@@ -112,3 +112,16 @@ Regression evidence:
 - `ChecksEstimates` was updated so the GUI suite expects measured menu/chart values while retaining the OS parser/freshness diagnostics tests.
 - Render evidence: `docs/snapshots/relay8c/c3-time/` contains 11 images. `light-charttime.png` and `light-charttime-pt.png` show the hero and Level chart agreeing (`2h 50m`) in English and Portuguese; accessibility-5 variants wrap without truncation; `light-menubar-variants.png` and `dark-menubar-variants.png` show the compact measured menu estimate. Both render passes logged `helper writes attempted: 0 []`.
 - Verification after the production, renderer and native-check updates: `scripts/check-headless.sh` passed **1,105,683 checks, 0 failures** and production compile. `scripts/check-native.sh` was not run, per relay rules.
+### R8C-4 — Long-history memory, disk and redraw bounds
+
+Measurement first: `scripts/bench-headless.sh` did not compile because its derived-cache benchmark still constructed `TelemetryGraph.DerivedKey` without the copy-language and temperature-unit fields added to production cache keys. That meant the existing long-history performance guard could not run at all. Fixed the benchmark key; no production behavior changed.
+
+Measured results after repair (`/tmp/relay8c-c4-bench-final.log`):
+
+- Worst realistic writer cadence, one sample/second for 24 h: raw input **86,400 points / 11,826 KiB JSON**; production compaction (last hour dense, prior 23 h at one minute) bounds it to **4,981 points / 700 KiB JSON / 428 KiB array stride**. Compaction itself costs **2.28 ms** for that adversarial one-second day and runs at most once per minute.
+- Two-year hourly hostile/imported chart input (17,568 rows) remains downsampled to the chart budget: level **238 plotted points / 0.38–0.43 ms**, power **238 / 0.37–0.43 ms**, health **136 / 1.12–1.24 ms** across the two measurement runs. Uncached 8,640-point derived series cost **0.58–0.70 ms**; memoized redraw cost is **0.0001 ms**.
+- Production chart windows are limited to at most 24 h and use binary search for the lower bound, so older history outside the window is not scanned on every redraw. Long-term health history lives in the daily store, not as two years of second-resolution telemetry.
+
+Acceptance disposition: telemetry memory/disk were already bounded by the existing compaction and 24 h persisted-history policy, so no new production downsampler was needed. Added deterministic bench guards that fail if the one-second compacted shape exceeds **5,100 points**, **800 KiB JSON**, or **500 KiB array stride**; the existing chart-point budget remains unchanged. No bench budget was loosened.
+
+Regression evidence: `HarnessInsights` already pins bounded/fast large-history loading, truncated-tail salvage and export scale; the repaired bench now executes the week/two-year chart budget guards again. `scripts/bench-headless.sh` passes with the numbers above. Verification: `scripts/check-headless.sh` passed **1,105,683 checks, 0 failures** and production compile. `scripts/check-native.sh` was not run, per relay rules.
