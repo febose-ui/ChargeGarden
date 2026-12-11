@@ -59,6 +59,7 @@ import AppKit
         controlWidgetEqualityRegression()
         activeModesEqualityRegression()
         popoverKeyboardEditingRegression()
+        reorderVoiceOverRegression()
         fullPageAuditMatrixRegression()
         await idleCostRegression()
         menuBarRedrawKeyChecks()

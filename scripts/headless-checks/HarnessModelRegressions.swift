@@ -496,6 +496,18 @@ func popoverKeyboardEditingRegression() {
     expect(tapOnly.count == 1 && tapOnly[0].contains("onLongPressGesture"), "popover keyboard: the edit handle remains the only tap-only popover interaction")
 }
 
+/// Reorder grips are pointer affordances, not independent VoiceOver destinations. Keyboard and
+/// VoiceOver users already get explicit Move Up/Move Down/Remove buttons in the same row, so the
+/// grip must not add a dead traversal stop for every dashboard or popover widget.
+func reorderVoiceOverRegression() {
+    let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+    let source = (try? String(contentsOf: root.appendingPathComponent("NativeApp/WidgetsCore.swift"), encoding: .utf8)) ?? ""
+    expect(!source.contains(".accessibilityLabel(AppText.WidgetsCore.dragToReorder)"), "reorder accessibility: pointer-only drag grip is not a VoiceOver stop")
+    expect(source.contains(".accessibilityHidden(true)"), "reorder accessibility: drag grip is hidden from assistive technology")
+    expect(source.contains("accessibilityLabel(AppText.WidgetsCore.moveUp(title))") && source.contains("accessibilityLabel(AppText.WidgetsCore.moveDown(title))") && source.contains("accessibilityLabel(AppText.WidgetsCore.remove(title))"),
+           "reorder accessibility: explicit move up/down/remove actions remain labelled")
+}
+
 /// The fresh visual audit must cover every navigation page/settings tab in both themes, both copy
 /// languages and default/accessibility-5 type, plus the menu popover itself.
 func fullPageAuditMatrixRegression() {

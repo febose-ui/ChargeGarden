@@ -70,7 +70,9 @@ struct WidgetEditRow: View {
                 .contentShape(Rectangle())
                 .draggable(id)
                 .help(AppText.WidgetsCore.dragToReorder)
-                .accessibilityLabel(AppText.WidgetsCore.dragToReorder)
+                // The grip itself is pointer-only; VoiceOver and keyboard users get explicit
+                // Move Up/Move Down buttons beside it, so exposing the grip would be a dead stop.
+                .accessibilityHidden(true)
             Text(title)
                 .dsFont(size: DS.Font.captionSize, weight: .medium)
                 .fixedSize(horizontal: false, vertical: true)
