@@ -24,11 +24,11 @@ struct ManualSleepWidget: View {
                 Spacer()
                 if active { Button(AppText.Common.stop) { Task { await model.manualSleep(false) } }.disabled(!model.gardenReady || model.busy) }
                 else {
-                    Menu(AppText.WidgetManualSleep.prevent) {
+                    ScaledMenuButton(title: AppText.WidgetManualSleep.prevent) {
                         ForEach([30, 60, 180], id: \.self) { minutes in Button(DisplayFormat.spokenDuration(minutes: minutes)) { start(minutes) } }
                         Button(AppText.WidgetManualSleep.indefinitely) { start(0) }
                         Divider(); Button(AppText.WidgetManualSleep.custom) { choosingCustom = true }
-                    }.fixedSize().disabled(!model.gardenReady || model.busy)
+                    }.disabled(!model.gardenReady || model.busy)
                 }
             }
             Text(AppText.WidgetManualSleep.sleepReturns(at: model.state.preferences.sleepBatteryThreshold, unplug: model.state.preferences.sleepOnUnplug)).dsFont(style: .caption2).foregroundStyle(.secondary)
@@ -36,7 +36,7 @@ struct ManualSleepWidget: View {
         .popover(isPresented: $choosingCustom) {
             VStack(alignment: .leading, spacing: DS.Space.m) {
                 Text(AppText.WidgetManualSleep.preventSleepFor).dsFont(style: .headline)
-                Stepper(AppText.WidgetManualSleep.customDuration(minutes: customMinutes), value: $customMinutes, in: 5...1440, step: 5)
+                ScaledStepper(title: AppText.WidgetManualSleep.customDuration(minutes: customMinutes), value: $customMinutes, range: 5...1440, step: 5)
                 HStack { Spacer(); Button(AppText.Common.cancel) { choosingCustom = false }; Button(AppText.WidgetManualSleep.start) { choosingCustom = false; start(customMinutes) }.buttonStyle(.borderedProminent) }
             }.padding(DS.Space.l).frame(width: 260)
         }

@@ -10,17 +10,12 @@ struct PopoverAddSection: View {
                 PopoverEditorSection(title: AppText.Popover.widgetsSection) { chips(PopoverCatalog.widgets) }
                 PopoverEditorSection(title: AppText.Popover.graphsSection) { chips(PopoverCatalog.graphs) }
                 PopoverEditorSection(title: AppText.Popover.startFromStyle) {
-                    Picker(AppText.Popover.startFromStyle, selection: Binding(get: { "" }, set: { id in
+                    ScaledMenuPicker(title: AppText.Popover.startFromAStyle, selection: Binding(get: { "" }, set: { id in
                         if let preset = PopoverPreset.all.first(where: { $0.id == id }) {
                             model.customize { $0.popoverWidgets = preset.widgets }
                         }
-                    })) {
-                        Text(AppText.Popover.choose).tag(""); ForEach(PopoverPreset.all) { Text($0.title).tag($0.id) }
-                    }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
+                    }), options: [(title: AppText.Popover.choose, value: "")] + PopoverPreset.all.map { (title: $0.title, value: $0.id) }, showsLabel: false)
                     .controlSize(.small)
-                    .accessibilityLabel(AppText.Popover.startFromAStyle)
                 }
             }
         }

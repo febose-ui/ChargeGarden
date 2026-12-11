@@ -334,7 +334,11 @@ struct TelemetryGraph: View {
             }
             if kind == "levelGraph" { Text(systemTimeEstimateText).dsFont(style: .caption).foregroundStyle(.secondary) }
             if kind == "powerGraph" {
-                Picker(AppText.WidgetsChartsGraph.estimate, selection: model.preference(\.remainingAverageMinutes)) { Text(AppText.WidgetsChartsGraph.current).tag(0); Text(AppText.WidgetsChartsGraph.average15M).tag(15); Text(AppText.WidgetsChartsGraph.average1H).tag(60) }.pickerStyle(.menu).dsFont(style: .caption)
+                ScaledMenuPicker(title: AppText.WidgetsChartsGraph.estimate, selection: model.preference(\.remainingAverageMinutes), options: [
+                    (title: AppText.WidgetsChartsGraph.current, value: 0),
+                    (title: AppText.WidgetsChartsGraph.average15M, value: 15),
+                    (title: AppText.WidgetsChartsGraph.average1H, value: 60)
+                ])
                 Text(runtimeEstimateText).dsFont(style: .caption).foregroundStyle(.secondary)
             }
         }

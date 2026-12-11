@@ -209,7 +209,7 @@ struct InsightsPage: View {
 
     private var plannerCard: some View {
         CareCard(title: AppText.Insights.chargeBefore, symbol: "alarm") {
-            DatePicker(AppText.Insights.beFullyChargedBy, selection: $deadline, in: model.now()...model.now().addingTimeInterval(48 * 3600))
+            ScaledDatePicker(title: AppText.Insights.beFullyChargedBy, selection: $deadline, range: model.now()...model.now().addingTimeInterval(48 * 3600))
             let rate = InsightsMath.measuredChargeRate(history.points, capacity: model.battery.capacity, voltage: model.battery.voltage, window: 3 * 3600, now: model.now())
             let plan = InsightsMath.chargePlan(currentPercent: Double(model.battery.percent), target: 100, by: deadline, ratePercentPerHour: rate)
             if model.battery.percent >= 99 {

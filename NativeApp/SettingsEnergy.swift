@@ -17,7 +17,7 @@ struct AdvancedSleepSettings: View {
         }
         ManualSleepWidget(model: model)
         CareCard(title: AppText.ReferenceLayout.manualSleepControl, symbol: "moon") {
-            Stepper(AppText.ReferenceLayout.reEnableSleep(at: model.state.preferences.sleepBatteryThreshold), value: model.preference(\.sleepBatteryThreshold), in: 5...95)
+            ScaledStepper(title: AppText.ReferenceLayout.reEnableSleep(at: model.state.preferences.sleepBatteryThreshold), value: model.preference(\.sleepBatteryThreshold), range: 5...95)
             Toggle(AppText.ReferenceLayout.reEnableSleepWhenUnplugged, isOn: model.preference(\.sleepOnUnplug))
             Text(AppText.ReferenceLayout.withThisOnSleepControlEndsAs).dsFont(style: .caption).foregroundStyle(.secondary)
         }
@@ -25,7 +25,10 @@ struct AdvancedSleepSettings: View {
             DisclosureGroup(AppText.ReferenceLayout.showAdvancedSettings, isExpanded: $showAdvanced) {
                 VStack(alignment: .leading, spacing: DS.Space.m) {
                     Text(AppText.ReferenceLayout.theseApplyWheneverChargegardenKeepsYourMac).dsFont(style: .caption).foregroundStyle(.secondary)
-                    Picker(AppText.ReferenceLayout.allowDisplaySleepAndScreenSaver, selection: model.preference(\.keepDisplayAwake)) { Text(AppText.ReferenceLayout.followMacos).tag(false); Text(AppText.ReferenceLayout.never).tag(true) }
+                    ScaledMenuPicker(title: AppText.ReferenceLayout.allowDisplaySleepAndScreenSaver, selection: model.preference(\.keepDisplayAwake), options: [
+                        (title: AppText.ReferenceLayout.followMacos, value: false),
+                        (title: AppText.ReferenceLayout.never, value: true)
+                    ])
                     Toggle(AppText.ReferenceLayout.muteWhenDisplayIsOffAndSleep, isOn: model.preference(\.muteDuringDisplaySleep))
                     Toggle(AppText.ReferenceLayout.lockScreenWhenLidClosedWhileSleep, isOn: model.preference(\.lockWhenLidClosed))
                     Text(AppText.ReferenceLayout.locksWhenYouCloseTheLidWhile).dsFont(style: .caption).foregroundStyle(.secondary)
@@ -44,11 +47,18 @@ struct EnergyOptions: View {
     @ObservedObject var model: BatteryModel
     var body: some View {
         CareCard(title: AppText.ReferenceLayout.energyUse, symbol: "waveform.path.ecg") {
-            Picker(AppText.ReferenceLayout.showAppsAbove, selection: model.preference(\.energyUsageThreshold)) { Text(AppText.ReferenceLayout.lowUsage).tag("low"); Text(AppText.ReferenceLayout.mediumUsageMacosDefault).tag("medium"); Text(AppText.ReferenceLayout.highUsage).tag("high") }
+            ScaledMenuPicker(title: AppText.ReferenceLayout.showAppsAbove, selection: model.preference(\.energyUsageThreshold), options: [
+                (title: AppText.ReferenceLayout.lowUsage, value: "low"),
+                (title: AppText.ReferenceLayout.mediumUsageMacosDefault, value: "medium"),
+                (title: AppText.ReferenceLayout.highUsage, value: "high")
+            ])
             Text(AppText.ReferenceLayout.lowListsAppsWithLightEnergyUse).dsFont(style: .caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.includeBackgroundProcesses, isOn: model.preference(\.includeBackground))
             Text(AppText.ReferenceLayout.alsoListsBackgroundProcessesAndSystemServices).dsFont(style: .caption).foregroundStyle(.secondary)
-            Picker(AppText.ReferenceLayout.powerModeWidget, selection: model.preference(\.compactPowerMode)) { Text(AppText.Common.full).tag(false); Text(AppText.ReferenceLayout.compactOnlyWhileLowOrHighPower).tag(true) }
+            ScaledMenuPicker(title: AppText.ReferenceLayout.powerModeWidget, selection: model.preference(\.compactPowerMode), options: [
+                (title: AppText.Common.full, value: false),
+                (title: AppText.ReferenceLayout.compactOnlyWhileLowOrHighPower, value: true)
+            ])
             Text(AppText.ReferenceLayout.fullAlwaysShowsPowerModeControlsCompact).dsFont(style: .caption).foregroundStyle(.secondary)
         }
     }

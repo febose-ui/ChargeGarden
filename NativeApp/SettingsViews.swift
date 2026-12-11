@@ -61,9 +61,9 @@ struct AutomationSettings: View {
         if section == "all" || section == "shortcuts" {
         CareCard(title: AppText.SettingsViews.appleShortcutsAndUrlActions, symbol: "command") {
             Text(AppText.SettingsViews.chargegardenIncludesIndividualBatteryActionsPauseTop).dsFont(style: .caption).foregroundStyle(.secondary)
-            Picker(AppText.SettingsViews.action, selection: $shortcutAction) { ForEach(CareAction.allCases) { Text($0.title).tag($0) } }
+            ScaledMenuPicker(title: AppText.SettingsViews.action, selection: $shortcutAction, options: CareAction.allCases.map { (title: $0.title, value: $0) })
                 .settingsSearchAnchor("shortcuts")
-            if shortcutAction.needsTarget { Stepper(AppText.SettingsViews.targetPercent(shortcutTarget), value: $shortcutTarget, in: 20...100) }
+            if shortcutAction.needsTarget { ScaledStepper(title: AppText.SettingsViews.targetPercent(shortcutTarget), value: $shortcutTarget, range: 20...100) }
             let link = AutomationRequest(action: shortcutAction, target: shortcutTarget).url.absoluteString
             Text(link)
                 .font(DS.Font.codeCaption)
@@ -157,10 +157,10 @@ struct ScheduleEditor: View {
             Text(AppText.SettingsViews.scheduledBatteryAction).dsFont(style: .title2, weight: .bold)
             Form {
                 TextField(AppText.SettingsViews.name, text: $task.name)
-                Picker(AppText.SettingsViews.action, selection: $task.action) { ForEach(CareAction.scheduleActions(highPower: highPower) + (CareAction.scheduleActions(highPower: highPower).contains(task.action) ? [] : [task.action]), id: \.self) { Text($0.title).tag($0) } }
-                if task.action.needsTarget { Stepper(AppText.SettingsViews.targetPercent(task.target), value: $task.target, in: 20...100) }
-                DatePicker(AppText.SettingsViews.start, selection: $task.start)
-                Picker(AppText.SettingsViews.repeatCopy, selection: $task.repeatRule) { ForEach(RepeatRule.allCases) { Text($0.title).tag($0) } }
+                ScaledMenuPicker(title: AppText.SettingsViews.action, selection: $task.action, options: (CareAction.scheduleActions(highPower: highPower) + (CareAction.scheduleActions(highPower: highPower).contains(task.action) ? [] : [task.action])).map { (title: $0.title, value: $0) })
+                if task.action.needsTarget { ScaledStepper(title: AppText.SettingsViews.targetPercent(task.target), value: $task.target, range: 20...100) }
+                ScaledDatePicker(title: AppText.SettingsViews.start, selection: $task.start)
+                ScaledMenuPicker(title: AppText.SettingsViews.repeatCopy, selection: $task.repeatRule, options: RepeatRule.allCases.map { (title: $0.title, value: $0) })
                 if task.repeatRule == .weekly {
                     HStack {
                         ForEach(1...7, id: \.self) { day in

@@ -9,11 +9,28 @@ struct MenuBarSettings: View {
         (AppText.ReferenceLayout.powerAdapterSpecs, ["adapterCurrent", "adapterVoltage", "adapterPower"]),
         (AppText.ReferenceLayout.chargegardenStatusShownOnlyWhileActive, ["calibration", "heat", "sailing", "topUp"])
     ]
+    private var rightClickOptions: [(title: String, value: String)] {
+        var options: [(title: String, value: String)] = [
+            (title: AppText.ReferenceLayout.doNothing, value: "none"),
+            (title: AppText.ReferenceLayout.startStopCharging, value: "toggleCharging")
+        ]
+        if model.lowPowerSupported { options.append((title: AppText.ReferenceLayout.turnLowPowerModeOnOff, value: "toggleLowPower")) }
+        options += [
+            (title: AppText.ReferenceLayout.likeLeftClick, value: "popover"),
+            (title: AppText.ReferenceLayout.openDashboard, value: "dashboard"),
+            (title: AppText.ReferenceLayout.quickActionsMenu, value: "context")
+        ]
+        return options
+    }
     var body: some View {
         CareCard(title: AppText.ReferenceLayout.mainIconStyle, symbol: "menubar.rectangle") {
-            Picker(AppText.ReferenceLayout.style, selection: model.preference(\.iconStyle)) {
-                Text(AppText.ReferenceLayout.liveStatus).tag("status"); Text(AppText.ReferenceLayout.chargegardenLeaf).tag("leaf"); Text(AppText.ReferenceLayout.battery).tag("battery"); Text(AppText.ReferenceLayout.batteryColoured).tag("colored"); Text(AppText.ReferenceLayout.donTShow).tag("none")
-            }
+            ScaledMenuPicker(title: AppText.ReferenceLayout.style, selection: model.preference(\.iconStyle), options: [
+                (title: AppText.ReferenceLayout.liveStatus, value: "status"),
+                (title: AppText.ReferenceLayout.chargegardenLeaf, value: "leaf"),
+                (title: AppText.ReferenceLayout.battery, value: "battery"),
+                (title: AppText.ReferenceLayout.batteryColoured, value: "colored"),
+                (title: AppText.ReferenceLayout.donTShow, value: "none")
+            ])
             .settingsSearchAnchor("menubar")
             Text(AppText.ReferenceLayout.liveStatusShowsWhatTheMacIs).dsFont(style: .caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.showPercentage, isOn: Binding(get: { model.state.preferences.menuItems.contains("percentage") }, set: { on in model.customize { p in p.menuItems.removeAll { $0 == "percentage" }; if on { p.menuItems.insert("percentage", at: 0) } } }))
@@ -99,11 +116,7 @@ struct MenuBarSettings: View {
             Text(model.state.preferences.separateMenuItems ? AppText.ReferenceLayout.macOSSpacesSeparateItems : AppText.ReferenceLayout.menuSpacingGap(points: Int(model.state.preferences.menuSpacing))).dsFont(style: .caption).foregroundStyle(.secondary)
             Slider(value: model.preference(\.updateInterval), in: 2...20, step: 1) { Text(AppText.ReferenceLayout.menuBarUpdateInterval).padding(.trailing, DS.Inset.chipHorizontal) }
             Text(AppText.ReferenceLayout.menuUpdateInterval(seconds: Int(model.state.preferences.updateInterval))).dsFont(style: .caption).foregroundStyle(.secondary)
-            Picker(AppText.ReferenceLayout.menuBarRightClick, selection: model.preference(\.rightClickAction)) {
-                Text(AppText.ReferenceLayout.doNothing).tag("none"); Text(AppText.ReferenceLayout.startStopCharging).tag("toggleCharging")
-                if model.lowPowerSupported { Text(AppText.ReferenceLayout.turnLowPowerModeOnOff).tag("toggleLowPower") }
-                Text(AppText.ReferenceLayout.likeLeftClick).tag("popover"); Text(AppText.ReferenceLayout.openDashboard).tag("dashboard"); Text(AppText.ReferenceLayout.quickActionsMenu).tag("context")
-            }
+            ScaledMenuPicker(title: AppText.ReferenceLayout.menuBarRightClick, selection: model.preference(\.rightClickAction), options: rightClickOptions)
         }
     }
 }
@@ -121,9 +134,7 @@ struct WidgetSettings: View {
             Text(AppText.ReferenceLayout.opensThePopoverOnceAfterChargegardenLaunches).dsFont(style: .caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.popupAnimation, isOn: model.preference(\.popupAnimation))
             Text(AppText.ReferenceLayout.animatesThePopoverAsItOpensAnd).dsFont(style: .caption).foregroundStyle(.secondary)
-            Picker(AppText.ReferenceLayout.graphHistory, selection: model.preference(\.graphMinutes)) {
-                ForEach(TelemetryExportRange.allCases) { range in Text(range.title).tag(range.minutes) }
-            }
+            ScaledMenuPicker(title: AppText.ReferenceLayout.graphHistory, selection: model.preference(\.graphMinutes), options: TelemetryExportRange.allCases.map { (title: $0.title, value: $0.minutes) })
             Text(AppText.ReferenceLayout.setsHowMuchHistoryThePopoverAnd).dsFont(style: .caption).foregroundStyle(.secondary)
         }
         CareCard(title: AppText.ReferenceLayout.popoverStyles, symbol: "rectangle.on.rectangle") {
@@ -151,10 +162,23 @@ struct AppearanceSettings: View {
             Text(AppText.ReferenceLayout.usesMoreSolidWindowAndSidebarBackgrounds).dsFont(style: .caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.restoreWindowLayoutOnRelaunch, isOn: model.preference(\.restoreWindowLayout))
             Text(AppText.ReferenceLayout.reopensTheDashboardAtItsPreviousSize).dsFont(style: .caption).foregroundStyle(.secondary)
-            Picker(AppText.ReferenceLayout.language, selection: model.preference(\.copyLanguage)) { Text(AppText.ReferenceLayout.system).tag("system"); Text(AppText.ReferenceLayout.englishLanguage).tag("english"); Text(AppText.ReferenceLayout.portuguesePortugal).tag("portuguese") }
+            ScaledMenuPicker(title: AppText.ReferenceLayout.language, selection: model.preference(\.copyLanguage), options: [
+                (title: AppText.ReferenceLayout.system, value: "system"),
+                (title: AppText.ReferenceLayout.englishLanguage, value: "english"),
+                (title: AppText.ReferenceLayout.portuguesePortugal, value: "portuguese")
+            ])
                 .settingsSearchAnchor("language")
-            Picker(AppText.ReferenceLayout.appearanceMode, selection: model.preference(\.theme)) { Text(AppText.ReferenceLayout.system).tag("system"); Text(AppText.ReferenceLayout.light).tag("light"); Text(AppText.ReferenceLayout.dark).tag("dark") }
-            Picker(AppText.ReferenceLayout.accentColor, selection: model.preference(\.accent)) { Text(AppText.ReferenceLayout.blue).tag("blue"); Text(AppText.ReferenceLayout.green).tag("green"); Text(AppText.ReferenceLayout.orange).tag("orange"); Text(AppText.ReferenceLayout.purple).tag("purple") }
+            ScaledMenuPicker(title: AppText.ReferenceLayout.appearanceMode, selection: model.preference(\.theme), options: [
+                (title: AppText.ReferenceLayout.system, value: "system"),
+                (title: AppText.ReferenceLayout.light, value: "light"),
+                (title: AppText.ReferenceLayout.dark, value: "dark")
+            ])
+            ScaledMenuPicker(title: AppText.ReferenceLayout.accentColor, selection: model.preference(\.accent), options: [
+                (title: AppText.ReferenceLayout.blue, value: "blue"),
+                (title: AppText.ReferenceLayout.green, value: "green"),
+                (title: AppText.ReferenceLayout.orange, value: "orange"),
+                (title: AppText.ReferenceLayout.purple, value: "purple")
+            ])
         }
         CareCard(title: AppText.ReferenceLayout.dashboardLayout, symbol: "square.grid.2x2") {
             Text(AppText.ReferenceLayout.addRemoveAndReorderWidgetsWithEdit).dsFont(style: .caption).foregroundStyle(.secondary)

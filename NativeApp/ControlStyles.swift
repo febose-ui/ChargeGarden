@@ -85,3 +85,199 @@ private struct SettingsSwitch: View {
             .tint(cardHue)
     }
 }
+
+/// A settings row whose stepper label uses ChargeGarden's manually scaled type. The native
+/// buttons stay native (keyboard, click-and-hold repeat and VoiceOver behaviour), while the
+/// value-bearing label no longer freezes at 13 pt at accessibility text sizes.
+struct ScaledStepper<Value: Strideable>: View where Value.Stride: SignedNumeric & ExpressibleByIntegerLiteral {
+    var title: String
+    @Binding var value: Value
+    var range: ClosedRange<Value>
+    var step: Value.Stride = 1
+    var body: some View {
+        Stepper(value: $value, in: range, step: step) {
+            Text(title).dsFont(size: DS.Font.pageSubtitleSize)
+        }
+    }
+}
+
+/// The scaled face shared by menu-button replacements. The pop-up itself remains a real macOS
+/// menu; only the persistent in-window value text, which native Menu/Picker faces freeze at the
+/// default size, is replaced with scaled typography.
+private struct ScaledMenuFace: View {
+    var title: String
+    var showsChevron = true
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    var body: some View {
+        HStack(spacing: DS.Space.xs) {
+            Text(title)
+                .dsFont(size: DS.Font.pageSubtitleSize, weight: .medium)
+                .foregroundStyle(.primary)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                .multilineTextAlignment(.trailing)
+                .fixedSize(horizontal: false, vertical: true)
+            if showsChevron {
+                Image(systemName: "chevron.up.chevron.down")
+                    .dsFont(size: DS.Font.caption2Size, weight: .semibold)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+/// A System-Settings-like row: scaled label on the left and a real macOS pop-up menu on the
+/// right. Unlike the native Picker face, the current value grows with the app's accessibility
+/// text scale and wraps instead of truncating at accessibility-5.
+struct ScaledMenuPicker<Value: Hashable>: View {
+    var title: String
+    @Binding var selection: Value
+    var options: [(title: String, value: Value)]
+    var showsLabel = true
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    var body: some View {
+        let selectedTitle = options.first { $0.value == selection }?.title ?? title
+        if showsLabel && dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: DS.Space.xs) {
+                menuLabel
+                menu(selectedTitle: selectedTitle)
+            }
+        } else {
+            HStack(alignment: .center, spacing: DS.Space.m) {
+                if showsLabel { menuLabel.frame(maxWidth: .infinity, alignment: .leading) }
+                menu(selectedTitle: selectedTitle)
+            }
+        }
+    }
+    private var menuLabel: some View {
+        Text(title)
+            .dsFont(size: DS.Font.pageSubtitleSize)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityHidden(true)
+    }
+    private func menu(selectedTitle: String) -> some View {
+        Menu {
+            ForEach(options.indices, id: \.self) { index in
+                let option = options[index]
+                Button {
+                    selection = option.value
+                } label: {
+                    if option.value == selection { Label(option.title, systemImage: "checkmark") }
+                    else { Text(option.title) }
+                }
+            }
+        } label: {
+            ScaledMenuFace(title: selectedTitle)
+        }
+        .tint(nil)
+        .accessibilityLabel(title)
+        .accessibilityValue(selectedTitle)
+    }
+}
+
+/// A small scaled choice group for places where a segmented control used to freeze its labels.
+/// It keeps the same one-of-two/one-of-few semantics, but wraps at accessibility sizes and exposes
+/// the selected state both visually and to VoiceOver.
+struct ScaledChoiceChips<Value: Hashable>: View {
+    var title: String
+    @Binding var selection: Value
+    var options: [(title: String, value: Value)]
+    @Environment(\.cardHue) private var cardHue
+    var body: some View {
+        FlowLayout(spacing: DS.Space.xs, lineSpacing: DS.Space.xs) {
+            ForEach(options.indices, id: \.self) { index in
+                let option = options[index]
+                Button(option.title) { selection = option.value }
+                    .buttonStyle(PillButtonStyle(color: cardHue, prominent: option.value == selection))
+                    .controlSize(.small)
+                    .accessibilityLabel(option.title)
+                    .accessibilityAddTraits(option.value == selection ? .isSelected : [])
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
+    }
+}
+
+/// Date/time entry with a real AppKit date picker underneath. SwiftUI's macOS DatePicker freezes
+/// its text-field font at the default control size; setting the underlying control's font keeps
+/// the native editing and stepper behaviour while letting the visible value follow the app text scale.
+struct ScaledDatePicker: View {
+    var title: String
+    @Binding var selection: Date
+    var range: ClosedRange<Date>? = nil
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: DS.Space.xs) {
+                label
+                AppKitScaledDatePicker(title: title, selection: $selection, range: range)
+            }
+        } else {
+            HStack(alignment: .center, spacing: DS.Space.m) {
+                label.frame(maxWidth: .infinity, alignment: .leading)
+                AppKitScaledDatePicker(title: title, selection: $selection, range: range)
+            }
+        }
+    }
+    private var label: some View {
+        Text(title)
+            .dsFont(size: DS.Font.pageSubtitleSize)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct AppKitScaledDatePicker: NSViewRepresentable {
+    var title: String
+    @Binding var selection: Date
+    var range: ClosedRange<Date>?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isEnabled) private var isEnabled
+    final class Coordinator: NSObject {
+        var selection: Binding<Date>
+        init(selection: Binding<Date>) { self.selection = selection }
+        @objc func dateChanged(_ sender: NSDatePicker) { selection.wrappedValue = sender.dateValue }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator(selection: $selection) }
+    func makeNSView(context: Context) -> NSDatePicker {
+        let picker = NSDatePicker()
+        picker.datePickerStyle = .textFieldAndStepper
+        picker.datePickerElements = [.yearMonthDay, .hourMinute]
+        picker.target = context.coordinator
+        picker.action = #selector(Coordinator.dateChanged(_:))
+        picker.setAccessibilityLabel(title)
+        return picker
+    }
+    func updateNSView(_ picker: NSDatePicker, context: Context) {
+        context.coordinator.selection = $selection
+        if abs(picker.dateValue.timeIntervalSince(selection)) > 0.5 { picker.dateValue = selection }
+        picker.minDate = range?.lowerBound
+        picker.maxDate = range?.upperBound
+        picker.font = NSFont.systemFont(ofSize: DS.Font.pageSubtitleSize * DS.Font.typeScale(dynamicTypeSize))
+        picker.isEnabled = isEnabled
+        picker.setAccessibilityLabel(title)
+        picker.invalidateIntrinsicContentSize()
+    }
+}
+
+/// A menu action button with a scaled persistent title. The menu contents stay in the platform
+/// menu font (they are a transient system menu), while the button in the settings/page surface
+/// follows large text.
+struct ScaledMenuButton<Content: View>: View {
+    var title: String
+    var content: Content
+    init(title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+    var body: some View {
+        Menu {
+            content
+        } label: {
+            ScaledMenuFace(title: title)
+        }
+        .tint(nil)
+        .accessibilityLabel(title)
+    }
+}

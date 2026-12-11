@@ -40,7 +40,7 @@ struct ChargeReferenceSettings: View {
                 .disabled(!canEditSailing)
                 .settingsSearchAnchor("sailing")
             HStack {
-                Stepper(AppText.ReferenceLayout.sailingLevel(sailing), value: $sailing, in: 1...maximumSailing)
+                ScaledStepper(title: AppText.ReferenceLayout.sailingLevel(sailing), value: $sailing, range: 1...maximumSailing)
                 Button(AppText.Common.apply) { Task { await model.setSailing(sailing) } }
                     .disabled(sailing == model.config["lowerLimitDelta"] as? Int)
                     .accessibilityLabel(AppText.ReferenceLayout.applySailingRange)
@@ -51,7 +51,7 @@ struct ChargeReferenceSettings: View {
                 .settingsSearchAnchor("heat")
             Text(AppText.ReferenceLayout.pausesChargingWhenTheBatteryReachesYour).dsFont(style: .caption).foregroundStyle(.secondary)
             HStack {
-                Stepper(AppText.ReferenceLayout.maximumTemperature(maxTemperature), value: $maxTemperature, in: 25...45)
+                ScaledStepper(title: AppText.ReferenceLayout.maximumTemperature(maxTemperature), value: $maxTemperature, range: 25...45)
                 // Same commit-a-pending-value interaction as the sailing stepper: same label,
                 // same unchanged-value guard.
                 Button(AppText.Common.apply) { Task { await model.changeCare(["maxTemperature": maxTemperature]) } }
@@ -63,9 +63,10 @@ struct ChargeReferenceSettings: View {
         CalibrationWidget(model: model)
             .settingsSearchAnchor("calibration")
         CareCard(title: AppText.ReferenceLayout.afterMacosCalibration, symbol: "apple.logo") {
-            Picker(AppText.ReferenceLayout.whenMacosFinishesChargingToFull, selection: Binding(get: { model.careValues["afterMacOSCalibration"] as? String ?? "discharge" }, set: { mode in Task { await model.changeCare(["afterMacOSCalibration": mode]) } })) {
-                Text(AppText.ReferenceLayout.dischargeToChargeLimit).tag("discharge"); Text(AppText.ReferenceLayout.continueCalibration).tag("continue")
-            }.disabled(!model.gardenReady || model.busy)
+            ScaledMenuPicker(title: AppText.ReferenceLayout.whenMacosFinishesChargingToFull, selection: Binding(get: { model.careValues["afterMacOSCalibration"] as? String ?? "discharge" }, set: { mode in Task { await model.changeCare(["afterMacOSCalibration": mode]) } }), options: [
+                (title: AppText.ReferenceLayout.dischargeToChargeLimit, value: "discharge"),
+                (title: AppText.ReferenceLayout.continueCalibration, value: "continue")
+            ]).disabled(!model.gardenReady || model.busy)
             Text(AppText.ReferenceLayout.macOSAutomaticCalibrationOwnsChargingUntilIts).dsFont(style: .caption).foregroundStyle(.secondary)
         }
         .task { maxTemperature = model.care?.maxTemperature ?? 35; syncSailing() }
@@ -93,9 +94,8 @@ struct MagSafeSettingsPage: View {
             Text(AppText.ReferenceLayout.greenOnceYourChargeLimitIsReached).dsFont(style: .caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.blinkOrangeDuringDischarge, isOn: Binding(get: { model.care?.blinkDuringDischarge ?? false }, set: { value in Task { await model.changeCare(["blinkDuringDischarge": value]) } })).disabled(!model.gardenReady || unavailable || !indicate)
             Text(AppText.ReferenceLayout.blinksOrangeWhileAControlledDischargeIs).dsFont(style: .caption).foregroundStyle(.secondary)
-            Picker(AppText.ReferenceLayout.ledSetting, selection: Binding(get: { setting }, set: { value in Task { await model.applyMagSafeSettings(indicate: indicate, setting: value) } })) {
-                ForEach(MagSafeSettings.LEDSetting.allCases, id: \.self) { Text($0.title).tag($0) }
-            }.disabled(unavailable || !model.gardenReady)
+            ScaledMenuPicker(title: AppText.ReferenceLayout.ledSetting, selection: Binding(get: { setting }, set: { (value: MagSafeSettings.LEDSetting) in Task { await model.applyMagSafeSettings(indicate: indicate, setting: value) } }), options: MagSafeSettings.LEDSetting.allCases.map { (title: $0.title, value: $0) })
+            .disabled(unavailable || !model.gardenReady)
             if !model.capabilities.magSafeLED { Text(AppText.ReferenceLayout.thisMacHasNoMagsafeLedChargegarden).dsFont(style: .caption).foregroundStyle(.secondary) }
             else if !model.helperCurrent { Text(AppText.ReferenceLayout.updateTheHelperForTheFullColour).dsFont(style: .caption).readableForeground(.orange) }
         }

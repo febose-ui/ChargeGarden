@@ -26,7 +26,7 @@ final class ReadOnlyHelper: ChargingBackend {
         case "/config": return Data(#"{"limit":80,"lowerLimitDelta":5,"preventIdleSleep":true,"preventSystemSleep":false,"disableChargingPreSleep":true,"controlMagSafeLED":"enabled"}"#.utf8)
         case "/version": return try JSONEncoder().encode(mode == "outdated" ? "v0.3.0" : bundled)
         case "/compatibility": return Data(#"{"chargingControl":true,"chargeControlMode":"legacy","sleepHooks":true,"magSafeLED":true,"adapterControl":true,"calibration":true}"#.utf8)
-        case "/garden": return Data(#"{"version":4,"heatEnabled":true,"maxTemperature":35,"automaticDischarge":false,"dischargeTarget":0,"topUp":false,"restoreLimit":80,"paused":false,"heatHeld":false,"ownsAdapter":false,"keepAwakeDuringDischarge":false,"blinkDuringDischarge":false,"magSafeOffDuringSleep":false,"status":"Maintaining charge limit","lastError":""}"#.utf8)
+        case "/garden": return Data(#"{"version":5,"heatEnabled":true,"maxTemperature":35,"automaticDischarge":false,"dischargeTarget":0,"topUp":false,"restoreLimit":80,"paused":false,"heatHeld":false,"ownsAdapter":false,"keepAwakeDuringDischarge":false,"blinkDuringDischarge":false,"magSafeOffDuringSleep":false,"status":"Maintaining charge limit","lastError":""}"#.utf8)
         case "/garden/power": return Data(#"{"battery":"automatic","adapter":"low","lowSupported":true,"highSupported":false}"#.utf8)
         case "/garden/energy": return Data(#"{"processes":[{"pid":4242,"name":"Render Studio","impact":132},{"pid":4243,"name":"Browser","impact":46},{"pid":4244,"name":"backupd","impact":24}]}"#.utf8)
         default:
@@ -34,7 +34,7 @@ final class ReadOnlyHelper: ChargingBackend {
             return Data("{}".utf8)
         }
     }
-    func cli(_ arguments: [String]) async throws -> String { writes.append(arguments.joined(separator: " ")); throw Refused() }
+    func rawRequest(_ endpoint: String, method: String, body: Data?) async throws -> Data { writes.append(endpoint); throw Refused() }
 }
 
 @main struct OffscreenRender {
@@ -144,6 +144,50 @@ final class ReadOnlyHelper: ChargingBackend {
             exit(0)
         }
 
+
+        // Focused native-control evidence (relay8b): real settings surfaces in both themes,
+        // both copy languages and default/accessibility-5 text. The same filenames are rendered
+        // before and after control changes so the font growth is directly comparable.
+        if only == ["controls"] {
+            var editorTask = ScheduledTask()
+            editorTask.name = "Control render"
+            editorTask.action = .topUp
+            editorTask.repeatRule = .weekly
+            editorTask.start = now.addingTimeInterval(2 * 3600)
+            editorTask.nextRun = editorTask.start
+            for theme in ["light", "dark"] {
+                model.state.preferences.theme = theme
+                let dark = theme == "dark"
+                for (langSuffix, lang) in [("", "english"), ("-pt", "portuguese")] {
+                    CopyText.setPreference(lang)
+                    for (suffix, size) in [("", DynamicTypeSize.large), ("-a11y5", DynamicTypeSize.accessibility5)] {
+                        let height: CGFloat = size == .large ? 980 : 1420
+                        let surfaces: [(String, AnyView)] = [
+                            ("charge", AnyView(ChargeReferenceSettings(model: model))),
+                            ("sleep", AnyView(AdvancedSleepSettings(model: model))),
+                            ("appearance", AnyView(AppearanceSettings(model: model))),
+                            ("energy", AnyView(VStack(spacing: 20) { PowerModeWidget(model: model, forceExpanded: true); EnergyOptions(model: model) })),
+                            ("schedule", AnyView(ScheduleEditor(task: editorTask, highPower: true) { _ in }))
+                        ]
+                        for (name, surface) in surfaces {
+                            await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                                surface
+                                    .dsFont(size: DS.Font.pageSubtitleSize)
+                                    .toggleStyle(SettingsSwitchStyle())
+                                    .buttonStyle(PillButtonStyle())
+                                    .padding(24)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                                    .dynamicTypeSize(size)
+                            }, size: CGSize(width: 920, height: height), dark: dark,
+                                        to: out.appendingPathComponent("\(theme)-controls-\(name)\(langSuffix)\(suffix).png"))
+                        }
+                    }
+                }
+            }
+            CopyText.setPreference("system")
+            print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
+            exit(0)
+        }
 
         // Conditional-state evidence: notice banners, active calibration and the schedule editor
         // never appear in the baseline/page renders because the fixture has no notices, no
