@@ -183,7 +183,7 @@ struct PopoverView: View {
                 LazyVStack(alignment: .leading, spacing: PopoverLayout.sectionSpacing) {
                     HelperMissingBanner(model: model, compact: true)
                     NoticeBanners(model: model)
-                    ActiveModesStrip(model: model)
+                    ActiveModesStrip(model: model).equatable()
                     ChargeWidget(model: model, compact: true)
                     ForEach(list, id: \.self) { id in
                         VStack(alignment: .leading, spacing: DS.Space.xs) {

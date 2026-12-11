@@ -180,9 +180,9 @@ struct WidgetDashboard: View {
         case "health": SpecificationsWidget(model: model, type: "health").equatable()
         case "healthGauge": BatteryHealthGauge(model: model).equatable()
         case "adapter": SpecificationsWidget(model: model, type: "adapter").equatable()
-        case "powerMode": PowerModeWidget(model: model)
-        case "activity": EnergyWidget(model: model)
-        case "sleep": ManualSleepWidget(model: model)
+        case "powerMode": PowerModeWidget(model: model).equatable()
+        case "activity": EnergyWidget(model: model).equatable()
+        case "sleep": ManualSleepWidget(model: model).equatable()
         case "calibration": CalibrationWidget(model: model)
         default: TelemetryGraph(model: model, history: model.telemetry, kind: id, endTime: TelemetryGraph.productionEndTime(model.now(), updateInterval: model.state.preferences.updateInterval)).equatable()
         }

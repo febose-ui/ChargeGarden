@@ -111,7 +111,7 @@ struct ChargeWidget: View {
                             .accessibilityHidden(true)
                     }
                 VStack(alignment: .leading, spacing: 6) {
-                    ActiveModesStrip(model: model)
+                    ActiveModesStrip(model: model).equatable()
                     Text(status.title)
                         .dsFont(size: DS.Font.heroStatusSize, weight: .bold, design: .rounded)
                         .fixedSize(horizontal: false, vertical: true)

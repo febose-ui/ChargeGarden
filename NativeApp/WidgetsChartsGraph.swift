@@ -40,8 +40,8 @@ struct TelemetryGraph: View, Equatable {
     private let inputCopyLanguage: String
     private let inputUpdateInterval: TimeInterval
     private let inputVisibleUI: Bool
-    private let inputBattery: BatterySnapshot
-    private let inputReadout: BatteryReadout
+    private let inputSystemEstimateText: String
+    private let inputRuntimeEstimateText: String
     private let inputSailingBand: ClosedRange<Double>?
     @ObservedObject var history: TelemetryHistory
     var kind: String
@@ -69,8 +69,15 @@ struct TelemetryGraph: View, Equatable {
         inputCopyLanguage = model.state.preferences.copyLanguage
         inputUpdateInterval = model.state.preferences.updateInterval
         inputVisibleUI = model.visibleUI
-        inputBattery = model.battery
-        inputReadout = model.readout
+        inputSystemEstimateText = kind == "levelGraph" ? model.systemTimeEstimateReadout(now: endTime).text : ""
+        if kind == "powerGraph" {
+            let estimate = history.runtimeEstimate(snapshot: model.battery, averagingMinutes: model.state.preferences.remainingAverageMinutes, now: endTime)
+            inputRuntimeEstimateText = BatteryRuntimeEstimateReadout(estimate: estimate, status: model.readoutStatus(now: endTime),
+                                                                     lastSuccessfulAt: model.readout.lastSuccessfulAt, lastAttemptAt: model.readout.lastAttemptAt,
+                                                                     attemptFailed: model.readoutAttemptFailed).text
+        } else {
+            inputRuntimeEstimateText = ""
+        }
         inputSailingBand = model.activeSailingBand
         _history = ObservedObject(wrappedValue: history)
         self.kind = kind
@@ -87,10 +94,10 @@ struct TelemetryGraph: View, Equatable {
               lhs.inputVisibleUI == rhs.inputVisibleUI else { return false }
         // Only the level card shows the sailing band and the OS time estimate; only the power
         // card shows the battery-only runtime estimate. Comparing the final strings avoids a
-        // relayout when watts jitter does not change the rounded minute/hour copy.
+        // relayout when watts/temperature movement does not change the rounded minute/hour copy.
         if lhs.kind == "levelGraph" &&
-            (lhs.inputSailingBand != rhs.inputSailingBand || lhs.inputBattery != rhs.inputBattery || lhs.inputReadout != rhs.inputReadout) { return false }
-        if lhs.kind == "powerGraph" && (lhs.inputBattery != rhs.inputBattery || lhs.inputReadout != rhs.inputReadout) { return false }
+            (lhs.inputSailingBand != rhs.inputSailingBand || lhs.inputSystemEstimateText != rhs.inputSystemEstimateText) { return false }
+        if lhs.kind == "powerGraph" && lhs.inputRuntimeEstimateText != rhs.inputRuntimeEstimateText { return false }
         return true
     }
     var definition: WidgetDefinition { WidgetDefinition.all.first(where: { $0.id == kind }) ?? WidgetDefinition.all.first(where: { $0.id == "levelGraph" })! }
@@ -234,10 +241,10 @@ struct TelemetryGraph: View, Equatable {
                                       lastSuccessfulAt: model.readout.lastSuccessfulAt, lastAttemptAt: model.readout.lastAttemptAt,
                                       attemptFailed: model.readoutAttemptFailed)
     }
-    var runtimeEstimateText: String { runtimeEstimateReadout.text }
+    var runtimeEstimateText: String { inputRuntimeEstimateText }
     /// The OS's own directional estimate, presented through the shared readout at the same clock
     /// as the chart. It is not the battery-only estimate above and never falls back to it.
-    var systemTimeEstimateText: String { model.systemTimeEstimateReadout(now: endTime).text }
+    var systemTimeEstimateText: String { inputSystemEstimateText }
     /// A raw interval this many times the writer's slowest cadence is a recording gap. Three
     /// missed one-minute samples tolerate timer jitter and a single late refresh while still
     /// catching a short sleep or a stopped sampler. Chart downsampling happens later, so its

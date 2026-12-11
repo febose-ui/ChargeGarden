@@ -2,13 +2,41 @@ import SwiftUI
 import Charts
 import AppKit
 
-struct EnergyWidget: View {
-    @ObservedObject var model: BatteryModel
+struct EnergyWidget: View, Equatable {
+    /// Not observed: live battery movement is irrelevant to powermetrics rows. Immutable inputs
+    /// capture the measured apps, threshold/filter, helper availability, accent and copy language.
+    let model: BatteryModel
+    private let apps: [EnergyApp]
+    private let thresholdLevel: String
+    private let includeBackground: Bool
+    private let helperReady: Bool
+    private let helperIsCurrent: Bool
+    private let samplerError: String
+    private let accent: Color
+    private let copyLanguage: String
     @State private var hovered: Int32?
+
+    init(model: BatteryModel) {
+        self.model = model
+        apps = model.energyApps
+        thresholdLevel = model.state.preferences.energyUsageThreshold
+        includeBackground = model.state.preferences.includeBackground
+        helperReady = model.gardenReady
+        helperIsCurrent = model.helperCurrent
+        samplerError = model.energyError
+        accent = model.accentColor
+        copyLanguage = model.state.preferences.copyLanguage
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.apps == rhs.apps && lhs.thresholdLevel == rhs.thresholdLevel && lhs.includeBackground == rhs.includeBackground &&
+        lhs.helperReady == rhs.helperReady && lhs.helperIsCurrent == rhs.helperIsCurrent && lhs.samplerError == rhs.samplerError &&
+        lhs.accent == rhs.accent && lhs.copyLanguage == rhs.copyLanguage
+    }
     var body: some View {
-        let rows = EnergyUsage.rows(model.energyApps, threshold: model.state.preferences.energyUsageThreshold, includeBackground: model.state.preferences.includeBackground)
+        let rows = EnergyUsage.rows(apps, threshold: thresholdLevel, includeBackground: includeBackground)
         let peak = max(1, rows.first?.impact ?? 1)
-        let state = Self.contentState(gardenReady: model.gardenReady, helperCurrent: model.helperCurrent, energyError: model.energyError, rowsEmpty: rows.isEmpty)
+        let state = Self.contentState(gardenReady: helperReady, helperCurrent: helperIsCurrent, energyError: samplerError, rowsEmpty: rows.isEmpty)
         return CareCard(title: AppText.WidgetEnergy.appsUsingSignificantEnergy, symbol: "waveform.path.ecg") {
             switch state {
             case .unavailable(let message):
@@ -23,7 +51,7 @@ struct EnergyWidget: View {
                     if let icon = row.icon { Image(nsImage: icon).resizable().frame(width: 16, height: 16).accessibilityHidden(true) } else { Image(systemName: "gearshape").frame(width: 16).accessibilityHidden(true) }
                     Text(row.name).lineLimit(1)
                     Spacer()
-                    LevelBar(fraction: min(1, row.impact / peak), color: model.accentColor, height: 4,
+                    LevelBar(fraction: min(1, row.impact / peak), color: accent, height: 4,
                              label: AppText.WidgetEnergy.rowAccessibility(name: row.name, impactLabel: EnergyUsage.label(row.impact)))
                         .frame(width: 56)
                     if hovered == row.pid && row.canQuit {

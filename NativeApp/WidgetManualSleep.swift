@@ -2,36 +2,64 @@ import SwiftUI
 import Charts
 import AppKit
 
-struct ManualSleepWidget: View {
-    @ObservedObject var model: BatteryModel
+struct ManualSleepWidget: View, Equatable {
+    /// Not observed: ordinary battery movement cannot alter sleep control. Immutable inputs cover
+    /// the manual-sleep state/deadline, helper availability, restore preferences and copy language.
+    /// The active countdown uses `Text(_, style: .timer)`, which keeps itself live inside a
+    /// skipped parent body rather than relying on model republishes.
+    let model: BatteryModel
+    private let manualActive: Bool
+    private let manualUntilText: String?
+    private let helperReady: Bool
+    private let busy: Bool
+    private let restorePercent: Int
+    private let restoreOnUnplug: Bool
+    private let copyLanguage: String
     @State private var customMinutes = 90
+
+    init(model: BatteryModel) {
+        self.model = model
+        manualActive = model.careValues["manualSleep"] as? Bool ?? false
+        manualUntilText = model.careValues["manualUntil"] as? String
+        helperReady = model.gardenReady
+        busy = model.busy
+        restorePercent = model.state.preferences.sleepBatteryThreshold
+        restoreOnUnplug = model.state.preferences.sleepOnUnplug
+        copyLanguage = model.state.preferences.copyLanguage
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.manualActive == rhs.manualActive && lhs.manualUntilText == rhs.manualUntilText &&
+        lhs.helperReady == rhs.helperReady && lhs.busy == rhs.busy &&
+        lhs.restorePercent == rhs.restorePercent && lhs.restoreOnUnplug == rhs.restoreOnUnplug &&
+        lhs.copyLanguage == rhs.copyLanguage
+    }
     @State private var choosingCustom = false
-    var active: Bool { model.careValues["manualSleep"] as? Bool ?? false }
     var until: Date? {
-        guard let text = model.careValues["manualUntil"] as? String, let date = Date.goJSON(text), date.timeIntervalSince1970 > 0 else { return nil }
+        guard let manualUntilText, let date = Date.goJSON(manualUntilText), date.timeIntervalSince1970 > 0 else { return nil }
         return date
     }
     var body: some View {
-        CareCard(title: AppText.WidgetManualSleep.sleepControl, symbol: active ? "cup.and.saucer.fill" : "moon") {
+        CareCard(title: AppText.WidgetManualSleep.sleepControl, symbol: manualActive ? "cup.and.saucer.fill" : "moon") {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: DS.Space.xxs) {
-                    Text(active ? AppText.WidgetManualSleep.preventingSleep : AppText.WidgetManualSleep.sleep).dsFont(style: .title3, weight: .semibold)
-                    if active {
+                    Text(manualActive ? AppText.WidgetManualSleep.preventingSleep : AppText.WidgetManualSleep.sleep).dsFont(style: .title3, weight: .semibold)
+                    if manualActive {
                         if let until { AppText.WidgetManualSleep.timeLeft(until: until).dsFont(style: .caption).monospacedDigit().foregroundStyle(.secondary) }
                         else { Text(AppText.WidgetManualSleep.untilYouStopIt).dsFont(style: .caption).foregroundStyle(.secondary) }
                     } else { Text(AppText.WidgetManualSleep.yourMacSleepsNormally).dsFont(style: .caption).foregroundStyle(.secondary) }
                 }
                 Spacer()
-                if active { Button(AppText.Common.stop) { Task { await model.manualSleep(false) } }.disabled(!model.gardenReady || model.busy) }
+                if manualActive { Button(AppText.Common.stop) { Task { await model.manualSleep(false) } }.disabled(!helperReady || busy) }
                 else {
                     ScaledMenuButton(title: AppText.WidgetManualSleep.prevent) {
                         ForEach([30, 60, 180], id: \.self) { minutes in Button(DisplayFormat.spokenDuration(minutes: minutes)) { start(minutes) } }
                         Button(AppText.WidgetManualSleep.indefinitely) { start(0) }
                         Divider(); Button(AppText.WidgetManualSleep.custom) { choosingCustom = true }
-                    }.disabled(!model.gardenReady || model.busy)
+                    }.disabled(!helperReady || busy)
                 }
             }
-            Text(AppText.WidgetManualSleep.sleepReturns(at: model.state.preferences.sleepBatteryThreshold, unplug: model.state.preferences.sleepOnUnplug)).dsFont(style: .caption2).foregroundStyle(.secondary)
+            Text(AppText.WidgetManualSleep.sleepReturns(at: restorePercent, unplug: restoreOnUnplug)).dsFont(style: .caption2).foregroundStyle(.secondary)
         }
         .popover(isPresented: $choosingCustom) {
             VStack(alignment: .leading, spacing: DS.Space.m) {

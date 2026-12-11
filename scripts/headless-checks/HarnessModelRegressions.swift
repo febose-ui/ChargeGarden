@@ -410,6 +410,76 @@ import Combine
     }
 }
 
+/// Power Mode, Energy and Sleep Control are precise equatable dashboard leaves. Battery watts do
+/// not redraw them, but the exact helper/preference/measured state each renders still does.
+@MainActor func controlWidgetEqualityRegression() {
+    let temp = FileManager.default.temporaryDirectory.appendingPathComponent("cg-control-equality-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: temp) }
+    var fixed = BatterySnapshot()
+    fixed.available = true; fixed.percent = 74; fixed.watts = 8.5; fixed.plugged = true; fixed.sourceKnown = true
+    let initialFixed = fixed
+    let model = BatteryModel(backend: RefusingHelper(), store: StateStore(url: temp.appendingPathComponent("state.json")), startPolling: false,
+                             batteryReader: { initialFixed }, now: { Date(timeIntervalSinceReferenceDate: 790_000_000) },
+                             dailyStats: DailyStatsStore(url: temp.appendingPathComponent("daily.json")))
+    let at = Date(timeIntervalSinceReferenceDate: 790_000_000)
+    model.recordBatterySnapshot(fixed, at: at, background: false)
+    let powerBefore = PowerModeWidget(model: model)
+    let energyBefore = EnergyWidget(model: model)
+    let sleepBefore = ManualSleepWidget(model: model)
+
+    fixed.watts = -9.25
+    model.recordBatterySnapshot(fixed, at: at, background: false)
+    expect(powerBefore == PowerModeWidget(model: model), "control equality: watts-only movement does not invalidate Power Mode")
+    expect(energyBefore == EnergyWidget(model: model), "control equality: watts-only movement does not invalidate Energy")
+    expect(sleepBefore == ManualSleepWidget(model: model), "control equality: watts-only movement does not invalidate Sleep Control")
+
+    model.powerModes["battery"] = "low"
+    expect(powerBefore != PowerModeWidget(model: model), "control equality: a rendered power-mode change invalidates Power Mode")
+    model.energyApps = [EnergyApp(pid: 123, name: "Example", impact: 42, regular: true)]
+    expect(energyBefore != EnergyWidget(model: model), "control equality: a measured app row invalidates Energy")
+    model.careValues["manualSleep"] = true
+    expect(sleepBefore != ManualSleepWidget(model: model), "control equality: starting sleep prevention invalidates Sleep Control")
+
+    if let text = try? String(contentsOfFile: "NativeApp/WidgetsCore.swift", encoding: .utf8) {
+        for fragment in ["PowerModeWidget(model: model).equatable()", "EnergyWidget(model: model).equatable()", "ManualSleepWidget(model: model).equatable()"] {
+            expect(text.contains(fragment), "control equality: production construction missing \(fragment)")
+        }
+    } else {
+        expect(false, "control equality: production widget source is readable")
+    }
+}
+
+/// Active-mode chips depend on mode boundaries rather than every power reading. A watts-only move
+/// leaves the strip equal; a real mode owner appearing invalidates it.
+@MainActor func activeModesEqualityRegression() {
+    let temp = FileManager.default.temporaryDirectory.appendingPathComponent("cg-active-modes-equality-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: temp) }
+    var fixed = BatterySnapshot()
+    fixed.available = true; fixed.percent = 74; fixed.watts = 8.5; fixed.plugged = true; fixed.sourceKnown = true
+    let initialFixed = fixed
+    let model = BatteryModel(backend: RefusingHelper(), store: StateStore(url: temp.appendingPathComponent("state.json")), startPolling: false,
+                             batteryReader: { initialFixed }, now: { Date(timeIntervalSinceReferenceDate: 790_000_000) },
+                             dailyStats: DailyStatsStore(url: temp.appendingPathComponent("daily.json")))
+    let at = Date(timeIntervalSinceReferenceDate: 790_000_000)
+    model.recordBatterySnapshot(fixed, at: at, background: false)
+    let before = ActiveModesStrip(model: model)
+    fixed.watts = -9.25
+    model.recordBatterySnapshot(fixed, at: at, background: false)
+    expect(before == ActiveModesStrip(model: model), "active modes equality: watts-only movement does not invalidate the strip")
+    var care = GardenStatus()
+    care.heatHeld = true
+    model.care = care
+    expect(before != ActiveModesStrip(model: model), "active modes equality: heat protection invalidates the strip")
+    if let popover = try? String(contentsOfFile: "NativeApp/Popover.swift", encoding: .utf8), let charge = try? String(contentsOfFile: "NativeApp/WidgetCharge.swift", encoding: .utf8) {
+        expect(popover.contains("ActiveModesStrip(model: model).equatable()"), "active modes equality: popover construction is not equatable")
+        expect(charge.contains("ActiveModesStrip(model: model).equatable()"), "active modes equality: charge widget construction is not equatable")
+    } else {
+        expect(false, "active modes equality: production construction sources are readable")
+    }
+}
+
 /// The fresh visual audit must cover every navigation page/settings tab in both themes, both copy
 /// languages and default/accessibility-5 type, plus the menu popover itself.
 func fullPageAuditMatrixRegression() {
@@ -424,3 +494,33 @@ func fullPageAuditMatrixRegression() {
     }
 }
 
+/// Level/power chart equality uses the exact displayed estimate strings rather than whole battery
+/// snapshots. Temperature movement and watt jitter that leave the rounded copy unchanged do not
+/// redraw either chart; a watt change that does alter the power estimate still does.
+@MainActor func telemetryEstimateEqualityRegression() {
+    let temp = FileManager.default.temporaryDirectory.appendingPathComponent("cg-estimate-equality-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: temp) }
+    var fixed = BatterySnapshot()
+    fixed.available = true; fixed.percent = 50; fixed.watts = -10; fixed.plugged = false; fixed.physicalAdapter = false
+    fixed.charging = false; fixed.chargingKnown = true; fixed.sourceKnown = true; fixed.capacity = 3_805; fixed.voltage = 12.23; fixed.temperature = 29
+    let initialFixed = fixed
+    let at = Date(timeIntervalSinceReferenceDate: 790_000_000)
+    let model = BatteryModel(backend: RefusingHelper(), store: StateStore(url: temp.appendingPathComponent("state.json")), startPolling: false,
+                             batteryReader: { initialFixed }, now: { at },
+                             dailyStats: DailyStatsStore(url: temp.appendingPathComponent("daily.json")))
+    model.state.preferences.remainingAverageMinutes = 0
+    model.recordBatterySnapshot(fixed, at: at, background: false)
+    let levelBefore = TelemetryGraph(model: model, history: model.telemetry, kind: "levelGraph", endTime: at)
+    let powerBefore = TelemetryGraph(model: model, history: model.telemetry, kind: "powerGraph", endTime: at)
+
+    fixed.temperature = 31.4
+    model.recordBatterySnapshot(fixed, at: at, background: false)
+    expect(levelBefore == TelemetryGraph(model: model, history: model.telemetry, kind: "levelGraph", endTime: at), "estimate equality: temperature movement does not invalidate the level chart")
+    expect(powerBefore == TelemetryGraph(model: model, history: model.telemetry, kind: "powerGraph", endTime: at), "estimate equality: temperature movement does not invalidate the power chart")
+
+    fixed.watts = -12
+    model.recordBatterySnapshot(fixed, at: at, background: false)
+    expect(levelBefore == TelemetryGraph(model: model, history: model.telemetry, kind: "levelGraph", endTime: at), "estimate equality: watts-only movement does not invalidate the level chart")
+    expect(powerBefore != TelemetryGraph(model: model, history: model.telemetry, kind: "powerGraph", endTime: at), "estimate equality: a changed power estimate invalidates the power chart")
+}
