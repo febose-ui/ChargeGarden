@@ -109,7 +109,7 @@ import Foundation
     // Feature names the user sees translated on buttons and tabs must not leak back into
     // Portuguese sentences in English — "use o Top Up" when the button says "Carga completa"
     // strands the reader. MagSafe is excluded by design: it is an Apple trademark.
-    let featureTerms = ["Top Up", "Sailing", "Heat Protection", "Low Power Mode", "Charge Control", "Full", "Compact"]
+    let featureTerms = ["Top Up", "Sailing", "Heat Protection", "Low Power Mode", "Charge Control", "Full", "Compact", "Sleep Control"]
     var embeddedEnglish: [String] = []
     for (key, value) in PortugueseCopy.table {
         for term in featureTerms where value.range(of: "\\b" + NSRegularExpression.escapedPattern(for: term) + "\\b", options: .regularExpression) != nil {
@@ -131,6 +131,42 @@ import Foundation
     expect(pseudo.contains("Settings"), "localisation: pseudo-locale keeps source text identifiable")
     CopyText.setPreference("english")
     expect(CopyText.tr("Settings") == "Settings", "localisation: English override is exact")
+
+    // Persisted task history stored rendered sentences before structured history existed. Re-render
+    // exact copy and known templates in the active language in either direction, but leave arbitrary
+    // user/error text unchanged rather than pretending it is translatable app copy.
+    CopyText.setPreference("portuguese")
+    expect(StoredCopyLocalization.localized("Completed") == "Concluído", "stored copy: exact English history result renders in Portuguese")
+    expect(StoredCopyLocalization.localized("Concluído") == "Concluído", "stored copy: exact Portuguese history result remains stable in Portuguese")
+    expect(StoredCopyLocalization.localized("Could not resume charging: helper unavailable") == "Não foi possível retomar a carga: helper unavailable",
+           "stored copy: English history template renders in Portuguese while preserving dynamic detail")
+    expect(TaskHistory(title: "Monthly calibration", result: "Completed", success: true, titleOrigin: .user).displayTitle == "Monthly calibration",
+           "stored copy: user-editable schedule names are not machine-translated")
+    expect(TaskHistory(title: "Shortcut · Set charge limit", result: "Completed", success: true, titleOrigin: .application).displayTitle == "Atalho · Definir limite de carga",
+           "stored copy: generated shortcut history titles and their action values render in Portuguese")
+    expect(TaskHistory(title: "Lock Screen", result: "Completed", success: true).displayTitle == "Bloquear ecrã",
+           "stored copy: unambiguous legacy generated titles render in Portuguese")
+    expect(StoredCopyLocalization.localized("Morning top-up") == "Morning top-up", "stored copy: arbitrary user task names are not machine-translated")
+    CopyText.setPreference("english")
+    expect(StoredCopyLocalization.localized("Não foi possível retomar a carga: auxiliar indisponível") == "Could not resume charging: auxiliar indisponível",
+           "stored copy: Portuguese history template renders in English after a language switch")
+    expect(StoredCopyLocalization.localized("Ocorrência perdida ignorada. Ative a recuperação para executar tarefas perdidas depois de acordar.") == "Missed occurrence skipped. Enable catch-up to run missed tasks after waking.",
+           "stored copy: exact Portuguese history result renders in English after a language switch")
+    let statusModel = BatteryModel(backend: RefusingHelper(), store: StateStore(url: FileManager.default.temporaryDirectory.appendingPathComponent("status-copy-\(UUID().uuidString).json")), startPolling: false)
+    CopyText.setPreference("english")
+    statusModel.setHelperConnectionMessage(.connected)
+    CopyText.setPreference("portuguese")
+    expect(statusModel.message == "Charging helper connected" && statusModel.displayMessage == "Auxiliar de carregamento ligado",
+           "helper status: display text follows a live language switch even before the next helper poll")
+    statusModel.message = "Completed"
+    expect(statusModel.helperMessageKind == .transient && statusModel.displayMessage == "Completed",
+           "helper status: transient action copy is not replaced by a connection state")
+        let automationSource = (try? String(contentsOf: native.appendingPathComponent("SettingsViews.swift"), encoding: .utf8)) ?? ""
+    expect(automationSource.contains("item.displayTitle") && automationSource.contains("item.displayResult"),
+           "stored copy: task-history rows use display-time localization rather than raw persisted sentences")
+    let rendererSource = (try? String(contentsOf: root.appendingPathComponent("scripts/offscreen-render/Render.swift"), encoding: .utf8)) ?? ""
+    expect(rendererSource.contains("l10nhistory") && rendererSource.contains("\"-pseudo\", \"pseudo\""),
+           "localisation render: focused task-history evidence includes the pseudo-locale pass")
     CopyText.setPreference("system")
 }
 

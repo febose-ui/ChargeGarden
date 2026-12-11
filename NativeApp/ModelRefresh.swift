@@ -96,8 +96,8 @@ extension BatteryModel {
         }
     }
 
-    func log(_ title: String, _ result: String, success: Bool) {
-        state.history.insert(TaskHistory(title: title, result: result, success: success), at: 0)
+    func log(_ title: String, _ result: String, success: Bool, titleOrigin: TaskHistoryTitleOrigin = .application) {
+        state.history.insert(TaskHistory(title: title, result: result, success: success, titleOrigin: titleOrigin), at: 0)
         state.history = Array(state.history.prefix(100)); persist()
     }
 

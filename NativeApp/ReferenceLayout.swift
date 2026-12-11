@@ -219,7 +219,7 @@ struct ReferenceAppView: View {
                     .fill(model.ready ? (model.helperCurrent ? Hue.charge : Hue.heat) : Color.secondary)
                     .frame(width: 7, height: 7)
                     .accessibilityHidden(true)
-                Text(model.message).dsFont(style: .caption).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
+                Text(model.displayMessage).dsFont(style: .caption).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
                 Spacer()
                 if model.busy { ProgressView().controlSize(.small) }
                 if !model.helperCurrent { Button(model.ready ? AppText.ReferenceLayout.updateHelper : AppText.ReferenceLayout.installHelper) { confirmingHelperUpdate = true }.controlSize(.small).disabled(model.busy || !model.battery.available) }

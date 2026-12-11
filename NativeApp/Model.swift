@@ -66,6 +66,13 @@ enum HelperConnectionMessage: Equatable {
             if message != helperConnectionMessageText(helperMessageKind) { helperMessageKind = .transient }
         }
     }
+    /// User-visible footer text. Connection states are regenerated from their semantic kind so a
+    /// live language switch never leaves English behind until the next helper poll; action/error
+    /// messages are transient event copy and remain as recorded.
+    var displayMessage: String {
+        helperMessageKind == .transient ? message : helperConnectionMessageText(helperMessageKind)
+    }
+
     @Published var capabilities = Capabilities()
     @Published var care: GardenStatus?
     @Published var config: [String: Any] = [:]

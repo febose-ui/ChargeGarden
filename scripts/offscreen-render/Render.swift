@@ -92,9 +92,10 @@ final class ReadOnlyHelper: ChargingBackend {
         calibrationTask.nextRun = now.addingTimeInterval(9 * 86_400)
         model.state.schedules = [topUpTask, calibrationTask]
         model.state.history = [
-            TaskHistory(date: now.addingTimeInterval(-4 * 3600), title: "Morning top-up", result: "Charged to 100% and held until unplugged.", success: true),
-            TaskHistory(date: now.addingTimeInterval(-26 * 3600), title: "Monthly calibration", result: "Calibration completed; the gauge is up to date.", success: true),
-            TaskHistory(date: now.addingTimeInterval(-2 * 86_400), title: "Morning top-up", result: "Skipped: the Mac was asleep; caught up on the next run.", success: false),
+            TaskHistory(date: now.addingTimeInterval(-4 * 3600), title: "Morning top-up", result: "Completed", success: true, titleOrigin: .user),
+            TaskHistory(date: now.addingTimeInterval(-26 * 3600), title: "Monthly calibration", result: "Could not resume charging: helper unavailable", success: false, titleOrigin: .user),
+            TaskHistory(date: now.addingTimeInterval(-2 * 86_400), title: "Morning top-up", result: "Missed occurrence skipped. Enable catch-up to run missed tasks after waking.", success: false, titleOrigin: .user),
+            TaskHistory(date: now.addingTimeInterval(-3 * 86_400), title: "Shortcut · Set charge limit", result: "Completed", success: true, titleOrigin: .application),
         ]
         model.energyError = ""
         model.state.preferences.includeBackground = true
@@ -1023,6 +1024,26 @@ final class ReadOnlyHelper: ChargingBackend {
             }
             let stateWrites = helper.writes + missingHelper.writes
             print("helper writes attempted: \(stateWrites.count) \(stateWrites)")
+            exit(0)
+        }
+
+        // Focused localisation evidence for persisted task-history sentences. Unlike the normal
+        // matrix, this includes pseudo-locale: app-generated legacy sentences must be stretched,
+        // while the user-supplied "Morning top-up" name remains unchanged.
+        if only == ["l10nhistory"] {
+            model.selectedTab = "schedule"
+            for theme in ["light", "dark"] {
+                model.state.preferences.theme = theme
+                let dark = theme == "dark"
+                for (langSuffix, lang) in [("", "english"), ("-pt", "portuguese"), ("-pseudo", "pseudo")] {
+                    CopyText.setPreference(lang)
+                    model.state.preferences.copyLanguage = lang
+                    await write(ReferenceAppView(model: model), size: CGSize(width: 1000, height: 1_100), dark: dark,
+                                to: out.appendingPathComponent("\(theme)-l10nhistory-schedule\(langSuffix).png"))
+                }
+            }
+            CopyText.setPreference("system")
+            print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
             exit(0)
         }
 

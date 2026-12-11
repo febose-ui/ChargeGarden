@@ -147,9 +147,9 @@ extension BatteryModel {
             else { state.schedules[index].enabled = false }
             // Advance before execution, so reentrant ticks and restarts cannot run the same occurrence twice.
             persist()
-            if missed && !task.catchUp { log(task.name, AppText.ActionCopy.missedOccurrenceSkipped, success: false); continue }
-            do { try await perform(.init(action: task.action, target: task.target)); log(task.name, AppText.ActionCopy.completed, success: true) }
-            catch { log(task.name, error.localizedDescription, success: false) }
+            if missed && !task.catchUp { log(task.name, AppText.ActionCopy.missedOccurrenceSkipped, success: false, titleOrigin: .user); continue }
+            do { try await perform(.init(action: task.action, target: task.target)); log(task.name, AppText.ActionCopy.completed, success: true, titleOrigin: .user) }
+            catch { log(task.name, error.localizedDescription, success: false, titleOrigin: .user) }
         }
     }
     func toggleLogin(_ enabled: Bool) {

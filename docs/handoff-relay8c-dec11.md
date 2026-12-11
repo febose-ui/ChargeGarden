@@ -146,3 +146,26 @@ Same-binary benchmark evidence (`build/bench-headless`, rerun after the final co
 Guards added in the headless gate: exact window-boundary expectations, a recomputation-count regression proving two same-bucket callers share one scan, bucket rollover recomputes, and telemetry-content mutation invalidates the cache. The benchmark also keeps a consumed legacy comparator so the before/after numbers cannot be optimized away. No timing budget was loosened.
 
 Verification: `scripts/check-headless.sh` passed **1,105,687 checks, 0 failures** and production compile; `scripts/bench-headless.sh` passed with the measurements above. `scripts/check-native.sh` was not run, per relay rules.
+### R8C-6 — Portuguese/localisation leak sweep, stored history copy and live status language
+
+Audit method: OCR'd all 19 light Portuguese images from the expanded C1 audit matrix with `tesseract`, then compared the output against the 935 multiword English keys in `PortugueseCopy.table` and manually inspected the remaining hits. Exact hits were classified rather than blindly treated as defects: `35W USB-C Power Adapter` is the adapter's hardware product name, and `Morning top-up` / `Monthly calibration` in the schedule rows are user-editable task names that must not be machine-translated. Three real defects remained:
+
+1. The task-history renderer fixture contained hand-written legacy English result sentences that production did not even use, and the real persisted-history design kept rendered app copy frozen in the language active when the event happened. After a language switch, Portuguese history could still show English completion, missed-run and error sentences.
+2. Generated history titles had the same problem, but schedule titles are user-editable names, so blindly translating every matching string would corrupt user data.
+3. The footer helper status was stored as rendered text. A live switch to Portuguese could leave `Charging helper connected` in English until the next helper poll. OCR also exposed one translation-table leak: the Portuguese sentence for re-enabling sleep embedded the English feature name `Sleep Control`.
+
+Fixes:
+
+- Added `StoredCopyLocalization`: exact English/Portuguese matches and `{placeholder}` templates are re-rendered in the active copy language in either direction, recursively localizing template values when they are themselves known copy. Arbitrary user/error detail is preserved rather than guessed at. This covers legacy persisted rows without requiring destructive migration.
+- Added `TaskHistory.titleOrigin` for new rows. Schedule-run titles are `.user` because `task.name` is editable user data; application events such as Shortcut runs, longevity, lock-screen and app-close resume messages are `.application`. Legacy rows without provenance are conservative: only unambiguous generated shapes (`Shortcut · …` and named system-event titles) are remapped, while names such as `Monthly calibration` remain exactly as saved.
+- Task-history rows now display through `displayTitle`/`displayResult`; the offscreen fixture uses real production history copy rather than invented legacy sentences and includes both user schedule names and a generated Shortcut title.
+- Added `BatteryModel.displayMessage`: connection-status footer text is generated from `helperMessageKind` at display time, so it follows a live language switch immediately. Transient action/error messages still remain event copy.
+- Corrected `Sleep Control` inside the Portuguese translation to `Controlo de suspensão`, made the advanced-sleep sentence use the same translated feature name, and added `Sleep Control` to the embedded-English feature-name scanner ratchet.
+
+Regression evidence:
+
+- `HarnessLocalisation` now pins exact and template reverse translation in both directions, preservation of arbitrary user task names, provenance-aware generated Shortcut titles (`Shortcut · Set charge limit` → `Atalho · Definir limite de carga`), conservative legacy system titles, the raw persisted-row display path, pseudo-render coverage, and helper-status live switching (`message` remains the old event string while `displayMessage` is immediately Portuguese).
+- Existing source scanners remain green: every referenced `CopyText` key has exactly one Portuguese entry, placeholders match, raw prose/unit literals are scanned across production sources, and Portuguese values cannot embed the expanded list of English feature names.
+- Render evidence: `docs/snapshots/relay8c/c6-l10n/` contains six focused task-history images (light/dark × English/Portuguese/pseudo). The Portuguese image shows `Concluído`, `Não foi possível retomar a carga`, `Ocorrência perdida ignorada…`, `Atalho · Definir limite de carga` and footer `Auxiliar de carregamento ligado`; user-supplied schedule names remain unchanged. The pseudo image stretches those app-generated history sentences. `docs/snapshots/relay8c/c6-sleep/` contains light/dark Portuguese sleep renders with `Controlo de suspensão`, no embedded `Sleep Control`. Both render passes logged `helper writes attempted: 0 []`.
+
+Verification: `scripts/check-headless.sh` passed **1,105,700 checks, 0 failures** and production compile. `scripts/check-native.sh` was not run, per relay rules.

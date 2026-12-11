@@ -212,6 +212,104 @@ enum CopyText {
     }
 }
 
+/// Re-renders persisted app-generated copy in the currently selected language. Older task-history
+/// rows store sentences rather than semantic result types. Exact matches and `{placeholder}`
+/// templates are recognised in either English or Portuguese, while arbitrary user/task/error text
+/// is returned unchanged instead of being guessed at.
+enum StoredCopyLocalization {
+    private struct Template {
+        var literals: [String] = []
+        var placeholders: [String] = []
+        init(_ source: String) {
+            var rest = source[...]
+            while let open = rest.firstIndex(of: "{") {
+                literals.append(String(rest[..<open]))
+                guard let close = rest[open...].firstIndex(of: "}") else { literals = [source]; placeholders = []; return }
+                let nameStart = rest.index(after: open)
+                placeholders.append(String(rest[nameStart..<close]))
+                rest = rest[rest.index(after: close)...]
+            }
+            literals.append(String(rest))
+            if placeholders.count + 1 != literals.count { literals = [source]; placeholders = [] }
+        }
+        func match(_ text: String) -> [String: String]? {
+            guard !placeholders.isEmpty else { return text == literals.first ? [:] : nil }
+            var position = text.startIndex
+            guard text[position...].hasPrefix(literals[0]) else { return nil }
+            position = text.index(position, offsetBy: literals[0].count)
+            var values: [String: String] = [:]
+            for index in placeholders.indices {
+                let valueStart = position
+                let nextLiteral = literals[index + 1]
+                let valueEnd: String.Index
+                if nextLiteral.isEmpty {
+                    guard index == placeholders.indices.last else { return nil }
+                    valueEnd = text.endIndex
+                    position = text.endIndex
+                } else {
+                    guard let range = text[position...].range(of: nextLiteral) else { return nil }
+                    valueEnd = range.lowerBound
+                    position = range.upperBound
+                }
+                values[placeholders[index]] = String(text[valueStart..<valueEnd])
+            }
+            return position == text.endIndex ? values : nil
+        }
+    }
+    private enum LegacyGeneratedTitle: String {
+        case stopChargingWhenAppClosed = "Stop Charging when App Closed"
+        case longevityProfile = "Longevity profile"
+        case lockScreen = "Lock Screen"
+        case quickSetup = "Quick Setup"
+    }
+    private static let templates: [(key: String, english: Template, portuguese: Template)] = PortugueseCopy.table.keys
+        .filter { $0.contains("{") }
+        .sorted { $0.count > $1.count }
+        .map { ($0, Template($0), Template(PortugueseCopy.table[$0] ?? $0)) }
+
+    static func localized(_ text: String) -> String { localized(text, depth: 0) }
+    private static func localized(_ text: String, depth: Int) -> String {
+        guard !text.isEmpty else { return text }
+        if PortugueseCopy.table[text] != nil { return CopyText.tr(text) }
+        for (key, translated) in PortugueseCopy.table where translated == text { return CopyText.tr(key) }
+        for candidate in templates {
+            for template in [candidate.english, candidate.portuguese] {
+                guard let values = template.match(text) else { continue }
+                var result = CopyText.tr(candidate.key)
+                for (name, value) in values {
+                    let displayValue = depth < 2 ? localized(value, depth: depth + 1) : value
+                    result = result.replacingOccurrences(of: "{\(name)}", with: displayValue)
+                }
+                return result
+            }
+        }
+        return text
+    }
+
+    static func localizedTitle(_ title: String, origin: TaskHistoryTitleOrigin?) -> String {
+        switch origin {
+        case .application: return localized(title)
+        case .user: return title
+        case nil:
+            // Legacy rows did not record whether a title was a schedule name or generated copy.
+            // Remap only shapes user-editable schedule rows do not normally produce; arbitrary
+            // names such as "Monthly calibration" must remain exactly as the user saved them.
+            let generatedExact = [LegacyGeneratedTitle.stopChargingWhenAppClosed, LegacyGeneratedTitle.longevityProfile, LegacyGeneratedTitle.lockScreen, LegacyGeneratedTitle.quickSetup].map(\.rawValue)
+            let shortcutEnglish = "Shortcut · ", shortcutPortuguese = "Atalho · "
+            if generatedExact.contains(title) || generatedExact.compactMap({ PortugueseCopy.table[$0] }).contains(title)
+                || title.hasPrefix(shortcutEnglish) || title.hasPrefix(shortcutPortuguese) {
+                return localized(title)
+            }
+            return title
+        }
+    }
+}
+
+extension TaskHistory {
+    var displayTitle: String { StoredCopyLocalization.localizedTitle(title, origin: titleOrigin) }
+    var displayResult: String { StoredCopyLocalization.localized(result) }
+}
+
 /// Central copy for application chrome and high-traffic surfaces. Feature-specific explanatory
 /// copy lives with the readout/model type that computes it; view files should not invent their
 /// own variants of these shared labels.

@@ -121,12 +121,18 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
         }
     }
 }
+enum TaskHistoryTitleOrigin: String, Codable {
+    case user, application
+}
 struct TaskHistory: Codable, Identifiable {
     var id = UUID()
     var date = Date()
     var title: String
     var result: String
     var success: Bool
+    /// New entries record whether the title is user-editable schedule text or app-generated copy.
+    /// Legacy rows have no provenance, so display localization must stay conservative there.
+    var titleOrigin: TaskHistoryTitleOrigin?
 }
 struct AutomationRequest: Equatable {
     let action: CareAction

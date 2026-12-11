@@ -89,7 +89,7 @@ struct AutomationSettings: View {
             ForEach(Array(model.state.history.prefix(showAllHistory ? 100 : 8))) { item in
                 HStack(alignment: .top) {
                     Image(systemName: item.success ? "checkmark.circle" : "exclamationmark.circle").readableForeground(item.success ? model.accentColor : .orange).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 3) { Text(item.title).dsFont(style: .caption, weight: .bold); Text(item.result).dsFont(style: .caption).foregroundStyle(.secondary); Text(DisplayFormat.abbreviatedDateTime(item.date)).dsFont(style: .caption2).foregroundStyle(.secondary) }
+                    VStack(alignment: .leading, spacing: 3) { Text(item.displayTitle).dsFont(style: .caption, weight: .bold); Text(item.displayResult).dsFont(style: .caption).foregroundStyle(.secondary); Text(DisplayFormat.abbreviatedDateTime(item.date)).dsFont(style: .caption2).foregroundStyle(.secondary) }
                 }
                 .accessibilityElement(children: .combine)
             }
