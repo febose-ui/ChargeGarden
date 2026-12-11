@@ -42,6 +42,32 @@ import AppKit
     expect(late != nil && !late!.meetsDeadline && abs(late!.start.timeIntervalSince(now)) < 1, "late plan starts immediately")
     expect(InsightsMath.chargePlan(currentPercent: 40, target: 100, by: now.addingTimeInterval(7200), ratePercentPerHour: nil, safety: 1200, now: now) == nil, "no rate means no plan")
 
+    func timeSnapshot(percent: Int, watts: Double, systemWatts: Double?, charging: Bool, plugged: Bool) -> BatterySnapshot {
+        var snapshot = BatterySnapshot()
+        snapshot.available = true
+        snapshot.percent = percent
+        snapshot.capacity = 5000
+        snapshot.voltage = 12
+        snapshot.watts = watts
+        snapshot.systemWatts = systemWatts
+        snapshot.charging = charging
+        snapshot.chargingKnown = true
+        snapshot.plugged = plugged
+        snapshot.sourceKnown = true
+        return snapshot
+    }
+    let chargeTime = BatteryTimeCalculation.estimate(snapshot: timeSnapshot(percent: 70, watts: 30, systemWatts: 12, charging: true, plugged: true), targetLimit: 80)
+    expect(chargeTime == BatteryTimeCalculation.Estimate(kind: .chargingToLimit, minutes: 12),
+           "time tile calculates time to the configured limit from real charge power")
+    let heldTime = BatteryTimeCalculation.estimate(snapshot: timeSnapshot(percent: 80, watts: 0, systemWatts: 15, charging: false, plugged: true), targetLimit: 80)
+    expect(heldTime == BatteryTimeCalculation.Estimate(kind: .runtimeIfUnplugged, minutes: 192),
+           "time tile calculates an honestly labelled battery-only runtime while holding on power")
+    let batteryTime = BatteryTimeCalculation.estimate(snapshot: timeSnapshot(percent: 60, watts: -10, systemWatts: nil, charging: false, plugged: false), targetLimit: 80)
+    expect(batteryTime == BatteryTimeCalculation.Estimate(kind: .runtimeOnBattery, minutes: 216),
+           "time tile calculates time remaining while actually on battery")
+    expect(BatteryTimeCalculation.estimate(snapshot: timeSnapshot(percent: 80, watts: 0, systemWatts: nil, charging: false, plugged: true), targetLimit: 80) == nil,
+           "time tile does not invent an estimate without measured consumption")
+
     var rows: [DailyStat] = []
     for day in 1...21 { rows.append(DailyStat(day: String(format: "2026-10-%02d", day), health: 90, capacity: 3700 - (day - 1) * 4, cycles: 600, designCapacity: 4000)) }
     let trend = InsightsMath.capacityTrend(rows, now: now)

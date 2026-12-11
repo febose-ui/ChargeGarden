@@ -49,10 +49,18 @@ struct DashboardStats: View {
     var body: some View {
         let battery = model.battery
         let sailing = model.activeSailingBand.map { Int($0.lowerBound) }
+        let calculatedTime = BatteryTimeCalculation.estimate(snapshot: battery, targetLimit: model.currentLimit)
         let time = model.systemTimeEstimateReadout().menuText
         let pluggedIn = battery.available && battery.sourceKnown && battery.plugged
-        let timeValue = time != "—" ? time : (pluggedIn ? AppText.WidgetCharge.onPower : "—")
-        let timeDetail: String? = time != "—" ? nil : (pluggedIn ? AppText.WidgetCharge.noTimeEstimate : nil)
+        let timeValue = calculatedTime.map { DisplayFormat.compactDuration(minutes: $0.minutes) } ?? (time != "—" ? time : (pluggedIn ? AppText.WidgetCharge.onPower : "—"))
+        let calculatedTimeDetail: String? = calculatedTime.map { estimate in
+            switch estimate.kind {
+            case .chargingToLimit: return AppText.WidgetCharge.toLimit(model.currentLimit)
+            case .runtimeIfUnplugged: return AppText.WidgetCharge.ifUnplugged
+            case .runtimeOnBattery: return pluggedIn ? AppText.Snapshots.pluggedOnBattery : AppText.Insights.onBattery
+            }
+        }
+        let timeDetail: String? = calculatedTimeDetail ?? (time != "—" ? nil : (pluggedIn ? AppText.WidgetCharge.noTimeEstimate : nil))
         let health = model.metric("health")
         let mac = model.metric("system")
         let adapter = model.metric("adapterPower")

@@ -280,3 +280,20 @@ Evidence and verification:
 - The regression now requires the explicit captured-size handoff, symbol-capable scaled menu buttons, dashboard use of `ScaledMenuButton`, and scanner self-tests for trailing-closure menus.
 - `scripts/check-headless.sh`: exit 0; **1,105,634 checks, 0 failures**, production compile typecheck passed.
 - `scripts/check-native.sh`: not run (opens windows), per the relay rules.
+
+### R8-22 — Dashboard Time uses a real measured estimate
+
+The hero Time tile previously depended on macOS's directional time estimate. That estimate is often absent while plugged in or holding at the limit, so the dashboard showed **On power / No time estimate** even though ChargeGarden already had the measured capacity, voltage, charge power and machine consumption needed for a useful answer. The tile now calculates its own estimate from those measurements:
+
+- while charging below the configured limit, it shows time **to the configured limit** from current charge power rather than macOS's target-blind time-to-full estimate;
+- while actually on battery (including a plugged-in battery-supplement state), it shows time remaining from current measured consumption;
+- while plugged in and holding/idle, it shows the current battery-only runtime explicitly labelled **if unplugged**, because there is no real countdown while the adapter is carrying the Mac;
+- when capacity, voltage or usable power is unavailable, it still falls back to the honest macOS/readout state instead of inventing a number.
+
+Evidence and verification:
+
+- Regression coverage pins exact calculations: a 60 Wh fixture battery charging from 70% to an 80% limit at 30 W gives **12 minutes**; holding 80% with 15 W machine consumption gives **192 minutes** as a battery-only runtime; being at 60% while discharging at 10 W gives **216 minutes**; missing consumption returns no estimate.
+- Durable visual evidence: `docs/snapshots/relay8b/time-estimate/dashboard-time-matrix.jpg`. The fixture dashboard now shows **2h 13m / if unplugged** instead of **On power / No time estimate** in English; Portuguese, light/dark and accessibility-5 renders keep the longer copy inside the tile. All focused renders reported helper writes attempted **0**.
+- `scripts/check-headless.sh`: exit 0; **1,105,638 checks, 0 failures**, production compile typecheck passed.
+- `scripts/check-native.sh`: not run (opens windows), per the relay rules.
+- Scope note: this fixes the visible Time calculation and its presentation. It does not change the lower-level `SystemLoad`/adapter power-channel semantics or rewrite already-recorded telemetry history.

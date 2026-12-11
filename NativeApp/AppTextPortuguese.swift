@@ -668,6 +668,8 @@ enum PortugueseCopy {
         "This is what opens when you click the menu bar icon. You can change it any time under Popover.": "Isto é o que abre quando clica no ícone da barra de menus. Pode alterá-lo a qualquer momento no Popover.",
         "This permanently deletes the task history. It can't be undone.": "Isto elimina permanentemente o histórico de tarefas. Não pode ser anulado.",
         "This trades portable runtime and peak performance for lower charge exposure and energy use. It cannot repair existing battery wear or guarantee a specific health percentage. Use Top Up before a trip; calibration is for gauge accuracy, not restoring capacity.": "Isto troca o tempo de funcionamento portátil e o desempenho máximo por uma menor exposição à carga e utilização de energia. Não pode reparar o desgaste da bateria existente ou garantir uma percentagem específica de saúde. Utilize a carga completa antes de uma viagem; a calibração é para a precisão do medidor, não para a reposição da capacidade.",
+        "to {target} limit": "até ao limite de {target}",
+        "if unplugged": "se estiver desligado do carregador",
         "Time": "Tempo",
         "Time today": "Hora hoje",
         "Tints the menu bar icon yellow while Low Power Mode is active.": "O ícone da barra de menus fica amarelo enquanto o Modo de baixo consumo está ativo.",
