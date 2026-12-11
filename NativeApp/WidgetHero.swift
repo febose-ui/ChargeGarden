@@ -65,7 +65,7 @@ struct DashboardStats: View {
         let mac = model.metric("system")
         let adapter = model.metric("adapterPower")
         let heat = model.care?.heatEnabled == true ? AppText.WidgetCharge.heatLimit(model.temperatureText(model.care?.maxTemperature)) : nil
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 110), spacing: DS.Space.s), count: Self.columnCount(for: dynamicTypeSize)), spacing: DS.Space.s) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.minimumTileWidth(for: dynamicTypeSize)), spacing: DS.Space.s)], spacing: DS.Space.s) {
             StatTile(label: AppText.WidgetCharge.limit, value: DisplayFormat.percent(Double(model.currentLimit)),
                      detail: model.limitEnforcement == .notEnforced ? AppText.WidgetCharge.notEnforced : sailing.map { AppText.WidgetCharge.sailsFrom($0) } ?? AppText.WidgetCharge.chargingStopsHere,
                      symbol: "battery.75percent", color: Hue.charge)
@@ -76,9 +76,10 @@ struct DashboardStats: View {
         }
     }
 
-    /// Five tiles fit one calm row at normal type sizes. At accessibility sizes the same row
-    /// squeezes every detail into "No time esti…"; two roomy columns keep the full sentence.
-    static func columnCount(for size: DynamicTypeSize) -> Int { size.isAccessibilitySize ? 2 : 5 }
+    /// Adaptive tiles use the width the window really has: five across only when the row is
+    /// wide enough, three or four at the supported minimum, and two at accessibility sizes.
+    /// Fixed-count columns looked calm in English but truncated Portuguese details at 920 pt.
+    static func minimumTileWidth(for size: DynamicTypeSize) -> CGFloat { size.isAccessibilitySize ? 220 : 150 }
 }
 
 extension BatteryModel {

@@ -182,6 +182,10 @@ struct AppearanceSettings: View {
         }
         CareCard(title: AppText.ReferenceLayout.dashboardLayout, symbol: "square.grid.2x2") {
             Text(AppText.ReferenceLayout.addRemoveAndReorderWidgetsWithEdit).dsFont(style: .caption).foregroundStyle(.secondary)
+            Button(AppText.ReferenceLayout.openDashboardLayoutEditor) {
+                model.selectedTab = "dashboard"
+                model.dashboardLayoutEditing = true
+            }
         }
     }
 }

@@ -108,7 +108,7 @@ struct WidgetEditRow: View {
 struct WidgetDashboard: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var editing = false
+    private var editing: Bool { model.dashboardLayoutEditing }
     /// Charge control and status live in the hero card above the grid, so they aren't grid widgets.
     static let heroIDs: Set<String> = ["charge", "status"]
     private static let editable = WidgetDefinition.all.filter { $0.id != "calibration" && !heroIDs.contains($0.id) }
@@ -171,7 +171,7 @@ struct WidgetDashboard: View {
             .animation(reduceMotion ? nil : Motion.tab, value: shown)
         }
     }
-    private func toggleEditing() { Motion.run(reduceMotion) { editing.toggle() } }
+    private func toggleEditing() { Motion.run(reduceMotion) { model.dashboardLayoutEditing.toggle() } }
     func show(_ id: String) { Motion.run(reduceMotion) { model.customize { if !$0.widgetOrder.contains(id) { $0.widgetOrder.append(id) }; $0.hiddenWidgets.removeAll { $0 == id } } } }
     @ViewBuilder static func widget(_ id: String, model: BatteryModel) -> some View {
         switch id {

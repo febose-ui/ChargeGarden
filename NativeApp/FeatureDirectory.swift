@@ -72,7 +72,7 @@ struct FeatureDirectory: View {
             TextField(AppText.FeatureDirectory.findAFeature, text: $search).textFieldStyle(.roundedBorder)
             let matches = FeatureCatalog.matching(search)
             if matches.isEmpty { Text(AppText.FeatureDirectory.noMatchingFeatures).foregroundStyle(.secondary) }
-            ForEach(matches, id: \.title) { feature in
+            ForEach(Array(matches.enumerated()), id: \.element.title) { index, feature in
                 let status = availability(feature.requirement)
                 let usable = status == AppText.FeatureDirectory.available || status.hasPrefix(AppText.FeatureDirectory.checking) || status.hasPrefix(AppText.FeatureDirectory.requires)
                 VStack(alignment: .leading, spacing: 5) {
@@ -84,9 +84,11 @@ struct FeatureDirectory: View {
                             .accessibilityHint(status)
                     }
                     Text(feature.detail).dsFont(style: .caption).foregroundStyle(.secondary)
-                    Text(status).dsFont(style: .caption2).readableForeground(usable ? model.accentColor : nil)
+                    if status != AppText.FeatureDirectory.available {
+                        Text(status).dsFont(style: .caption2).readableForeground(usable ? model.accentColor : nil)
+                    }
                 }.padding(.vertical, DS.Space.s)
-                Divider()
+                if index < matches.count - 1 { Divider() }
             }
         }
     }

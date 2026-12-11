@@ -206,6 +206,7 @@ final class ReadOnlyHelper: ChargingBackend {
         // scrollable content as possible without resizing controls differently from the app.
         if only == ["audit"] {
             let pages = ["dashboard", "insights", "charge", "magsafe", "energy", "sleep", "schedule", "shortcuts", "menubar", "popover", "appearance", "general", "features", "help"]
+            let defaultWidgets = model.state.preferences.popoverWidgets
             for theme in ["light", "dark"] {
                 model.state.preferences.theme = theme
                 let dark = theme == "dark"
@@ -219,9 +220,37 @@ final class ReadOnlyHelper: ChargingBackend {
                             await write(ReferenceAppView(model: model).dynamicTypeSize(size), size: CGSize(width: 920, height: height), dark: dark,
                                         to: out.appendingPathComponent("\(theme)-audit-\(page)\(langSuffix)\(suffix).png"))
                         }
+                        model.state.preferences.popoverWidgets = defaultWidgets
                         await write(PopoverRoot(model: model).dynamicTypeSize(size), size: PopoverLayout.preferredSize, dark: dark,
                                     to: out.appendingPathComponent("\(theme)-audit-menupopover\(langSuffix)\(suffix).png"))
+                        for style in ["health", "power"] {
+                            model.state.preferences.popoverWidgets = PopoverPreset.find(style).widgets
+                            await write(PopoverRoot(model: model).dynamicTypeSize(size), size: PopoverLayout.preferredSize, dark: dark,
+                                        to: out.appendingPathComponent("\(theme)-audit-menupopover-\(style)\(langSuffix)\(suffix).png"))
+                        }
+                        model.state.preferences.popoverWidgets = defaultWidgets
+                        await write(Snapshots.Themed(theme: theme, accent: model.accentColor) { OnboardingView(model: model).dynamicTypeSize(size) },
+                                    size: CGSize(width: 620, height: size == .large ? 520 : 720), dark: dark,
+                                    to: out.appendingPathComponent("\(theme)-audit-onboarding\(langSuffix)\(suffix).png"))
                     }
+                // The menu-bar item itself does not use Dynamic Type, but language changes its value copy.
+                // These clipped variants exercise the real glyphs, font, spacing and notch truncation path.
+                var menuReading = fixed
+                menuReading.percent = 72; menuReading.hardwarePercent = 71.8; menuReading.plugged = false; menuReading.physicalAdapter = false
+                menuReading.charging = false; menuReading.watts = -12.5
+                menuReading.systemTimeEstimate = BatterySystemTimeEstimate(direction: .toEmpty, minutes: 125, basis: .unplugged)
+                let percent = MetricFormatting.text("percentage", battery: menuReading, fahrenheit: false) ?? "—"
+                let remaining = BatterySystemTimeEstimateCopy.menuText(menuReading.systemTimeEstimate!)
+                let power = MetricFormatting.text("power", battery: menuReading, fahrenheit: false) ?? "—"
+                let ink: NSColor = dark ? .white : NSColor(calibratedWhite: 0.04, alpha: 1)
+                let base = StatusIcon.image(base: "leaf", badge: nil, description: "ChargeGarden menu bar fixture")
+                let icon = base.map { StatusIcon.tinted($0, color: ink, key: "menubar-audit|\(theme)") }
+                let rows = [
+                    MenuBarReviewRow(name: "icon only", icon: icon, title: MenuBarLayout.attributedTitle(values: [], menuSpacing: 5, hiddenIcons: [], color: ink, tintKey: theme)),
+                    MenuBarReviewRow(name: "percent", icon: icon, title: MenuBarLayout.attributedTitle(values: [("percentage", percent)], menuSpacing: 5, hiddenIcons: [], color: ink, tintKey: theme)),
+                    MenuBarReviewRow(name: "compact", icon: nil, title: MenuBarLayout.attributedTitle(values: [("percentage", percent), ("remaining", remaining), ("power", power)], menuSpacing: 5, hiddenIcons: ["remaining", "power"], color: ink, tintKey: theme)),
+                ]
+                writeMenuBarReview(rows: rows, dark: dark, to: out.appendingPathComponent("\(theme)-audit-menubaritem\(langSuffix).png"))
                 }
             }
             CopyText.setPreference("system")

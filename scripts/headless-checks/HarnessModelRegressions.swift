@@ -632,7 +632,7 @@ func fullPageAuditMatrixRegression() {
     }
     let required = ["dashboard", "insights", "charge", "magsafe", "energy", "sleep", "schedule", "shortcuts", "menubar", "popover", "appearance", "general", "features", "help"]
     for page in required { expect(text.contains("\"\(page)\""), "audit matrix: missing page \(page)") }
-    for fragment in ["if only == [\"audit\"]", "for theme in [\"light\", \"dark\"]", "(langSuffix, lang) in [(\"\", \"english\"), (\"-pt\", \"portuguese\")]", "DynamicTypeSize.accessibility5", "audit-menupopover"] {
+    for fragment in ["if only == [\"audit\"]", "for theme in [\"light\", \"dark\"]", "(langSuffix, lang) in [(\"\", \"english\"), (\"-pt\", \"portuguese\")]", "DynamicTypeSize.accessibility5", "audit-menupopover", "audit-menupopover-\\(style)", "audit-onboarding", "audit-menubaritem", "PopoverPreset.find(style)"] {
         expect(text.contains(fragment), "audit matrix: missing \(fragment)")
     }
 }

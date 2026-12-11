@@ -90,8 +90,7 @@ struct StatTile: View {
                 Text(label)
                     .dsFont(size: DS.Font.statLabelSize, weight: .medium)
                     .foregroundStyle(Contrast.ink(color, on: background, dark: dark).color)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Text(value)
                 .dsFont(size: DS.Font.statValueSize, weight: .bold, design: .rounded)
@@ -101,7 +100,10 @@ struct StatTile: View {
                 .minimumScaleFactor(0.7)
                 .contentTransition(.numericTextUnlessReduced(reduce))
             if let detail {
-                Text(detail).dsFont(style: .caption2).foregroundStyle(Contrast.muted(on: background, dark: dark).color).lineLimit(1).minimumScaleFactor(0.8)
+                Text(detail)
+                    .dsFont(style: .caption2)
+                    .foregroundStyle(Contrast.muted(on: background, dark: dark).color)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

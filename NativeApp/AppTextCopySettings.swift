@@ -151,6 +151,7 @@ extension AppText {
         static var purple: String { CopyText.tr("Purple") }
         static var dashboardLayout: String { CopyText.tr("Dashboard Layout") }
         static var addRemoveAndReorderWidgetsWithEdit: String { CopyText.tr("Add, remove and reorder widgets with Edit layout on the Dashboard.") }
+        static var openDashboardLayoutEditor: String { CopyText.tr("Open Dashboard Layout Editor") }
         static var magSafeLed: String { CopyText.tr("MagSafe LED") }
         static var indicateChargeLimit: String { CopyText.tr("Indicate Charge Limit") }
         static var greenOnceYourChargeLimitIsReached: String { CopyText.tr("Green once your charge limit is reached; orange while charging or discharging toward it. Off: macOS controls the LED.") }

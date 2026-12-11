@@ -493,11 +493,13 @@ func enhancementContrastChecks() {
            "health gauge: the arc uses the contrast-checked grade colour")
     expect(gauge.contains("dash: [2, 6]"),
            "health gauge: the no-reading placeholder is a dashed ring, not a solid donut")
-    // Large-type dashboard stats: five tiles squeeze the details into ellipses; two columns fit.
-    expect(DashboardStats.columnCount(for: .large) == 5 && DashboardStats.columnCount(for: .xxxLarge) == 5,
-           "dashboard stats: normal text sizes keep the five-tile row")
-    expect(DashboardStats.columnCount(for: .accessibility1) == 2 && DashboardStats.columnCount(for: .accessibility5) == 2,
-           "dashboard stats: accessibility sizes use two roomy columns")
+    // Adaptive dashboard stats: the fixed five-column row truncated Portuguese at the minimum
+    // window width. Adaptive minimums still permit five columns on wide windows, while narrow and
+    // accessibility-width rows wrap instead of ellipsizing meaningful detail copy.
+    expect(DashboardStats.minimumTileWidth(for: .large) == 150 && DashboardStats.minimumTileWidth(for: .xxxLarge) == 150,
+           "dashboard stats: normal text sizes use the adaptive 150 pt tile minimum")
+    expect(DashboardStats.minimumTileWidth(for: .accessibility1) == 220 && DashboardStats.minimumTileWidth(for: .accessibility5) == 220,
+           "dashboard stats: accessibility sizes use the adaptive 220 pt tile minimum")
     // Calibration error state: the daemon's canPause/canCancel flags win, and an error hides Pause.
     let failed = CalibrationControlState.resolve(active: true, failed: true, canPause: false, canStop: true)
     expect(!failed.showsPause && failed.showsStop && failed.showsStoppedDetail, "calibration: the error phase has no Pause, keeps Stop and explains itself")
@@ -507,6 +509,40 @@ func enhancementContrastChecks() {
     expect(running.showsPause && running.showsStop && !running.showsStoppedDetail, "calibration: a running phase keeps Pause and Stop")
     let restoring = CalibrationControlState.resolve(active: true, failed: false, canPause: false, canStop: true)
     expect(!restoring.showsPause && restoring.showsStop && !restoring.showsStoppedDetail, "calibration: Restore cannot pause, as the daemon reports")
+}
+
+
+/// Relay8c C1: concrete UI-deslop regressions found in the full-page audit. These are structural
+/// checks of the exact layout/copy mechanisms; the paired offscreen renders are the visual evidence.
+func uiDeslopRegression() {
+    let directory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("NativeApp")
+    func source(_ name: String) -> String {
+        (try? String(contentsOf: directory.appendingPathComponent(name), encoding: .utf8)) ?? ""
+    }
+    let tiles = source("LayoutPrimitives.swift")
+    expect(tiles.contains("GridItem(.adaptive") == false, "deslop: StatTile itself stays grid-agnostic")
+    expect(tiles.contains("fixedSize(horizontal: false, vertical: true)"),
+           "deslop: stat-tile translated labels and details wrap instead of truncating")
+    let hero = source("WidgetHero.swift")
+    expect(hero.contains("GridItem(.adaptive(minimum: Self.minimumTileWidth(for: dynamicTypeSize))"),
+           "deslop: dashboard stats use adaptive width rather than a fixed five-column row")
+    let charge = source("WidgetCharge.swift")
+    expect(charge.contains(".frame(minWidth: 320)"),
+           "deslop: the hero preset column claims enough width or moves below the slider")
+    let features = source("FeatureDirectory.swift")
+    expect(features.contains("if status != AppText.FeatureDirectory.available"),
+           "deslop: Feature Finder only shows availability when it is an exception")
+    expect(features.contains("if index < matches.count - 1 { Divider() }"),
+           "deslop: Feature Finder does not draw a trailing divider after its final row")
+    let power = source("WidgetPowerMode.swift")
+    expect(power.contains("AppText.WidgetPowerMode.lowPowerModePolicy"),
+           "deslop: the Low Power Mode picker no longer repeats its card title")
+    let settings = source("SettingsGeneral.swift")
+    expect(settings.contains("AppText.ReferenceLayout.openDashboardLayoutEditor") && settings.contains("model.dashboardLayoutEditing = true"),
+           "deslop: the Dashboard Layout settings card opens the real editor")
+    let widgets = source("WidgetsCore.swift")
+    expect(!widgets.contains("@State private var editing") && widgets.contains("model.dashboardLayoutEditing.toggle()"),
+           "deslop: dashboard layout editing is shared with the settings action")
 }
 
 /// Relay7 R7-23: chart y-axis policy. A zero-based area chart flattened the capacity trend;

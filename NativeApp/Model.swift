@@ -84,6 +84,8 @@ enum HelperConnectionMessage: Equatable {
     @Published var lowPowerAdapter = false
     @Published var loginEnabled = false
     @Published var selectedTab = "dashboard"
+    /// Dashboard layout edit mode; Settings → Appearance can open the dashboard directly into it.
+    @Published var dashboardLayoutEditing = false
     /// Exact control requested by settings search; consumed by the window scroll view once shown.
     @Published var settingsSearchTarget: SettingsSearchTarget?
     /// False while another user's session is on screen (Fast User Switching).

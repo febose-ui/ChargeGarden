@@ -156,6 +156,7 @@ extension AppText {
         static var onBattery: String { CopyText.tr("On Battery") }
         static var onPowerAdapter: String { CopyText.tr("On Power Adapter") }
         static var lowPowerMode: String { CopyText.tr("Low Power Mode") }
+        static var lowPowerModePolicy: String { CopyText.tr("Low Power Mode policy") }
         static var installTheHelperToChangeLowPower: String { CopyText.tr("Install the helper to change Low Power Mode.") }
         static var thisMacDoesnTSupportLowPower: String { CopyText.tr("This Mac doesn't support Low Power Mode.") }
         static var automatic: String { CopyText.tr("Automatic") }

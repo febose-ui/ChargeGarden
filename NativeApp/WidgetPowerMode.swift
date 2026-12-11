@@ -50,7 +50,7 @@ struct PowerModeWidget: View, Equatable {
                 }
             } else {
                 CareCard(title: AppText.WidgetPowerMode.lowPowerMode, symbol: "leaf") {
-                    ScaledMenuPicker(title: AppText.WidgetPowerMode.lowPowerMode, selection: Binding(get: { LowPowerPolicy.from(battery: batteryMode, adapter: adapterMode) }, set: { policy in Task<Void, Never> { await model.setLowPowerPolicy(policy) } }), options: LowPowerPolicy.allCases.map { (title: $0.title, value: $0) })
+                    ScaledMenuPicker(title: AppText.WidgetPowerMode.lowPowerModePolicy, selection: Binding(get: { LowPowerPolicy.from(battery: batteryMode, adapter: adapterMode) }, set: { policy in Task<Void, Never> { await model.setLowPowerPolicy(policy) } }), options: LowPowerPolicy.allCases.map { (title: $0.title, value: $0) })
                     .disabled(!helperReady || busy || !lowPowerSupported)
                     if !helperReady { Text(AppText.WidgetPowerMode.installTheHelperToChangeLowPower).dsFont(style: .caption2).foregroundStyle(.secondary) }
                     else if !lowPowerSupported { Text(AppText.WidgetPowerMode.thisMacDoesnTSupportLowPower).dsFont(style: .caption2).foregroundStyle(.secondary) }

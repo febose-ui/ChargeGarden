@@ -137,7 +137,7 @@ struct ChargeWidget: View {
                         HeroSectionLabel(title: AppText.WidgetCharge.presets)
                         ChargePresetBar(model: model, apply: applyLimit)
                     }
-                    .frame(minWidth: 260)
+                    .frame(minWidth: 320)
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     HeroSectionLabel(title: AppText.WidgetCharge.chargeLimitLabel)
