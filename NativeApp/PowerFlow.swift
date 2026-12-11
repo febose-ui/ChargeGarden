@@ -133,7 +133,7 @@ struct PowerFlowDiagram: View {
                     node("battery.75percent", AppText.PowerFlow.battery, batteryNodeWatts, signed: true, highlight: flow.adapterToBattery >= PowerFlowModel.threshold ? accent : flow.batteryToMac >= PowerFlowModel.threshold ? .orange : nil).position(battery)
                     Button(action: toggle) {
                         ZStack(alignment: .topTrailing) {
-                            node("laptopcomputer", AppText.PowerFlow.mac, macNodeWatts, highlight: flow.macWatts >= PowerFlowModel.threshold ? Color.primary.opacity(0.25) : nil)
+                            node("laptopcomputer", AppText.PowerFlow.mac, macNodeWatts, highlight: flow.macWatts >= PowerFlowModel.threshold ? Color.primary.opacity(0.25) : nil, hideFromAccessibility: true)
                             if !details && !flow.visibleBreakdown.isEmpty {
                                 Text("\(flow.visibleBreakdown.count)").dsFont(style: .caption2, weight: .bold).foregroundStyle(.white).padding(DS.Inset.badge).background(Circle().fill(accent)).offset(x: 8, y: -6)
                             }
@@ -141,17 +141,22 @@ struct PowerFlowDiagram: View {
                     }.buttonStyle(.plain)
                      .help(PowerFlowCopy.breakdownLabel(details: details))
                      .accessibilityLabel(PowerFlowCopy.breakdownLabel(details: details))
+                     .accessibilityValue(flow.macWattsText)
                      .position(mac)
                     if details {
                         ForEach(Array(flow.visibleBreakdown.enumerated()), id: \.element.id) { i, part in
                             Text(part.title + " " + DisplayFormat.watts(part.watts)).dsFont(style: .caption2).monospacedDigit().position(x: w - 34, y: h * (CGFloat(i) + 0.5) / CGFloat(max(1, flow.visibleBreakdown.count)))
+                                .accessibilityHidden(true)
                         }
                     }
                 }
-            }.accessibilityElement(children: .combine).accessibilityLabel(flow.accessibilityCaption)
+            }
+            // Do not combine this branch into one accessibility element: doing so swallowed the
+            // Mac breakdown button. The positioned diagram labels remain readable, the button keeps
+            // its action/value, and the visible caption below carries the full sentence.
         }
     }
-    func node(_ symbol: String, _ title: String, _ watts: Double?, signed: Bool = false, highlight: Color? = nil) -> some View {
+    func node(_ symbol: String, _ title: String, _ watts: Double?, signed: Bool = false, highlight: Color? = nil, hideFromAccessibility: Bool = false) -> some View {
         VStack(spacing: 1) {
             Image(systemName: symbol).dsFont(style: .title3).readableForeground(highlight, fallback: .primary)
             Text(title).dsFont(style: .caption2)
@@ -160,6 +165,10 @@ struct PowerFlowDiagram: View {
         .padding(.horizontal, DS.Space.s).padding(.vertical, DS.Space.xs)
         .background(RoundedRectangle(cornerRadius: DS.Radius.inset).fill(.background.opacity(0.88)))
         .overlay(RoundedRectangle(cornerRadius: DS.Radius.inset).stroke((highlight ?? Color.primary).opacity(highlight == nil ? 0.10 : 0.35), lineWidth: 1))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(watts.map { DisplayFormat.watts($0, signed: signed) } ?? "—")
+        .accessibilityHidden(hideFromAccessibility)
     }
 }
 

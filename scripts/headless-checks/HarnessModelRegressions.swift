@@ -508,6 +508,24 @@ func reorderVoiceOverRegression() {
            "reorder accessibility: explicit move up/down/remove actions remain labelled")
 }
 
+/// The active power-flow diagram contains a real button on the Mac node. Combining the whole
+/// geometry canvas into one accessibility element flattened that button away; the node labels and
+/// visible caption already provide the passive values, so the interactive control must remain a
+/// separate accessible action with the current Mac watts as its value.
+func powerFlowVoiceOverRegression() {
+    let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+    let source = (try? String(contentsOf: root.appendingPathComponent("NativeApp/PowerFlow.swift"), encoding: .utf8)) ?? ""
+    expect(!source.contains("}.accessibilityElement(children: .combine).accessibilityLabel(flow.accessibilityCaption)"),
+           "power flow accessibility: active diagram no longer swallows the Mac breakdown button")
+    expect(source.contains(".accessibilityLabel(PowerFlowCopy.breakdownLabel(details: details))") && source.contains(".accessibilityValue(flow.macWattsText)"),
+           "power flow accessibility: Mac breakdown button keeps an action label and current watts value")
+    expect(source.contains("Text(flow.displayCaption)"), "power flow accessibility: visible caption remains the passive full-sentence summary")
+    expect(source.contains(".accessibilityElement(children: .ignore)") && source.contains(".accessibilityValue(watts.map { DisplayFormat.watts($0, signed: signed) } ??"),
+           "power flow accessibility: passive nodes expose one concise label/value instead of scattered text fragments")
+    let detailBlock = source.components(separatedBy: "ForEach(Array(flow.visibleBreakdown.enumerated())").dropFirst().first ?? ""
+    expect(detailBlock.contains(".accessibilityHidden(true)"), "power flow accessibility: positioned detail labels do not duplicate the accessible rows below")
+}
+
 /// The fresh visual audit must cover every navigation page/settings tab in both themes, both copy
 /// languages and default/accessibility-5 type, plus the menu popover itself.
 func fullPageAuditMatrixRegression() {
