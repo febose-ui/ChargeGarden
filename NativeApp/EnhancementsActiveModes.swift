@@ -49,6 +49,8 @@ struct ActiveModesStrip: View, Equatable {
     let accent: Color
     let copyLanguage: String
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.cardHue) private var cardHue
 
     init(model: BatteryModel) {
         keys = ActiveModes.keys(
@@ -85,14 +87,17 @@ struct ActiveModesStrip: View, Equatable {
     }
 
     @ViewBuilder private func chip(_ key: String) -> some View {
-        let chip = Contrast.solid(Contrast.RGB(ActiveModes.color(key, accent: accent)), minimum: Contrast.text)
+        let dark = colorScheme == .dark
+        let color = ActiveModes.color(key, accent: accent)
+        let background = Contrast.tinted(color, alpha: Contrast.pillAlpha, context: cardHue, dark: dark)
+        let ink = Contrast.ink(color, on: background, dark: dark)
         Label(ActiveModes.title(key), systemImage: ActiveModes.symbol(key))
             .dsFont(size: DS.Font.captionSize, weight: .bold)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, DS.Inset.chipHorizontal).padding(.vertical, DS.Inset.chipVertical)
-            .foregroundStyle(chip.ink.color)
-            .background(LinearGradient(colors: [chip.fill.color, Hue.deep(chip.fill.color)], startPoint: .top, endPoint: .bottom), in: Capsule())
-            .shadow(color: chip.fill.color.opacity(0.3), radius: 3, y: 1)
+            .foregroundStyle(ink.color)
+            .background(background.color, in: Capsule())
+            .overlay(Capsule().strokeBorder(color.opacity(dark ? 0.34 : 0.26), lineWidth: 1))
             .transition(reduce ? AnyTransition.opacity : .scale.combined(with: .opacity))
     }
 }

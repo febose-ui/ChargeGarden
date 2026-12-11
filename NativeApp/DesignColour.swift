@@ -54,6 +54,27 @@ enum Hue {
     static let all: [Color] = [charge, time, health, heat, power, cycles, insights, adapter, sleep, automation, settings, help, appearance]
 }
 
+/// Strengths for decorative colour washes. These are deliberately much quieter than the
+/// semantic accents: colour identifies the kind of information, but large surfaces stay neutral
+/// enough that readings, controls and hairlines remain the visual hierarchy.
+enum SurfaceTint {
+    static let pageWash = 0.055
+    static let sidebarSelection = 0.12
+    static let cardLight = 0.045
+    static let cardDark = 0.075
+    static let heroLight = 0.09
+    static let heroDark = 0.14
+    static let heroDeepLight = 0.025
+    static let heroDeepDark = 0.055
+    static let heroGlowLight = 0.15
+    static let heroGlowDark = 0.20
+    static let heroRingGlowLight = 0.09
+    static let heroRingGlowDark = 0.12
+    static let flowStrip = 0.055
+    static let flowStripHover = 0.085
+    static let flowAdapter = 0.025
+}
+
 /// WCAG 2 contrast maths in sRGB, shared by the views and the headless contrast checks, so a
 /// colour that is drawn is the colour that was checked. Text needs 4.5:1 against what is
 /// behind it; symbols and other meaningful graphics need 3:1.
@@ -144,7 +165,7 @@ enum Contrast {
     /// the strongest tint any card uses, so text that passes here passes on every card.
     static func cardBackground(hue: Color?, dark: Bool) -> RGB {
         guard let hue else { return card(dark: dark) }
-        return RGB(hue).over(card(dark: dark), alpha: dark ? 0.30 : 0.20)
+        return RGB(hue).over(card(dark: dark), alpha: dark ? SurfaceTint.heroDark : SurfaceTint.heroLight)
     }
     /// A tinted chip, tile or pill drawn at `alpha` of its own colour on that card.
     static func tinted(_ color: Color, alpha: (dark: Double, light: Double), context: Color?, dark: Bool) -> RGB {
@@ -175,10 +196,18 @@ enum Contrast {
         readable(RGB(white: dark ? 0.66 : 0.42), on: background, minimum: text, dark: dark)
     }
     /// Background of the dashboard's power-flow strip at its strongest (hovered) tint.
-    static func flowStrip(dark: Bool) -> RGB { RGB(Hue.power).over(window(dark: dark), alpha: 0.20) }
+    static func flowStrip(dark: Bool) -> RGB { RGB(Hue.power).over(window(dark: dark), alpha: SurfaceTint.flowStripHover) }
+    /// The adapter end of that strip's gradient.
+    static func flowAdapterStrip(dark: Bool) -> RGB { RGB(Hue.adapter).over(window(dark: dark), alpha: SurfaceTint.flowAdapter) }
+    /// The end that needs the strongest ink correction. In light mode ink moves toward black,
+    /// so the darker end is hardest; in dark mode ink moves toward white, so the lighter end is.
+    static func flowNodeTextBackdrop(dark: Bool) -> RGB {
+        let power = flowStrip(dark: dark), adapter = flowAdapterStrip(dark: dark)
+        return dark ? (power.luminance > adapter.luminance ? power : adapter) : (power.luminance < adapter.luminance ? power : adapter)
+    }
 
-    static let pillAlpha = (dark: 0.20, light: 0.14)
-    static let tileAlpha = (dark: 0.17, light: 0.105)
+    static let pillAlpha = (dark: 0.14, light: 0.10)
+    static let tileAlpha = (dark: 0.085, light: 0.055)
 }
 
 /// Root tint through `Contrast.accentTint`, resolved for the colour scheme actually in effect.

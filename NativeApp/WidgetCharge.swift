@@ -24,6 +24,7 @@ struct ChargeWidget: View {
     @FocusState private var targetFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.colorScheme) private var colorScheme
 
     var levelReadout: ChargeLevelReadout { model.chargeLevelReadout }
     var body: some View {
@@ -105,7 +106,7 @@ struct ChargeWidget: View {
                 ChargeRing(model: model, size: 116, tint: model.stateHue)
                     .background {
                         Circle()
-                            .fill(RadialGradient(colors: [model.stateHue.opacity(0.30), model.stateHue.opacity(0)], center: .center, startRadius: 30, endRadius: 92))
+                            .fill(RadialGradient(colors: [model.stateHue.opacity(colorScheme == .dark ? SurfaceTint.heroRingGlowDark : SurfaceTint.heroRingGlowLight), model.stateHue.opacity(0)], center: .center, startRadius: 30, endRadius: 92))
                             .frame(width: 184, height: 184)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)

@@ -242,3 +242,28 @@ Evidence and verification:
 - The scaled-controls regression now rejects frozen direct fonts for these five meaningful surfaces while leaving decorative glyphs alone.
 - `scripts/check-headless.sh`: exit 0; **1,105,610 checks, 0 failures**, production compile typecheck passed.
 - `scripts/check-native.sh`: not run (opens windows), per the relay rules.
+
+### R8-20 — Decorative surfaces are quiet; colour is reserved for meaning
+
+The full-page audit's biggest visual problem was not any single control: semantic colours were doing too much work. Large page washes, hue-tinted cards, saturated stat wells, the hero halo and the Power Flow strip all competed with the readings they were supposed to frame, especially in dark mode where the dashboard became a muddy green sheet. The colour system now has explicit `SurfaceTint` strengths and the production surfaces use them instead of scattered hard-coded opacities. The information palette itself is unchanged: state pills, symbols, charts, connectors and primary actions keep their hue, but the neutral canvas is quiet enough for readings and controls to lead the hierarchy.
+
+Before/after strengths:
+
+- page wash **0.13 → 0.055**; sidebar selection **0.18 → 0.12**;
+- card colour wash **0.10/0.16 → 0.045/0.075** (light/dark);
+- hero main wash **0.20/0.30 → 0.09/0.14**, secondary wash **0.05/0.10 → 0.025/0.055**, radial glow **0.32/0.45 → 0.15/0.20**;
+- hero ring's duplicate halo **0.30 → 0.09/0.12**;
+- stat-tile fill **0.105/0.17 → 0.055/0.085**, tile gradient bottom **0.06/0.10 → 0.025/0.04**;
+- tinted pills **0.14/0.20 → 0.10/0.14**;
+- Power Flow strip **0.13/0.20 + 0.08 → 0.055/0.085 + 0.025**;
+- active-mode chips changed from solid saturated gradient capsules with colour shadows (fill opacity effectively **1.0**) to the same restrained tinted-pill treatment plus a thin hue hairline;
+- empty-state wells gained a legible hairline so they read as deliberate inset wells rather than flat grey slabs.
+
+Evidence and verification:
+
+- Durable visual evidence: `docs/snapshots/relay8b/quiet-surfaces/dashboard-light-before-after.jpg` and `docs/snapshots/relay8b/quiet-surfaces/dashboard-dark-before-after.jpg`. In the matched dashboard crop, measured mean pixel saturation fell **0.1007 → 0.0560** (−44%) in light mode and **0.3371 → 0.2276** (−32%) in dark mode; 90th-percentile saturation fell **0.2179 → 0.1143** light and **0.6484 → 0.4915** dark. The remaining high-saturation pixels are the meaningful state pills, symbols, connectors and actions rather than page-sized decoration.
+- Final narrow render matrix: `/tmp/relay8b-polish-r820-final/` (dashboard, charge, insights, sleep, general, flow strip and popover, light/dark, default/accessibility-5), exit 0, helper writes attempted **0**.
+- The first corrected gate exposed two light Power Flow title contrast failures (**4.43/4.46:1**) because the harness still modelled the old 0.08 adapter endpoint while production had become quieter. The contrast model now exposes both real gradient endpoints and chooses the worst endpoint for node ink; final minimums are light flow-node title **4.53:1** and idle text **4.65:1** (dark title **4.52:1**, idle **5.98:1**).
+- New `quietSurfaceRegression` pins the restrained token strengths, requires production surfaces to use the shared tokens, blocks the old saturated literals (including solid shadowed mode chips), requires the empty-state hairline and requires the contrast model to use the same endpoint values the view draws.
+- `scripts/check-headless.sh`: exit 0; **1,105,629 checks, 0 failures**, production compile typecheck passed.
+- `scripts/check-native.sh`: not run (opens windows), per the relay rules.

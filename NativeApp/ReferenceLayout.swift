@@ -80,7 +80,7 @@ struct ReferenceAppView: View {
                             .transition(Motion.Transition.page)
                             .background(alignment: .top) {
                             // A soft glow of the section's colour behind the page header.
-                            LinearGradient(colors: [NavSection.section(for: model.selectedTab).color.opacity(0.13), .clear], startPoint: .top, endPoint: .bottom)
+                            LinearGradient(colors: [NavSection.section(for: model.selectedTab).color.opacity(SurfaceTint.pageWash), .clear], startPoint: .top, endPoint: .bottom)
                                 .frame(height: 220)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
@@ -142,7 +142,7 @@ struct ReferenceAppView: View {
             .background {
                 if selected {
                     RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
-                        .fill(section.color.opacity(0.18))
+                        .fill(section.color.opacity(SurfaceTint.sidebarSelection))
                         .matchedGeometryEffect(id: "sidebarActive", in: sidebarSelection)
                 }
             }

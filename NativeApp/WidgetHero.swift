@@ -10,10 +10,10 @@ struct HeroBackdrop: View {
         let dark = colorScheme == .dark
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
-                .fill(LinearGradient(colors: [hue.opacity(dark ? 0.30 : 0.20), Hue.deep(hue).opacity(dark ? 0.10 : 0.05), .clear],
+                .fill(LinearGradient(colors: [hue.opacity(dark ? SurfaceTint.heroDark : SurfaceTint.heroLight), Hue.deep(hue).opacity(dark ? SurfaceTint.heroDeepDark : SurfaceTint.heroDeepLight), .clear],
                                      startPoint: .topLeading, endPoint: .bottomTrailing))
             Circle()
-                .fill(RadialGradient(colors: [hue.opacity(dark ? 0.45 : 0.32), hue.opacity(0)], center: .center, startRadius: 4, endRadius: 150))
+                .fill(RadialGradient(colors: [hue.opacity(dark ? SurfaceTint.heroGlowDark : SurfaceTint.heroGlowLight), hue.opacity(0)], center: .center, startRadius: 4, endRadius: 150))
                 .frame(width: 300, height: 300)
                 .offset(x: -70, y: -90)
                 .blur(radius: 6)

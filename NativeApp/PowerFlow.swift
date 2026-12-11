@@ -233,7 +233,7 @@ struct PowerFlowBar: View {
         }
         .clipped()
         .padding(DS.Space.m)
-        .background(LinearGradient(colors: [Hue.power.opacity(hovered && !reduce ? 0.20 : 0.13), Hue.adapter.opacity(0.08)], startPoint: .leading, endPoint: .trailing),
+        .background(LinearGradient(colors: [Hue.power.opacity(hovered && !reduce ? SurfaceTint.flowStripHover : SurfaceTint.flowStrip), Hue.adapter.opacity(SurfaceTint.flowAdapter)], startPoint: .leading, endPoint: .trailing),
                     in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(Hue.power.opacity(hovered && !reduce ? 0.45 : 0.22), lineWidth: 1))
         .onHover { hovered = $0 }
@@ -284,7 +284,7 @@ struct FlowNode: View {
     var body: some View {
         let dark = colorScheme == .dark
         let disc = Contrast.solid(Contrast.RGB(color), minimum: Contrast.graphic)
-        let strip = Contrast.flowStrip(dark: dark)
+        let strip = Contrast.flowNodeTextBackdrop(dark: dark)
         HStack(spacing: 7) {
             Image(systemName: symbol)
                 .font(DS.Font.flowTile)

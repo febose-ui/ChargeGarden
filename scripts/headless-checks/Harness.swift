@@ -45,6 +45,7 @@ import AppKit
         contentStateSelection()
         chartAccessibilitySummaryChecks()
         chartScaleChecks()
+        quietSurfaceRegression()
         contrastProperties()
         enhancementContrastChecks()
         enhancementAccessibilityChecks()

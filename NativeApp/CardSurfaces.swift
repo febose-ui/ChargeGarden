@@ -39,7 +39,7 @@ struct CardSurface: ViewModifier {
                     .fill(DS.cardFill(dark: dark))
                 if let hue {
                     RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
-                        .fill(LinearGradient(colors: [hue.opacity(dark ? 0.16 : 0.10), hue.opacity(0)], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.55)))
+                        .fill(LinearGradient(colors: [hue.opacity(dark ? SurfaceTint.cardDark : SurfaceTint.cardLight), hue.opacity(0)], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.55)))
                 }
                 RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
                     .strokeBorder(
@@ -131,5 +131,6 @@ struct EmptyState: View {
         .padding(DS.Space.m)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(DS.insetFill(dark: dark), in: RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous).strokeBorder(DS.hairline(dark: dark, increaseContrast: DS.increaseContrast), lineWidth: 1))
     }
 }

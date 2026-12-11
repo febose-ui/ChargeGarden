@@ -85,6 +85,61 @@ func accessibilityPass4Checks() {
     expect(materialCount == 0, "accessibility pass 4: \(materialCount) Material uses appeared — translucency must degrade deliberately under Reduce Transparency")
 }
 
+/// Quiet-surface visual hierarchy (relay8b): colour identifies information, but large surfaces
+/// must stay neutral enough that readings and controls dominate. The exact strengths are small
+/// by design; doubling them recreates the candy/muddy audit appearance in light and dark themes.
+func quietSurfaceRegression() {
+    expect(SurfaceTint.pageWash == 0.055 && SurfaceTint.sidebarSelection == 0.12,
+           "quiet surfaces: page wash and sidebar selection keep their restrained strengths")
+    expect(SurfaceTint.cardLight == 0.045 && SurfaceTint.cardDark == 0.075,
+           "quiet surfaces: card colour wash stays below one-tenth opacity")
+    expect(SurfaceTint.heroLight == 0.09 && SurfaceTint.heroDark == 0.14,
+           "quiet surfaces: hero colour wash stays restrained")
+    expect(SurfaceTint.heroDeepLight == 0.025 && SurfaceTint.heroDeepDark == 0.055 &&
+           SurfaceTint.heroGlowLight == 0.15 && SurfaceTint.heroGlowDark == 0.20,
+           "quiet surfaces: hero secondary and radial glows stay restrained")
+    expect(Contrast.pillAlpha.light == 0.10 && Contrast.pillAlpha.dark == 0.14 &&
+           Contrast.tileAlpha.light == 0.055 && Contrast.tileAlpha.dark == 0.085,
+           "quiet surfaces: pill and stat-tile fills keep their reduced strengths")
+    expect(SurfaceTint.heroRingGlowLight == 0.09 && SurfaceTint.heroRingGlowDark == 0.12 &&
+           SurfaceTint.flowStrip == 0.055 && SurfaceTint.flowStripHover == 0.085 && SurfaceTint.flowAdapter == 0.025,
+           "quiet surfaces: hero-ring glow and power-flow strip stay restrained")
+
+    let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("NativeApp")
+    func source(_ name: String) -> String {
+        (try? String(contentsOf: root.appendingPathComponent(name), encoding: .utf8)) ?? ""
+    }
+    let cards = source("CardSurfaces.swift")
+    expect(cards.contains("hue.opacity(dark ? SurfaceTint.cardDark : SurfaceTint.cardLight)"),
+           "quiet surfaces: cards use the shared tint token")
+    expect(cards.contains("strokeBorder(DS.hairline(dark: dark, increaseContrast: DS.increaseContrast)"),
+           "quiet surfaces: empty-state wells keep a legible hairline rather than becoming flat slabs")
+    let hero = source("WidgetHero.swift")
+    expect(hero.contains("SurfaceTint.heroDark") && hero.contains("SurfaceTint.heroGlowLight") && !hero.contains("dark ? 0.45 : 0.32"),
+           "quiet surfaces: hero backdrop uses shared tint tokens rather than hard-coded saturated washes")
+    let layout = source("ReferenceLayout.swift")
+    expect(layout.contains("SurfaceTint.pageWash") && layout.contains("SurfaceTint.sidebarSelection") && !layout.contains("color.opacity(0.13)"),
+           "quiet surfaces: page and sidebar use shared tint tokens")
+    let tiles = source("LayoutPrimitives.swift")
+    expect(tiles.contains("color.opacity(dark ? 0.04 : 0.025)") && !tiles.contains("color.opacity(dark ? 0.10 : 0.06)"),
+           "quiet surfaces: stat-tile gradient bottoms remain subdued")
+    let contrast = source("DesignColour.swift")
+    expect(contrast.contains("alpha: dark ? SurfaceTint.heroDark : SurfaceTint.heroLight"),
+           "quiet surfaces: contrast model uses the real strongest hero tint")
+    expect(contrast.contains("alpha: SurfaceTint.flowStripHover") && contrast.contains("flowAdapterStrip") && contrast.contains("flowNodeTextBackdrop"),
+           "quiet surfaces: power-flow contrast model uses the real strip endpoint tints")
+    let charge = source("WidgetCharge.swift")
+    expect(charge.contains("SurfaceTint.heroRingGlowDark") && !charge.contains("model.stateHue.opacity(0.30)"),
+           "quiet surfaces: hero charge ring does not restore the duplicate saturated halo")
+    let flow = source("PowerFlow.swift")
+    expect(flow.contains("SurfaceTint.flowStripHover") && flow.contains("SurfaceTint.flowAdapter") && !flow.contains("hovered && !reduce ? 0.20 : 0.13"),
+           "quiet surfaces: power-flow strip uses shared tint tokens")
+    let modes = source("EnhancementsActiveModes.swift")
+    expect(modes.contains("Contrast.tinted(color, alpha: Contrast.pillAlpha") && modes.contains("strokeBorder(color.opacity") &&
+           !modes.contains("Contrast.solid") && !modes.contains(".shadow("),
+           "quiet surfaces: active-mode chips are tinted hairline pills rather than saturated shadowed solids")
+}
+
 func contrastProperties() {
     typealias RGB = Contrast.RGB
     let accents: [Color] = [.cyan, .orange, .purple, Color(red: 0.54, green: 0.85, blue: 0.61),
@@ -126,11 +181,12 @@ func contrastProperties() {
         let window = Contrast.window(dark: dark)
         check("\(mode) section label on window", Contrast.muted(on: window, dark: dark), window, Contrast.text)
         // The flow strip is a power-to-adapter gradient over the window; check both ends.
-        for strip in [Contrast.flowStrip(dark: dark), RGB(Hue.adapter).over(window, alpha: 0.08)] {
+        let flowTextBackdrop = Contrast.flowNodeTextBackdrop(dark: dark)
+        for strip in [Contrast.flowStrip(dark: dark), Contrast.flowAdapterStrip(dark: dark)] {
             for node in [Hue.adapter, Hue.charge, Hue.heat, Hue.time] {
-                check("\(mode) flow node title", Contrast.ink(node, on: Contrast.flowStrip(dark: dark), dark: dark), strip, Contrast.text)
+                check("\(mode) flow node title", Contrast.ink(node, on: flowTextBackdrop, dark: dark), strip, Contrast.text)
             }
-            check("\(mode) flow node idle text", Contrast.muted(on: Contrast.flowStrip(dark: dark), dark: dark), strip, Contrast.text)
+            check("\(mode) flow node idle text", Contrast.muted(on: flowTextBackdrop, dark: dark), strip, Contrast.text)
         }
     }
     // Any colour at all: the helpers always reach their target.
