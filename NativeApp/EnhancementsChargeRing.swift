@@ -119,10 +119,26 @@ struct ChargeRing: View {
             .animation(reduce ? nil : Motion.gauge, value: key)
 
             VStack(spacing: DS.Space.none) {
-                Text(readout.percentageText)
-                    .font(size > 100 ? .system(size: size * 0.24, weight: .bold, design: .rounded).monospacedDigit() : .title3.weight(.semibold).monospacedDigit())
-                    .contentTransition(.numericTextUnlessReduced(reduce))
-                Text(readout.ringTargetText).font(size > 100 ? .caption : .caption2).foregroundStyle(.secondary)
+                Group {
+                    if size > 100 {
+                        Text(readout.percentageText)
+                            .dsFont(size: size * 0.24, weight: .bold, design: .rounded)
+                            .monospacedDigit()
+                    } else {
+                        Text(readout.percentageText)
+                            .dsFont(style: .title3, weight: .semibold)
+                            .monospacedDigit()
+                    }
+                }
+                .contentTransition(.numericTextUnlessReduced(reduce))
+                Group {
+                    if size > 100 {
+                        Text(readout.ringTargetText).dsFont(style: .caption)
+                    } else {
+                        Text(readout.ringTargetText).dsFont(style: .caption2)
+                    }
+                }
+                .foregroundStyle(.secondary)
             }
         }
         .frame(width: size, height: size)

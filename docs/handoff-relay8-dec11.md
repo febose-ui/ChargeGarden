@@ -212,3 +212,14 @@ Evidence and verification:
 #### Add Widget scaling investigation — negative result, not committed
 
 The same audit initially made the dashboard's disabled Add Widget menu look unscaled. A true paired enabled-control render was built by temporarily reconstructing the old inline native menu: at accessibility-5 its enabled label already scaled to essentially the same size as Edit Layout, so there was no user-facing font defect to fix. The extraction/scanner experiment was reverted rather than committed as speculative churn; the popover header-control defect above was the real fixed-size control exposed by the audit.
+### R8-18 — Charge-ring values scale with accessibility text
+
+The accessibility matrix exposed the same frozen-typography defect inside the charge ring that relay8 had already fixed on ordinary labels: at accessibility-5 the dashboard and Charge-page ring kept using fixed semantic/manual fonts, so the surrounding status copy grew while the ring's percentage and target stayed at their compact default sizes. Both ring sizes now use the shared scaled-font path. Default rendering remains on the exact original font styles, while accessibility sizes scale the compact percentage/target and the hero percentage/target proportionally.
+
+Evidence and verification:
+
+- Before/after visual evidence: `docs/snapshots/relay8b/charge-ring/hero-a11y5-before-after.jpg`. At accessibility-5 the hero ring percentage nominal size is **27.84 pt → 45.94 pt** and its target caption **10 pt → 16.5 pt**; the compact ring percentage is **15 pt → 24.75 pt** and its target caption **10 pt → 16.5 pt**. The scaled text remains inside the ring in light rendering.
+- Focused renders after the change: `/tmp/relay8b-ring-r818/light-dashboard-920-xxxl.png`, `light-charge-920-xxxl.png`, `dark-charge-920-xxxl.png` and their default-size companions; helper writes attempted **0**. (Temporary paths are evidence locations from the render run; the committed contact sheet above is the durable artifact.)
+- The scaled-controls regression now checks both compact and hero ring font paths and rejects the frozen conditional `.font(size > 100 ...)` implementation.
+- `scripts/check-headless.sh`: exit 0; **1,105,605 checks, 0 failures**, production compile typecheck passed.
+- `scripts/check-native.sh`: not run (opens windows), per the relay rules.

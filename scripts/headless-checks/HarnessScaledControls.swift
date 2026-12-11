@@ -52,6 +52,17 @@ import Foundation
     expect(flagged(#"DatePicker("Start", selection: start)"#), "scaled controls: scanner self-test catches raw DatePicker")
     expect(!flagged(#"ScaledDatePicker(title: title, selection: start)"#), "scaled controls: scanner self-test passes scaled date picker")
     expect(!flagged(#"item.menu = makeContextMenu()"#), "scaled controls: scanner self-test ignores AppKit context-menu factory names")
+
+    guard let ring = try? String(contentsOf: root.appendingPathComponent("EnhancementsChargeRing.swift"), encoding: .utf8) else {
+        expect(false, "scaled controls: EnhancementsChargeRing.swift is readable")
+        return
+    }
+    expect(ring.contains(".dsFont(size: size * 0.24, weight: .bold, design: .rounded)") && ring.contains(".dsFont(style: .title3, weight: .semibold)"),
+           "scaled controls: charge-ring percentage uses scaled type in hero and compact sizes")
+    expect(ring.contains(".dsFont(style: .caption)") && ring.contains(".dsFont(style: .caption2)"),
+           "scaled controls: charge-ring target caption uses scaled type in hero and compact sizes")
+    expect(!ring.contains(".font(size > 100 ?") && !ring.contains(".font(size > 100 ? .caption"),
+           "scaled controls: frozen semantic charge-ring fonts do not return")
 }
 
 /// True only for a SwiftUI constructor token at a token boundary. `makeContextMenu()`,
