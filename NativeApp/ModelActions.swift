@@ -35,7 +35,10 @@ extension BatteryModel {
         default: break
         }
         if (request.action == .highPowerOn || request.action == .highPowerOff) && powerModes["highSupported"] as? Bool == false { throw AutomationError.unsupported(AppText.ActionCopy.highPowerUnavailable) }
-        if request.action == .lowPowerOn || request.action == .lowPowerOff, !lowPowerSupported { throw AutomationError.unsupported(AppText.ActionCopy.lowPowerUnavailable) }
+        if request.action == .lowPowerOn || request.action == .lowPowerOff {
+            guard lowPowerSupportKnown else { throw AutomationError.unsupported(AppText.ActionCopy.lowPowerSupportUnknown) }
+            guard lowPowerSupported else { throw AutomationError.unsupported(AppText.ActionCopy.lowPowerUnavailable) }
+        }
         if careValues["systemOverride"] as? Bool == true && !request.action.leavesChargingAlone { throw AutomationError.unsupported(AppText.ActionCopy.macOSCalibrationOwnsCharging) }
         if calibrationActive && !request.action.leavesChargingAlone { throw AutomationError.unsupported(AppText.ActionCopy.finishCalibrationBeforeModes) }
         busy = true; defer { busy = false }

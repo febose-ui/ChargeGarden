@@ -577,6 +577,7 @@ import Combine
                              dailyStats: DailyStatsStore(url: temp.appendingPathComponent("daily.json")))
     let at = Date(timeIntervalSinceReferenceDate: 790_000_000)
     model.recordBatterySnapshot(fixed, at: at, background: false)
+    expect(!model.lowPowerSupported && !model.lowPowerSupportKnown, "power capability truthfulness: missing helper evidence is unknown, not support")
     let powerBefore = PowerModeWidget(model: model)
     let energyBefore = EnergyWidget(model: model)
     let sleepBefore = ManualSleepWidget(model: model)
@@ -587,6 +588,8 @@ import Combine
     expect(energyBefore == EnergyWidget(model: model), "control equality: watts-only movement does not invalidate Energy")
     expect(sleepBefore == ManualSleepWidget(model: model), "control equality: watts-only movement does not invalidate Sleep Control")
 
+    model.powerModes["lowSupported"] = true
+    expect(powerBefore != PowerModeWidget(model: model), "control equality: affirmative low-power support invalidates Power Mode")
     model.powerModes["battery"] = "low"
     expect(powerBefore != PowerModeWidget(model: model), "control equality: a rendered power-mode change invalidates Power Mode")
     model.energyApps = [EnergyApp(pid: 123, name: "Example", impact: 42, regular: true)]

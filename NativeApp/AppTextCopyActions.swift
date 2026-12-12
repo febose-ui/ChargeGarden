@@ -73,6 +73,7 @@ extension AppText {
         static var calibrationNeedsAdapter: String { CopyText.tr("Calibration Mode is only available when the power adapter is connected.") }
         static var highPowerUnavailable: String { CopyText.tr("High Power Mode isn't available on this Mac.") }
         static var lowPowerUnavailable: String { CopyText.tr("Low Power Mode isn't available on this Mac.") }
+        static var lowPowerSupportUnknown: String { CopyText.tr("Low Power Mode support is still being checked.") }
         static var macOSCalibrationOwnsCharging: String { CopyText.tr("macOS automatic calibration currently owns charging.") }
         static var finishCalibrationBeforeModes: String { CopyText.tr("Finish or cancel calibration before changing charge modes.") }
         static var firmwareNoChargeControl: String { CopyText.tr("This firmware does not expose charge control.") }

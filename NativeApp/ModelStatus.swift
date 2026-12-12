@@ -6,8 +6,10 @@ import ServiceManagement
 // Model.swift; these computed values only interpret that state for views and commands.
 
 extension BatteryModel {
-    /// macOS Low Power Mode is available (every Apple silicon MacBook on macOS 12+).
-    var lowPowerSupported: Bool { powerModes["lowSupported"] as? Bool ?? true }
+    /// Low Power Mode support is affirmative helper evidence. Missing/older-helper data is
+    /// unknown, not permission to present the control as available.
+    var lowPowerSupported: Bool { powerModes["lowSupported"] as? Bool == true }
+    var lowPowerSupportKnown: Bool { powerModes["lowSupported"] as? Bool != nil }
     /// ChargeGarden (through its helper) is currently keeping the Mac awake.
     var sleepPreventedByChargeGarden: Bool {
         (careValues["manualSleep"] as? Bool ?? false) || (care?.ownsAdapter == true && care?.keepAwakeDuringDischarge == true) || calibrationActive

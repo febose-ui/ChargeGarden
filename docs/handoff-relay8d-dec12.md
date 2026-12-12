@@ -53,3 +53,16 @@ Website render evidence: `docs/snapshots/relay8d/website/` contains four full-pa
 
 Verification: `npm run check` passes **19 content/localisation/accessibility checks**, **6 local asset checks** and **8 HTTP route checks**. Page weight is **63,754 bytes English / 65,694 bytes Portuguese**, below both the 70,000-byte enforced budget and the prior 67,228-byte measurement. `AGENTS.md` operational check counts were updated for the current headless/backend/website totals. `scripts/check-native.sh` not run (owner step).
 
+## R8D-4 — Keep unknown Low Power Mode support unknown (C11)
+
+Defect found by auditing capability states rather than only the happy path: `lowPowerSupported` defaulted missing `/garden/power` evidence to **true**. A helper that had not yet returned the power endpoint (or an older/partially failed helper response) therefore presented Low Power Mode as supported and enabled the control before ChargeGarden had any affirmative support evidence. High Power Mode already treated missing evidence as unsupported; Low Power Mode was inconsistent.
+
+Fixed without changing the affirmative hardware matrix:
+
+- `lowPowerSupported` is true only for an explicit helper `lowSupported: true` value.
+- A missing value is a distinct unknown state. The Power Mode card disables the picker and shows the existing truthful `Checking hardware support…` copy rather than either claiming support or claiming the Mac is unsupported.
+- URL/Shortcut/App Intent actions are conservative: unknown support is rejected with `Low Power Mode support is still being checked.`; explicit `false` keeps the existing `isn't available` refusal. Portuguese exact-key copy was added.
+- `PowerModeWidget` equality now includes support-known-ness, so a transition from unknown to known redraws the control even when both unsupported and unknown would otherwise share the same disabled boolean.
+
+Regression evidence: `controlWidgetEqualityRegression` now pins that missing evidence is neither support nor presentation-equivalent to affirmative support. `scripts/check-headless.sh` passed **1,105,728 checks, 0 failures** plus production compile. `scripts/check-native.sh` not run (owner step).
+

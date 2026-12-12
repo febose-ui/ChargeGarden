@@ -16,6 +16,7 @@ struct PowerModeWidget: View, Equatable {
     private let helperReady: Bool
     private let busy: Bool
     private let lowPowerSupported: Bool
+    private let lowPowerSupportKnown: Bool
     private let copyLanguage: String
 
     init(model: BatteryModel, forceExpanded: Bool = false) {
@@ -30,6 +31,7 @@ struct PowerModeWidget: View, Equatable {
         helperReady = model.gardenReady
         busy = model.busy
         lowPowerSupported = model.lowPowerSupported
+        lowPowerSupportKnown = model.lowPowerSupportKnown
         copyLanguage = model.state.preferences.copyLanguage
     }
 
@@ -38,7 +40,7 @@ struct PowerModeWidget: View, Equatable {
         lhs.batteryMode == rhs.batteryMode && lhs.adapterMode == rhs.adapterMode &&
         lhs.compactStyle == rhs.compactStyle && lhs.lowBattery == rhs.lowBattery && lhs.lowAdapter == rhs.lowAdapter &&
         lhs.helperReady == rhs.helperReady && lhs.busy == rhs.busy &&
-        lhs.lowPowerSupported == rhs.lowPowerSupported && lhs.copyLanguage == rhs.copyLanguage
+        lhs.lowPowerSupported == rhs.lowPowerSupported && lhs.lowPowerSupportKnown == rhs.lowPowerSupportKnown && lhs.copyLanguage == rhs.copyLanguage
     }
     var body: some View {
         if forceExpanded || !compactStyle || lowBattery || lowAdapter || batteryMode == "high" || adapterMode == "high" {
@@ -53,6 +55,7 @@ struct PowerModeWidget: View, Equatable {
                     ScaledMenuPicker(title: AppText.WidgetPowerMode.lowPowerModePolicy, selection: Binding(get: { LowPowerPolicy.from(battery: batteryMode, adapter: adapterMode) }, set: { policy in Task<Void, Never> { await model.setLowPowerPolicy(policy) } }), options: LowPowerPolicy.allCases.map { (title: $0.title, value: $0) })
                     .disabled(!helperReady || busy || !lowPowerSupported)
                     if !helperReady { Text(AppText.WidgetPowerMode.installTheHelperToChangeLowPower).dsFont(style: .caption2).foregroundStyle(.secondary) }
+                    else if !lowPowerSupportKnown { Text(AppText.FeatureDirectory.checkingHardwareSupport).dsFont(style: .caption2).foregroundStyle(.secondary) }
                     else if !lowPowerSupported { Text(AppText.WidgetPowerMode.thisMacDoesnTSupportLowPower).dsFont(style: .caption2).foregroundStyle(.secondary) }
                 }
             }

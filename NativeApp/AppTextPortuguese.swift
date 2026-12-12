@@ -1016,6 +1016,7 @@ enum PortugueseCopy {
         "Login item: {error}": "Item de início de sessão: {error}",
         "Longevity profile applied: 50% target, 45–50% sailing, 35 °C heat protection, Low Power Mode.": "Perfil de longevidade aplicado: destino de 50%, oscilação de 45–50%, proteção térmica a 35 °C e modo de baixo consumo.",
         "Low Power Mode isn't available on this Mac.": "O modo de baixo consumo não está disponível neste Mac.",
+        "Low Power Mode support is still being checked.": "A compatibilidade com o modo de baixo consumo ainda está a ser verificada.",
         "Low Power Mode: {policy}.": "Modo de baixo consumo: {policy}.",
         "Manual sleep prevention enabled.": "Prevenção manual da suspensão ativada.",
         "Missed occurrence skipped. Enable catch-up to run missed tasks after waking.": "Ocorrência perdida ignorada. Ative a recuperação para executar tarefas perdidas depois de acordar.",
