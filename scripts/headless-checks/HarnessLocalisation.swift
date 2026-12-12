@@ -164,8 +164,8 @@ import Foundation
         let automationSource = (try? String(contentsOf: native.appendingPathComponent("SettingsViews.swift"), encoding: .utf8)) ?? ""
     expect(automationSource.contains("item.displayTitle") && automationSource.contains("item.displayResult"),
            "stored copy: task-history rows use display-time localization rather than raw persisted sentences")
-    let rendererSource = (try? String(contentsOf: root.appendingPathComponent("scripts/offscreen-render/Render.swift"), encoding: .utf8)) ?? ""
-    expect(rendererSource.contains("l10nhistory") && rendererSource.contains("\"-pseudo\", \"pseudo\""),
+    let rendererText = rendererSource()
+    expect(rendererText.contains("l10nhistory") && rendererText.contains("\"-pseudo\", \"pseudo\""),
            "localisation render: focused task-history evidence includes the pseudo-locale pass")
     CopyText.setPreference("system")
 }

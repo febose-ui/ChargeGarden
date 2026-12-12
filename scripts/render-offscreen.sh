@@ -35,10 +35,88 @@ assert len(candidates) == 1, f"expected exactly one macOSPolicy refresh site, fo
 f = candidates[0]
 f.write_text(f.read_text().replace(b, 'update(\\.macOSPolicy, nil)', 1))
 PY
+python3 -I - "$SRC" <<'PY'
+import pathlib, re, sys
+needle = 'timeline.date.timeIntervalSinceReferenceDate'
+count = 0
+animations = 0
+symbols = 0
+animation_pattern = re.compile(r'\.animation\((?:reduce|reduceMotion) \? nil : Motion\.[A-Za-z]+, value:')
+symbol_pattern = re.compile(r'\.symbolEffect\(\.pulse, options: \.repeating, isActive: [^)]+\)')
+for path in pathlib.Path(sys.argv[1]).glob('*.swift'):
+    text = path.read_text()
+    found = text.count(needle)
+    if found:
+        text = text.replace(needle, 'Double.zero')
+        count += found
+    text, animation_count = animation_pattern.subn('.animation(nil, value:', text)
+    gentle_count = text.count('.animation(Motion.gentle, value:')
+    text = text.replace('.animation(Motion.gentle, value:', '.animation(nil, value:')
+    text, symbol_count = symbol_pattern.subn('.symbolEffect(.pulse, options: .repeating, isActive: false)', text)
+    animations += animation_count + gentle_count
+    symbols += symbol_count
+    if found or animation_count or gentle_count or symbol_count:
+        path.write_text(text)
+assert count == 4, f"expected 4 timeline phase reads in the render copy, found {count}"
+assert animations == 27, f"expected 27 animation modifiers in the render copy, found {animations}"
+assert symbols == 3, f"expected 3 repeating symbol effects in the render copy, found {symbols}"
+PY
 # RENDER_FLAGS="-O" builds an optimised binary for the `perf` timing mode (relay5); renders
 # themselves stay at the default debug build so image output is unchanged.
 RENDER_OUT="${RENDER_OUT:-build/offscreen-render}"
-swiftc ${RENDER_FLAGS:-} -parse-as-library -swift-version 5 -D SELF_TEST "$SRC"/*.swift scripts/offscreen-render/Render.swift -o "$RENDER_OUT" \
-  -framework SwiftUI -framework AppKit -framework IOKit -framework ServiceManagement -framework AppIntents -framework Charts -framework CoreAudio
+RENDER_STAMP="$RENDER_OUT.stamp"
+RENDER_FINGERPRINT=$(python3 -I - "${RENDER_FLAGS:-}" scripts/offscreen-render/*.swift "$SRC"/*.swift <<'PY'
+import hashlib
+import subprocess
+import sys
+
+h = hashlib.sha256()
+
+def feed(label, data):
+    if isinstance(data, str):
+        data = data.encode()
+    h.update(label.encode())
+    h.update(b"\0")
+    h.update(len(data).to_bytes(8, "big"))
+    h.update(data)
+    h.update(b"\0")
+
+def command_output(command):
+    try:
+        return subprocess.check_output(command, stderr=subprocess.STDOUT)
+    except Exception as error:
+        return repr(error).encode()
+
+feed("flags", sys.argv[1])
+feed("path", "scripts/render-offscreen.sh")
+with open("scripts/render-offscreen.sh", "rb") as source: feed("source", source.read())
+for label, command in (
+    ("swiftc", ["swiftc", "--version"]),
+    ("xcode", ["xcodebuild", "-version"]),
+    ("sdk-version", ["xcrun", "--show-sdk-version"]),
+    ("sdk-build", ["xcrun", "--show-sdk-build-version"]),
+    ("sdk-path", ["xcrun", "--show-sdk-path"]),
+):
+    feed(label, command_output(command))
+for path in sys.argv[2:]:
+    feed("path", path)
+    with open(path, "rb") as source:
+        feed("source", source.read())
+print(h.hexdigest())
+PY
+)
+if [ -x "$RENDER_OUT" ] && [ -f "$RENDER_STAMP" ] && [ "$(cat "$RENDER_STAMP")" = "$RENDER_FINGERPRINT" ]; then
+  echo "offscreen-render build cache hit."
+else
+  echo "offscreen-render build cache miss; compiling."
+  TMP_RENDER_OUT="$RENDER_OUT.next.$$"
+  trap 'rm -f "$TMP_RENDER_OUT"' EXIT
+  swiftc ${RENDER_FLAGS:-} -parse-as-library -swift-version 5 -D SELF_TEST "$SRC"/*.swift scripts/offscreen-render/*.swift -o "$TMP_RENDER_OUT" \
+    -framework SwiftUI -framework AppKit -framework IOKit -framework ServiceManagement -framework AppIntents -framework Charts -framework CoreAudio
+  mv "$TMP_RENDER_OUT" "$RENDER_OUT"
+  trap - EXIT
+  printf '%s\n' "$RENDER_FINGERPRINT" > "$RENDER_STAMP.next"
+  mv "$RENDER_STAMP.next" "$RENDER_STAMP"
+fi
 mkdir -p "$OUT"; rm -f "$OUT"/*.png
-"$RENDER_OUT" "$OUT" "$MODE"
+TZ=UTC LANG=C.UTF-8 LC_ALL=C.UTF-8 "$RENDER_OUT" "$OUT" "$MODE"

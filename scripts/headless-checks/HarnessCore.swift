@@ -20,6 +20,13 @@ struct SplitMix64: RandomNumberGenerator {
 
 var failures = 0
 var checks = 0
+
+func rendererSource() -> String {
+    let directory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("scripts/offscreen-render")
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path))?.filter { $0.hasSuffix(".swift") }.sorted() ?? []
+    return names.map { (try? String(contentsOf: directory.appendingPathComponent($0), encoding: .utf8)) ?? "" }.joined(separator: "\n")
+}
+
 func expect(_ condition: Bool, _ what: @autoclosure () -> String) {
     checks += 1
     if !condition { failures += 1; print("FAIL: " + what()) }
