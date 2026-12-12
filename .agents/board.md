@@ -1,6 +1,7 @@
 # Claims
 | Agent | Files | Since |
 |---|---|---|
+| Devin relay9-integrate-final | Integration-only across this worktree: shared handoffs, AGENTS.md, gates, and any cross-lane fixes | 2026-12-12 17:19 |
 
 - relay4 note (2026-12-09 08:39): the previous relay1b and relay3 claim rows were stale session leftovers; relay3 is completed and pushed per its handoff, so relay4 is taking over the board for this worktree only.
 
