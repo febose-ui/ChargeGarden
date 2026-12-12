@@ -121,6 +121,66 @@ import Foundation
     expect(stateCompatJSONEqual(savedPreferenceContainer, futurePreferencesContainer),
            "state compatibility: an unchanged incompatible preferences container survives re-encoding")
 
+    // Editing the readable part of a future section must not silently discard the incompatible
+    // original container. It moves aside as explicit preservation metadata while the current edit
+    // becomes the live section.
+    var editedIncompatible = incompatibleLoaded
+    editedIncompatible.schedules = [task]
+    try incompatibleStore.save(editedIncompatible)
+    let editedRoot = try JSONSerialization.jsonObject(with: Data(contentsOf: incompatibleFile)) as? [String: Any] ?? [:]
+    let movedAside = editedRoot["chargegardenPreservedContainers"] as? [String: Any] ?? [:]
+    expect((editedRoot["schedules"] as? [Any])?.count == 1 && stateCompatJSONEqual(movedAside["schedules"], futureScheduleContainer),
+           "state compatibility: editing schedules moves the incompatible original container aside instead of dropping it")
+
+    var editedPreferences = try incompatiblePreferencesStore.load()
+    editedPreferences.preferences.target = 73
+    try incompatiblePreferencesStore.save(editedPreferences)
+    let editedPreferencesRoot = try JSONSerialization.jsonObject(with: Data(contentsOf: incompatiblePreferencesFile)) as? [String: Any] ?? [:]
+    let movedPreferences = editedPreferencesRoot["chargegardenPreservedContainers"] as? [String: Any] ?? [:]
+    expect((editedPreferencesRoot["preferences"] as? [String: Any])?["target"] as? Int == 73 && stateCompatJSONEqual(movedPreferences["preferences"], futurePreferencesContainer),
+           "state compatibility: editing preferences moves the incompatible original container aside instead of dropping it")
+
+    // Reset Settings is deliberately destructive for preference data. The byte backup keeps the
+    // future/legacy keys, but they must not resurrect in the replacement settings file.
+    let resetFile = directory.appendingPathComponent("reset-preservation.json")
+    try JSONSerialization.data(withJSONObject: [
+        "preferences": ["target": 70, "keepAwake": true, "futureNestedPreference": ["shape": "reset-me"]],
+        "schedules": [], "history": []
+    ]).write(to: resetFile)
+    let resetModel = BatteryModel(backend: SwarmIntentBackend(), store: StateStore(url: resetFile), startPolling: false,
+                                  expectedHelperRelease: nil, batteryReader: { BatterySnapshot() }, now: { Date() },
+                                  dailyStats: DailyStatsStore(url: directory.appendingPathComponent("reset-daily.json")))
+    resetModel.resetSettings()
+    let resetRoot = try JSONSerialization.jsonObject(with: Data(contentsOf: resetFile)) as? [String: Any] ?? [:]
+    let resetPreferences = resetRoot["preferences"] as? [String: Any] ?? [:]
+    let resetBackup = try Data(contentsOf: resetFile.appendingPathExtension("before-reset"))
+    let resetBackupRoot = try JSONSerialization.jsonObject(with: resetBackup) as? [String: Any] ?? [:]
+    let resetBackupPreferences = resetBackupRoot["preferences"] as? [String: Any] ?? [:]
+    expect(resetPreferences["keepAwake"] == nil && resetPreferences["futureNestedPreference"] == nil
+           && resetBackupPreferences["keepAwake"] as? Bool == true,
+           "state compatibility: Reset Settings clears preserved preference data while the backup retains it")
+
+    // Permissions survive atomic replacement, and quarantined damage inherits the damaged file's
+    // permissions rather than becoming more readable than the original.
+    let permissionFile = directory.appendingPathComponent("permission-state.json")
+    try JSONSerialization.data(withJSONObject: ["preferences": ["target": 71], "schedules": [], "history": []]).write(to: permissionFile)
+    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: permissionFile.path)
+    let permissionStore = StateStore(url: permissionFile)
+    try permissionStore.save(try permissionStore.load())
+    let liveMode = (try FileManager.default.attributesOfItem(atPath: permissionFile.path)[.posixPermissions] as? NSNumber)?.intValue
+    expect(liveMode == 0o600, "state compatibility: atomic replacement preserves the live file permissions")
+    let protectedCorrupt = directory.appendingPathComponent("protected-corrupt.json")
+    try Data(#"{"preferences":"#.utf8).write(to: protectedCorrupt)
+    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: protectedCorrupt.path)
+    try StateStore(url: protectedCorrupt).save(SavedState())
+    let protectedSidecar = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        .first { $0.lastPathComponent.hasPrefix("protected-corrupt.json.corrupt-") }
+    var sidecarMode: Int?
+    if let protectedSidecar {
+        sidecarMode = (try FileManager.default.attributesOfItem(atPath: protectedSidecar.path)[.posixPermissions] as? NSNumber)?.intValue
+    }
+    expect(sidecarMode == 0o600, "state compatibility: a keep-aside copy preserves the damaged file permissions")
+
     // Duplicate row identifiers are invalid but possible in a foreign file. Occurrence order must
     // not merge or overwrite their different unknown fields.
     let duplicateFile = directory.appendingPathComponent("duplicate-row-ids.json")

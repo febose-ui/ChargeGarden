@@ -107,6 +107,7 @@ struct StateStore {
     static var standard: Self { Self(url: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ChargeGarden/state.json")) }
     static let currentSchemaVersion = 1
     private static let rootKeys: Set<String> = ["schemaVersion", "preferences", "schedules", "history"]
+    static let preservedContainerRootKey = "chargegardenPreservedContainers"
     private static let retiredPreferenceKeys: Set<String> = ["urlActionAllowlist"]
     private static let scheduleKeys: Set<String> = ["id", "name", "action", "target", "start", "nextRun", "repeatRule", "weekdays", "enabled", "catchUp"]
     private static let historyKeys: Set<String> = ["id", "date", "title", "result", "success", "titleOrigin"]
@@ -298,27 +299,43 @@ struct StateStore {
         if let original = preservation.incompatiblePreferencesContainer,
            Self.jsonValuesEqual(root["preferences"], preservation.preferenceBaseline) {
             root["preferences"] = original
-        } else if var preferences = root["preferences"] as? [String: Any] {
-            for (key, value) in preservation.unknownPreferenceFields where preferences[key] == nil { preferences[key] = value }
-            for (key, value) in preservation.incompatiblePreferenceFields
-            where Self.jsonValuesEqual(preferences[key], preservation.preferenceBaseline?[key]) {
-                preferences[key] = value
+        } else {
+            if let original = preservation.incompatiblePreferencesContainer {
+                Self.moveAsideContainer(in: &root, section: "preferences", original: original)
             }
-            root["preferences"] = preferences
+            if var preferences = root["preferences"] as? [String: Any] {
+                for (key, value) in preservation.unknownPreferenceFields where preferences[key] == nil { preferences[key] = value }
+                for (key, value) in preservation.incompatiblePreferenceFields
+                where Self.jsonValuesEqual(preferences[key], preservation.preferenceBaseline?[key]) {
+                    preferences[key] = value
+                }
+                root["preferences"] = preferences
+            }
         }
         if let original = preservation.incompatibleSchedulesContainer,
            Self.jsonValuesEqual(root["schedules"], preservation.scheduleBaseline) {
             root["schedules"] = original
         } else {
+            if let original = preservation.incompatibleSchedulesContainer {
+                Self.moveAsideContainer(in: &root, section: "schedules", original: original)
+            }
             root["schedules"] = Self.mergedRows(root["schedules"], unknownFields: preservation.unknownScheduleFields, hidden: preservation.hiddenScheduleRows)
         }
         if let original = preservation.incompatibleHistoryContainer,
            Self.jsonValuesEqual(root["history"], preservation.historyBaseline) {
             root["history"] = original
         } else {
+            if let original = preservation.incompatibleHistoryContainer {
+                Self.moveAsideContainer(in: &root, section: "history", original: original)
+            }
             root["history"] = Self.mergedRows(root["history"], unknownFields: preservation.unknownHistoryFields, hidden: preservation.hiddenHistoryRows)
         }
         return root
+    }
+    private static func moveAsideContainer(in root: inout [String: Any], section: String, original: Any) {
+        var containers = root[preservedContainerRootKey] as? [String: Any] ?? [:]
+        containers[section] = original
+        root[preservedContainerRootKey] = containers
     }
     private static func mergedRows(_ value: Any?, unknownFields: [String: [Int: [String: Any]]], hidden: [StatePreservedRow]) -> [Any] {
         guard let rows = value as? [Any] else { return [Any]() }
@@ -361,14 +378,14 @@ struct StateStore {
 }
 
 enum DurableAtomicWriter {
-    static func write(_ data: Data, to url: URL) throws {
+    static func write(_ data: Data, to url: URL, permissionSource: URL? = nil) throws {
         let files = FileManager.default
         let directory = url.deletingLastPathComponent()
         try files.createDirectory(at: directory, withIntermediateDirectories: true)
         let temporary = directory.appendingPathComponent("." + url.lastPathComponent + ".tmp-" + UUID().uuidString)
         defer { try? files.removeItem(at: temporary) }
         try data.write(to: temporary, options: [])
-        copyPermissions(from: url, to: temporary)
+        copyPermissions(from: permissionSource ?? url, to: temporary)
         try sync(temporary)
         try replace(temporary, with: url)
         try sync(directory)
@@ -416,7 +433,7 @@ enum PersistenceRecovery {
         let target = url.deletingLastPathComponent().appendingPathComponent(name)
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try DurableAtomicWriter.write(data, to: target)
+            try DurableAtomicWriter.write(data, to: target, permissionSource: url)
             return target
         } catch { return nil }
     }

@@ -134,6 +134,13 @@ extension BatteryModel {
         fresh.showOnboardingAfterReset = state.preferences.showOnboardingAfterReset
         fresh.onboardingCompleted = !state.preferences.showOnboardingAfterReset
         updated.preferences = fresh
+        updated.preservation.unknownPreferenceFields = [:]
+        updated.preservation.incompatiblePreferenceFields = [:]
+        updated.preservation.incompatiblePreferencesContainer = nil
+        if var containers = updated.preservation.unknownRootFields[StateStore.preservedContainerRootKey] as? [String: Any] {
+            containers.removeValue(forKey: "preferences")
+            updated.preservation.unknownRootFields[StateStore.preservedContainerRootKey] = containers.isEmpty ? nil : containers
+        }
         do {
             try replaceSettings(updated, backupExtension: "before-reset")
             message = AppText.Guidance.settingsReset(target: fresh.target)
