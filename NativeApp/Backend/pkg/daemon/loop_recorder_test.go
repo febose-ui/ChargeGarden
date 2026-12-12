@@ -90,3 +90,46 @@ func TestMaintainLoopRecorder_GetRecordsIn(t *testing.T) {
 		})
 	}
 }
+
+func TestTimeSeriesRecorderGetRecordsReturnsIndependentCopy(t *testing.T) {
+	recorder := NewTimeSeriesRecorder(4)
+	original := time.Date(2026, 12, 12, 13, 0, 0, 0, time.UTC)
+	recorder.AddRecord(original)
+	records := recorder.GetRecords()
+	if len(records) != 1 {
+		t.Fatalf("len(records) = %d, want 1", len(records))
+	}
+	records[0] = time.Time{}
+	again := recorder.GetRecords()
+	if !again[0].Equal(original) {
+		t.Fatalf("caller mutation changed recorder state: got %v, want %v", again[0], original)
+	}
+}
+
+func TestTimeSeriesRecorderConcurrentReadersAndWriters(t *testing.T) {
+	recorder := NewTimeSeriesRecorder(60)
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				select {
+				case <-done:
+					return
+				default:
+					records := recorder.GetRecords()
+					for _, record := range records {
+						_ = record.UnixNano()
+					}
+				}
+			}
+		}()
+	}
+	for i := 0; i < 500; i++ {
+		recorder.AddRecord(time.Unix(int64(i), 0))
+	}
+	close(done)
+	wg.Wait()
+}

@@ -48,3 +48,15 @@ Tests/evidence after:
 - `go test ./pkg/daemon -run 'TestInitCalibrationStateRejects|TestGarden' -count=1`: pass.
 - `go test ./...`: pass; all test-bearing backend packages including cmd/batt, client, config, daemon, events, gui, smc and atomicfile were `ok`.
 - Host load while collecting this evidence: 6.02 8.17 11.72.
+
+### SW01-3 Fix recorder backing-slice race exposure
+
+Evidence before: `TimeSeriesRecorder.GetRecords` returned `LastMaintainLoopTimes` itself after releasing its mutex. Callers could mutate recorder state without synchronization and concurrent readers/writers could race on the shared backing array; the pre-fix behavior is pinned by the new copy-independence regression test.
+
+Changes:
+- `GetRecords` now copies the bounded slice before returning it.
+- Added deterministic copy-independence coverage and a concurrent reader/writer regression test designed for the race detector.
+
+Tests/evidence after:
+- `go test -race ./pkg/daemon -run TestTimeSeriesRecorder -count=1`: pass.
+- Host load while collecting this evidence: 9.08 8.17 10.98.
