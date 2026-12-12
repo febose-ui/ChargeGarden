@@ -48,3 +48,10 @@
 - Change: when current edits replace an incompatible section container, the original JSON value moves to root-level `chargegardenPreservedContainers` instead of vanishing; unchanged containers still round-trip in their original section. Reset Settings now clears unknown/incompatible preference preservation and any moved-aside preference container (the mandatory `.before-reset` backup retains the bytes). `DurableAtomicWriter` can take a permission source, so quarantine sidecars inherit the damaged file's POSIX mode.
 - Green evidence: `scripts/check-headless.sh` exit 0, **1,116,879 checks / 0 failures**, production compile passed (`/tmp/swarm-state-compat-logs/state-reset-permissions-green-attempt.log`). Live atomic replacement also preserves an existing `0600` mode.
 - Files: `NativeApp/StateStore.swift`, `NativeApp/Guidance.swift`, `NativeApp/ChecksSwarmStateCompat.swift`.
+
+### SW08-6 — format documentation and count updates
+
+- Added `docs/state-format.md`, a short implementer-facing contract covering the root schema, version normalization/preservation, unknown-data rules, incompatible value/container behavior, legacy migrations, the security exception for URL grants, destructive-reset semantics, damage quarantine and durable-write ordering.
+- Broadened schema-marker regression coverage to negative, zero, current, fractional and string markers; all malformed/old markers normalize to version 1 while newer integer versions remain future data. Evidence: `scripts/check-headless.sh` exit 0, **1,116,881 checks / 0 failures**, production compile passed (`/tmp/swarm-state-compat-logs/state-pre-doc-green.log`).
+- Updated the recorded headless count in `AGENTS.md` and `FEATURES.md`; the stale backend line in `FEATURES.md` now reflects the inherited 242 passing test results plus 9 package results pending this lane's fresh full-gate measurement.
+- Files: `docs/state-format.md`, `AGENTS.md`, `FEATURES.md`, `NativeApp/ChecksSwarmStateCompat.swift`.

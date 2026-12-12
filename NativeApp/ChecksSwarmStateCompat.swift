@@ -198,7 +198,7 @@ import Foundation
 
     // Malformed or old schema markers are normalized to the current marker rather than making the
     // document unreadable; only a newer integer marker is preserved as future data.
-    for (index, marker) in [-1, 0, 1].enumerated() {
+    for (index, marker) in ([-1, 0, 1, 1.5, "2"] as [Any]).enumerated() {
         let file = directory.appendingPathComponent("schema-\(index).json")
         try JSONSerialization.data(withJSONObject: ["schemaVersion": marker, "preferences": [:], "schedules": [], "history": []]).write(to: file)
         let store = StateStore(url: file)
