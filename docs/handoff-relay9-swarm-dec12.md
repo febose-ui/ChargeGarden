@@ -103,23 +103,27 @@ The baseline audit found four gate/artifact defects that no single lane owned. T
 3. `c49d00e integrate: report backend gate totals`
    - The backend gate now prints its own JSON-derived result line instead of requiring a later manual parse: `backend gate: 242 passing test results, 0 failing test results, 9 passing package results, 0 failing package results`.
 
+4. `bdf3ab6 integrate: deduplicate the backend source archive`
+   - The final generated-artifact audit exposed a hidden defect in `scripts/build-app.sh`: `find Backend | tar -T -` already named every file, but tar's default recursive treatment of directory entries added those files again at each directory depth. The supposedly deterministic 1,264,394-byte archive therefore contained 698 entries for only 184 unique paths; `Backend/pkg/daemon/benchmark_test.go` appeared four times.
+   - The archive build now passes `--no-recursion`. The unique file list before and after the fix is byte-identical, while the archive now has exactly 184 entries for 184 unique paths and is 271,454 bytes. Two consecutive full `scripts/build-app.sh` runs produced the same SHA-256, and `codesign --verify --deep --strict` still exits 0.
+
 A manual cross-lane IPC audit also compared every Swift `backend.request`/`rawRequest` payload shape with the newly strict daemon decoder schemas (`/garden`, `/garden/power`, `/garden/sleep`, scalar boolean/string/int endpoints, calibration endpoints and MagSafe mode). No unknown-key or method mismatch was found, so no compatibility shim was added.
 
 ## Generated artifacts
 
 The final helper executable is reproducible under the host's Go 1.27.4 toolchain at SHA-256 **`158f4f5562233858015c600b00b631ae154ddd1297560522bf1dcce7485bce2e`**. `go version -m` confirms that the explicit helper release `0.8.0-chargegarden.4.5` remains and that no `vcs.revision`, `vcs.time` or `vcs.modified` stamp is embedded.
 
-The final deterministic Go-source archive is SHA-256 **`641b5ed4be08cc740ff93d067467f2dad4a801952e432fd5fb53bb6d5b69edce`** and is committed because the backend benchmark source changed during integration. `scripts/build-app.sh` copied the same helper and archive into only this worktree's `build/ChargeGarden.app`; `~/Applications/ChargeGarden.app` was not replaced.
+The final deterministic Go-source archive is SHA-256 **`2641ff81a8322717799885e6208c4a52313d63877cb236e48047b5a44b532086`**. It contains each of the 184 backend source paths exactly once (184 entries, 184 unique paths, 271,454 bytes) and is committed because both the backend benchmark source and the archive construction changed during integration. `scripts/build-app.sh` copied the same helper and archive into only this worktree's `build/ChargeGarden.app`; `~/Applications/ChargeGarden.app` was not replaced.
 
 ## Final integration gate
 
-Run sequentially on the final source tree after the cross-cutting fixes. Logs are under `/tmp/swarm-integrate2-logs/` and use the `final-*.log` names.
+Run sequentially on the final source tree after every cross-cutting fix, including the archive deduplication. Logs are under `/tmp/swarm-integrate2-logs/` and use the `final2-*.log` names. The shared host was heavily loaded: load average was 7.75 5.64 6.47 when the driver started and 19.32 13.46 9.68 when it finished.
 
-- `scripts/check-headless.sh`: **exit 0; 1,115,452 checks, 0 failures; production compile typecheck passed**. Load average at start 4.28 6.97 7.55; at end 4.68 6.86 7.50.
-- `scripts/build-backend.sh`: **exit 0; 242 passing test results, 0 failing test results, 9 passing package results, 0 failing package results**. All four 3-second fuzz smoke windows passed: config loader 348 execs, energy plist 76,617 execs, strict IPC decoder 37,722 execs, MagSafe decoder 321,942 execs in this loaded-host run. Allocation smoke: `MaintainLoopLegacy` **64 B/op, 3 allocs/op** with no startup missed-loop log lines; `GardenSave` 2,942 B/op, 9 allocs/op; `UnifiedTelemetryEncoding` 460 B/op, 9 allocs/op; `LoopRecorderAdd` 65 B/op, 0 allocs/op. Load average at start 4.47 6.78 7.46; at end 13.40 8.59 8.10.
-- `npm run check`: **exit 0; 28 content/localisation/accessibility checks, 6 local asset checks, 8 HTTP route checks; page weights 64,290/66,166 bytes**, below the 70,000-byte budget. Load average 12.49 8.48 8.06.
-- `scripts/bench-headless.sh`: **exit 0 within budgets**, with a cache hit because no benchmark input changed. Load average at start 11.49 8.34 8.02; at end 10.17 8.16 7.96.
-- `scripts/build-app.sh`: **exit 0**; English and Portuguese App Intents metadata generation succeeded and the build copy was ad-hoc signed in this worktree. Independent `codesign --verify --deep --strict build/ChargeGarden.app`: **exit 0**. Load average at start 9.51 8.06 7.92; at end 6.53 7.47 7.71.
+- `scripts/check-headless.sh`: **exit 0; 1,115,452 checks, 0 failures; production compile typecheck passed**.
+- `scripts/build-backend.sh`: **exit 0; 242 passing test results, 0 failing test results, 9 passing package results, 0 failing package results**. All four 3-second fuzz smoke windows passed: config loader 317 execs, energy plist 35,947 execs, strict IPC decoder 18,816 execs, MagSafe decoder 178,668 execs in this loaded-host run. Allocation smoke: `MaintainLoopLegacy` **64 B/op, 3 allocs/op** with no startup missed-loop log lines; `GardenSave` 2,920 B/op, 9 allocs/op; `UnifiedTelemetryEncoding` 469 B/op, 9 allocs/op; `LoopRecorderAdd` 65 B/op, 0 allocs/op.
+- `npm run check`: **exit 0; 28 content/localisation/accessibility checks, 6 local asset checks, 8 HTTP route checks; page weights 64,290/66,166 bytes**, below the 70,000-byte budget.
+- `scripts/bench-headless.sh`: **exit 0 within budgets**, with a cache hit because no benchmark input changed.
+- `scripts/build-app.sh`: **exit 0**; English and Portuguese App Intents metadata generation succeeded and the build copy was ad-hoc signed in this worktree. Independent `codesign --verify --deep --strict build/ChargeGarden.app`: **exit 0**. The regenerated helper SHA-256 remained `158f4f5562233858015c600b00b631ae154ddd1297560522bf1dcce7485bce2e`; the deduplicated source archive SHA-256 remained `2641ff81a8322717799885e6208c4a52313d63877cb236e48047b5a44b532086`.
 - `scripts/check-native.sh`: **not run** (owner step; it opens windows).
 
 ## Integration commits and delivery
@@ -128,7 +132,9 @@ Run sequentially on the final source tree after the cross-cutting fixes. Logs ar
 - `0365e92 integrate: close backend gate blind spots` — complete backend package/fuzz coverage, steady-state benchmark warm-up, and reproducible helper build.
 - `495d793 integrate: cache unchanged benchmark builds` — exact-input benchmark build cache.
 - `c49d00e integrate: report backend gate totals` — self-describing backend gate output.
-- The final documentation/artifact commit contains this completed handoff, the updated AGENTS.md backend count, the regenerated backend source archive, and the board handoff/claim release.
+- `cd25d71 integrate: finalize relay9 swarm handoff` — initial final handoff/count update before the archive audit exposed the duplication defect.
+- `bdf3ab6 integrate: deduplicate the backend source archive` — exact-once deterministic archive construction and regenerated archive.
+- The final documentation commit contains this corrected handoff and the board handoff/claim release.
 
 ## Remaining follow-ups for the next relay
 
