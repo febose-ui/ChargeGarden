@@ -62,3 +62,25 @@
 - Files: `NativeApp/ModelReadout.swift` (small cross-lane settings-restore split), `NativeApp/SettingsGeneral.swift`, `NativeApp/AppTextCopySettings.swift`, `NativeApp/AppTextCopyCommon.swift`, `NativeApp/AppTextPortuguese.swift`, `NativeApp/ChecksSwarmSettings.swift`.
 - Cross-lane note: this required three copy strings and a small model readout refactor; both are limited to the settings-restore flow owned by this lane's destructive-action goal.
 
+### SW07-8 — final lane audit and full gate
+
+- Additional audit result: after SW07-1 through SW07-7, the remaining settings-search keyboard contract, exact-control jump audit, VoiceOver label audit, reset/helper/history confirmations, settings migration/corruption recovery, helper-missing wording and typed daemon-error mapping were already covered by inherited or newly added deterministic checks. I did not find another reproducible lane defect worth changing without cosmetic churn.
+- Final full gate command: `scripts/gate-all.sh` on the committed final tree, started 2026-12-12 21:43:08 with load averages `3.68 4.09 6.67` and finished 2026-12-12 21:45:36 with load averages `5.49 5.22 6.76` (`/tmp/swarm-settings-intents-logs/final-gate-all.log`).
+- Final results, all PASS:
+  - headless: 1,115,743 harness checks, 0 failures; production compile typecheck passed.
+  - backend: 242 passing test results, 0 failing; 9 passing package results, 0 failing.
+  - website: 28 content/localisation/accessibility + 6 asset + 8 HTTP checks; page weights 64,290/66,166 bytes, under the 70,000-byte budget.
+  - bench: 51 benchmark measurements within 51 budgets.
+  - build-app: exit 0 and app bundle built inside this worktree.
+- `scripts/build-backend.sh` regenerated `NativeApp/Resources/batt` as expected; because no backend source changed, the binary was restored with `git checkout -- NativeApp/Resources/batt` after the gate and was not committed. `git status --short` was empty before this handoff update.
+- `scripts/check-native.sh` was not run, as required. No hardware write, SMC write, helper installation, installed-app replacement, charging behavior, reboot/lid behavior or MagSafe hardware behavior is claimed. All verification was headless, offscreen or a local build in this worktree.
+
+## Notes for the integrator
+
+- Branch commits after the inherited harness lane, newest first: `d7e79db` restore-settings confirmation, `75aa4cc` exact settings-search coverage, `cd8acc0` helper/daemon render evidence, `154664d` schedule deletion confirmation, `2cdf5ac` unsupported power-policy intent validation, `2676b9f` forward-compatible settings migration, `80ce64c` strict automation URL parsing, `8ddab93` benchmark CPU-time hardening, `267b368` lane handoff start, `09eaffe` renderer cache serialization, `be8e6a9` interrupted renderer reconstruction.
+- Small cross-lane/source-adjacent changes to expect in the merge: `Core.swift` URL parsing; `StateStore.swift` load sanitising; `ModelEnergy.swift` power-policy validation plus a SELF_TEST-only model override seam in `Model.swift`; `ModelReadout.swift` restore-file split; localized copy files for destructive confirmations; scripts/harness registration and renderer hardening. Each is narrow and documented in its item above.
+- `docs/snapshots/swarm-dec12/settings-intents/` adds 16 PNGs (about 27 MB) of localized helper-missing/unsupported/no-battery/stale-telemetry/daemon-error evidence. They are documentation artifacts only.
+- No regenerated `NativeApp/Resources/batt` is included. Rebuild it once centrally if backend inputs change during integration.
+- No branch push or PR was made.
+
+STATUS: DONE
