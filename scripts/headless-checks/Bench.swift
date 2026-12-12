@@ -42,9 +42,11 @@ func measure(_ name: String, iterations: Int, _ body: () -> Void) -> Double {
 @discardableResult
 func measureAsync(_ name: String, iterations: Int, _ body: () async -> Void) async -> Double {
     await body() // warm up
-    let start = DispatchTime.now().uptimeNanoseconds
+    // CPU time charged to this thread excludes host preemption. Wall-clock uptime would make
+    // async benches fail under unrelated shared-host load even when ChargeGarden did no extra work.
+    let start = benchThreadNanoseconds()
     for _ in 0..<iterations { await body() }
-    let elapsed = Double(DispatchTime.now().uptimeNanoseconds - start)
+    let elapsed = Double(benchThreadNanoseconds() - start)
     let milliseconds = elapsed / Double(iterations) / 1_000_000
     print(String(format: "%-62@ %10.4f ms", name as NSString, milliseconds))
     benchMeasurements.append((name, milliseconds))
@@ -295,6 +297,10 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
             _ = await readoutBenchModel.refreshBatteryReadout(background: true)
         }
         print("battery provider entries during burst: \(readCounter.count)")
+        if readCounter.count != 1 {
+            print("BENCH FAIL: automatic readout burst entered provider \(readCounter.count) times, expected 1 coalesced read")
+            exit(1)
+        }
 
         // A week of one-minute samples (10,080 rows) is the stress profile requested for every
         // chart kind. Production retains 24 h, but corrupt or imported history must still plot
