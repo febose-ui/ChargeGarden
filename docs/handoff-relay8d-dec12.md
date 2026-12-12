@@ -25,3 +25,14 @@ Regression evidence:
 - Visual inspection of the English/Portuguese daemon-error footers confirmed matching localized recovery copy; the last-known/failed-refresh popover crop shows `Last known`, the failed-refresh line and Retry; no-battery renders show explicit unavailable hardware copy and placeholders rather than fabricated zeros.
 
 Open within C8/C11: no-battery and unsupported-firmware behavior is source/render verified only through synthetic fixtures, as required; real desktop-hardware and firmware-matrix behavior remains owner verification. `scripts/bench-headless.sh`, backend Go tests, website checks and `scripts/build-app.sh` are final C12 gates, not claimed for this item.
+
+## R8D-2 — Split mixed-responsibility Swift/Go seams (C9 first pass)
+
+Measured the largest production files before editing. The largest Swift entries are dominated by intentional single-purpose copy/translation tables or already-split check/render files; `AppTextPortuguese.swift` is a data table, not a mixed-responsibility view. Two real remaining seams were split without changing behavior:
+
+- `NativeApp/PowerFlow.swift` mixed power-flow composition/interaction with reusable node/connector primitives. It shrank **344 → 272 lines**; the extracted primitives are `NativeApp/PowerFlowNodes.swift` (**74 lines**). The small total increase is only the second file's imports.
+- `NativeApp/Backend/pkg/daemon/calibration_control.go` mixed runtime pause/resume/cancel/status control with cron schedule mutation/postpone/skip helpers. It shrank **311 → 204 lines**; scheduling is now `calibration_schedule.go` (**118 lines**). The total increase is the new file's license/import header; no function body changed beyond moving and gofmt import cleanup.
+- Updated the two source scanners that intentionally assert scaling/accessibility implementation details so they follow `PowerFlowNodes.swift`; this is test-location maintenance, not a weakened assertion.
+- No dead or duplicated helper in these seams survived the move, so none was removed. Larger copy tables and chart files were left intact because their contents are already cohesive.
+
+Verification: `scripts/check-headless.sh` passed **1,105,726 checks, 0 failures** plus production compile. `scripts/build-backend.sh` passed: **178 backend test results, 0 failures** across apierror/daemon/client/config/smc/events, plus the three 3-second fuzz smoke windows and allocation benchmarks; it rebuilt the helper binary, but the generated binary change was not committed because the move is behavior-neutral and final C12 build evidence remains pending. `scripts/check-native.sh` not run (owner step).

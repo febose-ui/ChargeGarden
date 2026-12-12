@@ -83,7 +83,7 @@ import Foundation
            charts.contains(".dsFont(size: DS.Font.chartCaptionSize, weight: .medium, design: .rounded)") &&
            !charts.contains(".font(DS.Font.chartHeadline)") && !charts.contains(".font(DS.Font.chartCaption)"),
            "scaled controls: chart headline and unit text scale with Dynamic Type")
-    let flow = source("PowerFlow.swift")
+    let flow = source("PowerFlow.swift") + source("PowerFlowNodes.swift")
     expect(flow.contains("Text(title).dsFont(size: DS.Font.flowLabelSize, weight: .medium)") &&
            flow.contains("Text(value).dsFont(size: DS.Font.flowValueSize, weight: .semibold, design: .rounded)"),
            "scaled controls: collapsed power-flow labels and readings scale with Dynamic Type")

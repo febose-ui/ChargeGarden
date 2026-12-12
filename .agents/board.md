@@ -13,6 +13,8 @@
 
 # Handoff log
 
+- relay8d (2026-12-12 10:02): R8D-2/C9 first split pass complete. PowerFlow composition/primitives split (344→272 + 74-line primitives) and Go calibration control/schedule split (311→204 + 118-line schedule). Headless 1,105,726/0; backend 178/0 with fuzz/bench smoke. No behavior change intended. Claim remains active.
+
 - relay8d (2026-12-12 09:55): R8D-1/C8 complete in this worktree. Applied relay8c carry-over, corrected unsupported/no-battery/typed-daemon-error state semantics and localization, added hardware-state regressions, and rendered 20 English/Portuguese error-state images with 0 helper writes. Headless 1,105,726/0 plus production compile. `scripts/check-native.sh` not run (owner step). Claim remains active for C9-C12; details in `docs/handoff-relay8d-dec12.md`.
 
 - relay4 continuation 2 (2026-12-10 01:20): relay4 complete — A12 (Portuguese feature-name embeddings + ratchet) and A13/A14 (dual-language docs rendering, refreshed baselines, union rebase) are absorbed in the composed line via relay5's merge protocol; nothing unique remains unpushed. Final verification on the union tip (e73f28a): headless 1,105,049/0. Claim released; relay5 owns the continuation. `scripts/check-native.sh` never run (opens windows; owner step).

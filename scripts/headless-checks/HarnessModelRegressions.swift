@@ -716,7 +716,8 @@ func reorderVoiceOverRegression() {
 /// separate accessible action with the current Mac watts as its value.
 func powerFlowVoiceOverRegression() {
     let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-    let source = (try? String(contentsOf: root.appendingPathComponent("NativeApp/PowerFlow.swift"), encoding: .utf8)) ?? ""
+    let source = ((try? String(contentsOf: root.appendingPathComponent("NativeApp/PowerFlow.swift"), encoding: .utf8)) ?? "")
+        + ((try? String(contentsOf: root.appendingPathComponent("NativeApp/PowerFlowNodes.swift"), encoding: .utf8)) ?? "")
     expect(!source.contains("}.accessibilityElement(children: .combine).accessibilityLabel(flow.accessibilityCaption)"),
            "power flow accessibility: active diagram no longer swallows the Mac breakdown button")
     expect(source.contains(".accessibilityLabel(PowerFlowCopy.breakdownLabel(details: details))") && source.contains(".accessibilityValue(flow.macWattsText)"),
