@@ -50,6 +50,10 @@ func BenchmarkMaintainLoopLegacy(b *testing.B) {
 	garden = GardenCare{Version: 4, MaxTemperature: 35, LogLevel: "info"}
 	gardenPath = ""
 	loopRecorder = NewTimeSeriesRecorder(60)
+	now := time.Now()
+	for i := 7; i >= 0; i-- {
+		loopRecorder.AddRecord(now.Add(-time.Duration(i) * loopInterval))
+	}
 
 	b.ReportAllocs()
 	b.ResetTimer()
