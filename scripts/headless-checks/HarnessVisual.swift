@@ -469,7 +469,8 @@ func enhancementContrastChecks() {
     let calibrationSource = (try? String(contentsOf: directory.appendingPathComponent("WidgetCalibration.swift"), encoding: .utf8)) ?? ""
     expect(calibrationSource.contains("CalibrationAvailability.unavailableReason(ready: model.ready"), "calibration: the helper vs hardware reason is wired into the card")
     let barActions = (try? String(contentsOf: directory.appendingPathComponent("StatusBarActions.swift"), encoding: .utf8)) ?? ""
-    let widgetActions = (try? String(contentsOf: directory.appendingPathComponent("WidgetCharge.swift"), encoding: .utf8)) ?? ""
+    let widgetActions = ((try? String(contentsOf: directory.appendingPathComponent("WidgetCharge.swift"), encoding: .utf8)) ?? "")
+        + ((try? String(contentsOf: directory.appendingPathComponent("WidgetChargeActions.swift"), encoding: .utf8)) ?? "")
     expect(barActions.contains("ChargeActionAvailability.resumeBlocker(") && widgetActions.contains("ChargeActionAvailability.resumeBlocker("),
            "charge actions: resume uses the resume blocker, not the stop rule")
     let rendererURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("scripts/offscreen-render/Render.swift")

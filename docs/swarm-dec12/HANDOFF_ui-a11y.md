@@ -59,3 +59,14 @@ Verification: `scripts/check-headless.sh` green, 1,115,414 checks, 0 failures, p
 Changes are deliberately small and use the existing design language rather than a redesign: the ring no longer clips its own glow/tick, Power Flow secondary copy has a readable hierarchy instead of faint grey-on-tint, the expanded explanation wraps cleanly at narrow and accessibility widths, and small energy-impact labels keep enough stroke contrast at both Dynamic Type extremes. Before/after evidence is in `/tmp/swarm-ui-a11y-render-probe`, `/tmp/swarm-ui-a11y-render-wrap`, `/tmp/swarm-ui-a11y-render-finalcheck`, and the committed final matrix under `docs/snapshots/swarm-dec12/ui-a11y/`. No AlDente copy, layout, name, icon or artwork was introduced.
 
 Verification: same 1,115,414-check green headless gate as SW03-3; visual inspection of final light/dark default and accessibility-5 sheets found no truncation in the fixed Power Flow explanation, no ring-edge clipping, and intact wrapping/adaptive layout in the popover Dynamic Type matrix.
+
+### SW03-5 — Split the over-350-line charge widget at its action seam
+
+Audit: after the preceding work the only lane-owned source over 350 lines was `NativeApp/WidgetCharge.swift` (395 lines). It mixed card composition/target editing with the separate job of choosing and presenting Top Up, Discharge, Stop/Resume and their explanatory notes.
+
+Refactor: `NativeApp/WidgetChargeActions.swift` now holds the action extension (99 lines); `NativeApp/WidgetCharge.swift` keeps target editing and card composition (305 lines). No condition, action order, label, hint, shortcut anchor or state transition was changed. The only visibility widening is the minimum needed for the same-type extension to use the existing state/helpers.
+
+Verification:
+- `scripts/check-headless.sh` initially exposed one source-scan assumption in `scripts/headless-checks/HarnessVisual.swift`: it read only `WidgetCharge.swift` when checking that resume uses `ChargeActionAvailability.resumeBlocker`. That scanner now reads `WidgetCharge.swift + WidgetChargeActions.swift` (a 3-line shared-check harness change outside the lane-owned list, required by the split; noted for the integrator).
+- After the scanner adjustment: green, 1,115,414 checks, 0 failures, production compile typecheck passed (`/tmp/swarm-ui-a11y-logs/u5-split-check2.log`).
+- Render equivalence evidence: the deterministic Reduce-Motion combined contact sheets are byte-identical before and after the split for `light-uiaccessibility-combined-default.png` and `dark-uiaccessibility-combined-default.png`. The dynamic-type popover sheet still differs only in live battery-wave animation phase because that sheet intentionally renders motion; visual inspection shows identical layout/content. Post-split render log again reports `helper writes attempted: 0 []` (`/tmp/swarm-ui-a11y-logs/u5-render-after-split.log`).
