@@ -248,4 +248,16 @@ final class SwarmIntentBackend: ChargingBackend {
     expect(!unsupportedBackend.calls.contains { $0.contains("/garden/power ") }, "app intents: unsupported power policies do not write power modes")
 }
 
+@MainActor func swarmSettingsDestructiveConfirmationChecks() {
+    let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+    let views = (try? String(contentsOf: root.appendingPathComponent("NativeApp/SettingsViews.swift"), encoding: .utf8)) ?? ""
+    expect(views.contains("@State private var deletingTask: ScheduledTask?"), "settings destructive actions: schedule deletion keeps a pending confirmation row")
+    expect(views.contains("Button(role: .destructive) { deletingTask = task }"), "settings destructive actions: schedule trash only asks for confirmation first")
+    expect(views.contains("deleteTaskConfirmation") && views.contains("thisPermanentlyDeletesTheScheduledTask"), "settings destructive actions: schedule deletion alert explains the irreversible action")
+    expect(views.contains("model.deleteSchedule(task.id)"), "settings destructive actions: confirmed schedule deletion uses the confirmed row")
+    let portuguese = (try? String(contentsOf: root.appendingPathComponent("NativeApp/AppTextPortuguese.swift"), encoding: .utf8)) ?? ""
+    expect(portuguese.contains("\"Delete scheduled task?\"") && portuguese.contains("\"This permanently deletes the scheduled task. It can't be undone.\""),
+           "settings destructive actions: schedule deletion confirmation is localized in Portuguese")
+}
+
 #endif

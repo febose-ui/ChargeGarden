@@ -33,3 +33,11 @@
 - Files: `NativeApp/ModelEnergy.swift`, `NativeApp/Intents.swift` coverage target, `NativeApp/ChecksSwarmSettings.swift`, `scripts/headless-checks/Harness.swift`.
 - Cross-lane note: `NativeApp/Model.swift` gained a SELF_TEST-only `sharedOverride` seam so headless checks call the production App Intent entry points rather than duplicating them; production still uses the same lazy singleton and the override is compiled out.
 
+### SW07-4 — destructive schedule deletion requires confirmation
+
+- Evidence before: schedule rows called `model.deleteSchedule` directly from the trash button and the new structural regression failed 5/1,115,533 checks (`/tmp/swarm-settings-intents-logs/settings-confirm-before.log`).
+- Change: the trash button now stores the row as a pending destructive action and opens a localized confirmation alert; only the alert's destructive Delete button calls `model.deleteSchedule` for that confirmed row. English and Portuguese copy explain that deletion cannot be undone.
+- Evidence after: `scripts/check-headless.sh` exit 0, 1,115,533 checks / 0 failures, production compile passed (`/tmp/swarm-settings-intents-logs/settings-confirm-after2.log`).
+- Files: `NativeApp/SettingsViews.swift`, `NativeApp/AppTextCopySettings.swift`, `NativeApp/AppTextCopyCommon.swift`, `NativeApp/AppTextPortuguese.swift`, `NativeApp/ChecksSwarmSettings.swift`.
+- Cross-lane note: copy files are outside the lane's original ownership list; the change is limited to three localized strings required by the destructive-action goal.
+

@@ -11,6 +11,7 @@ struct AutomationSettings: View {
     @State private var shortcutTarget = 80
     @State private var showAllHistory = false
     @State private var confirmingClear = false
+    @State private var deletingTask: ScheduledTask?
     @State private var copiedLink = false
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -31,7 +32,7 @@ struct AutomationSettings: View {
                             Spacer()
                             Button(AppText.SettingsViews.edit) { editing = task }
                                 .accessibilityLabel(AppText.SettingsViews.editTask(task.name))
-                            Button(role: .destructive) { model.deleteSchedule(task.id) } label: { Image(systemName: "trash") }
+                            Button(role: .destructive) { deletingTask = task } label: { Image(systemName: "trash") }
                                 .accessibilityLabel(AppText.SettingsViews.deleteTask(task.name))
                         }
                         Text(task.actionSummary).dsFont(style: .caption).foregroundStyle(.secondary)
@@ -103,6 +104,10 @@ struct AutomationSettings: View {
             Button(AppText.Common.cancel, role: .cancel) {}
             Button(AppText.Common.clear, role: .destructive) { model.clearTaskHistory() }
         } message: { Text(AppText.SettingsViews.thisPermanentlyDeletesTheTaskHistoryIt) }
+        .alert(AppText.SettingsViews.deleteTaskConfirmation, isPresented: Binding(get: { deletingTask != nil }, set: { if !$0 { deletingTask = nil } }), presenting: deletingTask) { task in
+            Button(AppText.Common.cancel, role: .cancel) {}
+            Button(AppText.Common.delete, role: .destructive) { model.deleteSchedule(task.id) }
+        } message: { _ in Text(AppText.SettingsViews.thisPermanentlyDeletesTheScheduledTask) }
         }
         }
         .sheet(item: $editing) { task in ScheduleEditor(task: task, highPower: model.powerModes["highSupported"] as? Bool == true) { model.saveSchedule($0) }.copyLanguageEnvironment() }

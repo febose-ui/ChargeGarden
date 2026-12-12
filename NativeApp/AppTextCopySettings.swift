@@ -241,6 +241,8 @@ extension AppText {
         static var showAllHistory: String { CopyText.tr("Show all history") }
         static var clearTaskHistory: String { CopyText.tr("Clear Task History…") }
         static var clearTaskHistoryConfirmation: String { CopyText.tr("Clear Task History?") }
+        static var deleteTaskConfirmation: String { CopyText.tr("Delete scheduled task?") }
+        static var thisPermanentlyDeletesTheScheduledTask: String { CopyText.tr("This permanently deletes the scheduled task. It can't be undone.") }
         static var thisPermanentlyDeletesTheTaskHistoryIt: String { CopyText.tr("This permanently deletes the task history. It can't be undone.") }
         static var scheduledBatteryAction: String { CopyText.tr("Scheduled battery action") }
         static var name: String { CopyText.tr("Name") }

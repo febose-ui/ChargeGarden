@@ -10,6 +10,7 @@ extension AppText.Common {
     static var back: String { CopyText.tr("Back") }
     static var cancel: String { CopyText.tr("Cancel") }
     static var clear: String { CopyText.tr("Clear") }
+    static var delete: String { CopyText.tr("Delete") }
     static var installUpdate: String { CopyText.tr("Install / Update") }
     static var open: String { CopyText.tr("Open") }
     static var openBatterySettings: String { CopyText.tr("Open Battery Settings") }
