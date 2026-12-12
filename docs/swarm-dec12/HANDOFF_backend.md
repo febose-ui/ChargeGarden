@@ -112,3 +112,28 @@ Evidence before: `go test ./pkg/daemon -run TestPostponeScheduleRejectsNegative 
 Change: nonpositive postpone durations are rejected at the API validation boundary with existing typed code `invalid_duration`; scheduler/state errors still use `schedule_postpone_failed`.
 
 Evidence after: `go test ./pkg/daemon -run 'TestPostponeScheduleRejectsNegative|TestSchedulerControlValidation' -count=1`: pass. Host load: 9.93 16.60 15.54.
+
+## Final gate evidence
+
+All commands were run in this worktree on the final source tree. Headless verification only; `scripts/check-native.sh` was **not run**, as required.
+
+- `go vet ./...`: exit 0, no findings.
+- `go test -race ./...`: exit 0. Passing packages included `cmd/batt`, `apierror`, `client`, `config`, `daemon`, `events`, `gui`, `smc`, and `utils/atomicfile`.
+- Optional linters: neither `staticcheck` nor `golangci-lint` is installed on this host, so they were not run (per lane instructions, no tools were installed globally).
+- `scripts/build-backend.sh`: exit 0. JSON gate evidence: 204 passing test results, 0 failing test results, plus 6 passing package results. The script's three 3-second fuzz smoke windows all passed: config 332 execs, energy 101,625 execs, MagSafe 298,226 execs. Benchmark smoke passed: maintain loop 6 allocs/op at the script's short 100-iteration setting (startup log-path allocations are still visible at that tiny iteration count); garden save 9 allocs/op; telemetry encoding 9 allocs/op; loop recorder 0 allocs/op. The regenerated `NativeApp/Resources/batt` was restored with `git checkout -- NativeApp/Resources/batt` and is intentionally not committed.
+- Independent 60-second fuzz windows all passed with no crashes: config loader 5,249 execs; MagSafe parser 8,392,989 execs; energy parser 2,393,230 execs; strict IPC decoder 571,616 execs.
+- `scripts/check-headless.sh`: exit 0; exactly 1,105,728 checks, 0 failures; production compile typecheck passed.
+- `npm run check`: exit 0; 19 content/localisation/accessibility checks, 6 local asset checks, and 8 HTTP route checks passed. Page weights 63,754/65,694 bytes, under the 70,000-byte budget.
+- `scripts/bench-headless.sh`: exit 0 within budgets. Load average immediately before was 6.03 12.75 14.25; immediately after was 3.77 10.45 13.23.
+- `scripts/build-app.sh`: exit 0 and built only this worktree's `build/ChargeGarden.app`; the installed app was not replaced. The first archive build exposed a local ignored `daemon.test` profiling artifact inside the deterministic source archive; the artifact was removed and the final clean rebuild passed with a 1.2 MB archive containing no `.test` binary.
+- Final host load while writing this section: 4.97 8.87 11.78.
+
+## Notes for the integrator
+
+- Lane commits after base `c759eaf`: `9c08063` IPC hardening, `fa611ea` persistence hardening, `0222f2e` recorder copy fix, `549dbf6` firmware wake transition fix, `102fbd0` strict-decoder fuzz target, `09ac5f5` hot-path allocation reduction, `1909b87` typed postpone validation.
+- Cross-lane/generated file: `NativeApp/Resources/chargegarden-backend-source.tar.gz` is committed because it is the tracked deterministic source archive for the changed backend and `build-app.sh` regenerates it. `NativeApp/Resources/batt` is deliberately not committed per the lane instruction; rebuild it once during integration.
+- Typed error contract preserved: no new error codes were added. IPC malformed-input paths use existing `invalid_json`; nonpositive postpone uses existing `invalid_duration`; response-size overflow uses existing `unexpected_response`. No raw daemon detail was added to any UI-facing path.
+- `scripts/build-backend.sh` is owned outside this lane and was not edited. Audit note: its explicit package list still omits `cmd/batt` and `pkg/gui` (an inherited omission) and now also does not name `pkg/utils/atomicfile` or the new strict-decoder fuzz target. The final manual `go test ./...` and `go test -race ./...` covered all of these, and the new fuzz target received a 60-second local run. Consider updating the script in the integrator/script lane.
+- No SMC writes, hardware-changing flows, sudo, privileged-helper installation, real-window automation, or installed-app changes were performed. Hardware paths remain validated only by mocks/headless tests.
+
+STATUS: DONE
