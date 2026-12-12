@@ -87,6 +87,67 @@ import Foundation
     let writtenCurrent = try JSONSerialization.jsonObject(with: Data(contentsOf: currentFile)) as? [String: Any] ?? [:]
     expect(writtenCurrent["schemaVersion"] as? Int == 1, "state compatibility: current writes declare schema version 1")
 
+    // Wrongly typed future values are tolerated field by field, but the original value must
+    // remain on disk while the user has not replaced that setting. The same rule applies when a
+    // future schema changes an entire section container away from the shape this build knows.
+    let incompatibleFile = directory.appendingPathComponent("incompatible-values.json")
+    let futureTarget: [String: Any] = ["minimum": 70, "maximum": 90]
+    let futureScheduleContainer: [String: Any] = ["format": 2, "items": [["future": "schedule"]]]
+    try JSONSerialization.data(withJSONObject: [
+        "schemaVersion": 100,
+        "preferences": ["target": futureTarget, "iconStyle": "status"],
+        "schedules": futureScheduleContainer,
+        "history": "future-history-container"
+    ]).write(to: incompatibleFile)
+    let incompatibleStore = StateStore(url: incompatibleFile)
+    let incompatibleLoaded = try incompatibleStore.load()
+    expect(incompatibleLoaded.preferences.target == Preferences().target && incompatibleLoaded.schedules.isEmpty && incompatibleLoaded.history.isEmpty,
+           "state compatibility: wrongly typed values fall back locally instead of rejecting the document")
+    try incompatibleStore.save(incompatibleLoaded)
+    let incompatibleSaved = try JSONSerialization.jsonObject(with: Data(contentsOf: incompatibleFile)) as? [String: Any] ?? [:]
+    expect(stateCompatJSONEqual((incompatibleSaved["preferences"] as? [String: Any])?["target"], futureTarget),
+           "state compatibility: an unchanged incompatible preference value survives re-encoding")
+    expect(stateCompatJSONEqual(incompatibleSaved["schedules"], futureScheduleContainer),
+           "state compatibility: an unchanged future schedule container survives re-encoding")
+    expect(incompatibleSaved["history"] as? String == "future-history-container",
+           "state compatibility: an unchanged future history container survives re-encoding")
+
+    let incompatiblePreferencesFile = directory.appendingPathComponent("incompatible-preferences.json")
+    let futurePreferencesContainer: [Any] = [["target": 71]]
+    try JSONSerialization.data(withJSONObject: ["preferences": futurePreferencesContainer, "schedules": [], "history": []]).write(to: incompatiblePreferencesFile)
+    let incompatiblePreferencesStore = StateStore(url: incompatiblePreferencesFile)
+    try incompatiblePreferencesStore.save(try incompatiblePreferencesStore.load())
+    let savedPreferenceContainer = (try JSONSerialization.jsonObject(with: Data(contentsOf: incompatiblePreferencesFile)) as? [String: Any])?["preferences"]
+    expect(stateCompatJSONEqual(savedPreferenceContainer, futurePreferencesContainer),
+           "state compatibility: an unchanged incompatible preferences container survives re-encoding")
+
+    // Duplicate row identifiers are invalid but possible in a foreign file. Occurrence order must
+    // not merge or overwrite their different unknown fields.
+    let duplicateFile = directory.appendingPathComponent("duplicate-row-ids.json")
+    let duplicateID = UUID().uuidString
+    var duplicateA = try object(task)
+    duplicateA["id"] = duplicateID; duplicateA["name"] = "Duplicate A"; duplicateA["futureConflict"] = "A"
+    var duplicateB = try object(task)
+    duplicateB["id"] = duplicateID; duplicateB["name"] = "Duplicate B"; duplicateB["futureConflict"] = "B"
+    try JSONSerialization.data(withJSONObject: ["preferences": [:], "schedules": [duplicateA, duplicateB], "history": []]).write(to: duplicateFile)
+    let duplicateStore = StateStore(url: duplicateFile)
+    try duplicateStore.save(try duplicateStore.load())
+    let duplicateRows = ((try JSONSerialization.jsonObject(with: Data(contentsOf: duplicateFile)) as? [String: Any])?["schedules"] as? [[String: Any]]) ?? []
+    expect(duplicateRows.count == 2 && duplicateRows.first?["futureConflict"] as? String == "A" && duplicateRows.dropFirst().first?["futureConflict"] as? String == "B",
+           "state compatibility: duplicate row identities keep occurrence-specific unknown fields")
+
+    // Malformed or old schema markers are normalized to the current marker rather than making the
+    // document unreadable; only a newer integer marker is preserved as future data.
+    for (index, marker) in [-1, 0, 1].enumerated() {
+        let file = directory.appendingPathComponent("schema-\(index).json")
+        try JSONSerialization.data(withJSONObject: ["schemaVersion": marker, "preferences": [:], "schedules": [], "history": []]).write(to: file)
+        let store = StateStore(url: file)
+        try store.save(try store.load())
+        let root = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any] ?? [:]
+        expect(root["schemaVersion"] as? Int == StateStore.currentSchemaVersion,
+               "state compatibility: schema marker \(marker) is normalized on rewrite")
+    }
+
     // A truncated or otherwise unreadable live document must not be overwritten without a
     // byte-exact keep-aside copy. After that copy exists, saving valid current state may proceed.
     let corruptFile = directory.appendingPathComponent("state.json")
@@ -108,6 +169,23 @@ import Foundation
     let laterSidecars = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
         .filter { $0.lastPathComponent.hasPrefix("state.json.corrupt-") }
     expect(laterSidecars.count == 1, "state compatibility: a readable replacement is not quarantined again")
+
+    let emptyFile = directory.appendingPathComponent("empty-state.json")
+    try Data().write(to: emptyFile)
+    let emptyStore = StateStore(url: emptyFile)
+    var emptyRecovered = SavedState()
+    emptyRecovered.preferences.target = 78
+    do {
+        try emptyStore.save(emptyRecovered)
+        expect((try? emptyStore.load().preferences.target) == 78,
+               "state compatibility: an empty damaged file is recoverable after keep-aside")
+    } catch {
+        expect(false, "state compatibility: an empty damaged file is recoverable after keep-aside — \(error)")
+    }
+    let emptySidecars = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        .filter { $0.lastPathComponent.hasPrefix("empty-state.json.corrupt-") }
+    expect(emptySidecars.count == 1 && emptySidecars.first.map { (try? Data(contentsOf: $0)) == Data() } == true,
+           "state compatibility: even zero damaged bytes get exactly one keep-aside copy")
     let names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
     expect(!names.contains { $0.contains(".tmp-") }, "state compatibility: durable writes leave no temporary files")
 }

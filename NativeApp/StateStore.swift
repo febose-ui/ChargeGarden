@@ -90,10 +90,17 @@ struct StatePreservation {
     var schemaVersion: Int?
     var unknownRootFields: [String: Any] = [:]
     var unknownPreferenceFields: [String: Any] = [:]
-    var unknownScheduleFields: [String: [String: Any]] = [:]
-    var unknownHistoryFields: [String: [String: Any]] = [:]
+    var unknownScheduleFields: [String: [Int: [String: Any]]] = [:]
+    var unknownHistoryFields: [String: [Int: [String: Any]]] = [:]
     var hiddenScheduleRows: [StatePreservedRow] = []
     var hiddenHistoryRows: [StatePreservedRow] = []
+    var incompatiblePreferenceFields: [String: Any] = [:]
+    var incompatiblePreferencesContainer: Any?
+    var incompatibleSchedulesContainer: Any?
+    var incompatibleHistoryContainer: Any?
+    var preferenceBaseline: [String: Any]?
+    var scheduleBaseline: [Any]?
+    var historyBaseline: [Any]?
 }
 struct StateStore {
     let url: URL
@@ -116,6 +123,15 @@ struct StateStore {
         if let version = Self.integerValue(saved["schemaVersion"]), version > Self.currentSchemaVersion { preservation.schemaVersion = version }
         for (key, value) in saved where !Self.rootKeys.contains(key) { preservation.unknownRootFields[key] = value }
 
+        if let rawPreferences = saved["preferences"], !(rawPreferences is [String: Any]) {
+            preservation.incompatiblePreferencesContainer = rawPreferences
+        }
+        if let rawSchedules = saved["schedules"], !(rawSchedules is [Any]) {
+            preservation.incompatibleSchedulesContainer = rawSchedules
+        }
+        if let rawHistory = saved["history"], !(rawHistory is [Any]) {
+            preservation.incompatibleHistoryContainer = rawHistory
+        }
         let oldPreferences = saved["preferences"] as? [String: Any] ?? [:]
         var preferences = Self.defaultPreferences
         for (key, value) in oldPreferences {
@@ -169,11 +185,15 @@ struct StateStore {
         // Forward compatibility: a newer version may write a value shape or enum case this build
         // does not know. Drop only that value/row instead of making every setting unreadable.
         for (key, value) in Array(preferences) where !Self.preferenceValueCompatible(key, value) {
+            if oldPreferences[key] != nil { preservation.incompatiblePreferenceFields[key] = value }
             if let fallback = Self.defaultPreferences[key] { preferences[key] = fallback } else { preferences.removeValue(forKey: key) }
         }
         saved["preferences"] = preferences
         saved["schedules"] = Self.decodeScheduleRows(saved["schedules"], preservation: &preservation)
         saved["history"] = Self.decodeHistoryRows(saved["history"], preservation: &preservation)
+        preservation.preferenceBaseline = preferences
+        preservation.scheduleBaseline = saved["schedules"] as? [Any] ?? []
+        preservation.historyBaseline = saved["history"] as? [Any] ?? []
         var decoded = try JSONDecoder().decode(SavedState.self, from: JSONSerialization.data(withJSONObject: saved))
         decoded.preservation = preservation
         return decoded
@@ -181,13 +201,18 @@ struct StateStore {
     private static func decodeScheduleRows(_ value: Any?, preservation: inout StatePreservation) -> [Any] {
         guard let rows = value as? [Any] else { return [Any]() }
         var visible: [Any] = []
+        var occurrences: [String: Int] = [:]
         for (index, row) in rows.enumerated() {
             guard let object = row as? [String: Any], decodedRow(ScheduledTask.self, from: object) != nil else {
                 preservation.hiddenScheduleRows.append(StatePreservedRow(index: index, value: row))
                 continue
             }
             let unknown = object.filter { !scheduleKeys.contains($0.key) }
-            if !unknown.isEmpty, let id = rowIdentity(object) { preservation.unknownScheduleFields[id, default: [:]].merge(unknown) { _, new in new } }
+            if let id = rowIdentity(object) {
+                let occurrence = occurrences[id, default: 0]
+                occurrences[id] = occurrence + 1
+                if !unknown.isEmpty { preservation.unknownScheduleFields[id, default: [:]][occurrence] = unknown }
+            }
             visible.append(object)
         }
         return visible
@@ -195,6 +220,7 @@ struct StateStore {
     private static func decodeHistoryRows(_ value: Any?, preservation: inout StatePreservation) -> [Any] {
         guard let rows = value as? [Any] else { return [Any]() }
         var visible: [Any] = []
+        var occurrences: [String: Int] = [:]
         for (index, row) in rows.enumerated() {
             guard let object = row as? [String: Any] else {
                 preservation.hiddenHistoryRows.append(StatePreservedRow(index: index, value: row))
@@ -214,7 +240,11 @@ struct StateStore {
                 if let origin = object["titleOrigin"] { unknown["titleOrigin"] = origin }
                 visibleObject = stripped
             }
-            if !unknown.isEmpty, let id = rowIdentity(object) { preservation.unknownHistoryFields[id, default: [:]].merge(unknown) { _, new in new } }
+            if let id = rowIdentity(object) {
+                let occurrence = occurrences[id, default: 0]
+                occurrences[id] = occurrence + 1
+                if !unknown.isEmpty { preservation.unknownHistoryFields[id, default: [:]][occurrence] = unknown }
+            }
             visible.append(visibleObject)
         }
         return visible
@@ -222,6 +252,22 @@ struct StateStore {
     private static func rowIdentity(_ object: [String: Any]) -> String? {
         guard let raw = object["id"] as? String, let id = UUID(uuidString: raw) else { return nil }
         return id.uuidString
+    }
+    private static func jsonValuesEqual(_ lhs: Any?, _ rhs: Any?) -> Bool {
+        if lhs == nil && rhs == nil { return true }
+        if lhs is NSNull && rhs is NSNull { return true }
+        guard let lhs, let rhs else { return false }
+        if let left = lhs as? String { return left == rhs as? String }
+        if let left = lhs as? [String: Any], let right = rhs as? [String: Any] {
+            return left.count == right.count && left.allSatisfy { key, value in jsonValuesEqual(value, right[key]) }
+        }
+        if let left = lhs as? [Any], let right = rhs as? [Any] {
+            return left.count == right.count && zip(left, right).allSatisfy { jsonValuesEqual($0, $1) }
+        }
+        if let left = lhs as? NSNumber, let right = rhs as? NSNumber {
+            return CFGetTypeID(left) == CFGetTypeID(right) && left == right
+        }
+        return false
     }
     private static func decodedSavedState(_ object: [String: Any]) -> SavedState? {
         guard JSONSerialization.isValidJSONObject(object), let data = try? JSONSerialization.data(withJSONObject: object) else { return nil }
@@ -249,21 +295,43 @@ struct StateStore {
         let preservation = state.preservation
         root["schemaVersion"] = preservation.schemaVersion ?? Self.currentSchemaVersion
         for (key, value) in preservation.unknownRootFields where root[key] == nil { root[key] = value }
-        if var preferences = root["preferences"] as? [String: Any] {
+        if let original = preservation.incompatiblePreferencesContainer,
+           Self.jsonValuesEqual(root["preferences"], preservation.preferenceBaseline) {
+            root["preferences"] = original
+        } else if var preferences = root["preferences"] as? [String: Any] {
             for (key, value) in preservation.unknownPreferenceFields where preferences[key] == nil { preferences[key] = value }
+            for (key, value) in preservation.incompatiblePreferenceFields
+            where Self.jsonValuesEqual(preferences[key], preservation.preferenceBaseline?[key]) {
+                preferences[key] = value
+            }
             root["preferences"] = preferences
         }
-        root["schedules"] = Self.mergedRows(root["schedules"], unknownFields: preservation.unknownScheduleFields, hidden: preservation.hiddenScheduleRows)
-        root["history"] = Self.mergedRows(root["history"], unknownFields: preservation.unknownHistoryFields, hidden: preservation.hiddenHistoryRows)
+        if let original = preservation.incompatibleSchedulesContainer,
+           Self.jsonValuesEqual(root["schedules"], preservation.scheduleBaseline) {
+            root["schedules"] = original
+        } else {
+            root["schedules"] = Self.mergedRows(root["schedules"], unknownFields: preservation.unknownScheduleFields, hidden: preservation.hiddenScheduleRows)
+        }
+        if let original = preservation.incompatibleHistoryContainer,
+           Self.jsonValuesEqual(root["history"], preservation.historyBaseline) {
+            root["history"] = original
+        } else {
+            root["history"] = Self.mergedRows(root["history"], unknownFields: preservation.unknownHistoryFields, hidden: preservation.hiddenHistoryRows)
+        }
         return root
     }
-    private static func mergedRows(_ value: Any?, unknownFields: [String: [String: Any]], hidden: [StatePreservedRow]) -> [Any] {
+    private static func mergedRows(_ value: Any?, unknownFields: [String: [Int: [String: Any]]], hidden: [StatePreservedRow]) -> [Any] {
         guard let rows = value as? [Any] else { return [Any]() }
         var output: [Any] = []
+        var occurrences: [String: Int] = [:]
         for row in rows {
             guard var object = row as? [String: Any] else { output.append(row); continue }
-            if let id = rowIdentity(object), let unknown = unknownFields[id] {
-                for (key, value) in unknown where object[key] == nil { object[key] = value }
+            if let id = rowIdentity(object) {
+                let occurrence = occurrences[id, default: 0]
+                occurrences[id] = occurrence + 1
+                if let unknown = unknownFields[id]?[occurrence] {
+                    for (key, value) in unknown where object[key] == nil { object[key] = value }
+                }
             }
             output.append(object)
         }
@@ -279,7 +347,7 @@ struct StateStore {
                 guard let damaged = try? Data(contentsOf: url) else {
                     throw AutomationError.command(CopyText.tr("The existing settings file could not be read and was preserved. Restore a backup or reset Settings to replace it."))
                 }
-                if !damaged.isEmpty, PersistenceRecovery.quarantine(file: url, data: damaged) == nil {
+                if PersistenceRecovery.quarantine(file: url, data: damaged) == nil {
                     throw AutomationError.command(CopyText.tr("The existing settings file could not be read and was preserved. Restore a backup or reset Settings to replace it."))
                 }
             }
@@ -340,7 +408,6 @@ enum DurableAtomicWriter {
 /// them. The original file itself is never edited in place; the sidecar is the forensic copy.
 enum PersistenceRecovery {
     static func quarantine(file url: URL, data: Data) -> URL? {
-        guard !data.isEmpty else { return nil }
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US_POSIX")
