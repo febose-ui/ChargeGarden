@@ -1,7 +1,6 @@
 # Claims
 | Agent | Files | Since |
 |---|---|---|
-| relay8d (T3 thread, worktree relay8d-chargegarden-de-7e24d583d6c622f2, branch relay8d/chargegarden-dec12) | NativeApp/**, scripts/headless-checks/*, scripts/offscreen-render/*, scripts/render-offscreen.sh, docs/handoff-relay8d-dec12.md, docs/snapshots/relay8d/**, .agents/board.md, index.html, pt.html, assets/** | 2026-12-12 08:57 |
 
 - relay4 note (2026-12-09 08:39): the previous relay1b and relay3 claim rows were stale session leftovers; relay3 is completed and pushed per its handoff, so relay4 is taking over the board for this worktree only.
 
@@ -12,6 +11,8 @@
 - relay8d note (2026-12-12 08:57): relay8c ended after R8C-7 with its claim still active; relay8d marks that claim released and takes over only this relay8d worktree.
 
 # Handoff log
+
+- relay8d (2026-12-12 10:48): R8D-3/C10 and R8D-4/C11 complete. Website platform/range/adapter/estimate claims corrected, localized current dashboard artwork added for English/Portuguese light/dark, page weights 63,754/65,694 under npm 19+6+8; unknown Low Power Mode support is now unknown rather than permissive. Headless 1,105,728/0. Final gates green: backend 178/0 with fuzz/benchmarks, bench exit 0, signed build-app exit 0. `check-native.sh` not run. Claim released; details in `docs/handoff-relay8d-dec12.md`.
 
 - relay8d (2026-12-12 10:02): R8D-2/C9 first split pass complete. PowerFlow composition/primitives split (344→272 + 74-line primitives) and Go calibration control/schedule split (311→204 + 118-line schedule). Headless 1,105,726/0; backend 178/0 with fuzz/bench smoke. No behavior change intended. Claim remains active.
 

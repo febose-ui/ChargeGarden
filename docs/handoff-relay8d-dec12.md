@@ -66,3 +66,16 @@ Fixed without changing the affirmative hardware matrix:
 
 Regression evidence: `controlWidgetEqualityRegression` now pins that missing evidence is neither support nor presentation-equivalent to affirmative support. `scripts/check-headless.sh` passed **1,105,728 checks, 0 failures** plus production compile. `scripts/check-native.sh` not run (owner step).
 
+## R8D-5 — Final gates and relay closeout (C12)
+
+Final verification at the relay8d tip:
+
+- `scripts/check-headless.sh`: **1,105,728 checks, 0 failures** plus production compile typecheck.
+- `scripts/build-backend.sh`: **178 passing test results, 0 failures** — daemon 134, config 25, SMC 8, apierror 4, client 4, events 3. The three fuzz smoke windows passed (`FuzzFileLoadAndReaders`, `FuzzParseControlMagSafeMode`, `FuzzParseEnergyProcesses`) and the four allocation benchmarks passed (`MaintainLoopLegacy`, `GardenSave`, `UnifiedTelemetryEncoding`, `LoopRecorderAdd`). The rebuilt generated `NativeApp/Resources/batt` and backend source archive are committed with this closeout so the bundled executable/source evidence match the final tree.
+- `npm run check`: **19 content/localisation/accessibility checks, 6 local asset checks and 8 HTTP route checks**; page weights **63,754 bytes English / 65,694 bytes Portuguese**.
+- `scripts/bench-headless.sh`: exit 0. Representative final measurements include realistic worst estimate scan **0.0318 ms**, hostile-history scan **0.0036 ms**, cached estimate scan **0.0000 ms**, menu-bar readout refresh **0.0262 ms**, week chart windows capped at 238–240 plotted points, two-year health at 136 plotted points, and one `/telemetry?power=0` plus one `/config` hit across six visible idle ticks.
+- `scripts/build-app.sh`: exit 0; `build/ChargeGarden.app` signed, with successful English and Portuguese App Intents metadata export.
+- `scripts/check-native.sh`: **not run**, as required, because it opens windows/status items and remains the owner's interactive step.
+
+No privileged helper install/update, sudo, SMC/charging write, hardware-changing flow, installed-app replacement, real-window interaction or force-push was performed. All UI evidence came from synthetic/headless/offscreen renders.
+
