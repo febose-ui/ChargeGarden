@@ -10,3 +10,10 @@
 
 ## Items
 
+### SW07-1 — strict hostile-input validation for automation URLs
+
+- Evidence before: the new table-driven regression failed 14 of 1,115,511 headless checks, accepting path/userinfo/port/fragment variants, target parameters on targetless actions, duplicate `name`/`target` keys, unknown keys such as `admin`/`confirm`, and percent-encoded spellings (`/tmp/swarm-settings-intents-logs/url-hostile-before.log`).
+- Change: `AutomationRequest(url:)` now accepts only the canonical `chargegarden://action` shape with no path, userinfo, port or fragment; exactly one unescaped non-empty `name`; an exactly-once numeric 20...100 `target` only for actions that need one; and no unknown, repeated, empty or percent-encoded query parameters. Generated URLs for every `CareAction` still round-trip and every state-changing action remains confirmation-gated in `URLActionGate`.
+- Evidence after: `scripts/check-headless.sh` exit 0, 1,115,511 checks / 0 failures, production compile passed (`/tmp/swarm-settings-intents-logs/url-hostile-after.log`, load averages about 11-25 during the run).
+- Files: `NativeApp/Core.swift`, `NativeApp/ChecksSwarmSettings.swift`, `scripts/headless-checks/Harness.swift`.
+

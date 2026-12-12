@@ -139,12 +139,35 @@ struct AutomationRequest: Equatable {
     let target: Int
     init(action: CareAction, target: Int = 80) { self.action = action; self.target = target }
     init(url: URL) throws {
-        guard url.scheme == "chargegarden", url.host == "action", let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { throw AutomationError.invalidURL }
-        let items = parts.queryItems ?? []
-        guard let raw = items.first(where: { $0.name == "name" })?.value, let action = CareAction(rawValue: raw) else { throw AutomationError.invalidURL }
-        let targetString = items.first(where: { $0.name == "target" })?.value
-        let target = targetString.flatMap(Int.init) ?? (action.needsTarget ? -1 : 80)
-        guard !action.needsTarget || (20...100).contains(target) else { throw AutomationError.invalidTarget }
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              parts.scheme == "chargegarden", parts.host == "action",
+              parts.user == nil, parts.password == nil, parts.port == nil,
+              parts.path.isEmpty, parts.fragment == nil else { throw AutomationError.invalidURL }
+        // Validate the canonical spelling, not only URLComponents' decoded view. Action names and
+        // numeric targets never need escapes; rejecting percent-encoding, empty pairs and unknown
+        // or repeated keys prevents a hostile link from hiding extra semantics beside a valid one.
+        guard let query = parts.percentEncodedQuery, !query.isEmpty, !query.contains("%") else { throw AutomationError.invalidURL }
+        var names: [String] = []
+        var targets: [String] = []
+        for pair in query.split(separator: "&", omittingEmptySubsequences: false) {
+            guard let equals = pair.firstIndex(of: "=") else { throw AutomationError.invalidURL }
+            let key = String(pair[..<equals]), value = String(pair[pair.index(after: equals)...])
+            guard !key.isEmpty, !value.isEmpty else { throw AutomationError.invalidURL }
+            switch key {
+            case "name": names.append(value)
+            case "target": targets.append(value)
+            default: throw AutomationError.invalidURL
+            }
+        }
+        guard names.count == 1, let action = CareAction(rawValue: names[0]) else { throw AutomationError.invalidURL }
+        let target: Int
+        if action.needsTarget {
+            guard targets.count == 1, let parsed = Int(targets[0]), (20...100).contains(parsed) else { throw AutomationError.invalidTarget }
+            target = parsed
+        } else {
+            guard targets.isEmpty else { throw AutomationError.invalidURL }
+            target = 80
+        }
         self.init(action: action, target: target)
     }
     var url: URL {
