@@ -193,7 +193,7 @@ extension BatteryModel {
                 }
             }
             if let error = care?.lastError {
-                setHelperConnectionMessage(.helperError, errorDetail: DaemonErrorCopy.text(error))
+                setHelperConnectionMessage(.helperError(error))
             } else if helperMessageKind != .transient {
                 setHelperConnectionMessage(helperCurrent ? .connected : gardenReady ? .updateAvailable : .needsUpdate)
             }

@@ -47,16 +47,19 @@ extension StatusBarController {
         let topUpBlocker = ChargeActionAvailability.topUpBlocker(
             ready: model.ready, gardenReady: model.gardenReady, busy: model.busy,
             calibrating: model.calibrationActive, calibrationStopped: model.calibrationStopped,
-            physicalAdapter: model.battery.physicalAdapter)
+            physicalAdapter: model.battery.physicalAdapter,
+            chargingControl: model.capabilities.chargingControl,
+            batteryMissing: model.batteryHardwareMissing)
         let paused = model.care?.paused == true
         let chargeBlocker = paused
             ? ChargeActionAvailability.resumeBlocker(
                 ready: model.ready, gardenReady: model.gardenReady, busy: model.busy,
-                calibrating: model.calibrationActive, calibrationStopped: model.calibrationStopped)
+                calibrating: model.calibrationActive, calibrationStopped: model.calibrationStopped,
+                batteryMissing: model.batteryHardwareMissing)
             : ChargeActionAvailability.stopBlocker(
                 ready: model.ready, gardenReady: model.gardenReady, busy: model.busy,
                 calibrating: model.calibrationActive, calibrationStopped: model.calibrationStopped,
-                directControl: model.directControl)
+                directControl: model.directControl, batteryMissing: model.batteryHardwareMissing)
         let topUpReason = ChargeActionAvailability.message(topUpBlocker, for: .topUp)
         let chargeReason = ChargeActionAvailability.message(chargeBlocker, for: .stop)
         let lowPowerReason = model.lowPowerSupported ? nil : AppText.ActionCopy.lowPowerUnavailable

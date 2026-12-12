@@ -8,13 +8,14 @@ import SwiftUI
 /// not as a confirmed "holding" state.
 struct PowerSourceReadout: Equatable {
     enum State: String, Equatable {
-        case notRead, sourceUnknown, chargingUnknown, inconsistent, charging, holding, supplementing, onBattery
+        case notRead, noBattery, sourceUnknown, chargingUnknown, inconsistent, charging, holding, supplementing, onBattery
     }
     var state: State
     var lastKnown: Bool
 
     init(available: Bool, sourceKnown: Bool = true, charging: Bool, chargingKnown: Bool = true,
-         plugged: Bool, batteryWatts: Double = 0, lastKnown: Bool) {
+         plugged: Bool, batteryWatts: Double = 0, hardwareMissing: Bool = false, lastKnown: Bool) {
+        if hardwareMissing { self.state = .noBattery; self.lastKnown = false; return }
         guard available else { self.state = .notRead; self.lastKnown = false; return }
         if !sourceKnown { self.state = .sourceUnknown }
         else if !plugged { self.state = chargingKnown && charging ? .inconsistent : .onBattery }
@@ -29,13 +30,14 @@ struct PowerSourceReadout: Equatable {
     /// instead of borrowing an on-battery or holding glyph.
     var isNeutral: Bool {
         switch state {
-        case .notRead, .sourceUnknown, .chargingUnknown, .inconsistent: return true
+        case .notRead, .noBattery, .sourceUnknown, .chargingUnknown, .inconsistent: return true
         case .charging, .holding, .supplementing, .onBattery: return false
         }
     }
     var title: String {
         switch state {
         case .notRead: return CopyText.tr("Power source not yet read")
+        case .noBattery: return CopyText.tr("No battery found")
         case .sourceUnknown: return CopyText.tr("Power source not reported")
         case .chargingUnknown: return CopyText.tr("Plugged in · charging status not reported")
         case .inconsistent: return CopyText.tr("Power source and charging readings disagree")
@@ -51,6 +53,7 @@ struct PowerSourceReadout: Equatable {
     var accessibilityTitle: String {
         switch state {
         case .notRead: return CopyText.tr("Power source not yet read")
+        case .noBattery: return CopyText.tr("No battery found")
         case .sourceUnknown:
             return lastKnown ? CopyText.tr("Last known power source: not reported") : CopyText.tr("Power source not reported")
         case .chargingUnknown:

@@ -85,7 +85,7 @@ struct GetBatteryStateIntent: AppIntent {
 struct GetBatteryPercentageIntent: AppIntent {
     static var title: LocalizedStringResource = "Get Battery Percentage"
     @MainActor func perform() async throws -> some IntentResult & ReturnsValue<Int> {
-        let battery = BatterySnapshot.read(); guard battery.available else { throw AutomationError.command(CopyText.tr("No battery found.")) }
+        let battery = BatterySnapshot.read(); guard battery.available else { throw AutomationError.command(AppText.ActionCopy.noBatteryFound) }
         return .result(value: battery.percent)
     }
 }

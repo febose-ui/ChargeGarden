@@ -136,6 +136,7 @@ struct WidgetDashboard: View {
                     Button { toggleEditing() } label: { Label(AppText.WidgetsCore.editLayout, systemImage: "slider.horizontal.3").dsFont(size: DS.Font.pageSubtitleSize) }
                 }
             }
+            NoBatteryBanner(model: model)
             HelperMissingBanner(model: model)
             NoticeBanners(model: model)
             if model.calibrationActive { CalibrationWidget(model: model) }

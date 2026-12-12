@@ -295,7 +295,9 @@ struct ChargeWidget: View {
         let toppingUp = model.care?.topUp == true
         let topUpBlocker = ChargeActionAvailability.topUpBlocker(ready: model.ready, gardenReady: model.gardenReady, busy: model.busy,
                                                                  calibrating: model.calibrationActive, calibrationStopped: model.calibrationStopped,
-                                                                 physicalAdapter: toppingUp || model.battery.physicalAdapter)
+                                                                 physicalAdapter: toppingUp || model.battery.physicalAdapter,
+                                                                 chargingControl: model.capabilities.chargingControl,
+                                                                 batteryMissing: model.batteryHardwareMissing)
         let topUpReason = ChargeActionAvailability.message(topUpBlocker, for: .topUp)
         let topUpHelp = topUpReason ?? (toppingUp ? AppText.WidgetCharge.restoreYourRegularChargeLimit : AppText.WidgetCharge.chargeTo100Once)
         Button { runChargeAction(toppingUp ? .resume : .topUp) } label: {
@@ -311,7 +313,7 @@ struct ChargeWidget: View {
             // restriction that hides Pause Charging does not apply.
             let blocker = ChargeActionAvailability.stopBlocker(ready: model.ready, gardenReady: model.gardenReady, busy: model.busy,
                                                                calibrating: model.calibrationActive, calibrationStopped: model.calibrationStopped,
-                                                               directControl: true)
+                                                               directControl: true, batteryMissing: model.batteryHardwareMissing)
             Button {
                 commandError = nil
                 Task { commandError = await model.changeCare(["action": "cancel", "automaticDischarge": false]) }
@@ -325,7 +327,8 @@ struct ChargeWidget: View {
                                                                         calibrating: model.calibrationActive, calibrationStopped: model.calibrationStopped,
                                                                         adapterControl: model.capabilities.adapterControl,
                                                                         physicalAdapter: model.battery.physicalAdapter,
-                                                                        targetBelowLevel: parsedTarget.map { $0 < model.battery.percent } ?? false)
+                                                                        targetBelowLevel: parsedTarget.map { $0 < model.battery.percent } ?? false,
+                                                                        batteryMissing: model.batteryHardwareMissing)
                 Button {
                     guard let parsedTarget else { return }
                     dischargeTarget = parsedTarget
@@ -339,10 +342,11 @@ struct ChargeWidget: View {
                 let paused = model.care?.paused == true
                 let blocker = paused
                     ? ChargeActionAvailability.resumeBlocker(ready: model.ready, gardenReady: model.gardenReady, busy: model.busy,
-                                                             calibrating: model.calibrationActive, calibrationStopped: model.calibrationStopped)
+                                                             calibrating: model.calibrationActive, calibrationStopped: model.calibrationStopped,
+                                                             batteryMissing: model.batteryHardwareMissing)
                     : ChargeActionAvailability.stopBlocker(ready: model.ready, gardenReady: model.gardenReady, busy: model.busy,
                                                             calibrating: model.calibrationActive, calibrationStopped: model.calibrationStopped,
-                                                            directControl: model.directControl)
+                                                            directControl: model.directControl, batteryMissing: model.batteryHardwareMissing)
                 Button { runChargeAction(paused ? .resume : .stopCharging) } label: {
                     Label(paused ? AppText.WidgetCharge.resumeCharging : AppText.WidgetCharge.stopCharging, systemImage: paused ? "play.fill" : "pause.fill")
                 }
@@ -376,7 +380,7 @@ extension BatteryModel {
     var stateHue: Color {
         if !battery.available { return Hue.settings }
         // Not the calm "holding" teal when nothing is applying the limit.
-        if limitEnforcement == .notEnforced { return Hue.settings }
+        if limitEnforcement == .notEnforced || limitEnforcement == .unsupported || batteryHardwareMissing { return Hue.settings }
         if calibrationActive { return Hue.cycles }
         if care?.heatHeld == true { return Hue.heat }
         if care?.topUp == true { return Hue.charge }

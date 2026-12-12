@@ -61,6 +61,7 @@ extension AppText {
         static var enableChargeLimitsBelow80First: String { CopyText.tr("Enable Allow Charge Limits Below 80% in Charge Control first.") }
         static var invalidAutomationURL: String { CopyText.tr("Invalid ChargeGarden automation URL.") }
         static var invalidTarget: String { CopyText.tr("Charge targets must be between 20 and 100 percent.") }
+        static var noBatteryFound: String { CopyText.tr("No battery found.") }
         static var installOrUpdateHelperFirst: String { CopyText.tr("Install or update the charging helper first.") }
 
         static var topUpNotPossible: String { CopyText.tr("Top Up Not Possible") }

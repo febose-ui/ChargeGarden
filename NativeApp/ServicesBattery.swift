@@ -42,6 +42,10 @@ struct BatterySnapshot: Equatable {
     /// Power lost converting adapter input for the Mac (charger/regulator inefficiency).
     var adapterLossWatts: Double?
     var available = false
+    /// Affirmative evidence that no smart-battery service exists (a desktop Mac), as opposed
+    /// to a laptop whose latest telemetry attempt merely failed. The default is false because
+    /// an empty fixture/manual snapshot is an unavailable read, not proof that hardware is absent.
+    var hardwareMissing = false
     /// nil when macOS did not report a name; the view chooses localised fallback copy.
     var adapterName: String?
     var voltage = 0.0
@@ -166,7 +170,8 @@ struct BatterySnapshot: Equatable {
     }
     static func read() -> Self {
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
-        guard service != 0 else { return Self() }; defer { IOObjectRelease(service) }
+        guard service != 0 else { var missing = Self(); missing.hardwareMissing = true; return missing }
+        defer { IOObjectRelease(service) }
         var properties: Unmanaged<CFMutableDictionary>?
         guard IORegistryEntryCreateCFProperties(service, &properties, kCFAllocatorDefault, 0) == KERN_SUCCESS,
               let values = properties?.takeRetainedValue() as? [String: Any] else { return Self() }

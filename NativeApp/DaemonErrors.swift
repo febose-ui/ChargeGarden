@@ -206,7 +206,7 @@ enum DaemonErrorCopy {
         case .powerTelemetryUnavailable, .telemetryUnavailable:
             return CopyText.tr("Power telemetry is unavailable.")
         case .temperatureReadFailed:
-            return CopyText.tr("The charging helper could not read the battery temperature.")
+            return CopyText.tr("The charging helper could not read the battery temperature. It will retry automatically; no action is needed.")
         }
     }
 }

@@ -51,6 +51,7 @@ struct BatteryReadout: Equatable {
     private(set) var lastSuccessfulAt: Date?
     private(set) var lastAttemptAt: Date?
     private(set) var lastAttemptAvailable = false
+    private(set) var lastAttemptHardwareMissing = false
     private(set) var lastEvent: BatteryReadoutEvent?
     /// Monotonic count of accepted wake/power transitions. A read captures this when it begins;
     /// only a read begun at or after the latest transition can satisfy that transition. Completion
@@ -82,6 +83,7 @@ struct BatteryReadout: Equatable {
         guard acceptsAttempt(generation: readGeneration, at: time) else { return }
         lastAttemptAt = time
         lastAttemptAvailable = reading.available
+        lastAttemptHardwareMissing = reading.hardwareMissing
         lastAttemptGeneration = readGeneration
         guard reading.available, readGeneration >= lastSuccessfulGeneration else { return }
         snapshot = reading

@@ -1,7 +1,7 @@
 # Claims
 | Agent | Files | Since |
 |---|---|---|
-| relay8c (T3 thread, worktree relay8c-chargegarden-de-85b02f8d4f629779, branch relay8c/chargegarden-dec11b) | NativeApp/**, scripts/headless-checks/*, scripts/offscreen-render/*, scripts/render-offscreen.sh, docs/handoff-relay8c-dec11.md, docs/snapshots/relay8c/**, .agents/board.md | 2026-12-11 18:07 |
+| relay8d (T3 thread, worktree relay8d-chargegarden-de-7e24d583d6c622f2, branch relay8d/chargegarden-dec12) | NativeApp/**, scripts/headless-checks/*, scripts/offscreen-render/*, scripts/render-offscreen.sh, docs/handoff-relay8d-dec12.md, docs/snapshots/relay8d/**, .agents/board.md, index.html, pt.html, assets/** | 2026-12-12 08:57 |
 
 - relay4 note (2026-12-09 08:39): the previous relay1b and relay3 claim rows were stale session leftovers; relay3 is completed and pushed per its handoff, so relay4 is taking over the board for this worktree only.
 
@@ -9,7 +9,11 @@
 
 - relay8c note (2026-12-11 18:07): the relay8b claim row was a completed-session leftover after R8-24 and push-level b225740, so relay8c is taking over the board for this worktree only.
 
+- relay8d note (2026-12-12 08:57): relay8c ended after R8C-7 with its claim still active; relay8d marks that claim released and takes over only this relay8d worktree.
+
 # Handoff log
+
+- relay8d (2026-12-12 09:55): R8D-1/C8 complete in this worktree. Applied relay8c carry-over, corrected unsupported/no-battery/typed-daemon-error state semantics and localization, added hardware-state regressions, and rendered 20 English/Portuguese error-state images with 0 helper writes. Headless 1,105,726/0 plus production compile. `scripts/check-native.sh` not run (owner step). Claim remains active for C9-C12; details in `docs/handoff-relay8d-dec12.md`.
 
 - relay4 continuation 2 (2026-12-10 01:20): relay4 complete — A12 (Portuguese feature-name embeddings + ratchet) and A13/A14 (dual-language docs rendering, refreshed baselines, union rebase) are absorbed in the composed line via relay5's merge protocol; nothing unique remains unpushed. Final verification on the union tip (e73f28a): headless 1,105,049/0. Claim released; relay5 owns the continuation. `scripts/check-native.sh` never run (opens windows; owner step).
 

@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-enum LimitEnforcement: Equatable { case enforced, connecting, notEnforced }
+enum LimitEnforcement: Equatable { case enforced, connecting, notEnforced, unsupported }
 
 /// What every surface says when the helper cannot apply the limit, so the dashboard, the
 /// popover and the menu bar use the same words and the same one next step.
@@ -16,6 +16,11 @@ enum LimitEnforcementCopy {
     static var action: String { AppText.Guidance.installHelper }
     static var menuDescription: String { AppText.Guidance.limitNotEnforcedChargingHelperNotConnected }
     static func menuToolTip(limit: Int) -> String { AppText.Guidance.missingHelperToolTip(limit: limit, action: action) }
+    static var unsupportedTitle: String { AppText.Guidance.unsupportedTitle }
+    static var unsupportedDetail: String { AppText.Guidance.unsupportedDetail }
+    static var unsupportedCompactSummary: String { AppText.Guidance.unsupportedCompactSummary }
+    static var unsupportedPausedDetail: String { AppText.Guidance.unsupportedPausedDetail }
+    static var unsupportedMenuDescription: String { AppText.Guidance.unsupportedMenuDescription }
 }
 
 /// One calm fact row in the helper-unavailable card: what still works, or what is paused.
@@ -45,67 +50,111 @@ private struct HelperAvailabilityFact: View {
     }
 }
 
-/// The one banner shown while the limit is not enforced. It is deliberately informational rather
-/// than a red/orange alarm: macOS is a safe fallback, the card says what still works and what is
-/// paused, and there is exactly one next step. The install itself is the existing confirmed flow;
-/// macOS asks for the password, never this view.
-struct HelperMissingBanner: View {
+/// A permanent hardware-absence card, distinct from a retryable telemetry failure. It has no
+/// install/retry button because neither can add a battery; the useful action is simply to keep
+/// using the desktop Mac normally on adapter power.
+struct NoBatteryBanner: View {
     @ObservedObject var model: BatteryModel
     var compact = false
-    @State private var confirming = false
     var body: some View {
-        if model.limitEnforcement == .notEnforced {
+        if model.batteryHardwareMissing {
             VStack(alignment: .leading, spacing: compact ? DS.Space.s : DS.Space.m) {
                 HStack(alignment: .top, spacing: DS.Space.s) {
-                    SymbolTile(symbol: "bolt.shield", size: compact ? 20 : 24, color: Hue.settings)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(LimitEnforcementCopy.title(limit: model.currentLimit))
+                    SymbolTile(symbol: "battery.0", size: compact ? 20 : 24, color: Hue.settings)
+                    VStack(alignment: .leading, spacing: DS.Space.xxs) {
+                        Text(AppText.Guidance.noBatteryTitle)
                             .dsFont(size: compact ? DS.Font.compactCardTitleSize : DS.Font.cardTitleSize, weight: .semibold)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text(LimitEnforcementCopy.detail)
+                        Text(AppText.Guidance.noBatteryDetail)
                             .dsFont(size: compact ? DS.Font.caption2Size : DS.Font.captionSize)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                if compact {
-                    Text(LimitEnforcementCopy.compactSummary)
-                        .dsFont(size: DS.Font.caption2Size)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .top, spacing: DS.Space.l) {
-                            HelperAvailabilityFact(symbol: "checkmark.circle", title: LimitEnforcementCopy.worksTitle,
-                                                   detail: LimitEnforcementCopy.worksDetail, color: Hue.charge)
-                            HelperAvailabilityFact(symbol: "pause.circle", title: LimitEnforcementCopy.pausedTitle,
-                                                   detail: LimitEnforcementCopy.pausedDetail, color: Hue.settings)
-                        }
-                        VStack(alignment: .leading, spacing: DS.Space.s) {
-                            HelperAvailabilityFact(symbol: "checkmark.circle", title: LimitEnforcementCopy.worksTitle,
-                                                   detail: LimitEnforcementCopy.worksDetail, color: Hue.charge)
-                            HelperAvailabilityFact(symbol: "pause.circle", title: LimitEnforcementCopy.pausedTitle,
-                                                   detail: LimitEnforcementCopy.pausedDetail, color: Hue.settings)
-                        }
-                    }
-                }
-                HStack {
-                    Button { confirming = true } label: { Label(LimitEnforcementCopy.action, systemImage: "arrow.down.circle") }
-                        .buttonStyle(PillButtonStyle(color: model.accentColor, prominent: true))
-                        .controlSize(compact ? .small : .regular)
-                        .disabled(model.busy || !model.battery.available)
-                    Spacer(minLength: 0)
-                }
+                Text(AppText.Guidance.noBatteryAction)
+                    .dsFont(size: compact ? DS.Font.caption2Size : DS.Font.captionSize)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(compact ? DS.Space.m : DS.Space.l)
             .cardSurface(hue: Hue.settings)
             .accessibilityElement(children: .contain)
-            .alert(AppText.Guidance.installOrUpdateChargingHelper, isPresented: $confirming) {
-                Button(AppText.Common.cancel, role: .cancel) {}
-                Button(AppText.Common.installUpdate) { Task { await model.install() } }
-            } message: { Text(BatteryModel.helperV4Explanation) }
         }
+    }
+}
+
+/// The one banner shown while the limit is not enforced. It is deliberately informational rather
+/// than a red/orange alarm: macOS is a safe fallback, the card says what still works and what is
+/// paused, and there is exactly one next step. A missing helper offers the existing confirmed
+/// install flow; affirmative unsupported firmware instead opens macOS's own battery settings.
+struct HelperMissingBanner: View {
+    @ObservedObject var model: BatteryModel
+    var compact = false
+    @State private var confirming = false
+    var body: some View {
+        if model.limitEnforcement == .notEnforced || model.limitEnforcement == .unsupported {
+            content(unsupported: model.limitEnforcement == .unsupported)
+        }
+    }
+
+    @ViewBuilder private func content(unsupported: Bool) -> some View {
+        let worksTitle = LimitEnforcementCopy.worksTitle
+        let worksDetail = LimitEnforcementCopy.worksDetail
+        let pausedTitle = unsupported ? AppText.FeatureDirectory.unavailableOnThisMac : LimitEnforcementCopy.pausedTitle
+        let pausedDetail = unsupported ? LimitEnforcementCopy.unsupportedPausedDetail : LimitEnforcementCopy.pausedDetail
+        VStack(alignment: .leading, spacing: compact ? DS.Space.s : DS.Space.m) {
+            HStack(alignment: .top, spacing: DS.Space.s) {
+                SymbolTile(symbol: unsupported ? "bolt.slash" : "bolt.shield", size: compact ? 20 : 24, color: Hue.settings)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(unsupported ? LimitEnforcementCopy.unsupportedTitle : LimitEnforcementCopy.title(limit: model.currentLimit))
+                        .dsFont(size: compact ? DS.Font.compactCardTitleSize : DS.Font.cardTitleSize, weight: .semibold)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(unsupported ? LimitEnforcementCopy.unsupportedDetail : LimitEnforcementCopy.detail)
+                        .dsFont(size: compact ? DS.Font.caption2Size : DS.Font.captionSize)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if compact {
+                Text(unsupported ? LimitEnforcementCopy.unsupportedCompactSummary : LimitEnforcementCopy.compactSummary)
+                    .dsFont(size: DS.Font.caption2Size)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: DS.Space.l) {
+                        HelperAvailabilityFact(symbol: "checkmark.circle", title: worksTitle, detail: worksDetail, color: Hue.charge)
+                        HelperAvailabilityFact(symbol: "pause.circle", title: pausedTitle, detail: pausedDetail, color: Hue.settings)
+                    }
+                    VStack(alignment: .leading, spacing: DS.Space.s) {
+                        HelperAvailabilityFact(symbol: "checkmark.circle", title: worksTitle, detail: worksDetail, color: Hue.charge)
+                        HelperAvailabilityFact(symbol: "pause.circle", title: pausedTitle, detail: pausedDetail, color: Hue.settings)
+                    }
+                }
+            }
+            HStack {
+                if unsupported {
+                    Button { model.openBatterySettings() } label: { Label(AppText.Common.openBatterySettings, systemImage: "gearshape") }
+                        .buttonStyle(PillButtonStyle(color: model.accentColor, prominent: true))
+                        .controlSize(compact ? .small : .regular)
+                } else {
+                    Button { confirming = true } label: { Label(LimitEnforcementCopy.action, systemImage: "arrow.down.circle") }
+                        .buttonStyle(PillButtonStyle(color: model.accentColor, prominent: true))
+                        .controlSize(compact ? .small : .regular)
+                        .disabled(model.busy || !model.battery.available)
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(compact ? DS.Space.m : DS.Space.l)
+        .cardSurface(hue: Hue.settings)
+        .accessibilityElement(children: .contain)
+        .alert(AppText.Guidance.installOrUpdateChargingHelper, isPresented: $confirming) {
+            Button(AppText.Common.cancel, role: .cancel) {}
+            Button(AppText.Common.installUpdate) { Task { await model.install() } }
+        } message: { Text(BatteryModel.helperV4Explanation) }
     }
 }
 

@@ -6,7 +6,7 @@ import ServiceManagement
 /// active copy language on each helper poll; every action/error message marks itself transient so
 /// a later connection refresh cannot silently overwrite it.
 enum HelperConnectionMessage: Equatable {
-    case connecting, helperError, connected, updateAvailable, needsUpdate, installOrReconnect, transient
+    case connecting, helperError(DaemonErrorCode), connected, updateAvailable, needsUpdate, installOrReconnect, transient
 }
 
 @MainActor final class BatteryModel: ObservableObject {
@@ -60,7 +60,6 @@ enum HelperConnectionMessage: Equatable {
     @Published var competingController = false
     @Published var busy = false
     var helperMessageKind: HelperConnectionMessage = .connecting
-    var helperErrorDetail = ""
     @Published var message = CopyText.tr("Connecting to charging helper…") {
         didSet {
             if message != helperConnectionMessageText(helperMessageKind) { helperMessageKind = .transient }
@@ -176,8 +175,7 @@ enum HelperConnectionMessage: Equatable {
     /// Assign one of the helper-connection status lines without letting the `message` observer
     /// misclassify it as an action result. The observer compares against the current kind, so an
     /// action message automatically becomes transient even when assigned in another file.
-    func setHelperConnectionMessage(_ kind: HelperConnectionMessage, errorDetail: String = "") {
-        helperErrorDetail = errorDetail
+    func setHelperConnectionMessage(_ kind: HelperConnectionMessage) {
         helperMessageKind = kind
         message = helperConnectionMessageText(kind)
     }
@@ -186,8 +184,8 @@ enum HelperConnectionMessage: Equatable {
         switch kind {
         case .connecting:
             return CopyText.tr("Connecting to charging helper…")
-        case .helperError:
-            return CopyText.format("Helper: {error}", values: ["error": helperErrorDetail])
+        case .helperError(let code):
+            return CopyText.format("Helper: {error}", values: ["error": DaemonErrorCopy.text(code)])
         case .connected:
             return CopyText.tr("Charging helper connected")
         case .updateAvailable:

@@ -12,6 +12,9 @@ extension BatteryModel {
         guard !request.action.needsTarget || (20...100).contains(request.target) else { throw AutomationError.invalidTarget }
         if request.action.needsTarget && !chargeLimitRange.contains(request.target) { throw AutomationError.unsupported(AppText.ActionCopy.enableChargeLimitsBelow80First) }
         let power = polling ? await refreshBatteryReadout(background: false) : battery
+        if !request.action.leavesChargingAlone && (batteryHardwareMissing || power.hardwareMissing) {
+            throw AutomationError.unsupported(AppText.ActionCopy.noBatteryFound)
+        }
         guard !busy else { throw AutomationError.command(AppText.ActionCopy.anotherChargingOperation) }
         guard ready else { throw AutomationError.helperUnavailable }
         switch request.action {

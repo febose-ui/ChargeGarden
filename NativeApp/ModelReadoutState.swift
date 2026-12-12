@@ -139,11 +139,16 @@ extension BatteryModel {
 
     var readoutAttemptFailed: Bool { readout.lastAttemptFailed }
 
+    /// True only when the latest accepted battery-provider attempt affirmatively found no
+    /// smart-battery service. A failed/unavailable laptop reading does not set this.
+    var batteryHardwareMissing: Bool { readout.lastAttemptHardwareMissing }
+
     /// Presentation-only power source from the explicit availability/source/charging flags. It
     /// never feeds liveState, policy inputs or any action condition.
     var powerSourceReadout: PowerSourceReadout {
         PowerSourceReadout(available: battery.available, sourceKnown: battery.sourceKnown, charging: battery.charging,
                            chargingKnown: battery.chargingKnown, plugged: battery.plugged, batteryWatts: battery.watts,
+                           hardwareMissing: batteryHardwareMissing,
                            lastKnown: battery.available && readoutAttemptFailed)
     }
 
@@ -176,12 +181,13 @@ extension BatteryModel {
     /// Both surfaces offer the read-only retry for a stale sample or a failed latest attempt.
     /// A failed attempt does not become current just because the retained sample is recent.
     func readoutNeedsRetry(now: Date? = nil) -> Bool {
-        readout.needsRetry(now: now ?? self.now(), expectedInterval: pollInterval)
+        !batteryHardwareMissing && readout.needsRetry(now: now ?? self.now(), expectedInterval: pollInterval)
     }
 
     /// One exact freshness sentence for every surface. The menu bar puts it in the tooltip;
     /// the popover displays it verbatim and offers the safe retry whenever the readout needs one.
     func readoutLine(now: Date? = nil) -> String {
+        if batteryHardwareMissing { return CopyText.tr("No battery found on this Mac · battery monitoring and charging controls are unavailable") }
         let now = now ?? self.now()
         return BatteryReadout.line(status: readoutStatus(now: now), lastSuccessfulAt: readout.lastSuccessfulAt, event: readout.eventAwaitingRefresh, refreshing: readoutRefreshing, attemptFailed: readout.lastAttemptFailed)
     }

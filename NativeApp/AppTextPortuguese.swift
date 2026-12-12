@@ -1147,7 +1147,18 @@ enum PortugueseCopy {
         "Choose a calibration discharge threshold between 10% and 50%.": "Escolha um limiar de descarga de calibração entre 10% e 50%.",
         "Choose a calibration hold duration between 10 minutes and 24 hours.": "Escolha uma duração de manutenção de calibração entre 10 minutos e 24 horas.",
         "Power telemetry is unavailable.": "A telemetria de energia está indisponível.",
-        "The charging helper could not read the battery temperature.": "O auxiliar de carregamento não conseguiu ler a temperatura da bateria.",
+        "The charging helper could not read the battery temperature. It will retry automatically; no action is needed.": "O auxiliar de carregamento não conseguiu ler a temperatura da bateria. Tentará novamente automaticamente; não é necessária qualquer ação.",
+        "No battery found": "Nenhuma bateria encontrada",
+        "This Mac does not report a battery. Charging control, battery health and power history are unavailable here.": "Este Mac não comunica uma bateria. O controlo de carregamento, a saúde da bateria e o histórico de energia estão indisponíveis aqui.",
+        "You can use the Mac normally on adapter power; no ChargeGarden setup is needed.": "Pode usar o Mac normalmente ligado ao adaptador; não é necessária qualquer configuração do ChargeGarden.",
+        "Charge control isn't supported on this Mac": "O controlo de carregamento não é suportado neste Mac",
+        "This Mac's firmware does not expose the charging controls ChargeGarden needs. macOS will manage charging normally.": "O firmware deste Mac não expõe os controlos de carregamento de que o ChargeGarden precisa. O macOS gerirá o carregamento normalmente.",
+        "Battery monitoring and insights still work; charge-control features are unavailable on this Mac.": "A monitorização da bateria e as informações continuam disponíveis; as funcionalidades de controlo de carga estão indisponíveis neste Mac.",
+        "Charge limit, Top Up, Discharge, pause, calibration and heat-protection controls.": "Limite de carga, carga completa, descarga, pausa, calibração e controlos de proteção térmica.",
+        "charge control unsupported on this Mac": "controlo de carga não suportado neste Mac",
+        "This Mac has no battery, so charging control and battery monitoring are unavailable. You can use the Mac normally on adapter power; no ChargeGarden action is needed.": "Este Mac não tem bateria, pelo que o controlo de carregamento e a monitorização da bateria estão indisponíveis. Pode usar o Mac normalmente ligado ao adaptador; não é necessária qualquer ação do ChargeGarden.",
+        "This Mac's firmware does not expose charge control, so ChargeGarden can't enforce the configured limit here. Battery monitoring still works; use macOS Battery Settings for built-in charging options.": "O firmware deste Mac não expõe controlo de carregamento, pelo que o ChargeGarden não pode aplicar o limite configurado aqui. A monitorização da bateria continua disponível; use as definições de Bateria do macOS para as opções integradas de carregamento.",
+        "No battery found on this Mac · battery monitoring and charging controls are unavailable": "Nenhuma bateria encontrada neste Mac · a monitorização da bateria e os controlos de carregamento estão indisponíveis",
     ]
 
     /// Strings whose correct Portuguese form is the English/product spelling or a language endonym.

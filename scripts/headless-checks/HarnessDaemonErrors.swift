@@ -45,7 +45,7 @@ import Foundation
     CopyText.setPreference("portuguese")
     expect(DaemonErrorCopy.text(.invalidChargeTarget) == "Escolha um objetivo entre 20% e 100%.",
            "daemon errors: Portuguese validation copy is exact")
-    expect(DaemonErrorCopy.text(.temperatureReadFailed) == "O auxiliar de carregamento não conseguiu ler a temperatura da bateria.",
+    expect(DaemonErrorCopy.text(.temperatureReadFailed) == "O auxiliar de carregamento não conseguiu ler a temperatura da bateria. Tentará novamente automaticamente; não é necessária qualquer ação.",
            "daemon errors: Portuguese helper-state copy is exact")
     CopyText.setPreference("system")
 

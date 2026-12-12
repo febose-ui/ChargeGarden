@@ -19,7 +19,7 @@ extension BatteryModel {
     }
     var directControl: Bool { ready && capabilities.chargeControlMode == "legacy" }
     var canChangeChargeModes: Bool {
-        ready && gardenReady && !busy && !calibrationActive && careValues["systemOverride"] as? Bool != true
+        ready && gardenReady && !batteryHardwareMissing && !busy && !calibrationActive && careValues["systemOverride"] as? Bool != true
     }
     var canSetChargeLimit: Bool { canChangeChargeModes && capabilities.chargingControl }
     var chargeLimitRange: ClosedRange<Int> { (state.preferences.allowBelow80 ? 20 : 80)...100 }
@@ -38,6 +38,7 @@ extension BatteryModel {
                             limit: currentLimit, sailingDelta: config["lowerLimitDelta"] as? Int ?? 0,
                             topUp: care?.topUp == true, heatHeld: care?.heatHeld == true, paused: care?.paused == true,
                             discharging: care?.ownsAdapter == true, calibrating: calibrationActive, helperAvailable: ready && gardenReady,
+                            batteryMissing: batteryHardwareMissing, chargeControlSupported: !chargeControlUnsupported,
                             available: battery.available, sourceKnown: battery.sourceKnown, chargingKnown: battery.chargingKnown,
                             systemWatts: battery.systemWatts, adapterCapacityWatts: battery.adapterMaxWatts > 0 ? battery.adapterMaxWatts : nil)
     }
@@ -60,7 +61,11 @@ extension BatteryModel {
     var statusTitle: String { statusReadout.title }
     /// Whether the charge limit is actually applied. Only the connected helper applies it; an
     /// older helper that answers still does. Presentation only: never feeds a charge decision.
-    var limitEnforcement: LimitEnforcement { ready ? .enforced : helperUnreachable ? .notEnforced : .connecting }
+    var chargeControlUnsupported: Bool { capabilities.chargeControlMode == "unsupported" && !capabilities.chargingControl }
+    var limitEnforcement: LimitEnforcement {
+        if ready && chargeControlUnsupported { return .unsupported }
+        return ready ? .enforced : helperUnreachable ? .notEnforced : .connecting
+    }
     var statusAccessibilityTitle: String { statusReadout.accessibilityTitle }
     var statusIsPowerSource: Bool { statusReadout.isPowerSource }
     var temperatureText: String { temperatureText(battery.temperature) }

@@ -80,7 +80,7 @@ struct DashboardStats: View {
         let heat = model.care?.heatEnabled == true ? AppText.WidgetCharge.heatLimit(model.temperatureText(model.care?.maxTemperature)) : nil
         LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.minimumTileWidth(for: dynamicTypeSize)), spacing: DS.Space.s)], spacing: DS.Space.s) {
             StatTile(label: AppText.WidgetCharge.limit, value: DisplayFormat.percent(Double(model.currentLimit)),
-                     detail: model.limitEnforcement == .notEnforced ? AppText.WidgetCharge.notEnforced : sailing.map { AppText.WidgetCharge.sailsFrom($0) } ?? AppText.WidgetCharge.chargingStopsHere,
+                     detail: model.limitEnforcement == .notEnforced ? AppText.WidgetCharge.notEnforced : model.limitEnforcement == .unsupported || model.batteryHardwareMissing ? AppText.FeatureDirectory.unavailableOnThisMac : sailing.map { AppText.WidgetCharge.sailsFrom($0) } ?? AppText.WidgetCharge.chargingStopsHere,
                      symbol: "battery.75percent", color: Hue.charge)
             StatTile(label: AppText.WidgetCharge.time, value: timeValue, detail: timeDetail, symbol: "clock.fill", color: Hue.time)
             StatTile(label: AppText.WidgetCharge.health, value: health, detail: battery.cycleCountReported ? AppText.WidgetCharge.cyclesDetail(battery.cycles) : nil, symbol: "heart.fill", color: Hue.health)

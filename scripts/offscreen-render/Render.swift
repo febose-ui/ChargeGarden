@@ -9,7 +9,9 @@ import AppKit
 // never activates; every window is borderless, placed far off-screen and ordered out after use.
 //
 // CG_FAKE_HELPER selects the fake helper: "current" (default), "outdated" (reports an old
-// release) or "missing" (every request fails, as when the helper is not installed).
+// release), "missing" (every request fails, as when the helper is not installed), "unsupported"
+// (reachable but every charge-control capability is affirmatively unsupported) or "daemonerror"
+// (reachable while charge care reports a typed daemon error).
 
 final class ReadOnlyHelper: ChargingBackend {
     private(set) var writes: [String] = []
@@ -25,8 +27,13 @@ final class ReadOnlyHelper: ChargingBackend {
         switch endpoint {
         case "/config": return Data(#"{"limit":80,"lowerLimitDelta":5,"preventIdleSleep":true,"preventSystemSleep":false,"disableChargingPreSleep":true,"controlMagSafeLED":"enabled"}"#.utf8)
         case "/version": return try JSONEncoder().encode(mode == "outdated" ? "v0.3.0" : bundled)
-        case "/compatibility": return Data(#"{"chargingControl":true,"chargeControlMode":"legacy","sleepHooks":true,"magSafeLED":true,"adapterControl":true,"calibration":true}"#.utf8)
-        case "/garden": return Data(#"{"version":5,"heatEnabled":true,"maxTemperature":35,"automaticDischarge":false,"dischargeTarget":0,"topUp":false,"restoreLimit":80,"paused":false,"heatHeld":false,"ownsAdapter":false,"keepAwakeDuringDischarge":false,"blinkDuringDischarge":false,"magSafeOffDuringSleep":false,"status":"Maintaining charge limit","lastError":""}"#.utf8)
+        case "/compatibility":
+            return mode == "unsupported"
+                ? Data(#"{"chargingControl":false,"chargeControlMode":"unsupported","sleepHooks":false,"magSafeLED":false,"adapterControl":false,"calibration":false}"#.utf8)
+                : Data(#"{"chargingControl":true,"chargeControlMode":"legacy","sleepHooks":true,"magSafeLED":true,"adapterControl":true,"calibration":true}"#.utf8)
+        case "/garden":
+            let lastError = mode == "daemonerror" ? "temperature_read_failed" : ""
+            return Data("{\"version\":5,\"heatEnabled\":true,\"maxTemperature\":35,\"automaticDischarge\":false,\"dischargeTarget\":0,\"topUp\":false,\"restoreLimit\":80,\"paused\":false,\"heatHeld\":false,\"ownsAdapter\":false,\"keepAwakeDuringDischarge\":false,\"blinkDuringDischarge\":false,\"magSafeOffDuringSleep\":false,\"status\":\"Maintaining charge limit\",\"lastError\":\"\(lastError)\"}".utf8)
         case "/garden/power": return Data(#"{"battery":"automatic","adapter":"low","lowSupported":true,"highSupported":false}"#.utf8)
         case "/garden/energy": return Data(#"{"processes":[{"pid":4242,"name":"Render Studio","impact":132},{"pid":4243,"name":"Browser","impact":46},{"pid":4244,"name":"backupd","impact":24}]}"#.utf8)
         default:
@@ -746,16 +753,21 @@ final class ReadOnlyHelper: ChargingBackend {
             }
             for theme in ["light", "dark"] {
                 model.state.preferences.theme = theme
-                await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
-                    VStack(spacing: 16) {
-                        TelemetryGraph(model: model, history: emptyHistory, kind: "levelGraph", endTime: now)
-                        TelemetryGraph(model: model, history: unreported, kind: "healthGraph", endTime: now)
-                        TelemetryGraph(model: model, history: unreported, kind: "cyclesGraph", endTime: now)
-                    }
-                    .padding(18)
-                }, size: CGSize(width: 620, height: 640), dark: theme == "dark",
-                            to: out.appendingPathComponent("\(theme)-emptycharts.png"))
+                for (langSuffix, lang) in [("", "english"), ("-pt", "portuguese")] {
+                    CopyText.setPreference(lang)
+                    model.state.preferences.copyLanguage = lang
+                    await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                        VStack(spacing: 16) {
+                            TelemetryGraph(model: model, history: emptyHistory, kind: "levelGraph", endTime: now)
+                            TelemetryGraph(model: model, history: unreported, kind: "healthGraph", endTime: now)
+                            TelemetryGraph(model: model, history: unreported, kind: "cyclesGraph", endTime: now)
+                        }
+                        .padding(18)
+                    }, size: CGSize(width: 620, height: 640), dark: theme == "dark",
+                                to: out.appendingPathComponent("\(theme)-emptycharts\(langSuffix).png"))
+                }
             }
+            CopyText.setPreference("system")
             print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
             exit(0)
         }
@@ -941,24 +953,39 @@ final class ReadOnlyHelper: ChargingBackend {
                     value.percent = 100; value.hardwarePercent = 100; value.charging = false; value.watts = 0
                 case "empty":
                     return BatterySnapshot()
+                case "nobattery":
+                    var missing = BatterySnapshot(); missing.hardwareMissing = true
+                    return missing
                 default:
                     value.percent = 77; value.hardwarePercent = 76.6; value.charging = false; value.watts = 0
                 }
                 return value
             }
             let missingHelper = ReadOnlyHelper(mode: "missing")
+            let unsupportedHelper = ReadOnlyHelper(mode: "unsupported")
+            let daemonErrorHelper = ReadOnlyHelper(mode: "daemonerror")
             func stateModel(_ state: String) async -> BatteryModel {
                 let reading = snapshot(for: state)
                 let stateURL = temp.appendingPathComponent("state-\(state)-\(UUID().uuidString).json")
-                let result = BatteryModel(backend: state == "helper" ? missingHelper : helper, store: StateStore(url: stateURL), startPolling: false,
+                var fixtureNow = state == "telemetry" ? now.addingTimeInterval(-1_800) : now
+                let failTelemetry = RenderFixtureFlag()
+                let backend: ChargingBackend = state == "helper" ? missingHelper : state == "unsupported" ? unsupportedHelper : state == "daemonerror" ? daemonErrorHelper : helper
+                let result = BatteryModel(backend: backend, store: StateStore(url: stateURL), startPolling: false,
                                           expectedHelperRelease: helper.bundled,
-                                          batteryReader: { reading }, now: { now },
+                                          batteryReader: { failTelemetry.value ? BatterySnapshot() : reading }, now: { fixtureNow },
                                           dailyStats: DailyStatsStore(url: temp.appendingPathComponent("daily-\(state)-\(UUID().uuidString).json")),
                                           socSampler: FixtureSoCSampler())
                 result.state.preferences.onboardingCompleted = true
                 result.state.preferences.restoreWindowLayout = false
                 result.state.preferences.graphMinutes = 60
                 await result.refresh()
+                if state == "telemetry" {
+                    // First a good old reading, then a failed current attempt. The retained values
+                    // must be marked last-known and the failure must offer the shared retry copy.
+                    fixtureNow = now
+                    failTelemetry.value = true
+                    _ = result.recordBatterySnapshot(BatterySnapshot(), at: now, background: false)
+                }
                 // Do not mark these fixtures visible: that schedules another real refresh which
                 // would reconnect the fake helper and erase the synthetic unreachable state.
                 if state == "full" {
@@ -973,6 +1000,11 @@ final class ReadOnlyHelper: ChargingBackend {
                 ("full", "Full"),
                 ("empty", "No data"),
                 ("helper", "Helper missing or unreachable"),
+                ("unsupported", "Unsupported firmware"),
+                ("nobattery", "No battery hardware"),
+                ("telemetry", "Last-known reading · refresh failed"),
+                ("daemonerror", "Typed daemon error"),
+                ("history", "Empty history"),
             ]
             var popoverModels: [BatteryModel] = []
             for state in states { popoverModels.append(await stateModel(state.id)) }
@@ -980,7 +1012,12 @@ final class ReadOnlyHelper: ChargingBackend {
             if let language = ProcessInfo.processInfo.environment["RENDER_LANG"] { CopyText.setPreference(language) }
             for theme in ["light", "dark"] {
                 let dark = theme == "dark"
-                for model in popoverModels { model.state.preferences.theme = theme }
+                for (langSuffix, lang) in [("", "english"), ("-pt", "portuguese")] {
+                    CopyText.setPreference(lang)
+                    for model in popoverModels {
+                        model.state.preferences.theme = theme
+                        model.state.preferences.copyLanguage = lang
+                    }
                 await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
                     VStack(alignment: .leading, spacing: 18) {
                         ForEach(Array(states.enumerated()), id: \.offset) { index, state in
@@ -992,8 +1029,8 @@ final class ReadOnlyHelper: ChargingBackend {
                         }
                     }
                     .padding(18)
-                }, size: CGSize(width: 380, height: 1_790), dark: dark,
-                            to: out.appendingPathComponent("\(theme)-chargestates-popover.png"))
+                }, size: CGSize(width: 380, height: CGFloat(states.count * 345 + 90)), dark: dark,
+                            to: out.appendingPathComponent("\(theme)-chargestates-popover\(langSuffix).png"))
                 await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
                     VStack(alignment: .leading, spacing: 18) {
                         ForEach(Array(states.enumerated()), id: \.offset) { index, state in
@@ -1005,8 +1042,8 @@ final class ReadOnlyHelper: ChargingBackend {
                         }
                     }
                     .padding(18)
-                }, size: CGSize(width: 940, height: 2_180), dark: dark,
-                            to: out.appendingPathComponent("\(theme)-chargestates-hero.png"))
+                }, size: CGSize(width: 940, height: CGFloat(states.count * 430 + 90)), dark: dark,
+                            to: out.appendingPathComponent("\(theme)-chargestates-hero\(langSuffix).png"))
                 await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
                     VStack(alignment: .leading, spacing: 18) {
                         ForEach(Array(states.enumerated()), id: \.offset) { index, state in
@@ -1019,10 +1056,18 @@ final class ReadOnlyHelper: ChargingBackend {
                         }
                     }
                     .padding(18)
-                }, size: CGSize(width: 380, height: 3_250), dark: dark,
-                            to: out.appendingPathComponent("\(theme)-chargestates-popover-a11y.png"))
+                }, size: CGSize(width: 380, height: CGFloat(states.count * 655 + 90)), dark: dark,
+                            to: out.appendingPathComponent("\(theme)-chargestates-popover-a11y\(langSuffix).png"))
+                if let daemonIndex = states.firstIndex(where: { $0.id == "daemonerror" }) {
+                    let daemonModel = popoverModels[daemonIndex]
+                    daemonModel.selectedTab = "dashboard"
+                    await write(ReferenceAppView(model: daemonModel), size: CGSize(width: 920, height: 1_180), dark: dark,
+                                to: out.appendingPathComponent("\(theme)-daemonerror-dashboard\(langSuffix).png"))
+                }
+                }
             }
-            let stateWrites = helper.writes + missingHelper.writes
+            CopyText.setPreference("system")
+            let stateWrites = helper.writes + missingHelper.writes + unsupportedHelper.writes + daemonErrorHelper.writes
             print("helper writes attempted: \(stateWrites.count) \(stateWrites)")
             exit(0)
         }
@@ -1214,4 +1259,10 @@ private final class FixtureSoCSampler: SoCPowerSampler, @unchecked Sendable {
     override func sample(now: Date = Date()) -> SoCPower? {
         SoCPower(cpu: 2.4, gpu: 0.7, neuralEngine: 0, memory: 0.9, display: 0.4, media: 0.1, other: 0.3)
     }
+}
+
+/// Sendable mutable fixture flag for deterministic renderer state transitions. Only the
+/// offscreen fixture writes it before rendering; production code never sees this type.
+private final class RenderFixtureFlag: @unchecked Sendable {
+    var value = false
 }

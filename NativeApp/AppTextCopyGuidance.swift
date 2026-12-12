@@ -36,6 +36,14 @@ extension AppText {
         static var quickSetup: String { CopyText.tr("Quick Setup") }
         static var notChanged: String { CopyText.tr("not changed") }
         static var helperUnavailableDetail: String { CopyText.tr("The charging helper isn't installed or isn't responding. macOS will charge normally until it is connected.") }
+        static var noBatteryTitle: String { CopyText.tr("No battery found") }
+        static var noBatteryDetail: String { CopyText.tr("This Mac does not report a battery. Charging control, battery health and power history are unavailable here.") }
+        static var noBatteryAction: String { CopyText.tr("You can use the Mac normally on adapter power; no ChargeGarden setup is needed.") }
+        static var unsupportedTitle: String { CopyText.tr("Charge control isn't supported on this Mac") }
+        static var unsupportedDetail: String { CopyText.tr("This Mac's firmware does not expose the charging controls ChargeGarden needs. macOS will manage charging normally.") }
+        static var unsupportedCompactSummary: String { CopyText.tr("Battery monitoring and insights still work; charge-control features are unavailable on this Mac.") }
+        static var unsupportedPausedDetail: String { CopyText.tr("Charge limit, Top Up, Discharge, pause, calibration and heat-protection controls.") }
+        static var unsupportedMenuDescription: String { CopyText.tr("charge control unsupported on this Mac") }
         static var helperCompactSummary: String { CopyText.tr("Battery monitoring and insights still work; charge controls need the helper.") }
         static var helperWorksTitle: String { CopyText.tr("Still available") }
         static var helperWorksDetail: String { CopyText.tr("Battery level, health, power use, history and insights.") }

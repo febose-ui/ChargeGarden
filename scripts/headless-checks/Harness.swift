@@ -70,6 +70,7 @@ import AppKit
         menuBarRedrawKeyChecks()
         visibilityInvalidationRegression()
         helperMissingRegression()
+        await hardwareStateRegression()
         featureFinderAndDiagnosticsPrivacyChecks()
         deadPreferenceKeyAudit()
         deadCopyKeyAudit()

@@ -41,6 +41,12 @@ enum ChargePolicy {
         var discharging = false
         var calibrating = false
         var helperAvailable = true
+        /// Desktop-Mac evidence: there is no battery to charge or monitor. Distinct from a
+        /// temporary telemetry failure and deliberately not inferred from an unavailable read.
+        var batteryMissing = false
+        /// Affirmative helper/firmware compatibility evidence. Unknown capabilities stay true so
+        /// an older helper is not misclassified as unsupported hardware.
+        var chargeControlSupported = true
         /// Explicit availability/source facts from the last successful reading. They default to
         /// true so the pure decision rules keep their existing behavior; presentation passes the
         /// real flags so a missing key is never turned into a power state.
@@ -65,7 +71,7 @@ enum ChargePolicy {
     /// Sailing is "active" only while it is what keeps the battery from charging: plugged in, not
     /// charging, inside the sailing range below the limit, and no other mode owns charging.
     static func sailingActive(_ s: Inputs) -> Bool {
-        guard s.sailingDelta > 0, s.physicalAdapter, s.externalPower, !s.charging else { return false }
+        guard s.chargeControlSupported, s.sailingDelta > 0, s.physicalAdapter, s.externalPower, !s.charging else { return false }
         guard !s.topUp, !s.heatHeld, !s.paused, !s.discharging, !s.calibrating, s.limit < 100 else { return false }
         let lower = max(20, s.limit - s.sailingDelta)
         return s.percent < s.limit && s.percent >= lower
@@ -74,7 +80,7 @@ enum ChargePolicy {
     /// Values for the Shortcuts "Get State" action (spec order: Charging, Pause, Sailing,
     /// Discharging, Topup, HeatProtect, Calibration, Exit).
     static func shortcutState(_ s: Inputs) -> String {
-        if !s.helperAvailable { return "Exit" }
+        if s.batteryMissing || !s.helperAvailable { return "Exit" }
         if s.calibrating { return "Calibration" }
         if s.heatHeld { return "HeatProtect" }
         if s.topUp { return "Topup" }
@@ -103,7 +109,9 @@ enum ChargePolicy {
     /// "charger can't keep up" only when a measured system load exceeds the adapter's reported
     /// capacity. Otherwise the same readings get neutral, setting-versus-measurement wording.
     static func explanation(_ s: Inputs) -> String {
+        if s.batteryMissing { return CopyText.tr("This Mac has no battery, so charging control and battery monitoring are unavailable. You can use the Mac normally on adapter power; no ChargeGarden action is needed.") }
         if !s.helperAvailable { return CopyText.tr("The charging helper isn't connected, so ChargeGarden is only watching the battery.") }
+        if !s.chargeControlSupported { return CopyText.tr("This Mac's firmware does not expose charge control, so ChargeGarden can't enforce the configured limit here. Battery monitoring still works; use macOS Battery Settings for built-in charging options.") }
         if s.calibrating { return CopyText.format("Calibration Mode is running. It charges to full, discharges to 10%, charges to full again and then returns to your {limit}% limit.", values: ["limit": String(s.limit)]) }
         if s.heatHeld { return CopyText.tr("The battery is too warm, so charging is paused until it cools down (checked every 5 minutes).") }
         if s.topUp { return s.percent >= 100 ? CopyText.tr("Top Up reached 100% and holds it while you stay plugged in. Unplug to go back to your usual limit.") : CopyText.tr("Top Up is charging to 100% once. When you unplug, your usual limit comes back.") }
