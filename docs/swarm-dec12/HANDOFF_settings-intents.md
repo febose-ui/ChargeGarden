@@ -41,3 +41,9 @@
 - Files: `NativeApp/SettingsViews.swift`, `NativeApp/AppTextCopySettings.swift`, `NativeApp/AppTextCopyCommon.swift`, `NativeApp/AppTextPortuguese.swift`, `NativeApp/ChecksSwarmSettings.swift`.
 - Cross-lane note: copy files are outside the lane's original ownership list; the change is limited to three localized strings required by the destructive-action goal.
 
+### SW07-5 — helper-missing and typed daemon-error rendering evidence
+
+- Audit result: the inherited headless `helperMissingRegression`, `hardwareStateRegression` and `daemonTypedErrorChecks` already covered the copy contract: a missing helper says the limit is paused/not enforced and names the helper as the next step; affirmative unsupported firmware and no-battery hardware are distinct permanent states; typed daemon errors map to localized explanations without installing anything. No new copy defect was found in this pass.
+- Rendering evidence: `scripts/render-offscreen.sh ... chargestates` exit 0 with helper writes attempted 0 (`/tmp/swarm-settings-intents-logs/render-chargestates.log`, load averages about 6-8 during the render). Sixteen PNGs are committed under `docs/snapshots/swarm-dec12/settings-intents/`: light/dark × English/Portuguese contact sheets for normal/accessibility-size popover and hero charge control, plus light/dark × English/Portuguese typed-daemon-error dashboard renders. Visual review confirmed the typed daemon error footer explains the retryable battery-temperature read failure and the contact sheets include helper-missing, unsupported-firmware, no-battery, stale-telemetry and typed-error rows.
+- Files: `docs/snapshots/swarm-dec12/settings-intents/*.png` only; no production change was needed.
+
