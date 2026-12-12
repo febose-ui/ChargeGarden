@@ -25,4 +25,32 @@ BENCH=$!
 FAILED=0
 for pid in "$TEST_PID" "$FUZZ1" "$FUZZ2" "$FUZZ3" "$FUZZ4" "$BENCH"; do wait "$pid" || FAILED=1; done
 if [ "$FAILED" -ne 0 ]; then echo "backend tests/fuzz/benchmarks failed — see build/backend-*.log" >&2; exit 1; fi
+python3 -I - ../../build/backend-checks.jsonl <<'PYEOF'
+import json
+import sys
+
+passing_tests = 0
+failing_tests = 0
+passing_packages = 0
+failing_packages = 0
+for line in open(sys.argv[1], encoding="utf-8"):
+    try:
+        event = json.loads(line)
+    except json.JSONDecodeError:
+        continue
+    is_test = "Test" in event
+    if event.get("Action") == "pass":
+        if is_test:
+            passing_tests += 1
+        else:
+            passing_packages += 1
+    elif event.get("Action") == "fail":
+        if is_test:
+            failing_tests += 1
+        else:
+            failing_packages += 1
+print(f"backend gate: {passing_tests} passing test results, {failing_tests} failing test results, {passing_packages} passing package results, {failing_packages} failing package results")
+if failing_tests or failing_packages:
+    raise SystemExit(1)
+PYEOF
 "$TASK_GO" build -buildvcs=false -ldflags "-X github.com/charlie0129/batt/pkg/version.Version=$HELPER_RELEASE" -o ../Resources/batt ./cmd/batt
