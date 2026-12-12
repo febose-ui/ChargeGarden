@@ -82,3 +82,24 @@ Changes:
 - The accessibility snapshot matrix was regenerated after the boundary fixes. Reduce-Motion images remained deterministic; changed motion images differ only in animation phase except where borders intentionally changed. Render log: `helper writes attempted: 0 []` (`/tmp/swarm-ui-a11y-logs/u6-render.log`).
 
 Verification: `scripts/check-headless.sh` green, 1,115,423 checks, 0 failures, production compile typecheck passed (`/tmp/swarm-ui-a11y-logs/u6-escape-check.log`). Host load at measurement (`uptime`): 2.72 3.46 4.13.
+
+## Final gate on the completed lane tree
+
+Host load before the final closeout (`uptime`): 2.70 3.59 4.07. All commands were run in this worktree; no window was opened and no hardware-changing flow was exercised.
+
+- `scripts/check-headless.sh`: exit 0, **1,115,423 checks, 0 failures**, plus production compile typecheck passed (`/tmp/swarm-ui-a11y-logs/final-headless.log`).
+- `scripts/build-backend.sh`: exit 0. JSON gate evidence: **204 passing test results, 0 failing test results** across the script's apierror/daemon/client/config/smc/events packages. The three 3-second fuzz smoke windows passed: config `FuzzFileLoadAndReaders`, MagSafe `FuzzParseControlMagSafeMode` (655,531 execs) and energy `FuzzParseEnergyProcesses` (254,428 execs). Allocation benchmark smoke passed: `MaintainLoopLegacy` 6 allocs/op, `GardenSave` 9 allocs/op, `UnifiedTelemetryEncoding` 9 allocs/op, `LoopRecorderAdd` 0 allocs/op. The script regenerated `NativeApp/Resources/batt`; that generated binary was immediately restored with `git checkout -- NativeApp/Resources/batt` and is intentionally not committed from this lane.
+- `npm run check`: exit 0, **19 content/localisation/accessibility checks**, **6 local asset checks** and **8 HTTP route checks** passed. Page weights: **63,754 bytes English / 65,694 bytes Portuguese**, below the 70,000-byte budget (`/tmp/swarm-ui-a11y-logs/final-npm-check.log`).
+- `scripts/bench-headless.sh`: exit 0 within the script's budgets (`/tmp/swarm-ui-a11y-logs/final-bench.log`). Representative final numbers on the shared host: telemetry compaction of an 86,400-point one-second day 2.1072 ms; 8,640-point JSON decode 17.4428 ms and encode 15.9946 ms; battery readout burst of 40 automatic triggers 0.0071 ms with one provider entry; visible idle ticks 6 with one `/telemetry?power=0` hit and one `/config` hit.
+- `scripts/build-app.sh`: exit 0; built only `build/ChargeGarden.app` inside this worktree and did not replace or quit the installed app (`/tmp/swarm-ui-a11y-logs/final-build-app.log`).
+- `scripts/check-native.sh` was **not run**, as instructed. It opens real windows and remains the owner's interactive verification step.
+
+## Notes for the integrator
+
+- Cross-lane/shared-file changes are small and deliberate: `scripts/offscreen-render/Render.swift` gained only the additive `uiaccessibility` evidence mode requested by this lane; `scripts/headless-checks/HarnessVisual.swift` now reads `WidgetCharge.swift + WidgetChargeActions.swift` in its pre-existing charge-action source scan because the action code was split. No model/telemetry, backend source, website, settings or chart-lane files were edited.
+- The generated `NativeApp/Resources/batt` binary is **not** included in these lane commits even though the final backend gate rebuilt it. Rebuild it once during integration as planned.
+- `docs/snapshots/swarm-dec12/ui-a11y/` intentionally adds 18 PNG evidence files (about 6.6 MB): English light/dark contact sheets for Reduce Motion, Reduce Transparency, Increase Contrast and combined modes at default/accessibility-5 text, plus the full-popover Dynamic Type matrices.
+- The final worktree was clean after all gates. Commits on this lane, oldest to newest: `3bb50bc` handoff start, `102732d` VoiceOver/keyboard fixes, `82dcb38` accessibility rendering/contrast/clipping, `77ecfdd` charge-widget split, `b326abd` Increase Contrast boundaries/Escape.
+- Model-telemetry lane open item M4 remains a model-lane risk and was not marked complete or otherwise claimed here.
+
+STATUS: DONE
