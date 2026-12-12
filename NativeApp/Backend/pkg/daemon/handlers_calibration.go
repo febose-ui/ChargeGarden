@@ -135,6 +135,10 @@ func postponeSchedule(c *gin.Context) {
 		writeOperationError(c, http.StatusBadRequest, apierror.CodeInvalidDuration, err)
 		return
 	}
+	if d <= 0 {
+		writeOperationError(c, http.StatusBadRequest, apierror.CodeInvalidDuration, fmt.Errorf("duration must be positive, got %s", d))
+		return
+	}
 
 	if err := postpone(d); err != nil {
 		writeOperationError(c, http.StatusBadRequest, apierror.CodeSchedulePostponeFailed, err)

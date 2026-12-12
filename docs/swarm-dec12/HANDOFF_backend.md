@@ -104,3 +104,11 @@ Evidence after:
 - Net hot-path allocation reduction: 62 to 3 allocs/op (-95.2%) and about 7,700 to 50 B/op (-99.4%). The remaining three allocations are the dependency's one byte-slice copy for each of the three required SMC readings (charging enabled, battery charge, plugged in). Timings are not directly comparable because baseline host load differed, but the after median under load about 22 was 7.1 µs/op.
 - Companion post-change smoke values: `BenchmarkGardenSave` 2,911 B/op, 9 allocs/op; `BenchmarkUnifiedTelemetryEncoding` 433 B/op, 9 allocs/op; `BenchmarkLoopRecorderAdd` 46 B/op, 0 allocs/op.
 - Host load while documenting this item: 10.92 20.25 16.55.
+
+### SW01-7 Preserve typed validation codes for schedule postponement
+
+Evidence before: `go test ./pkg/daemon -run TestPostponeScheduleRejectsNegative -count=1` failed pre-fix: a negative duration was parsed successfully and then surfaced as `schedule_postpone_failed` instead of the typed validation code `invalid_duration`.
+
+Change: nonpositive postpone durations are rejected at the API validation boundary with existing typed code `invalid_duration`; scheduler/state errors still use `schedule_postpone_failed`.
+
+Evidence after: `go test ./pkg/daemon -run 'TestPostponeScheduleRejectsNegative|TestSchedulerControlValidation' -count=1`: pass. Host load: 9.93 16.60 15.54.
