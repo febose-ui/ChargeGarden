@@ -69,3 +69,5 @@ Changes:
 
 Evidence after: `scripts/check-headless.sh` exit 0, **1,115,389 checks, 0 failures**, plus production compile typecheck. Host load at run start: 2.48 4.71 6.54. Existing atomic writes were already in place for telemetry, daily rows, state and milestones; this item adds preservation and recovery evidence rather than changing write semantics.
 
+
+M4 remains open after SW02-4: corruption quarantine is fixed for telemetry/daily/milestones, but future-version `state.json` compatibility still needs a dedicated failing-first design. In particular, unknown keys can be dropped by a later `SavedState` re-encode, while incompatible enum values currently make the whole state unreadable and cause saves to be refused. Do not mark M4 complete until that trade-off is fixed and tested.
