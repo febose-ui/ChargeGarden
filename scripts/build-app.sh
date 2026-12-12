@@ -10,7 +10,7 @@ STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 cp -R NativeApp/Backend "$STAGE/Backend"
 find "$STAGE" -exec touch -t 200001010000 {} +
-(cd "$STAGE" && find Backend | LC_ALL=C sort | tar -cf - -T - | gzip -n) > NativeApp/Resources/chargegarden-backend-source.tar.gz
+(cd "$STAGE" && find Backend | LC_ALL=C sort | tar --no-recursion -cf - -T - | gzip -n) > NativeApp/Resources/chargegarden-backend-source.tar.gz
 rm -rf "$STAGE"; trap - EXIT
 for strings_file in NativeApp/Resources/*.lproj/*.strings; do plutil -lint "$strings_file" >/dev/null; done
 cp -R NativeApp/Resources/* "$APP/Contents/Resources/"
