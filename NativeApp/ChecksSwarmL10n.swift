@@ -63,6 +63,12 @@ import Foundation
         "Charge control": "Controlo de carga",
         "Live Status": "Estado em tempo real",
         "Charge Before…": "Carregar antes de…",
+        "Low Power": "Baixo consumo",
+        "On Battery": "Com bateria",
+        "On Power Adapter": "Com adaptador de corrente",
+        "Skip Setup": "Ignorar",
+        "Get Started": "Começar",
+        "Quick Setup Survey": "Inquérito de configuração rápida",
     ]
     var wrongCanonical: [String] = []
     for (key, expected) in canonical where PortugueseCopy.table[key] != expected {

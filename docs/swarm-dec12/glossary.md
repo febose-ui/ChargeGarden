@@ -17,14 +17,14 @@ This glossary is the pt-PT terminology contract for the app and website. It favo
 | wake | reativar / reativação | Avoid the calque `acordar` in interface copy. |
 | power adapter | adaptador de corrente | Apple pt-PT term. Do not mix in `adaptador de alimentação`. |
 | plugged in | ligado à corrente | For unplugging use `desligar da corrente` or `desligar o cabo`; do not use bare `desligado` when power state is meant. |
-| power source | fonte de alimentação | Matches Apple's battery copy; do not mix with `fonte de energia`. |
+| power source | fonte de alimentação | Matches Apple's battery copy; do not mix with `fonte/fontes de energia`. `On Battery` is `Com bateria`; `On Power Adapter` is `Com adaptador de corrente`. |
 | charger | carregador | Acceptable in explanatory prose, but prefer `adaptador de corrente` when identifying the hardware or macOS setting. |
 | battery health | saúde da bateria | Do not substitute `integridade`. |
 | charge target | objetivo | Never `destino` or `alvo` for the charge target. |
 | sensor data is reported | dados comunicados | Use `comunicar`; avoid the calques `reportar` and `informado` in this context. |
 | live / real-time | em tempo real | Do not mix `ao vivo` and `em direto` for status/readings. |
 | Power Flow | Fluxo de potência | Electrical power is measured in watts (`potência`); reserve `energia` for energy use/consumption. |
-| Low Power Mode | modo de baixo consumo | Apple pt-PT term. |
+| Low Power Mode | modo de baixo consumo | Apple pt-PT term. The short badge `Low Power` is `Baixo consumo`. |
 | High Power Mode | modo de alta potência | Apple pt-PT term. |
 | Top Up (feature/state) | carga completa | Lower-case in running text. |
 | Top Up (action) | carregar até 100% | Infinitive for buttons/actions. |
@@ -35,6 +35,7 @@ This glossary is the pt-PT terminology contract for the app and website. It favo
 | helper | auxiliar / auxiliar de carregamento | Use the long form when first introduced, the short form afterwards. |
 | link | ligação | `URL` remains an acronym; do not use `link` in prose. |
 | dashboard | painel | Already established in the app. |
+| onboarding | configuração inicial | Avoid the corporate calque `integração`; a setup survey is an `inquérito`, not a `pesquisa`. |
 | popover | popover | Retained as a macOS UI term. |
 | widget | widget | Retained as a macOS UI term. |
 
@@ -83,6 +84,9 @@ The check reads the `forbidden` entries below literally. Keep them synchronized 
 - forbidden: trecho | use `intervalo` or `sequência`
 - forbidden: adaptador de alimentação | use `adaptador de corrente`
 - forbidden: fonte de energia | use `fonte de alimentação`
+- forbidden: fontes de energia | use `fontes de alimentação`
+- forbidden: integração | use `configuração inicial` for onboarding
+- forbidden: pesquisa de configuração | use `inquérito` for a survey
 - forbidden: fluxo de energia | use `fluxo de potência`
 - forbidden: integridade | use `saúde` for battery health
 - forbidden: mediaanálise | preserve the process name `mediaanalysisd`
