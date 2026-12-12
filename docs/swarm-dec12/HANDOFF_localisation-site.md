@@ -56,3 +56,27 @@
 - Failing-first evidence: the new source scan failed one check and named `Policy.swift`, `ReadoutHealth.swift` and `AppTextDynamic.swift` for templates such as `{limit}%`, `{target}%` and `{rate}%` (`/tmp/swarm-localisation-site-logs/sw04-5-percent-red.log`).
 - Fixed the remaining dynamic percent paths rather than exempting them: charge-policy explanations, sailing ranges, over-limit/held-at-limit explanations, the charge-ring target, and charge-plan rates now pass `DisplayFormat.percent` values into templates that no longer append `%` themselves. Spoken accessibility percentages use locale-formatted digits rather than `String(Int)` interpolation.
 - This also corrects Portuguese grammar where the percent sign belongs with the value (`limite de {limit}`) while preserving the user-visible shape in English. Verification: `scripts/check-headless.sh` exit 0, **1,115,452 checks, 0 failures**, production compile typecheck passed (`/tmp/swarm-localisation-site-logs/sw04-5-percent-after.log`; load while recording: 4.52 4.60 4.57).
+
+## Final full gate
+
+Run sequentially on the final committed source tree, 2026-12-12 17:04–17:07; load average at gate start **3.63 4.37 4.49**, at gate end **5.11 4.87 4.68**. Driver log: `/tmp/swarm-localisation-site-logs/final-gate-driver.log`.
+
+- `scripts/check-headless.sh`: **exit 0; 1,115,452 checks, 0 failures; production compile typecheck passed** (`/tmp/swarm-localisation-site-logs/final-headless.log`; exit load 3.67 4.32 4.47).
+- `scripts/build-backend.sh`: **exit 0; 204 backend test results, 0 failures** in six packages (`build/backend-checks.jsonl` has 204 passed named tests plus six package pass events); all three 3-second fuzz smoke runs passed (`build/backend-fuzz-config.log`, `build/backend-fuzz-magsafe.log`, `build/backend-fuzz-energy.log`); allocation benchmarks passed (`build/backend-benchmarks.txt`). Exit load 5.11 4.61 4.57.
+- `npm run check`: **exit 0; 28 content/localisation/accessibility + 6 local asset + 8 HTTP route checks; page weights 64,290 bytes English / 66,166 bytes Portuguese**, below the 70,000-byte budget (`/tmp/swarm-localisation-site-logs/final-site.log`).
+- `scripts/bench-headless.sh`: **exit 0 within the script's budgets** (`/tmp/swarm-localisation-site-logs/final-bench.log`; exit load 4.57 4.73 4.63).
+- `scripts/build-app.sh`: **exit 0**; built and ad-hoc signed `build/ChargeGarden.app` in this worktree, with both English and Portuguese AppShortcuts strings processed successfully (`/tmp/swarm-localisation-site-logs/final-buildapp.log`). A post-build `codesign --verify --deep --strict build/ChargeGarden.app` also returned exit 0. The installed app was not replaced or launched.
+- `scripts/build-backend.sh` regenerated `NativeApp/Resources/batt` as expected; because no backend source changed in this lane, that generated binary was restored with `git checkout -- NativeApp/Resources/batt` and is **not committed**. The deterministic backend source archive did not change.
+- `scripts/check-native.sh` was **not run** because it opens windows and is explicitly an owner step. No sudo, privileged-helper install/update, SMC write, charging/calibration/discharge change, real-window interaction, full-screen capture, or installed-app replacement occurred.
+
+## Notes for the integrator
+
+- All work is local on `relay9/chargegarden-localisation-site-seq-dec12`; nothing was pushed. The lane's main commits are `a89bb17` (terminology/units), `1d05439` (render-proven Portuguese shortening), `49acdcf` (website), `66fcad2` (dynamic number units), and `03bc2ce` (remaining dynamic percentages), followed by this closeout commit.
+- Small out-of-lane source touches were needed by the copy/formatter contract and are intentional: `BatteryTimeCalculation.swift`, `ReadoutEstimates.swift`, `LayoutPrimitives.swift`, `PowerFlowNodes.swift`, `Policy.swift`, `ReadoutHealth.swift`, and `SettingsCharge.swift`. They only consume formatted copy/values; no backend, charging-control or layout behavior was changed.
+- `NativeApp/AppTextPortuguese.swift`, `NativeApp/Localisation.swift` and `NativeApp/ChecksSwarmL10n.swift` are the highest-conflict files if another branch also touched copy. The glossary in `docs/swarm-dec12/glossary.md` is authoritative for the enforced terminology.
+- Update stale operational counts in `AGENTS.md` during integration: headless is now **1,115,452 checks**, backend **204 test results**, and website **28+6+8 checks**. The current file still describes the older relay8d counts.
+- Render/layout follow-up for a future UI owner: at accessibility-5 the popover's fixed height can still clip lower scrolled content in both languages. This is not a copy truncation issue after the shortening and was deliberately not patched here.
+- M4 future-version `state.json` compatibility remains an open non-lane item from earlier handoffs; it was not fixed or claimed here.
+- Full-page website evidence is in `docs/snapshots/swarm-dec12/site/`; the final native render audit matrix completed all 148 PNGs offscreen with 0 helper writes.
+
+STATUS: DONE

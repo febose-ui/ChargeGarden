@@ -1,7 +1,6 @@
 # Claims
 | Agent | Files | Since |
 |---|---|---|
-| relay9-localisation-site | NativeApp/AppText*.swift, AppTextPortuguese.swift, Localisation.swift, MenuBarReadoutText.swift, Formatting.swift, index.html, pt.html, assets/** used by the site, server.mjs, website check scripts, NativeApp/ChecksSwarmL10n*.swift, docs/swarm-dec12/HANDOFF_localisation-site.md | 2026-12-12 15:48 |
 
 - relay4 note (2026-12-09 08:39): the previous relay1b and relay3 claim rows were stale session leftovers; relay3 is completed and pushed per its handoff, so relay4 is taking over the board for this worktree only.
 
@@ -14,6 +13,8 @@
 - relay9-localisation-site note (2026-12-12 15:48): the relay9-model-telemetry row was a completed-session leftover in the sequential chain; both model-telemetry and ui-a11y end with STATUS: DONE, so this lane takes over only its localisation/site files in this worktree.
 
 # Handoff log
+
+- relay9-localisation-site (2026-12-12 17:08): SW04 complete. Portuguese glossary/semantic/unit corrections enforced, render-proven xlarge copy shortened, dynamic numeric copy routed through formatters, and bilingual website landmarks/focus/terminology strengthened. Final gates green: headless 1,115,452/0, backend 204/0 with fuzz/benchmarks, website 28+6+8 under budget, bench exit 0, build-app exit 0/signature verified. `check-native.sh` not run; helper binary restored and not committed. Claim released; details in `docs/swarm-dec12/HANDOFF_localisation-site.md`.
 
 - relay8d (2026-12-12 10:48): R8D-3/C10 and R8D-4/C11 complete. Website platform/range/adapter/estimate claims corrected, localized current dashboard artwork added for English/Portuguese light/dark, page weights 63,754/65,694 under npm 19+6+8; unknown Low Power Mode support is now unknown rather than permissive. Headless 1,105,728/0. Final gates green: backend 178/0 with fuzz/benchmarks, bench exit 0, signed build-app exit 0. `check-native.sh` not run. Claim released; details in `docs/handoff-relay8d-dec12.md`.
 
