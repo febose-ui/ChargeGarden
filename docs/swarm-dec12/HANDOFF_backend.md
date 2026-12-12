@@ -32,3 +32,19 @@ Tests/evidence after:
 - `go test ./pkg/client -count=1`: pass, including prompt cancellation after 50 ms and oversized-response rejection.
 - `go test ./pkg/daemon ./pkg/client -count=1`: pass (`ok` daemon 9.938s, client 0.753s).
 - Host load while collecting this evidence: pending.
+
+### SW01-2 Harden config and daemon-state corruption recovery and atomic persistence
+
+Evidence before: `go test ./pkg/config -run 'TestLoadSalvages|TestInitialMalformed' -count=1` failed pre-fix because one wrong-type field made the whole config fail to load, and malformed startup JSON made `NewFile` return an error. `go test ./pkg/daemon -run TestInitCalibrationStateRejects -count=1` failed pre-fix because an unknown persisted calibration phase was loaded as active state. Code inspection showed garden state used a fixed `garden.json.tmp` writer (concurrent writers could rename the same temporary file away), calibration state was written directly without a temporary rename, and neither state write fsynced data before replacement.
+
+Changes:
+- Config loading now decodes field-by-field: valid fields survive wrong-type sibling fields, unknown keys remain forward-compatible, and malformed JSON at first startup falls back to defaults instead of restart-looping the daemon. A malformed reload reports an error while preserving the last good in-memory config.
+- Added `pkg/utils/atomicfile.WriteFile`: unique same-directory temporary file, chmod, file fsync, atomic rename, directory fsync.
+- Config saves, garden state saves, and calibration state saves all use the shared atomic writer. Garden state keeps its unchanged-content fast path.
+- Persisted calibration state is validated against known phases, threshold/hold bounds and snapshot-limit consistency before being trusted after restart.
+
+Tests/evidence after:
+- `go test ./pkg/utils/atomicfile ./pkg/config -count=1`: pass, including 16 concurrent atomic writers, mode 0644, and no temporary files.
+- `go test ./pkg/daemon -run 'TestInitCalibrationStateRejects|TestGarden' -count=1`: pass.
+- `go test ./...`: pass; all test-bearing backend packages including cmd/batt, client, config, daemon, events, gui, smc and atomicfile were `ok`.
+- Host load while collecting this evidence: 6.02 8.17 11.72.

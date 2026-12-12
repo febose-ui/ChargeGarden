@@ -3,12 +3,12 @@ package config
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/charlie0129/batt/pkg/utils/atomicfile"
 	"github.com/charlie0129/batt/pkg/utils/ptr"
 	pkgerrors "github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 )
@@ -167,6 +167,100 @@ func (f *File) ClearAdapterDisableTimer() {
 	f.c.AdapterDisableUntil = nil
 }
 
+// decodeRawConfig decodes a configuration object field by field. A single
+// wrong-type hand edit must not make the whole file unreadable: dropping every
+// setting because one field is corrupt can unexpectedly re-enable charging or
+// sleep behavior. Unknown keys remain ignored for forward compatibility.
+func decodeRawConfig(b []byte) (*RawFileConfig, error) {
+	decoder := json.NewDecoder(bytes.NewReader(b))
+	var fields map[string]json.RawMessage
+	if err := decoder.Decode(&fields); err != nil {
+		return nil, err
+	}
+	var extra any
+	if err := decoder.Decode(&extra); err != io.EOF {
+		if err == nil {
+			return nil, pkgerrors.New("config contains more than one JSON value")
+		}
+		return nil, err
+	}
+	if fields == nil {
+		return &RawFileConfig{}, nil
+	}
+
+	conf := &RawFileConfig{}
+	invalidFields := make([]string, 0)
+	decode := func(name string, target any) bool {
+		raw, ok := fields[name]
+		if !ok || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+			return false
+		}
+		if err := json.Unmarshal(raw, target); err != nil {
+			invalidFields = append(invalidFields, name)
+			return false
+		}
+		return true
+	}
+
+	var limit int
+	if decode("limit", &limit) {
+		conf.Limit = ptr.To(limit)
+	}
+	var preventIdleSleep bool
+	if decode("preventIdleSleep", &preventIdleSleep) {
+		conf.PreventIdleSleep = ptr.To(preventIdleSleep)
+	}
+	var disableChargingPreSleep bool
+	if decode("disableChargingPreSleep", &disableChargingPreSleep) {
+		conf.DisableChargingPreSleep = ptr.To(disableChargingPreSleep)
+	}
+	var preventSystemSleep bool
+	if decode("preventSystemSleep", &preventSystemSleep) {
+		conf.PreventSystemSleep = ptr.To(preventSystemSleep)
+	}
+	var allowNonRootAccess bool
+	if decode("allowNonRootAccess", &allowNonRootAccess) {
+		conf.AllowNonRootAccess = ptr.To(allowNonRootAccess)
+	}
+	var lowerLimitDelta int
+	if decode("lowerLimitDelta", &lowerLimitDelta) {
+		conf.LowerLimitDelta = ptr.To(lowerLimitDelta)
+	}
+	var controlMagSafe ControlMagSafeMode
+	if decode("controlMagSafeLED", &controlMagSafe) {
+		conf.ControlMagSafeLED = ptr.To(controlMagSafe)
+	}
+	var threshold int
+	if decode("calibrationDischargeThreshold", &threshold) {
+		conf.CalibrationDischargeThreshold = ptr.To(threshold)
+	}
+	var holdMinutes int
+	if decode("calibrationHoldDurationMinutes", &holdMinutes) {
+		conf.CalibrationHoldDurationMinutes = ptr.To(holdMinutes)
+	}
+	var cron string
+	if decode("cron", &cron) {
+		conf.Cron = ptr.To(cron)
+	}
+	var disableUntil time.Time
+	if decode("disableUntil", &disableUntil) {
+		conf.DisableUntil = ptr.To(disableUntil)
+	}
+	var preDisableLimit int
+	if decode("preDisableLimit", &preDisableLimit) {
+		conf.PreDisableLimit = ptr.To(preDisableLimit)
+	}
+	var adapterDisableUntil time.Time
+	if decode("adapterDisableUntil", &adapterDisableUntil) {
+		conf.AdapterDisableUntil = ptr.To(adapterDisableUntil)
+	}
+
+	if len(invalidFields) > 0 {
+		logrus.WithField("fields", invalidFields).Warn("discarding corrupt config fields while preserving valid fields")
+	}
+	return conf, nil
+}
+
 func (f *File) Load() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -203,12 +297,24 @@ func (f *File) Load() error {
 		return nil
 	}
 
-	conf := RawFileConfig{}
-	err = json.Unmarshal(b, &conf)
+	conf, err := decodeRawConfig(b)
 	if err != nil {
-		return pkgerrors.Wrapf(err, "failed to unmarshal config from file %s", f.filepath)
+		wrapped := pkgerrors.Wrapf(err, "failed to unmarshal config from file %s", f.filepath)
+		if f.c != nil {
+			// SIGHUP reloads happen while charge control is active. Never replace a
+			// working in-memory configuration with defaults merely because the file
+			// was caught mid-edit or became malformed.
+			logrus.WithError(wrapped).Warn("keeping last good in-memory config after malformed reload")
+			return wrapped
+		}
+		// At daemon startup a fatal parse error makes launchd restart the helper
+		// forever with no charge control at all. Start with defaults instead; the
+		// next successful save rewrites the malformed file atomically.
+		logrus.WithError(wrapped).Warn("starting with default config because initial config is malformed")
+		f.c = &RawFileConfig{}
+		return nil
 	}
-	f.c = &conf
+	f.c = conf
 
 	return nil
 }
@@ -227,32 +333,8 @@ func (f *File) Save() error {
 	if err := enc.Encode(f.c); err != nil {
 		return pkgerrors.Wrapf(err, "failed to encode config for %s", f.filepath)
 	}
-
-	// Write to a temporary file in the same directory and rename it into place. A crash or a
-	// full disk while writing used to truncate /etc/batt.json, losing every charging setting.
-	tmp, err := os.CreateTemp(filepath.Dir(f.filepath), ".batt-*.tmp")
-	if err != nil {
-		return pkgerrors.Wrapf(err, "failed to create temporary config for %s", f.filepath)
-	}
-	tmpName := tmp.Name()
-	defer os.Remove(tmpName) // harmless after a successful rename
-	if err := tmp.Chmod(0644); err != nil {
-		tmp.Close()
-		return pkgerrors.Wrap(err, "failed to set config permissions")
-	}
-	if _, err := tmp.Write(buf.Bytes()); err != nil {
-		tmp.Close()
-		return pkgerrors.Wrap(err, "failed to write config")
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return pkgerrors.Wrap(err, "failed to flush config")
-	}
-	if err := tmp.Close(); err != nil {
-		return pkgerrors.Wrap(err, "failed to close config")
-	}
-	if err := os.Rename(tmpName, f.filepath); err != nil {
-		return pkgerrors.Wrapf(err, "failed to replace config %s", f.filepath)
+	if err := atomicfile.WriteFile(f.filepath, buf.Bytes(), 0644); err != nil {
+		return pkgerrors.Wrapf(err, "failed to save config %s", f.filepath)
 	}
 	return nil
 }

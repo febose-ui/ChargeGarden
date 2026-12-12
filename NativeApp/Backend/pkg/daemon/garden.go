@@ -12,6 +12,7 @@ import (
 	"github.com/sirupsen/logrus"
 
 	"github.com/charlie0129/batt/pkg/apierror"
+	"github.com/charlie0129/batt/pkg/utils/atomicfile"
 )
 
 type GardenCare struct {
@@ -104,10 +105,7 @@ func saveGarden() error {
 	if existing, readErr := os.ReadFile(gardenPath); readErr == nil && bytes.Equal(existing, data) {
 		return nil
 	}
-	if err = os.WriteFile(gardenPath+".tmp", data, 0644); err != nil {
-		return err
-	}
-	return os.Rename(gardenPath+".tmp", gardenPath)
+	return atomicfile.WriteFile(gardenPath, data, 0644)
 }
 func getGarden(c *gin.Context) { gardenMu.Lock(); defer gardenMu.Unlock(); c.JSON(200, garden) }
 

@@ -6,6 +6,7 @@ import (
 	"github.com/charlie0129/batt/pkg/calibration"
 	"github.com/charlie0129/batt/pkg/compatibility"
 	"github.com/charlie0129/batt/pkg/events"
+	"github.com/charlie0129/batt/pkg/utils/atomicfile"
 	"github.com/peterneutron/powerkit-go/pkg/powerkit"
 	"github.com/sirupsen/logrus"
 	"os"
@@ -146,6 +147,28 @@ var (
 	calibrationStatePath      = "" // set during daemon Run? Could derive from config path + suffix.
 )
 
+// validPersistedCalibrationState rejects state that cannot have been written by
+// this daemon's admission path. Without this check a hand-edited or torn state
+// file containing an unknown phase was treated as an active calibration forever:
+// every loop iteration took the calibration branch, but no switch arm advanced it.
+func validPersistedCalibrationState(st *calibration.State) bool {
+	switch st.Phase {
+	case calibration.PhaseIdle, calibration.PhaseError:
+		return true
+	case calibration.PhaseInitialCharge, calibration.PhaseDischarge, calibration.PhaseCharge,
+		calibration.PhaseHold, calibration.PhasePostHold, calibration.PhaseRestore:
+	default:
+		return false
+	}
+	if st.Threshold < 5 || st.Threshold > 95 || st.HoldMinutes < 0 || st.HoldMinutes > 24*60 {
+		return false
+	}
+	if st.SnapshotUpperLimit < 10 || st.SnapshotUpperLimit > 100 || st.SnapshotLowerLimit < 0 || st.SnapshotLowerLimit > 100 || st.SnapshotLowerLimit > st.SnapshotUpperLimit {
+		return false
+	}
+	return true
+}
+
 func initCalibrationState(path string) {
 	calibrationStatePath = path
 	// Try load existing state
@@ -160,6 +183,10 @@ func initCalibrationState(path string) {
 	var st calibration.State
 	if err := json.Unmarshal(b, &st); err != nil {
 		logrus.WithError(err).Warn("failed to unmarshal calibration state")
+		return
+	}
+	if !validPersistedCalibrationState(&st) {
+		logrus.WithField("phase", st.Phase).Warn("discarding invalid persisted calibration state")
 		return
 	}
 	// On restart, mark paused (safety) if mid-flow
@@ -178,7 +205,7 @@ func persistCalibrationState() {
 		logrus.WithError(err).Error("marshal calibration state")
 		return
 	}
-	if err := os.WriteFile(calibrationStatePath, b, 0644); err != nil {
+	if err := atomicfile.WriteFile(calibrationStatePath, b, 0644); err != nil {
 		logrus.WithError(err).Error("write calibration state")
 	}
 }
