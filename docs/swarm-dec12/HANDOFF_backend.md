@@ -60,3 +60,17 @@ Changes:
 Tests/evidence after:
 - `go test -race ./pkg/daemon -run TestTimeSeriesRecorder -count=1`: pass.
 - Host load while collecting this evidence: 9.08 8.17 10.98.
+
+### SW01-4 Fix firmware-mode wake state-machine transition
+
+Evidence before: `go test ./pkg/daemon -run TestPowerOnFirmwareModeStillRunsWakeRecovery -count=1` failed pre-fix. `systemHasPoweredOnCallback` returned immediately in firmware charge-control mode, so `gardenSleeping` stayed true forever after a sleep/wake cycle and the calibration scheduler never received its wake/catch-up control. Those subsystems are not legacy-SMC-specific.
+
+Changes:
+- Wake recovery now always records the wake time, clears garden sleep state/reapplies LED state, and notifies the scheduler.
+- Only the legacy direct-charging maintain-loop delay logic remains behind the legacy-mode branch.
+
+Tests/evidence after:
+- New regression test drives wake in firmware mode and verifies both garden sleep recovery and one queued scheduler wake control.
+- `go test ./pkg/daemon -run 'TestPowerOnFirmwareModeStillRunsWakeRecovery|TestManualSleepEscape|TestGardenDischargeSleep' -count=1`: pass.
+- Existing broader state-machine coverage already includes calibration phase flow, post-hold adapter restoration, interrupted calibration continuation, invalid temporary-disable/calibration combinations, scheduler restart/stale generation/stale postpone/missed wake/DST cases, garden heat/discharge/top-up/sleep transitions, and adapter timer restoration.
+- Host load while collecting this evidence: 7.94 7.96 10.85.
