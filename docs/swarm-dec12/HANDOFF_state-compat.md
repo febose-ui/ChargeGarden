@@ -11,4 +11,8 @@
 
 ## Items
 
-Work is in progress; numbered evidence items will be appended here after each verified change.
+### SW08-1 — failing-first state-format compatibility contract
+
+- Added `swarmStateFormatCompatibilityChecks` covering a newer schema version, unknown root/preference/row keys, unknown schedule/history enum cases, truncated JSON and temporary-file cleanup. The inherited SW07 expectation was corrected because preserving unknown preference keys is the required forward-compatible behavior, not a defect.
+- Red evidence: `scripts/check-headless.sh` exited 1 with exactly **12 failures in 1,115,758 checks** (`/tmp/swarm-state-compat-logs/state-compat-red.log`; host load recorded in `/tmp/swarm-state-compat-logs/red-load.txt`). Eleven failures are lost future data or the missing schema marker; the twelfth is the unreadable-file save refusal thrown before the keep-aside assertions could run.
+- No production code changed in this item, so the red failures isolate the missing compatibility design rather than a regression in current valid files.

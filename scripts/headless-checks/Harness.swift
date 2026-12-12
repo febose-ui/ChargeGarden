@@ -84,6 +84,7 @@ import AppKit
         swarmL10nQualityChecks()
         swarmURLActionHostileInputChecks()
         do { try swarmSettingsForwardCompatibilityChecks() } catch { expect(false, "settings forward compatibility threw: \(error)") }
+        do { try swarmStateFormatCompatibilityChecks() } catch { expect(false, "state format compatibility threw: \(error)") }
         await swarmAppIntentBehaviourChecks()
         swarmSettingsDestructiveConfirmationChecks()
         swarmSettingsSearchCoverageChecks()

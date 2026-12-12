@@ -120,7 +120,7 @@ import Foundation
     try store.save(loaded)
     let savedObject = (try JSONSerialization.jsonObject(with: Data(contentsOf: file))) as? [String: Any] ?? [:]
     let savedPreferences = savedObject["preferences"] as? [String: Any] ?? [:]
-    expect(savedPreferences["futureNestedPreference"] == nil, "settings forward compatibility: unknown preference keys are not written back")
+    expect((savedPreferences["futureNestedPreference"] as? [String: Any])?["shape"] as? String == "unknown", "settings forward compatibility: unknown preference keys are preserved on re-save")
     expect((try? store.load().schedules.count) == 1 && (try? store.load().history.count) == 2,
            "settings forward compatibility: sanitized state re-saves and reloads stably")
 }
