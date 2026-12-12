@@ -55,3 +55,24 @@
 - Broadened schema-marker regression coverage to negative, zero, current, fractional and string markers; all malformed/old markers normalize to version 1 while newer integer versions remain future data. Evidence: `scripts/check-headless.sh` exit 0, **1,116,881 checks / 0 failures**, production compile passed (`/tmp/swarm-state-compat-logs/state-pre-doc-green.log`).
 - Updated the recorded headless count in `AGENTS.md` and `FEATURES.md`; the stale backend line in `FEATURES.md` now reflects the inherited 242 passing test results plus 9 package results pending this lane's fresh full-gate measurement.
 - Files: `docs/state-format.md`, `AGENTS.md`, `FEATURES.md`, `NativeApp/ChecksSwarmStateCompat.swift`.
+
+
+### SW08-7 — full gate and closeout
+
+- Full gate command: `scripts/gate-all.sh` on the final code tree. Passing run evidence: `/tmp/swarm-state-compat-logs/final-gate-rerun.log`; start load `2.40 4.30 5.34` at 2026-12-12 22:52:41, end load `9.46 6.08 5.92` at 22:53:56, exit 0.
+- Headless: PASS, **1,116,881 harness checks / 0 failures**, production compile passed.
+- Backend: PASS, **242 passing test results / 0 failing**, plus **9 passing package results / 0 failing**; fuzz smoke and allocation benchmarks are included by `scripts/build-backend.sh`.
+- Website: PASS, **28 content/localisation/accessibility + 6 asset + 8 HTTP checks**; page weights **64,290/66,166 bytes**, under the 70,000-byte budget.
+- Benchmarks: PASS, **51 measurements within 51 budgets**.
+- Build-app: PASS, exit 0; it built only inside this worktree and did not replace the installed app. The build regenerated `NativeApp/Resources/batt` even though backend source did not change, so that generated binary modification was discarded; the committed binary remains SHA-256 `158f4f5562233858015c600b00b631ae154ddd1297560522bf1dcce7485bce2e`.
+- Transparency: the first gate invocation stopped at bench with exit 133 (`Trace/BPT trap`) immediately after a cache-miss optimized compile and before printing measurements. The identical new binary was then run directly and passed all 51 budgets, and the complete gate rerun passed end-to-end. No benchmark or production source was changed to obtain that result.
+- `scripts/check-native.sh` was **not run**, as required; it opens windows and remains the owner's interactive step. No privileged helper install/update, sudo, SMC write, charging/calibration/discharge change, real-window interaction or hardware write was performed.
+
+## Notes for the integrator
+
+- Lane commits on `relay9/chargegarden-state-compat-dec12`: `1ccdb9e` handoff start, `54b6b31` failing-first contract, `4d08d36` forward-compatible persistence implementation, `3b94257` historical migration matrix, `2241318` incompatible-shape preservation, `2911f39` reset/container/permission audit fix, `002ae0d` documentation/counts, plus this closeout commit.
+- Cross-lane files intentionally touched: `scripts/headless-checks/HarnessRawCopy.swift` (recognizes internal temporary-state filename bytes), `NativeApp/ChecksPolicy.swift` (owner-run native check now expects keep-aside recovery semantics), and `NativeApp/Guidance.swift` (Reset Settings clears preserved preference data after backup). No backend source changed.
+- Merge-risk note: persistence semantics deliberately changed from the older bug-hunt invariant. An unreadable live file is no longer preserved by refusing every ordinary save; its exact bytes are quarantined in `.corrupt-*` and operation recovers. Keep that semantic intact when merging older branches.
+- Follow-up for the owner, not this lane: run `scripts/check-native.sh` interactively and confirm the updated damaged-settings expectation in `ChecksPolicy.swift`.
+
+STATUS: DONE
