@@ -53,11 +53,14 @@ struct PopoverRoot: View {
 /// The popover's always-visible header. Its percentage is the same shared readout the menu
 /// bar shows: before the first successful sample it is an explicit placeholder, not the
 /// zeroed default snapshot, while a real 0% still renders as "0%".
+enum PopoverHeaderActionFocus: Hashable { case edit, done }
+
 struct PopoverHeader: View {
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var model: BatteryModel
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @FocusState private var headerActionFocus: PopoverHeaderActionFocus?
     private var editing: Bool { model.popoverEditing }
     var showMain: () -> Void
     var percentageText: String {
@@ -120,6 +123,7 @@ struct PopoverHeader: View {
                 Button(AppText.Common.done) { Motion.run(reduce) { model.popoverEditing = false } }
                     .buttonStyle(PillButtonStyle(color: Hue.settings))
                     .frame(minHeight: controlSide)
+                    .focused($headerActionFocus, equals: .done)
             } else {
                 Button { Motion.run(reduce) { model.popoverEditing = true } } label: {
                     Image(systemName: "slider.horizontal.3")
@@ -131,6 +135,7 @@ struct PopoverHeader: View {
                 .buttonStyle(SpringButtonStyle())
                 .accessibilityLabel(AppText.Popover.edit)
                 .help(AppText.Popover.edit)
+                .focused($headerActionFocus, equals: .edit)
                 Button { showMain() } label: {
                     Image(systemName: "gearshape")
                         .dsFont(size: DS.Font.popoverRowSize, weight: .semibold)
@@ -146,6 +151,9 @@ struct PopoverHeader: View {
         .padding(.horizontal, PopoverLayout.horizontalPadding)
         .padding(.top, DS.Space.m)
         .padding(.bottom, DS.Space.s)
+        // Entering edit mode puts focus on the control that leaves it; leaving puts it back on
+        // the edit control, so replacing one button with the other never drops keyboard focus.
+        .onChange(of: editing) { _, _ in headerActionFocus = editing ? .done : .edit }
     }
     private var statusText: some View {
         let showPercentage = model.state.preferences.popoverShowPercentage
@@ -233,40 +241,57 @@ struct PopoverView: View {
                 .animation(reduce ? nil : Motion.tab, value: editing)
                 .animation(reduce ? nil : Motion.tab, value: list)
             }
-            // Press and hold the bottom edge to enter edit mode.
-            ZStack {
-                Rectangle().fill(Color.primary.opacity(holdProgress ? 0.12 : 0.001))
-                Capsule()
-                    .fill(holdProgress ? model.accentColor : Color.secondary.opacity(0.35))
-                    .frame(width: holdProgress ? 60 : 36, height: 4)
-                    .animation(reduce ? nil : Motion.handle, value: holdProgress)
-            }
-            .frame(height: DS.Space.m).contentShape(Rectangle())
-            .onLongPressGesture(minimumDuration: 0.6, perform: { Motion.run(reduce) { model.popoverEditing = true } }, onPressingChanged: { holdProgress = $0 })
-            .overlay {
-                RoundedRectangle(cornerRadius: DS.Radius.chip, style: .continuous)
-                    .strokeBorder(editHandleFocused ? model.accentColor : Color.clear, lineWidth: 1.5)
-                    .padding(.horizontal, DS.Space.xs)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-            .focusable()
-            .focused($editHandleFocused)
-            .onKeyPress(keys: [.space, .return]) { _ in
-                Motion.run(reduce) { model.popoverEditing = true }
-                return .handled
-            }
-            .help(AppText.Popover.holdToEdit)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(AppText.Popover.edit)
-            .accessibilityHint(AppText.Popover.holdToEdit)
-            .accessibilityAction { Motion.run(reduce) { model.popoverEditing = true } }
+            // Press and hold the bottom edge to enter edit mode. While editing is already active
+            // the strip keeps the same visual footprint but is inert and outside the focus chain;
+            // otherwise it was a keyboard stop whose Space/Return action did nothing.
+            if !editing { editHandle } else { inactiveEditHandle }
         }
         .background(ThemedBackdrop())
         .preferredColorScheme(model.state.preferences.theme == "system" ? nil : model.state.preferences.theme == "light" ? .light : .dark)
         .readableAccentTint(model.accentColor)
         .environment(\.cardAccent, model.accentColor)
     }
+    private var editHandle: some View {
+        ZStack {
+            Rectangle().fill(Color.primary.opacity(holdProgress ? 0.12 : 0.001))
+            Capsule()
+                .fill(holdProgress ? model.accentColor : Color.secondary.opacity(0.35))
+                .frame(width: holdProgress ? 60 : 36, height: 4)
+                .animation(reduce ? nil : Motion.handle, value: holdProgress)
+        }
+        .frame(height: DS.Space.m).contentShape(Rectangle())
+        .onLongPressGesture(minimumDuration: 0.6, perform: { Motion.run(reduce) { model.popoverEditing = true } }, onPressingChanged: { holdProgress = $0 })
+        .overlay {
+            RoundedRectangle(cornerRadius: DS.Radius.chip, style: .continuous)
+                .strokeBorder(editHandleFocused ? model.accentColor : Color.clear, lineWidth: 1.5)
+                .padding(.horizontal, DS.Space.xs)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        .focusable()
+        .focused($editHandleFocused)
+        .onKeyPress(keys: [.space, .return]) { _ in
+            Motion.run(reduce) { model.popoverEditing = true }
+            return .handled
+        }
+        .help(AppText.Popover.holdToEdit)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(AppText.Popover.edit)
+        .accessibilityHint(AppText.Popover.holdToEdit)
+        .accessibilityAction { Motion.run(reduce) { model.popoverEditing = true } }
+    }
+
+    private var inactiveEditHandle: some View {
+        ZStack {
+            Rectangle().fill(Color.clear)
+            Capsule()
+                .fill(Color.secondary.opacity(0.35))
+                .frame(width: 36, height: 4)
+        }
+        .frame(height: DS.Space.m)
+        .accessibilityHidden(true)
+    }
+
     func showMain() { DashboardWindowController.shared.show(model: model) }
 }
 

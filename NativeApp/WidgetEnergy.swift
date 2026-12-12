@@ -15,6 +15,7 @@ struct EnergyWidget: View, Equatable {
     private let accent: Color
     private let copyLanguage: String
     @State private var hovered: Int32?
+    @FocusState private var focusedQuit: Int32?
 
     init(model: BatteryModel) {
         self.model = model
@@ -54,8 +55,20 @@ struct EnergyWidget: View, Equatable {
                     LevelBar(fraction: min(1, row.impact / peak), color: accent, height: 4,
                              label: AppText.WidgetEnergy.rowAccessibility(name: row.name, impactLabel: EnergyUsage.label(row.impact)))
                         .frame(width: 56)
-                    if hovered == row.pid && row.canQuit {
-                        Button(AppText.WidgetEnergy.quit) { NSRunningApplication(processIdentifier: row.pid)?.terminate() }.controlSize(.small)
+                    if row.canQuit {
+                        let quitVisible = hovered == row.pid || focusedQuit == row.pid
+                        ZStack(alignment: .trailing) {
+                            Text(EnergyUsage.label(row.impact))
+                                .foregroundStyle(.secondary)
+                                .opacity(quitVisible ? 0 : 1)
+                            Button(AppText.WidgetEnergy.quit) { NSRunningApplication(processIdentifier: row.pid)?.terminate() }
+                                .controlSize(.small)
+                                .opacity(quitVisible ? 1 : 0)
+                                .allowsHitTesting(quitVisible)
+                                .focused($focusedQuit, equals: row.pid)
+                                .accessibilityLabel(AppText.WidgetEnergy.quit + " " + row.name)
+                                .accessibilityValue(EnergyUsage.label(row.impact))
+                        }
                     } else { Text(EnergyUsage.label(row.impact)).foregroundStyle(.secondary) }
                 }.dsFont(style: .caption).frame(height: 20).contentShape(Rectangle())
                 .onHover { inside in hovered = inside ? row.pid : (hovered == row.pid ? nil : hovered) }

@@ -18,6 +18,7 @@ import os
     var lastAppearance: String?
     var lastTextKey: String?
     var lastToolTip: String?
+    var statusAnnouncementPlanner = AccessibilityAnnouncementPlanner()
     /// Live values (temperature, watts, …) are read at the user's update interval into the
     /// model's shared readout, so the menu bar and popover never compare two different snapshots.
     var metricTimer: Timer?
@@ -135,6 +136,13 @@ import os
         let refreshing = model.readoutRefreshing
         let readoutText = MenuBarReadoutText(model: model, battery: battery, now: now)
         let description = readoutText.description
+        // State transitions are useful even when the popover is not open: the status item is the
+        // app's permanent accessibility element, and the planner emits exactly one announcement
+        // for a changed state/freshness/failure key rather than one per objectWillChange pass.
+        let announcement = StatusBarAccessibility.announcementMessage(title: model.statusAccessibilityTitle, freshness: freshness, attemptFailed: failed)
+        if let announcement = statusAnnouncementPlanner.plan(key: announcement, message: announcement) {
+            StatusBarAccessibility.postAnnouncement(announcement, element: button)
+        }
         // Only touch the status item when its appearance changed; every assignment makes the menu bar
         // relayout and redraw. Availability is part of the key so the placeholder glyph is replaced
         // when the first reading arrives even if that reading is a real 0%.
@@ -222,7 +230,9 @@ import os
                 if let button = item.button {
                     button.target = self; button.action = #selector(clicked(_:))
                     button.imagePosition = .noImage
-                    button.toolTip = AppText.StatusBarController.chargeGardenPrefix + (MenuMetric.catalog.first { $0.id == key }?.title ?? key)
+                    let metricTitle = MenuMetric.catalog.first { $0.id == key }?.title ?? key
+                    button.setAccessibilityLabel(metricTitle)
+                    button.toolTip = StatusBarAccessibility.metricAccessibilityToolTip(title: metricTitle, value: "")
                 }
                 valueItems[key] = item
             }
@@ -243,6 +253,10 @@ import os
             guard !value.isEmpty, textKey != valueTextKeys[key] else { continue }
             valueTextKeys[key] = textKey
             button.attributedTitle = MenuBarLayout.text(key: key, value: value, showIcon: showIcon, color: color, tintKey: colorKey)
+            let metricTitle = MenuMetric.catalog.first { $0.id == key }?.title ?? key
+            button.setAccessibilityLabel(metricTitle)
+            button.setAccessibilityValue(value)
+            button.toolTip = StatusBarAccessibility.metricAccessibilityToolTip(title: metricTitle, value: value)
         }
     }
     var popoverIsShown: Bool { activePopover?.isShown == true }

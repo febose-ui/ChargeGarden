@@ -6,6 +6,48 @@ import os
 /// ChargeGarden's own menu bar glyphs: a leaf with a small badge for the current state.
 extension Notification.Name { static let chargeGardenShowPopover = Notification.Name("ChargeGardenShowPopover") }
 
+
+/// One-shot VoiceOver announcements for real state transitions. The first observation only
+/// primes the planner (launch must not speak a status the user did not ask for), an unchanged
+/// key never speaks again, and each genuinely different state speaks exactly once.
+struct AccessibilityAnnouncementPlanner: Equatable {
+    private var primed = false
+    private var lastKey = ""
+    mutating func plan(key: String, message: String) -> String? {
+        guard primed else {
+            primed = true
+            lastKey = key
+            return nil
+        }
+        guard key != lastKey else { return nil }
+        lastKey = key
+        return message
+    }
+}
+
+enum StatusBarAccessibility {
+    /// Live metric items read as the metric name with the current value, and their tooltip
+    /// carries the same value instead of freezing at whatever was true when the item was made.
+    static func metricAccessibilityToolTip(title: String, value: String) -> String {
+        let base = AppText.StatusBarController.chargeGardenPrefix + title
+        return value.isEmpty ? base : base + " · " + value
+    }
+    /// The spoken transition carries the same freshness and latest-attempt outcome as the menu
+    /// bar sentence, so a mode title (Top Up, Calibration, …) cannot hide a stale or failed read.
+    static func announcementMessage(title: String, freshness: BatteryReadoutStatus, attemptFailed: Bool) -> String {
+        var message = title
+        if freshness != .current { message += CopyText.format(" · battery reading {status}", values: ["status": freshness.title]) }
+        if attemptFailed { message += CopyText.tr(" · latest refresh failed") }
+        return message
+    }
+    static func postAnnouncement(_ message: String, element: Any) {
+        NSAccessibility.post(element: element, notification: .announcementRequested, userInfo: [
+            .announcement: message,
+            .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
+    }
+}
+
 enum StatusIcon {
     static func symbol(for state: ChargePolicy.LiveState) -> (base: String, badge: String?) {
         switch state {
