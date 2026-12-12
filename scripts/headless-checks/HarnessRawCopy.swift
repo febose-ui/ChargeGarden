@@ -91,8 +91,8 @@ func rawCopyMachineLiteral(_ value: String) -> Bool {
     if ["GET", "PUT", "POST"].contains(value) { return true }
     // The helper's dynamic care-status prefix; the visible sentence is built via CopyText.
     if value == "Discharging to " { return true }
-    // Corruption-sidecar filename markers are machine bytes, never shown as prose.
-    if value == ".corrupt-" { return true }
+    // Corruption-sidecar and atomic-write filename markers are machine bytes, never shown as prose.
+    if value == ".corrupt-" || value == ".tmp-" { return true }
     // Pure unit suffixes are identical in both languages and are appended by the formatter.
     if [" mAh", " W", " V", " A", " h", " °C", " °F", "mAh", "W", "V", "A", "h", "°C", "°F", "h ", "m"].contains(value) { return true }
     return ["AC Power:", "Energy Model", "CPU Energy", "ChargeGarden Sleep Control"].contains(value)

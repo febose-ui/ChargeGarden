@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 // Persisted application state, split from Core.swift (relay7 R7-18): the Preferences surface,
 // the on-disk document and the store that loads, migrates and atomically saves it. Domain models
@@ -59,10 +60,52 @@ struct SavedState: Codable {
     var preferences = Preferences()
     var schedules: [ScheduledTask] = []
     var history: [TaskHistory] = []
+    var preservation = StatePreservation()
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        preferences = try container.decodeIfPresent(Preferences.self, forKey: .preferences) ?? Preferences()
+        schedules = try container.decodeIfPresent([ScheduledTask].self, forKey: .schedules) ?? []
+        history = try container.decodeIfPresent([TaskHistory].self, forKey: .history) ?? []
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(preferences, forKey: .preferences)
+        try container.encode(schedules, forKey: .schedules)
+        try container.encode(history, forKey: .history)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case preferences, schedules, history
+    }
+}
+struct StatePreservedRow {
+    var index: Int
+    var value: Any
+}
+struct StatePreservation {
+    var schemaVersion: Int?
+    var unknownRootFields: [String: Any] = [:]
+    var unknownPreferenceFields: [String: Any] = [:]
+    var unknownScheduleFields: [String: [String: Any]] = [:]
+    var unknownHistoryFields: [String: [String: Any]] = [:]
+    var hiddenScheduleRows: [StatePreservedRow] = []
+    var hiddenHistoryRows: [StatePreservedRow] = []
 }
 struct StateStore {
     let url: URL
     static var standard: Self { Self(url: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ChargeGarden/state.json")) }
+    static let currentSchemaVersion = 1
+    private static let rootKeys: Set<String> = ["schemaVersion", "preferences", "schedules", "history"]
+    private static let retiredPreferenceKeys: Set<String> = [
+        "activityThreshold", "compact", "keepAwake", "menuHardware", "menuItemIcons", "menuPercentage",
+        "menuTemperature", "menuWatts", "popoverPreset", "showActivity", "showFlow", "showSpecs", "urlActionAllowlist"
+    ]
+    private static let scheduleKeys: Set<String> = ["id", "name", "action", "target", "start", "nextRun", "repeatRule", "weekdays", "enabled", "catchUp"]
+    private static let historyKeys: Set<String> = ["id", "date", "title", "result", "success", "titleOrigin"]
     private static let defaultPreferences: [String: Any] = {
         guard let data = try? JSONEncoder().encode(Preferences()),
               let dict = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return [:] }
@@ -72,9 +115,17 @@ struct StateStore {
         guard FileManager.default.fileExists(atPath: url.path) else { return SavedState() }
         let savedData = try Data(contentsOf: url)
         guard var saved = try JSONSerialization.jsonObject(with: savedData) as? [String: Any] else { throw AutomationError.command(CopyText.tr("Settings file is not a dictionary.")) }
-        var preferences = Self.defaultPreferences
-        for (key, value) in saved["preferences"] as? [String: Any] ?? [:] { preferences[key] = value }
+        var preservation = StatePreservation()
+        if let version = Self.integerValue(saved["schemaVersion"]), version > Self.currentSchemaVersion { preservation.schemaVersion = version }
+        for (key, value) in saved where !Self.rootKeys.contains(key) { preservation.unknownRootFields[key] = value }
+
         let oldPreferences = saved["preferences"] as? [String: Any] ?? [:]
+        var preferences = Self.defaultPreferences
+        for (key, value) in oldPreferences {
+            if Self.retiredPreferenceKeys.contains(key) { continue }
+            if Self.defaultPreferences[key] != nil { preferences[key] = value }
+            else { preservation.unknownPreferenceFields[key] = value }
+        }
         if oldPreferences["menuItems"] == nil {
             var items: [String] = []
             if oldPreferences["menuPercentage"] as? Bool ?? true { items.append("percentage") }
@@ -121,28 +172,59 @@ struct StateStore {
         // Forward compatibility: a newer version may write a value shape or enum case this build
         // does not know. Drop only that value/row instead of making every setting unreadable.
         for (key, value) in Array(preferences) where !Self.preferenceValueCompatible(key, value) {
-            // Known keys must remain present with their default: the synthesized Preferences
-            // decoder has no per-key defaulting. Unknown future keys are simply omitted.
             if let fallback = Self.defaultPreferences[key] { preferences[key] = fallback } else { preferences.removeValue(forKey: key) }
         }
         saved["preferences"] = preferences
-        if let rows = saved["schedules"] as? [Any] {
-            saved["schedules"] = rows.compactMap { row -> Any? in
-                guard let object = row as? [String: Any], Self.decodedRow(ScheduledTask.self, from: object) != nil else { return nil }
-                return object
+        saved["schedules"] = Self.decodeScheduleRows(saved["schedules"], preservation: &preservation)
+        saved["history"] = Self.decodeHistoryRows(saved["history"], preservation: &preservation)
+        var decoded = try JSONDecoder().decode(SavedState.self, from: JSONSerialization.data(withJSONObject: saved))
+        decoded.preservation = preservation
+        return decoded
+    }
+    private static func decodeScheduleRows(_ value: Any?, preservation: inout StatePreservation) -> [Any] {
+        guard let rows = value as? [Any] else { return [Any]() }
+        var visible: [Any] = []
+        for (index, row) in rows.enumerated() {
+            guard let object = row as? [String: Any], decodedRow(ScheduledTask.self, from: object) != nil else {
+                preservation.hiddenScheduleRows.append(StatePreservedRow(index: index, value: row))
+                continue
             }
-        } else { saved["schedules"] = [Any]() }
-        if let rows = saved["history"] as? [Any] {
-            saved["history"] = rows.compactMap { row -> Any? in
-                guard var object = row as? [String: Any] else { return nil }
-                if Self.decodedRow(TaskHistory.self, from: object) != nil { return object }
+            let unknown = object.filter { !scheduleKeys.contains($0.key) }
+            if !unknown.isEmpty, let id = rowIdentity(object) { preservation.unknownScheduleFields[id, default: [:]].merge(unknown) { _, new in new } }
+            visible.append(object)
+        }
+        return visible
+    }
+    private static func decodeHistoryRows(_ value: Any?, preservation: inout StatePreservation) -> [Any] {
+        guard let rows = value as? [Any] else { return [Any]() }
+        var visible: [Any] = []
+        for (index, row) in rows.enumerated() {
+            guard let object = row as? [String: Any] else {
+                preservation.hiddenHistoryRows.append(StatePreservedRow(index: index, value: row))
+                continue
+            }
+            var visibleObject = object
+            var unknown = object.filter { !historyKeys.contains($0.key) }
+            if decodedRow(TaskHistory.self, from: object) == nil {
+                var stripped = object
+                stripped.removeValue(forKey: "titleOrigin")
+                guard object["titleOrigin"] != nil, decodedRow(TaskHistory.self, from: stripped) != nil else {
+                    preservation.hiddenHistoryRows.append(StatePreservedRow(index: index, value: row))
+                    continue
+                }
                 // Provenance was added after legacy rows; a future provenance enum must not erase
                 // the user's otherwise readable history entry.
-                object.removeValue(forKey: "titleOrigin")
-                return Self.decodedRow(TaskHistory.self, from: object) == nil ? nil : object
+                if let origin = object["titleOrigin"] { unknown["titleOrigin"] = origin }
+                visibleObject = stripped
             }
-        } else { saved["history"] = [Any]() }
-        return try JSONDecoder().decode(SavedState.self, from: JSONSerialization.data(withJSONObject: saved))
+            if !unknown.isEmpty, let id = rowIdentity(object) { preservation.unknownHistoryFields[id, default: [:]].merge(unknown) { _, new in new } }
+            visible.append(visibleObject)
+        }
+        return visible
+    }
+    private static func rowIdentity(_ object: [String: Any]) -> String? {
+        guard let raw = object["id"] as? String, let id = UUID(uuidString: raw) else { return nil }
+        return id.uuidString
     }
     private static func decodedSavedState(_ object: [String: Any]) -> SavedState? {
         guard JSONSerialization.isValidJSONObject(object), let data = try? JSONSerialization.data(withJSONObject: object) else { return nil }
@@ -157,16 +239,103 @@ struct StateStore {
         guard JSONSerialization.isValidJSONObject(object), let data = try? JSONSerialization.data(withJSONObject: object) else { return nil }
         return try? JSONDecoder().decode(T.self, from: data)
     }
+    private static func integerValue(_ value: Any?) -> Int? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+        let double = number.doubleValue
+        guard double.isFinite, double.rounded() == double, double >= Double(Int.min), double <= Double(Int.max) else { return nil }
+        return number.intValue
+    }
+    private func encodedObject(for state: SavedState) throws -> [String: Any] {
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let typedData = try encoder.encode(state)
+        guard var root = (try JSONSerialization.jsonObject(with: typedData)) as? [String: Any] else { throw AutomationError.command(CopyText.tr("Settings file is not a dictionary.")) }
+        let preservation = state.preservation
+        root["schemaVersion"] = preservation.schemaVersion ?? Self.currentSchemaVersion
+        for (key, value) in preservation.unknownRootFields where root[key] == nil { root[key] = value }
+        if var preferences = root["preferences"] as? [String: Any] {
+            for (key, value) in preservation.unknownPreferenceFields where preferences[key] == nil { preferences[key] = value }
+            root["preferences"] = preferences
+        }
+        root["schedules"] = Self.mergedRows(root["schedules"], unknownFields: preservation.unknownScheduleFields, hidden: preservation.hiddenScheduleRows)
+        root["history"] = Self.mergedRows(root["history"], unknownFields: preservation.unknownHistoryFields, hidden: preservation.hiddenHistoryRows)
+        return root
+    }
+    private static func mergedRows(_ value: Any?, unknownFields: [String: [String: Any]], hidden: [StatePreservedRow]) -> [Any] {
+        guard let rows = value as? [Any] else { return [Any]() }
+        var output: [Any] = []
+        for row in rows {
+            guard var object = row as? [String: Any] else { output.append(row); continue }
+            if let id = rowIdentity(object), let unknown = unknownFields[id] {
+                for (key, value) in unknown where object[key] == nil { object[key] = value }
+            }
+            output.append(object)
+        }
+        for row in hidden.sorted(by: { $0.index < $1.index }) {
+            output.insert(row.value, at: max(0, min(row.index, output.count)))
+        }
+        return output
+    }
     func save(_ state: SavedState, explicitlyReplacing: Bool = false) throws {
-        if !explicitlyReplacing {
+        if !explicitlyReplacing, FileManager.default.fileExists(atPath: url.path) {
             do { _ = try load() }
             catch {
-                throw AutomationError.command(CopyText.tr("The existing settings file could not be read and was preserved. Restore a backup or reset Settings to replace it."))
+                guard let damaged = try? Data(contentsOf: url) else {
+                    throw AutomationError.command(CopyText.tr("The existing settings file could not be read and was preserved. Restore a backup or reset Settings to replace it."))
+                }
+                if !damaged.isEmpty, PersistenceRecovery.quarantine(file: url, data: damaged) == nil {
+                    throw AutomationError.command(CopyText.tr("The existing settings file could not be read and was preserved. Restore a backup or reset Settings to replace it."))
+                }
             }
         }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(state).write(to: url, options: .atomic)
+        let object = try encodedObject(for: state)
+        guard JSONSerialization.isValidJSONObject(object) else { throw AutomationError.command(CopyText.tr("Settings file is not a dictionary.")) }
+        let data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])
+        try DurableAtomicWriter.write(data, to: url)
+    }
+}
+
+enum DurableAtomicWriter {
+    static func write(_ data: Data, to url: URL) throws {
+        let files = FileManager.default
+        let directory = url.deletingLastPathComponent()
+        try files.createDirectory(at: directory, withIntermediateDirectories: true)
+        let temporary = directory.appendingPathComponent("." + url.lastPathComponent + ".tmp-" + UUID().uuidString)
+        defer { try? files.removeItem(at: temporary) }
+        try data.write(to: temporary, options: [])
+        copyPermissions(from: url, to: temporary)
+        try sync(temporary)
+        try replace(temporary, with: url)
+        try sync(directory)
+    }
+    private static func copyPermissions(from source: URL, to destination: URL) {
+        guard let mode = (try? FileManager.default.attributesOfItem(atPath: source.path))?[.posixPermissions] as? NSNumber else { return }
+        try? FileManager.default.setAttributes([.posixPermissions: mode.intValue], ofItemAtPath: destination.path)
+    }
+    private static func replace(_ temporary: URL, with destination: URL) throws {
+        try temporary.path.withCString { source in
+            try destination.path.withCString { target in
+                if rename(source, target) != 0 { throw posixError(errno) }
+            }
+        }
+    }
+    private static func sync(_ url: URL) throws {
+        var descriptor: Int32 = -1
+        url.path.withCString { path in
+            descriptor = open(path, O_RDONLY)
+        }
+        guard descriptor >= 0 else { throw posixError(errno) }
+        var syncResult: Int32
+        repeat { syncResult = fsync(descriptor) } while syncResult != 0 && errno == EINTR
+        let syncError = errno
+        var closeResult: Int32
+        repeat { closeResult = close(descriptor) } while closeResult != 0 && errno == EINTR
+        let closeError = errno
+        if syncResult != 0 { throw posixError(syncError) }
+        if closeResult != 0 { throw posixError(closeError) }
+    }
+    private static func posixError(_ code: Int32) -> NSError {
+        NSError(domain: NSPOSIXErrorDomain, code: Int(code))
     }
 }
 
@@ -183,7 +352,7 @@ enum PersistenceRecovery {
         let target = url.deletingLastPathComponent().appendingPathComponent(name)
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: target, options: .atomic)
+            try DurableAtomicWriter.write(data, to: target)
             return target
         } catch { return nil }
     }

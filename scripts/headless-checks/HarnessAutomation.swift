@@ -152,15 +152,19 @@ func settingsMigration() throws {
     expect(removedKeys.allSatisfy { persistedPreferences[$0] == nil }, "migration-only settings keys are not written back")
     expect(persistedPreferences["menuItems"] != nil && persistedPreferences["hiddenWidgets"] != nil, "current list-based settings round-trip after migration")
 
-    // Disposable backup/restore failure cases. A corrupt backup must fail before any replacement,
-    // and an unreadable live file must stop even an explicit-looking normal save from overwriting it.
+    // Disposable backup/restore failure cases. A corrupt backup is rejected as a readable document;
+    // recovery may replace it only after the exact original bytes are kept aside.
     let corruptURL = temp.appendingPathComponent("corrupt-backup.json")
     let corruptBytes = Data(#"{"preferences":{"target":75"#.utf8)
     try corruptBytes.write(to: corruptURL)
     let corruptStore = StateStore(url: corruptURL)
     expect((try? corruptStore.load()) == nil, "settings backup: corrupt backup is rejected")
-    expect((try? corruptStore.save(SavedState())) == nil, "settings backup: corrupt existing file is not overwritten")
-    expect((try? Data(contentsOf: corruptURL)) == corruptBytes, "settings backup: corrupt file bytes are preserved")
+    try corruptStore.save(SavedState())
+    let corruptSidecars = try FileManager.default.contentsOfDirectory(at: temp, includingPropertiesForKeys: nil)
+        .filter { $0.lastPathComponent.hasPrefix("corrupt-backup.json.corrupt-") }
+    expect(corruptSidecars.count == 1, "settings backup: corrupt existing file is kept aside before replacement")
+    expect(corruptSidecars.first.map { (try? Data(contentsOf: $0)) == corruptBytes } == true, "settings backup: corrupt file bytes are preserved byte-for-byte")
+    expect((try? corruptStore.load()) != nil, "settings backup: valid replacement is readable after keep-aside recovery")
     var restored = migrated
     restored.preferences.target = 85
     try StateStore(url: temp.appendingPathComponent("valid-backup.json")).save(restored, explicitlyReplacing: true)
