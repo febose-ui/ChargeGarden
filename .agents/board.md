@@ -1,7 +1,7 @@
 # Claims
 | Agent | Files | Since |
 |---|---|---|
-| relay9-model-telemetry | NativeApp/Model*.swift, Telemetry*.swift, Insights*.swift logic, BatteryTimeCalculation.swift, BatteryMilestones.swift, Longevity.swift, Policy.swift, Readout*.swift, SoCPower.swift, StateStore.swift, Services*.swift, Core.swift, docs/swarm-dec12/HANDOFF_model-telemetry.md | 2026-12-12 13:41 |
+| relay9-localisation-site | NativeApp/AppText*.swift, AppTextPortuguese.swift, Localisation.swift, MenuBarReadoutText.swift, Formatting.swift, index.html, pt.html, assets/** used by the site, server.mjs, website check scripts, NativeApp/ChecksSwarmL10n*.swift, docs/swarm-dec12/HANDOFF_localisation-site.md | 2026-12-12 15:48 |
 
 - relay4 note (2026-12-09 08:39): the previous relay1b and relay3 claim rows were stale session leftovers; relay3 is completed and pushed per its handoff, so relay4 is taking over the board for this worktree only.
 
@@ -10,6 +10,8 @@
 - relay8c note (2026-12-11 18:07): the relay8b claim row was a completed-session leftover after R8-24 and push-level b225740, so relay8c is taking over the board for this worktree only.
 
 - relay8d note (2026-12-12 08:57): relay8c ended after R8C-7 with its claim still active; relay8d marks that claim released and takes over only this relay8d worktree.
+
+- relay9-localisation-site note (2026-12-12 15:48): the relay9-model-telemetry row was a completed-session leftover in the sequential chain; both model-telemetry and ui-a11y end with STATUS: DONE, so this lane takes over only its localisation/site files in this worktree.
 
 # Handoff log
 
