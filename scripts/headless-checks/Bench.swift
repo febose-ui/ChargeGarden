@@ -19,14 +19,23 @@ struct BenchRNG: RandomNumberGenerator {
 @inline(never)
 func benchConsume<T>(_ value: T) {}
 
+var benchMeasurements: [(name: String, milliseconds: Double)] = []
+
+func benchThreadNanoseconds() -> UInt64 {
+    var value = timespec()
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &value)
+    return UInt64(value.tv_sec) * 1_000_000_000 + UInt64(value.tv_nsec)
+}
+
 @discardableResult
 func measure(_ name: String, iterations: Int, _ body: () -> Void) -> Double {
     body() // warm up
-    let start = DispatchTime.now().uptimeNanoseconds
+    let start = benchThreadNanoseconds()
     for _ in 0..<iterations { body() }
-    let elapsed = Double(DispatchTime.now().uptimeNanoseconds - start)
+    let elapsed = Double(benchThreadNanoseconds() - start)
     let milliseconds = elapsed / Double(iterations) / 1_000_000
     print(String(format: "%-62@ %10.4f ms", name as NSString, milliseconds))
+    benchMeasurements.append((name, milliseconds))
     return milliseconds
 }
 
@@ -38,6 +47,7 @@ func measureAsync(_ name: String, iterations: Int, _ body: () async -> Void) asy
     let elapsed = Double(DispatchTime.now().uptimeNanoseconds - start)
     let milliseconds = elapsed / Double(iterations) / 1_000_000
     print(String(format: "%-62@ %10.4f ms", name as NSString, milliseconds))
+    benchMeasurements.append((name, milliseconds))
     return milliseconds
 }
 
@@ -383,7 +393,6 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
         ipcModel.readoutVisibleForChecks = true
         for _ in 0..<6 {
             await ipcModel.refresh(background: true)
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
         }
         let telemetryHits = countingBackend.hits["/telemetry?power=0"] ?? 0
         let configHits = countingBackend.hits["/config"] ?? 0
@@ -392,6 +401,77 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
             print("BENCH FAIL: visible idle config polling is not coalesced (\(configHits) hits across 6 ticks)")
             exit(1)
         }
+        let benchBudgets: [String: Double] = [
+            "CopyText.tr, system": 0.0051,
+            "CopyText.format one value, system": 0.0060,
+            "DisplayFormat.percent, system": 0.0059,
+            "NavSection.section(for:), system": 0.0052,
+            "WidgetDefinition lookup (TelemetryGraph.definition), system": 0.0052,
+            "CopyText.tr, portuguese": 0.0051,
+            "CopyText.format one value, portuguese": 0.0061,
+            "DisplayFormat.percent, portuguese": 0.0059,
+            "NavSection.section(for:), portuguese": 0.0052,
+            "WidgetDefinition lookup (TelemetryGraph.definition), portuguese": 0.0052,
+            "gapStartIndices, 1440 realistic": 0.0456,
+            "gapStartIndices, 8640 gap-heavy": 0.2556,
+            "boundedBreakPoints, 1440 realistic": 0.0566,
+            "boundedBreakPoints, 8640 alternating": 0.2690,
+            "boundedBreakPoints, 8640 gap-heavy + offsets": 0.7244,
+            "plotSegments, 240 sampled": 0.0346,
+            "headlineState, 240 sampled": 0.0051,
+            "chartNote, 8640 gap-heavy window": 0.3568,
+            "TelemetryHistory.compact, 86400 one-second day": 8.9312,
+            "JSON decode, 8640 points": 78.8448,
+            "JSON encode, 8640 points": 73.3796,
+            "InsightsMath.sessions, 8640": 2.0078,
+            "InsightsMath.exposure, 8640": 2.4652,
+            "InsightsMath.measuredChargeRate, 8640": 0.7676,
+            "MenuBarLayout textKey, three live values": 0.0059,
+            "MenuBarLayout attributedTitle, three live values": 0.0458,
+            "MenuBarReadoutText, one refresh (title + tooltip)": 0.1292,
+            "StatusIcon cached image": 0.0051,
+            "MenuMetric.catalog lookup": 0.0060,
+            "points(in:), 8640 alternating (window)": 1.3430,
+            "points(in:), 8640 gap-heavy (window)": 1.9886,
+            "TelemetryHistory.compact, 8640": 0.9688,
+            "TelemetryHistory.firstIndex(atOrAfter)": 0.0051,
+            "legacy estimate rates scan, 4981 realistic worst": 0.2730,
+            "BatteryTimeCalculation.rates, 4981 realistic worst": 0.2028,
+            "legacy estimate rates scan, 8640 hostile history": 0.2190,
+            "BatteryTimeCalculation.rates, 8640 hostile history": 0.0204,
+            "TelemetryHistory.timeEstimateRates, cache hit": 0.0050,
+            "SoCPowerSampler sample entry": 3.4822,
+            "AlDente process-table scan": 3.0454,
+            "Battery readout burst, 40 automatic triggers": 0.1275,
+            "points(in:), week one-minute levelGraph": 0.8104,
+            "points(in:), week one-minute powerGraph": 0.8518,
+            "points(in:), week one-minute temperatureGraph": 0.8820,
+            "points(in:), week one-minute healthGraph": 1.6460,
+            "points(in:), week one-minute cyclesGraph": 1.9088,
+            "points(in:), two-year hourly levelGraph": 1.3124,
+            "points(in:), two-year hourly powerGraph": 1.4902,
+            "points(in:), two-year hourly healthGraph": 4.6300,
+            "TelemetryGraph derived series, 8640 uncached": 6.8612,
+            "TelemetryGraph derived series, 8640 cache hit": 0.0051,
+        ]
+        var budgetFailures = 0
+        var missingBudgets: [String] = []
+        for measurement in benchMeasurements {
+            guard let budget = benchBudgets[measurement.name] else {
+                missingBudgets.append(measurement.name)
+                continue
+            }
+            if measurement.milliseconds > budget {
+                print(String(format: "BENCH FAIL: %@ took %.4f ms, above budget %.4f ms", measurement.name as NSString, measurement.milliseconds, budget))
+                budgetFailures += 1
+            }
+        }
+        if !missingBudgets.isEmpty {
+            print("BENCH FAIL: missing budgets for \(missingBudgets)")
+            budgetFailures += missingBudgets.count
+        }
+        if budgetFailures > 0 { exit(1) }
+        print("benchmark budgets: \(benchMeasurements.count) measurements within \(benchBudgets.count) budgets")
     }
 }
 

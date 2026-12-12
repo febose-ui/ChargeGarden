@@ -67,4 +67,4 @@ else
   printf '%s\n' "$FINGERPRINT" > "$STAMP.next"
   mv "$STAMP.next" "$STAMP"
 fi
-"$BINARY"
+TZ=UTC LANG=C.UTF-8 LC_ALL=C.UTF-8 "$BINARY"
