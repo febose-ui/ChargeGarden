@@ -9,8 +9,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT="$1"; MODE="${2:-}"
-SRC=build/offscreen-render-src
-rm -rf "$SRC" && mkdir -p "$SRC"
+SRC="build/offscreen-render-src.$$"
+TMP_RENDER_OUT=""
+STAMP_TMP=""
+mkdir -p "$SRC"
+trap 'rm -rf "$SRC"; [ -z "$TMP_RENDER_OUT" ] || rm -f "$TMP_RENDER_OUT"; [ -z "$STAMP_TMP" ] || rm -f "$STAMP_TMP"' EXIT
 for f in NativeApp/*.swift; do
   case "$f" in NativeApp/Checks*.swift|NativeApp/ParityChecks*.swift) ;; *) cp "$f" "$SRC/" ;; esac
 done
@@ -65,7 +68,7 @@ PY
 # themselves stay at the default debug build so image output is unchanged.
 RENDER_OUT="${RENDER_OUT:-build/offscreen-render}"
 RENDER_STAMP="$RENDER_OUT.stamp"
-RENDER_FINGERPRINT=$(python3 -I - "${RENDER_FLAGS:-}" scripts/offscreen-render/*.swift "$SRC"/*.swift <<'PY'
+RENDER_FINGERPRINT=$(python3 -I - "$SRC" "${RENDER_FLAGS:-}" scripts/offscreen-render/*.swift "$SRC"/*.swift <<'PY'
 import hashlib
 import subprocess
 import sys
@@ -87,7 +90,8 @@ def command_output(command):
     except Exception as error:
         return repr(error).encode()
 
-feed("flags", sys.argv[1])
+source_root = sys.argv[1]
+feed("flags", sys.argv[2])
 feed("path", "scripts/render-offscreen.sh")
 with open("scripts/render-offscreen.sh", "rb") as source: feed("source", source.read())
 for label, command in (
@@ -98,25 +102,41 @@ for label, command in (
     ("sdk-path", ["xcrun", "--show-sdk-path"]),
 ):
     feed(label, command_output(command))
-for path in sys.argv[2:]:
-    feed("path", path)
+for path in sys.argv[3:]:
+    logical = "build/offscreen-render-src/" + path.rsplit("/", 1)[-1] if path.startswith(source_root + "/") else path
+    feed("path", logical)
     with open(path, "rb") as source:
         feed("source", source.read())
 print(h.hexdigest())
 PY
 )
-if [ -x "$RENDER_OUT" ] && [ -f "$RENDER_STAMP" ] && [ "$(cat "$RENDER_STAMP")" = "$RENDER_FINGERPRINT" ]; then
+cache_hit() {
+  [ -x "$RENDER_OUT" ] && [ -f "$RENDER_STAMP" ] && [ "$(cat "$RENDER_STAMP")" = "$RENDER_FINGERPRINT" ]
+}
+if cache_hit; then
   echo "offscreen-render build cache hit."
 else
   echo "offscreen-render build cache miss; compiling."
-  TMP_RENDER_OUT="$RENDER_OUT.next.$$"
-  trap 'rm -f "$TMP_RENDER_OUT"' EXIT
-  swiftc ${RENDER_FLAGS:-} -parse-as-library -swift-version 5 -D SELF_TEST "$SRC"/*.swift scripts/offscreen-render/*.swift -o "$TMP_RENDER_OUT" \
-    -framework SwiftUI -framework AppKit -framework IOKit -framework ServiceManagement -framework AppIntents -framework Charts -framework CoreAudio
-  mv "$TMP_RENDER_OUT" "$RENDER_OUT"
-  trap - EXIT
-  printf '%s\n' "$RENDER_FINGERPRINT" > "$RENDER_STAMP.next"
-  mv "$RENDER_STAMP.next" "$RENDER_STAMP"
+  # Concurrent cold invocations must not copy over one another or publish half-written cache
+  # metadata. Sources are already per-process; this lock serializes only the compile/publish step.
+  LOCK_FILE="$RENDER_OUT.lock"
+  exec 9>"$LOCK_FILE"
+  flock 9
+  if cache_hit; then
+    echo "offscreen-render build cache hit after lock."
+  else
+    TMP_RENDER_OUT="$RENDER_OUT.next.$$"
+    swiftc ${RENDER_FLAGS:-} -parse-as-library -swift-version 5 -D SELF_TEST "$SRC"/*.swift scripts/offscreen-render/*.swift -o "$TMP_RENDER_OUT" \
+      -framework SwiftUI -framework AppKit -framework IOKit -framework ServiceManagement -framework AppIntents -framework Charts -framework CoreAudio
+    mv "$TMP_RENDER_OUT" "$RENDER_OUT"
+    TMP_RENDER_OUT=""
+    STAMP_TMP="$RENDER_STAMP.next.$$"
+    printf '%s\n' "$RENDER_FINGERPRINT" > "$STAMP_TMP"
+    mv "$STAMP_TMP" "$RENDER_STAMP"
+    STAMP_TMP=""
+  fi
+  flock -u 9
+  exec 9>&-
 fi
 mkdir -p "$OUT"; rm -f "$OUT"/*.png
 TZ=UTC LANG=C.UTF-8 LC_ALL=C.UTF-8 "$RENDER_OUT" "$OUT" "$MODE"
