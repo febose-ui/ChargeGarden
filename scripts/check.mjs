@@ -20,6 +20,15 @@ assert(html.includes('hreflang="pt-PT"') && pt.includes('hreflang="en"'),'langua
 assert(html.includes('og:image') && pt.includes('og:image'),'social-card metadata');
 assert(html.includes('name="description"') && pt.includes('name="description"'),'meta descriptions');
 assert((html.match(/<h1>/g)||[]).length===1 && (pt.match(/<h1>/g)||[]).length===1,'exactly one h1 per page');
+assert((html.match(/<main id="main">/g)||[]).length===1 && (pt.match(/<main id="main">/g)||[]).length===1,'each page has exactly one named main landmark');
+assert(html.includes('href="#main"') && pt.includes('href="#main"'),'each page has a skip-to-content link');
+assert(html.includes('a:focus-visible') && pt.includes('a:focus-visible'),'keyboard focus is visible in both languages');
+assert(html.includes('aria-labelledby="care"') && html.includes('aria-labelledby="why"') && pt.includes('aria-labelledby="cuidado"') && pt.includes('aria-labelledby="porque"'),'content sections are named landmarks');
+assert(html.includes('aria-label="View this site in Portuguese"') && pt.includes('aria-label="Ver este site em inglês"'),'language links have explicit accessible names');
+assert(html.indexOf('<h1>')<html.indexOf('<h2') && html.indexOf('<h2')<html.indexOf('<h3>') && pt.indexOf('<h1>')<pt.indexOf('<h2') && pt.indexOf('<h2')<pt.indexOf('<h3>'),'heading order starts h1 then h2 then h3');
+assert(!html.includes('@keyframes') || html.includes('prefers-reduced-motion'),'any future animation must honour reduced motion');
+assert(!/\b(?:gama|voltagem|integração|pesquisa de configuração|fluxo de energia|em direto)\b/i.test(pt),'Portuguese site follows the enforced pt-PT glossary');
+assert(pt.includes('Fluxo de potência') && pt.includes('Proteção térmica') && pt.includes('tensão da célula'),'Portuguese site uses canonical power/thermal terminology');
 assert(html.includes('alt="The ChargeGarden icon') && pt.includes('alt="O ícone do ChargeGarden'),'meaningful image alt text');
 const social=await readFile('assets/fa7804fed92f.png');
 assert(social.length>20000,'social card asset exists and is substantive');
@@ -30,6 +39,6 @@ assert(enShot && ptShot && enShot!==ptShot,'each language uses its own localized
 const pageWeight=html.length+iconWeight+(await readFile('.'+enShot)).length;
 const ptWeight=pt.length+iconWeight+(await readFile('.'+ptShot)).length;
 assert(pageWeight<70_000 && ptWeight<70_000,`localized page weight stays low (${pageWeight}/${ptWeight} bytes)`);
-console.log(`Passed 19 content/localisation/accessibility checks and ${assets.length} local asset checks; page weights ${pageWeight}/${ptWeight} bytes.`);
+console.log(`Passed 28 content/localisation/accessibility checks and ${assets.length} local asset checks; page weights ${pageWeight}/${ptWeight} bytes.`);
 
 await import('./check-server.mjs');

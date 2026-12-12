@@ -64,10 +64,15 @@ h2{font-size:26px;letter-spacing:-.01em;margin-bottom:8px;font-weight:700}
 .care h3:not(:first-child){margin-top:22px}
 .care p{font-size:15px;color:var(--quiet)}
 footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--quiet);font-size:13px;text-align:center}
+.skip{position:absolute;left:16px;top:-64px;z-index:10;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.skip:focus{top:12px}
+a:focus-visible{outline:3px solid var(--green-deep);outline-offset:3px;border-radius:5px}
+@media (prefers-color-scheme:dark){a:focus-visible{outline-color:var(--green)}}
 @media (max-width:560px){.hero h1{font-size:32px}}
 </style>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <header>
   <div class="wrap">
     <div class="brand">
@@ -76,12 +81,13 @@ footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--quiet);f
         <path d="M13 8.5 10 13h2.3L11 17l4.5-6h-2.4l1-2.5h-1.1Z" fill="var(--bg)"/>
       </svg>
       ChargeGarden
-      <a class="lang" href="/pt" hreflang="pt-PT">Português</a>
+      <a class="lang" href="/pt" hreflang="pt-PT" aria-label="View this site in Portuguese">Português</a>
     </div>
   </div>
 </header>
 
 <div class="wrap">
+  <main id="main">
   <div class="hero">
     <img src="/assets/722ed9b8fba5ef75.png" alt="The ChargeGarden icon: a white leaf carrying a small lightning bolt on green" width="128" height="128">
     <h1>Calm battery care<br>for your Mac</h1>
@@ -103,8 +109,8 @@ footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--quiet);f
     </figure>
   </div>
 
-  <section>
-    <h2>Care that acts, not just advice</h2>
+  <section aria-labelledby="care">
+    <h2 id="care">Care that acts, not just advice</h2>
     <p class="lede">Every feature is automatic once you set it, visible while it works, and reversible in one click.</p>
     <div class="grid">
       <div class="card">
@@ -155,8 +161,8 @@ footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--quiet);f
     </div>
   </section>
 
-  <section>
-    <h2>Why charge care works</h2>
+  <section aria-labelledby="why">
+    <h2 id="why">Why charge care works</h2>
     <p class="lede">Lithium cells age fastest at the extremes — full charge, deep discharge and heat. Small habits change the curve.</p>
     <div class="care">
       <h3>Resting below full</h3>
@@ -167,6 +173,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--quiet);f
       <p>Occasional full cycles keep the battery&rsquo;s own estimate honest. ChargeGarden walks the whole sequence — charge, discharge, recharge, restore — and gives every setting back afterwards.</p>
     </div>
   </section>
+  </main>
 
   <footer>
     <div class="wrap">
