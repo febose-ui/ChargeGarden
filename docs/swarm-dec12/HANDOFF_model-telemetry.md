@@ -33,3 +33,13 @@ Evidence after:
 - The new regression set covers backward clock reads/freshness/transitions, monotonic telemetry sampling and ordering, duplicate/out-of-order recovery and estimate de-duplication, non-negative out-of-order sessions/exposure, and the Lisbon autumn-back window boundary.
 - Cross-lane note: `scripts/check-headless.sh`, `scripts/headless-checks/Harness.swift`, `HarnessCrossSurface.swift` and `HarnessRegressions.swift` received the smallest registration/test-clock changes needed because pure headless regression registration lives there. No script behavior outside test registration changed.
 
+### SW02-2 Monotonic persistence cadence and future milestone suppression
+
+Evidence before: the continuation failing-first run at 14:02 had **2 failures** in 1,115,379 checks (host load 7.95 8.24 7.98): after a backwards wall-clock correction ten real minutes did not trigger telemetry persistence, and a persisted future full-charge milestone was presented as an observed future event.
+
+Changes:
+- Telemetry save/prune cadence now uses the same monotonic clock domain as sample spacing; wall timestamps still decide the 24-hour presentation/history window, but elapsed writer policy no longer stops when wall time moves backwards.
+- A persisted or in-memory full-charge milestone more than 60 seconds in the future is treated as uncertain clock-jump evidence and hidden (`Not observed yet`) rather than displayed as fact. The file is not rewritten merely to erase it.
+
+Evidence after: `scripts/check-headless.sh` exit 0, **1,115,379 checks, 0 failures**, plus production compile typecheck. Host load at run start: 7.10 7.94 7.89.
+

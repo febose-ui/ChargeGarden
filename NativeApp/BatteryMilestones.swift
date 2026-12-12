@@ -13,11 +13,15 @@ import Combine
     init(url: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ChargeGarden/battery-milestones.json")) {
         self.url = url
         if let data = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode(Record.self, from: data) {
-            lastFullCharge = saved.lastFullCharge; saturated = saved.saturated
+            // A future timestamp is clock-jump evidence, not an observed future event. Keep the
+            // file untouched but do not present it as fact; the next genuine saturation is still recorded.
+            lastFullCharge = saved.lastFullCharge.flatMap { $0.timeIntervalSinceNow <= 60 ? $0 : nil }
+            saturated = saved.saturated
         }
     }
     func observe(_ battery: BatterySnapshot, now: Date = Date()) {
         guard battery.available else { return }
+        if let lastFullCharge, lastFullCharge.timeIntervalSince(now) > 60 { self.lastFullCharge = nil }
         // Match the helper's saturation signal (FullyCharged && !IsCharging). A Mac holding 100 %
         // often draws a small trickle, so a tight ±0.5 W window missed real full-charge events;
         // allow that trickle while still rejecting an actual discharge (negative power).

@@ -71,8 +71,10 @@ import IOKit
     }
 
     private let file: URL
-    private var lastSave = Date()
-    private var lastPrune = Date.distantPast
+    /// Save/prune cadence lives in the same monotonic clock domain as sample spacing. These are
+    /// elapsed-time policies, so wall-clock corrections must not pause or accelerate them.
+    private var lastSaveMonotonic = ProcessInfo.processInfo.systemUptime
+    private var lastPruneMonotonic: TimeInterval?
     var dirty = false
     private var saveRevision = 0
     /// Monotonic time of the latest accepted live sample. Wall-clock corrections must neither
@@ -212,22 +214,22 @@ import IOKit
         dirty = true; saveRevision += 1
         // Points are time-ordered: drop expired ones from the front once a minute instead of
         // filtering the whole day on every sample.
-        if now.timeIntervalSince(lastPrune) >= 60 {
-            lastPrune = now
+        if monotonicNow - (lastPruneMonotonic ?? -.infinity) >= 60 {
+            lastPruneMonotonic = monotonicNow
             let cutoff = now.addingTimeInterval(-86400)
             if let first = points.firstIndex(where: { $0.time > cutoff }), first > 0 { points.removeFirst(first) }
             compact(before: now.addingTimeInterval(-3600), spacing: Self.storedSampleSpacing)
         }
         // Persist every 10 minutes (and on sleep/quit) rather than rewriting the file each minute.
-        if now.timeIntervalSince(lastSave) >= 600 { save() }
+        if monotonicNow - lastSaveMonotonic >= 600 { save(monotonic: monotonicNow) }
     }
-    func save() {
+    func save(monotonic: TimeInterval? = nil) {
         guard dirty else { return }
         let snapshot = points, file = file, revision = saveRevision
         // Throttle from the attempt, not the success: a failing disk (or a sample landing while
         // the write runs) would otherwise re-encode and rewrite the whole day on every sample.
         // A failed batch stays dirty and is retried at the next interval, sleep or quit.
-        lastSave = Date()
+        lastSaveMonotonic = monotonic ?? ProcessInfo.processInfo.systemUptime
         Self.writer.async {
             guard let data = try? JSONEncoder().encode(snapshot) else { return }
             do {
@@ -256,7 +258,7 @@ import IOKit
                 succeeded = true
             } catch { /* Keep dirty so the next save retries. */ }
         }
-        if succeeded { dirty = false; lastSave = Date() }
+        if succeeded { dirty = false; lastSaveMonotonic = ProcessInfo.processInfo.systemUptime }
     }
     /// Battery-only runtime estimate (hours). "Current" uses the latest snapshot's own
     /// percent/capacity/voltage; the averaging modes keep the existing window semantics and take

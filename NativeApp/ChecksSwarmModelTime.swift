@@ -140,5 +140,47 @@ import Foundation
         expect(trend.measuredDays == entries.count,
                "DST autumn-back: a calendar-day health window includes the boundary day")
     }
+
+    // Periodic history persistence is writer cadence, not wall-clock arithmetic. After a
+    // backwards correction ten real minutes still trigger the batch write.
+    do {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("cg-swarm-telemetry-save-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let file = temp.appendingPathComponent("telemetry.json")
+        let history = TelemetryHistory(file: file)
+        var snapshot = BatterySnapshot()
+        snapshot.available = true
+        snapshot.percent = 64
+        snapshot.capacity = 5_000
+        snapshot.voltage = 12
+        let startUptime = ProcessInfo.processInfo.systemUptime
+        let wall = Date()
+        history.append(snapshot, minimumSpacing: 5, at: wall, monotonic: startUptime)
+        snapshot.percent = 63
+        history.append(snapshot, minimumSpacing: 5, at: wall.addingTimeInterval(-1_800), monotonic: startUptime + 601)
+        var wrote = false
+        for _ in 0..<200 {
+            if let data = try? Data(contentsOf: file), !data.isEmpty { wrote = true; break }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        expect(wrote, "clock backwards: ten real minutes still trigger telemetry persistence")
+    }
+
+    // A future milestone left by a clock jump is uncertain evidence, not an observed fact. It is
+    // hidden rather than displayed as a real future full charge after the clock is corrected.
+    do {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("cg-swarm-milestone-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let file = temp.appendingPathComponent("milestones.json")
+        let future = Date().addingTimeInterval(3_600)
+        let object: [String: Any] = ["lastFullCharge": future.timeIntervalSinceReferenceDate, "saturated": false]
+        if let data = try? JSONSerialization.data(withJSONObject: object) { try? data.write(to: file) }
+        let milestones = BatteryMilestones(url: file)
+        expect(milestones.lastFullCharge == nil,
+               "clock forwards: a future full-charge milestone is unknown, not an observed future event")
+    }
+
 }
 #endif
