@@ -25,3 +25,11 @@
 - Files: `NativeApp/StateStore.swift`, `NativeApp/ChecksSwarmSettings.swift`, `scripts/headless-checks/Harness.swift`.
 - Cross-lane note: `StateStore.swift` is outside the lane's original ownership list, but this is the settings persistence/migration goal itself; the change is confined to load-time sanitising.
 
+### SW07-3 — App Intent execution validation and unsupported power policies
+
+- Evidence before: new headless checks invoked the real App Intent `perform()` entry points with an injected model/helper. Positive Set Charge Limit, helper-missing Top Up/MagSafe and no-battery battery-action checks already passed, but unsupported Low/High Power policy shortcuts did not throw and did write `/garden/power`: 3 failures in 1,115,528 checks (`/tmp/swarm-settings-intents-logs/intents-before2.log`).
+- Change: `applyEnergyPolicy` now performs the same support validation as the individual power-mode actions before any helper write: Low Power distinguishes unknown support from affirmative unsupported hardware; High Power rejects affirmative unsupported hardware while preserving the older-helper explicit-false rule.
+- Evidence after: `scripts/check-headless.sh` exit 0, 1,115,528 checks / 0 failures, production compile passed (`/tmp/swarm-settings-intents-logs/intents-after.log`). The checks prove a real `SetChargeLimitIntent` sends target 65, helper-missing intents throw the localized helper error, no-battery mutation is rejected before a write, and unsupported power policies make no `/garden/power` write.
+- Files: `NativeApp/ModelEnergy.swift`, `NativeApp/Intents.swift` coverage target, `NativeApp/ChecksSwarmSettings.swift`, `scripts/headless-checks/Harness.swift`.
+- Cross-lane note: `NativeApp/Model.swift` gained a SELF_TEST-only `sharedOverride` seam so headless checks call the production App Intent entry points rather than duplicating them; production still uses the same lazy singleton and the override is compiled out.
+

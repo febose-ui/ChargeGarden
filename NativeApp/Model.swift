@@ -10,7 +10,18 @@ enum HelperConnectionMessage: Equatable {
 }
 
 @MainActor final class BatteryModel: ObservableObject {
-    static let shared = BatteryModel()
+    private static let productionShared = BatteryModel()
+#if SELF_TEST
+    /// Headless checks replace the singleton before calling the real App Intent entry points.
+    /// Production keeps the same lazily created shared model and never sees this override.
+    static var sharedOverride: BatteryModel?
+#endif
+    static var shared: BatteryModel {
+#if SELF_TEST
+        if let sharedOverride { return sharedOverride }
+#endif
+        return productionShared
+    }
     @Published var battery = BatterySnapshot()
     /// Canonical battery-readout state shared by the menu bar and popover. It is deliberately
     /// not @Published: menu-only reads must not re-layout a hidden dashboard. StatusBarController

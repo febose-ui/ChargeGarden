@@ -10,6 +10,16 @@ extension BatteryModel {
         _ = try await backend.request("/garden/power", payload: ["source": source, "mode": mode])
     }
     func applyEnergyPolicy(_ policy: String, high: Bool) async throws {
+        // Policy shortcuts are externally callable write paths, so they need the same support
+        // validation as the individual Low/High Power actions before any helper write. Low Power
+        // distinguishes "older helper has not told us yet" from affirmative unsupported hardware;
+        // High Power keeps the older-helper-compatible explicit-false rule used by `perform`.
+        if high {
+            guard powerModes["highSupported"] as? Bool != false else { throw AutomationError.unsupported(AppText.ActionCopy.highPowerUnavailable) }
+        } else {
+            guard lowPowerSupportKnown else { throw AutomationError.unsupported(AppText.ActionCopy.lowPowerSupportUnknown) }
+            guard lowPowerSupported else { throw AutomationError.unsupported(AppText.ActionCopy.lowPowerUnavailable) }
+        }
         let enabledMode = high ? "high" : "low"
         guard policy == "battery" || policy == "adapter" else {
             return try await applyEnergyMode(policy == "always" ? enabledMode : "automatic", source: "both")

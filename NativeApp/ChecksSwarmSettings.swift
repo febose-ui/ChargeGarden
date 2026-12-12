@@ -125,4 +125,127 @@ import Foundation
            "settings forward compatibility: sanitized state re-saves and reloads stably")
 }
 
+final class SwarmIntentBackend: ChargingBackend {
+    var calls: [String] = []
+    var limit = 70
+    var lowSupported = false
+    var highSupported = false
+    var modes: [String: String] = ["battery": "automatic", "adapter": "automatic"]
+    func request(_ endpoint: String, payload: [String: Any]?) async throws -> Data {
+        if let payload { calls.append(endpoint + " " + (String(data: (try? JSONSerialization.data(withJSONObject: payload, options: .sortedKeys)) ?? Data(), encoding: .utf8) ?? "")) }
+        else { calls.append(endpoint) }
+        switch endpoint {
+        case "/config": return Data("{\"limit\":\(limit)}".utf8)
+        case "/compatibility": return Data(#"{"chargingControl":true,"chargeControlMode":"legacy","sleepHooks":true,"magSafeLED":true,"adapterControl":true,"calibration":true}"#.utf8)
+        case "/version": return try JSONEncoder().encode("0.8.0-chargegarden.99.99")
+        case "/garden":
+            if payload != nil { return Data("{}".utf8) }
+            return Data(#"{"version":5,"heatEnabled":false,"maxTemperature":35,"automaticDischarge":false,"dischargeTarget":0,"topUp":false,"restoreLimit":80,"paused":false,"heatHeld":false,"ownsAdapter":false,"keepAwakeDuringDischarge":false,"blinkDuringDischarge":false,"magSafeOffDuringSleep":false,"status":"Maintaining charge limit","lastError":""}"#.utf8)
+        case "/garden/power":
+            if let payload, let source = payload["source"] as? String, let mode = payload["mode"] as? String { modes[source] = mode }
+            var object: [String: Any] = modes
+            object["lowSupported"] = lowSupported; object["highSupported"] = highSupported
+            return try JSONSerialization.data(withJSONObject: object)
+        case "/telemetry?power=0": return Data(#"{"calibration":{"phase":"Idle"}}"#.utf8)
+        default: return Data("{}".utf8)
+        }
+    }
+    func rawRequest(_ endpoint: String, method: String, body: Data?) async throws -> Data {
+        calls.append(endpoint + " raw")
+        return Data(#"{"ok":true}"#.utf8)
+    }
+}
+
+@MainActor func swarmIntentFixtureModel(_ backend: ChargingBackend, batteryMissing: Bool = false) -> BatteryModel {
+    var reading = BatterySnapshot()
+    reading.available = !batteryMissing; reading.hardwareMissing = batteryMissing; reading.percent = 77
+    reading.plugged = true; reading.sourceKnown = true; reading.physicalAdapter = true
+    reading.charging = false; reading.chargingKnown = true; reading.temperature = 29.5
+    let fixed = reading
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("cg-swarm-intents-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    return BatteryModel(backend: backend, store: StateStore(url: directory.appendingPathComponent("state.json")), startPolling: false,
+                        expectedHelperRelease: nil, batteryReader: { fixed }, now: { Date(timeIntervalSinceReferenceDate: 790_000_000) },
+                        dailyStats: DailyStatsStore(url: directory.appendingPathComponent("daily.json")))
+}
+
+@MainActor func swarmAppIntentBehaviourChecks() async {
+    func withModel<T>(_ model: BatteryModel, _ body: () async throws -> T) async rethrows -> T {
+        let old = BatteryModel.sharedOverride
+        BatteryModel.sharedOverride = model
+        defer { BatteryModel.sharedOverride = old }
+        return try await body()
+    }
+
+    // The success path uses the real intent object, not a duplicate of its body: a Set Charge
+    // Limit shortcut must reach the helper with exactly the requested target and then refresh.
+    let backend = SwarmIntentBackend()
+    backend.lowSupported = true; backend.highSupported = true
+    let model = swarmIntentFixtureModel(backend)
+    do {
+        try await withModel(model) {
+            var setLimit = SetChargeLimitIntent()
+            setLimit.percentage = 65
+            _ = try await setLimit.perform()
+        }
+        expect(true, "app intents: Set Charge Limit succeeds with a ready helper")
+    } catch { expect(false, "app intents: Set Charge Limit succeeds with a ready helper — \(error)") }
+    expect(backend.calls.contains { $0.contains("/garden") && $0.contains("\"action\":\"target\"") && $0.contains("\"target\":65") },
+           "app intents: Set Charge Limit sends the requested target to the helper")
+
+    // Helper missing must be a thrown localized error, never a claimed success. Exercise the
+    // shared runner through two independently declared intents.
+    let missingModel = swarmIntentFixtureModel(RefusingHelper())
+    do {
+        try await withModel(missingModel) { _ = try await TopUpIntent().perform() }
+        expect(false, "app intents: Top Up throws when the helper is missing")
+    } catch { expect(error.localizedDescription == AutomationError.helperUnavailable.localizedDescription, "app intents: Top Up surfaces the localized helper-missing error") }
+    do {
+        try await withModel(missingModel) {
+            var led = SetMagSafeLEDIntent()
+            led.mode = .green
+            _ = try await led.perform()
+        }
+        expect(false, "app intents: MagSafe LED throws when the helper is missing")
+    } catch { expect(error.localizedDescription == AutomationError.helperUnavailable.localizedDescription, "app intents: MagSafe LED surfaces the localized helper-missing error") }
+
+    // Affirmative no-battery hardware must block a charging mutation before any helper write.
+    let noBatteryBackend = SwarmIntentBackend()
+    let noBatteryModel = swarmIntentFixtureModel(noBatteryBackend, batteryMissing: true)
+    do {
+        try await withModel(noBatteryModel) {
+            var care = BatteryCareIntent()
+            care.action = .topUp
+            care.target = 80
+            _ = try await care.perform()
+        }
+        expect(false, "app intents: battery mutation throws on no-battery hardware")
+    } catch { expect(error.localizedDescription == AppText.ActionCopy.noBatteryFound, "app intents: battery mutation surfaces the localized no-battery error") }
+    expect(!noBatteryBackend.calls.contains { $0.contains("\"action\"") }, "app intents: no-battery rejection happens before a charging write")
+
+    // Unsupported hardware must reject policy shortcuts before writing a power mode. This is the
+    // regression for the policy path bypassing the feature-availability checks used by individual
+    // Low/High Power actions.
+    let unsupportedBackend = SwarmIntentBackend()
+    let unsupportedModel = swarmIntentFixtureModel(unsupportedBackend)
+    await unsupportedModel.refresh()
+    do {
+        try await withModel(unsupportedModel) {
+            var low = SetLowPowerModeIntent()
+            low.policy = .always
+            _ = try await low.perform()
+        }
+        expect(false, "app intents: Low Power policy rejects unsupported hardware")
+    } catch { expect(error.localizedDescription == AppText.ActionCopy.lowPowerUnavailable, "app intents: Low Power policy surfaces the unsupported-hardware error") }
+    do {
+        try await withModel(unsupportedModel) {
+            var high = SetHighPowerModeIntent()
+            high.policy = .battery
+            _ = try await high.perform()
+        }
+        expect(false, "app intents: High Power policy rejects unsupported hardware")
+    } catch { expect(error.localizedDescription == AppText.ActionCopy.highPowerUnavailable, "app intents: High Power policy surfaces the unsupported-hardware error") }
+    expect(!unsupportedBackend.calls.contains { $0.contains("/garden/power ") }, "app intents: unsupported power policies do not write power modes")
+}
+
 #endif
