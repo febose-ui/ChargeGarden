@@ -87,3 +87,20 @@ Changes:
 - `FuzzDecodeJSONDocument`: 1m1s, 571,616 execs, 374 corpus/interesting inputs.
 - Seed tests: `go test ./pkg/daemon ./pkg/config -run '^Fuzz' -count=1`: pass.
 - Host load while collecting this evidence: 26.33 24.50 17.58.
+
+### SW01-6 Reduce maintain-loop hot-path allocations without changing decisions
+
+Profile evidence before: exact allocation profiles showed hot-loop garbage dominated by disabled logrus structured logging (`smc.Read` built two field maps per hardware read even when trace logging was off), unconditional missed-loop history formatting, status field-map construction at disabled debug level, and one extra charging-state SMC read for LED work even on hosts without MagSafe control. Baseline `BenchmarkMaintainLoopLegacy`: about 7,693-7,700 B/op and 62 allocs/op (timings in the baseline were noisy, roughly 17-46 µs/op under load average about 19.9).
+
+Changes:
+- SMC trace field maps are constructed only when trace level is enabled; emitted trace output is unchanged when it is enabled.
+- Missed-loop relative-time slices are built only on the rare paths that actually emit a status line.
+- Status field maps are skipped entirely when debug/trace output is disabled; the status struct comparison now uses direct comparability instead of reflection.
+- Garden LED application performs the charging-state read for sleep-pause recovery only when a sleep pause is pending, and otherwise performs it only when MagSafe control exists. Sleep-pause recovery behavior is preserved.
+
+Evidence after:
+- `go test ./pkg/daemon ./pkg/smc -count=1`: pass.
+- Three consecutive `BenchmarkMaintainLoopLegacy` runs at 10,000 iterations: 7,057 ns/op, 49 B/op, 3 allocs/op (load 22.42 23.73 17.43); 7,147 ns/op, 50 B/op, 3 allocs/op (load 21.90 23.61 17.42); 6,586 ns/op, 50 B/op, 3 allocs/op (load 21.90 23.61 17.42). Medians: 7,057 ns/op, 50 B/op, 3 allocs/op.
+- Net hot-path allocation reduction: 62 to 3 allocs/op (-95.2%) and about 7,700 to 50 B/op (-99.4%). The remaining three allocations are the dependency's one byte-slice copy for each of the three required SMC readings (charging enabled, battery charge, plugged in). Timings are not directly comparable because baseline host load differed, but the after median under load about 22 was 7.1 µs/op.
+- Companion post-change smoke values: `BenchmarkGardenSave` 2,911 B/op, 9 allocs/op; `BenchmarkUnifiedTelemetryEncoding` 433 B/op, 9 allocs/op; `BenchmarkLoopRecorderAdd` 46 B/op, 0 allocs/op.
+- Host load while documenting this item: 10.92 20.25 16.55.

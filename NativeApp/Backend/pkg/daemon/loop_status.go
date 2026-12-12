@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"reflect"
 	"time"
 
 	"github.com/sirupsen/logrus"
@@ -30,6 +29,9 @@ func printStatus(
 	maintainedChargingInProgress bool,
 	calibrationInProgress bool,
 ) {
+	if !logrus.IsLevelEnabled(logrus.DebugLevel) {
+		return
+	}
 	currentStatus := loopStatus{
 		batteryCharge:                batteryCharge,
 		lower:                        lower,
@@ -53,7 +55,7 @@ func printStatus(
 	defer func() { lastPrintTime = time.Now() }()
 
 	// Skip printing if the last print was less than loopInterval+1 seconds ago and everything is the same.
-	if time.Since(lastPrintTime) < loopInterval+time.Second && reflect.DeepEqual(lastStatus, currentStatus) {
+	if time.Since(lastPrintTime) < loopInterval+time.Second && lastStatus == currentStatus {
 		logrus.WithFields(fields).Trace("status")
 		return
 	}
