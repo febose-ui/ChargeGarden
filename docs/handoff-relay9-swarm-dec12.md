@@ -84,22 +84,55 @@ All commands were run in this worktree before any integration commit. Logs are u
 - `scripts/build-app.sh`: **exit 0**; it built only `build/ChargeGarden.app` in this worktree, completed App Intents metadata generation for English and Portuguese, and replaced the build copy's ad-hoc signature successfully. It did not replace `~/Applications/ChargeGarden.app`. Load average at start 13.25 9.34 7.71; at end 11.73 9.68 7.97. Log: `/tmp/swarm-integrate2-logs/base-build-app.log`.
 - `scripts/check-native.sh`: **not run** (owner step; opens windows).
 
+## Cross-cutting integration work
+
+The baseline audit found four gate/artifact defects that no single lane owned. They were fixed in separate integration commits:
+
+1. `0365e92 integrate: close backend gate blind spots`
+   - `scripts/build-backend.sh` now runs `go test -json ./...` instead of an explicit package subset. On the same tree the subset reported 204 named passing results in 6 packages, while the complete backend suite reports **242 passing test results, 0 failures, plus 9 passing package results**. The newly covered packages include `cmd/batt`, `pkg/gui`, and `pkg/utils/atomicfile` (the packages themselves are compiled either way; their tests were previously outside the gate).
+   - The script now smokes the strict IPC decoder fuzz target as a fourth fuzz job (`FuzzDecodeJSONDocument`) alongside the config-loader, MagSafe and energy-plist targets.
+   - `BenchmarkMaintainLoopLegacy` now seeds the recorder with a steady continuous-loop history before `ResetTimer`. Before this, the 100-iteration smoke included first-start missed-loop logging and reported 6 allocs/op; after the fix it reports the intended steady-state **3 allocs/op** and the benchmark log contains no missed-loop startup lines.
+   - The helper build uses `-buildvcs=false`. Go's default VCS stamping embedded the prior commit hash, build time and dirty bit, so a committed helper could never reproducibly match the commit containing it. Inspection found no production consumer of those VCS fields; the explicit `0.8.0-chargegarden.4.5` version remains in the binary. Two consecutive rebuilds produced the same SHA-256, and later rebuilds continued to match it.
+   - Extra verification for this item: `bash -n scripts/build-backend.sh`, `go vet ./...`, and `go test -race ./...` all exit 0. The race log includes linker deployment-target warnings from the host toolchain but no test failures.
+
+2. `495d793 integrate: cache unchanged benchmark builds`
+   - `scripts/bench-headless.sh` now caches the optimized benchmark binary only when an exact fingerprint matches. The fingerprint covers every compiled Swift source's path and bytes, `Bench.swift`, the script itself, `BENCH_FLAGS`, `swiftc --version`, `xcodebuild -version`, and the SDK version/build/path. Compilation writes a temporary binary and moves it into place only after success, so a failed compile cannot destroy the last good binary.
+   - This is the same kind of repeat-gate optimization already used by the headless incremental compiler, but conservative: changing any input, flag or toolchain component forces a full recompile. It does not weaken or skip execution; the benchmark binary still runs on every gate.
+   - Repeated uncached baseline measurements of the whole script (compile plus execution): **133.13 s** (load start/end 6.32 6.97 6.73 / 11.33 8.77 7.48), **165.52 s** (6.75 6.24 6.52 / 16.88 11.73 8.78), **102.88 s** (16.88 11.73 8.78 / 8.42 10.53 8.67); median **133.13 s**. After the one cold-cache compile (**90.47 s**, load 5.79 9.09 8.28 / 5.13 8.02 7.95), three warm-cache full gate runs measured **12.27 s**, **12.36 s**, and **12.15 s** (median **12.27 s**); respective starting loads were 5.04 7.95 7.93, 4.80 7.81 7.87, and 5.03 7.72 7.84, with ending loads 4.80 7.81 7.87, 5.03 7.72 7.84, and 4.79 7.58 7.79. The remaining warm time is benchmark execution, not compilation; the fingerprint step itself measured 0.29 s in isolation.
+
+3. `c49d00e integrate: report backend gate totals`
+   - The backend gate now prints its own JSON-derived result line instead of requiring a later manual parse: `backend gate: 242 passing test results, 0 failing test results, 9 passing package results, 0 failing package results`.
+
+A manual cross-lane IPC audit also compared every Swift `backend.request`/`rawRequest` payload shape with the newly strict daemon decoder schemas (`/garden`, `/garden/power`, `/garden/sleep`, scalar boolean/string/int endpoints, calibration endpoints and MagSafe mode). No unknown-key or method mismatch was found, so no compatibility shim was added.
+
 ## Generated artifacts
 
-`scripts/build-backend.sh` regenerated tracked `NativeApp/Resources/batt` from the merged Go sources. SHA-256 changed from the tracked `0d5d6d9b44f29d88eb48984da0bffaa5bd34b1db1749c79db527dcc5ef50150b` to `cd39d0f0a80a9232f722692e415fabc01407c6a31b3a37195d4f79b6c9980dbf` under the host's Go 1.27.4 toolchain. The deterministic backend source archive regenerated byte-identically at `f31f101da402d2e3999e03c25541156e3b547938a080ca0e391e88421f086812`. Per the integration instruction, the regenerated helper executable is committed once with this integration record.
+The final helper executable is reproducible under the host's Go 1.27.4 toolchain at SHA-256 **`158f4f5562233858015c600b00b631ae154ddd1297560522bf1dcce7485bce2e`**. `go version -m` confirms that the explicit helper release `0.8.0-chargegarden.4.5` remains and that no `vcs.revision`, `vcs.time` or `vcs.modified` stamp is embedded.
 
-## Integration audit findings and follow-ups
+The final deterministic Go-source archive is SHA-256 **`641b5ed4be08cc740ff93d067467f2dad4a801952e432fd5fb53bb6d5b69edce`** and is committed because the backend benchmark source changed during integration. `scripts/build-app.sh` copied the same helper and archive into only this worktree's `build/ChargeGarden.app`; `~/Applications/ChargeGarden.app` was not replaced.
 
-Found during the baseline audit and queued for integration quality work before the final handoff:
+## Final integration gate
 
-- `scripts/build-backend.sh` uses an explicit package list that omits `cmd/batt`, `pkg/gui`, and `pkg/utils/atomicfile`; a manual `go test -json ./...` on the same tree passed **242 named test results plus 9 package results, 0 failures**, so the gate is greener than the script reports but not as complete as it should be.
-- The same script does not smoke the new `FuzzDecodeJSONDocument` target.
-- The 100-iteration maintain-loop benchmark includes first-start missed-loop logging, making its short-smoke allocation count misleading even though the lane's long-run steady-state measurement is 3 allocs/op.
-- `scripts/bench-headless.sh` recompiles the optimized benchmark binary unconditionally, making it the slowest repeated gate even when no input changed.
+Run sequentially on the final source tree after the cross-cutting fixes. Logs are under `/tmp/swarm-integrate2-logs/` and use the `final-*.log` names.
 
-Remaining product follow-ups after the completed lanes:
+- `scripts/check-headless.sh`: **exit 0; 1,115,452 checks, 0 failures; production compile typecheck passed**. Load average at start 4.28 6.97 7.55; at end 4.68 6.86 7.50.
+- `scripts/build-backend.sh`: **exit 0; 242 passing test results, 0 failing test results, 9 passing package results, 0 failing package results**. All four 3-second fuzz smoke windows passed: config loader 348 execs, energy plist 76,617 execs, strict IPC decoder 37,722 execs, MagSafe decoder 321,942 execs in this loaded-host run. Allocation smoke: `MaintainLoopLegacy` **64 B/op, 3 allocs/op** with no startup missed-loop log lines; `GardenSave` 2,942 B/op, 9 allocs/op; `UnifiedTelemetryEncoding` 460 B/op, 9 allocs/op; `LoopRecorderAdd` 65 B/op, 0 allocs/op. Load average at start 4.47 6.78 7.46; at end 13.40 8.59 8.10.
+- `npm run check`: **exit 0; 28 content/localisation/accessibility checks, 6 local asset checks, 8 HTTP route checks; page weights 64,290/66,166 bytes**, below the 70,000-byte budget. Load average 12.49 8.48 8.06.
+- `scripts/bench-headless.sh`: **exit 0 within budgets**, with a cache hit because no benchmark input changed. Load average at start 11.49 8.34 8.02; at end 10.17 8.16 7.96.
+- `scripts/build-app.sh`: **exit 0**; English and Portuguese App Intents metadata generation succeeded and the build copy was ad-hoc signed in this worktree. Independent `codesign --verify --deep --strict build/ChargeGarden.app`: **exit 0**. Load average at start 9.51 8.06 7.92; at end 6.53 7.47 7.71.
+- `scripts/check-native.sh`: **not run** (owner step; it opens windows).
 
-- M4 future-version `state.json` compatibility remains open: unknown keys can be dropped by a later `SavedState` re-encode, and incompatible enum values can make the whole state unreadable/refuse saves. Needs a dedicated failing-first design.
+## Integration commits and delivery
+
+- `2eedd89 integrate: record relay9 swarm chain verification` — initial chain audit, shared handoff, AGENTS.md count refresh, active board claim, and the first regenerated helper executable. This was pushed to PR #9 as a fast-forward before cross-cutting work.
+- `0365e92 integrate: close backend gate blind spots` — complete backend package/fuzz coverage, steady-state benchmark warm-up, and reproducible helper build.
+- `495d793 integrate: cache unchanged benchmark builds` — exact-input benchmark build cache.
+- `c49d00e integrate: report backend gate totals` — self-describing backend gate output.
+- The final documentation/artifact commit contains this completed handoff, the updated AGENTS.md backend count, the regenerated backend source archive, and the board handoff/claim release.
+
+## Remaining follow-ups for the next relay
+
+- M4 future-version `state.json` compatibility remains open: unknown keys can be dropped by a later `SavedState` re-encode, and incompatible enum values can make the whole state unreadable/refuse saves. This still needs the dedicated failing-first design requested by the model/telemetry lane; it was not rushed during integration.
 - The queued but never launched `harness`, `settings-intents`, and `charts` lanes remain future swarm work; no branch or handoff exists for them in this chain.
-- `scripts/check-native.sh` remains an owner step because it opens windows.
-- Hardware writes, full calibration, reboot/lid behavior, MagSafe behavior and the privileged helper install remain unverified by this integration, as required.
+- `scripts/check-native.sh` remains an owner step because it opens windows. Hosted-view accessibility-tree verification likewise remains impossible in the pure headless gates.
+- Hardware writes, full calibration, reboot/lid behavior, MagSafe behavior and the privileged helper install remain unverified by this integration, as required. No real charging state was changed.

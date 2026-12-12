@@ -1,7 +1,6 @@
 # Claims
 | Agent | Files | Since |
 |---|---|---|
-| Devin relay9-integrate-final | Integration-only across this worktree: shared handoffs, AGENTS.md, gates, and any cross-lane fixes | 2026-12-12 17:19 |
 
 - relay4 note (2026-12-09 08:39): the previous relay1b and relay3 claim rows were stale session leftovers; relay3 is completed and pushed per its handoff, so relay4 is taking over the board for this worktree only.
 
@@ -14,6 +13,8 @@
 - relay9-localisation-site note (2026-12-12 15:48): the relay9-model-telemetry row was a completed-session leftover in the sequential chain; both model-telemetry and ui-a11y end with STATUS: DONE, so this lane takes over only its localisation/site files in this worktree.
 
 # Handoff log
+
+- Devin relay9-integrate-final (2026-12-12 17:57): integration complete. All four done `-seq` lanes were already ancestors in chain order; interrupted non-seq stubs were inspected and not merged; no carry-over existed. Cross-cutting fixes: backend gate now covers all packages (242/0 plus 9 package results) and four fuzz targets, maintain-loop benchmark measures steady state (3 allocs/op), helper builds reproducibly without VCS stamps, benchmark binary is exact-fingerprint cached (median repeated full script run 133.13 s uncached → 12.27 s warm), and backend totals print directly. Final gates green: headless 1,115,452/0 plus production compile, backend 242/0 with fuzz/benchmarks, website 28+6+8 at 64,290/66,166 bytes, bench exit 0, build-app exit 0, independent codesign verify exit 0. `check-native.sh` not run. Claim released; details in `docs/handoff-relay9-swarm-dec12.md`.
 
 - relay9-localisation-site (2026-12-12 17:08): SW04 complete. Portuguese glossary/semantic/unit corrections enforced, render-proven xlarge copy shortened, dynamic numeric copy routed through formatters, and bilingual website landmarks/focus/terminology strengthened. Final gates green: headless 1,115,452/0, backend 204/0 with fuzz/benchmarks, website 28+6+8 under budget, bench exit 0, build-app exit 0/signature verified. `check-native.sh` not run; helper binary restored and not committed. Claim released; details in `docs/swarm-dec12/HANDOFF_localisation-site.md`.
 
