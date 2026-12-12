@@ -123,6 +123,14 @@ import Foundation
     let dynamicSource = (try? String(contentsOf: root.appendingPathComponent("NativeApp/AppTextDynamic.swift"), encoding: .utf8)) ?? ""
     expect(!dynamicSource.contains("Maximum Temperature: {temperature} °C") && !dynamicSource.contains("{mAh} mAh · {percent}%") && !dynamicSource.contains("{hours} h {minutes} min"),
            "l10n dynamic formatting: temperature, capacity and duration copy do not concatenate raw units")
+    var rawPercentFiles: [String] = []
+    for name in ["Policy.swift", "ReadoutHealth.swift", "AppTextDynamic.swift", "AppTextCopyActions.swift"] {
+        let source = (try? String(contentsOf: root.appendingPathComponent("NativeApp/" + name), encoding: .utf8)) ?? ""
+        if ["{limit}%", "{target}%", "{lower}%", "{rate}%", "{needed}%"].contains(where: source.contains) {
+            rawPercentFiles.append(name)
+        }
+    }
+    expect(rawPercentFiles.isEmpty, "l10n dynamic formatting: percent signs are not concatenated after numeric placeholders in \(rawPercentFiles)")
 
     let localisationSource = (try? String(contentsOf: root.appendingPathComponent("NativeApp/Localisation.swift"), encoding: .utf8)) ?? ""
     for literal in ["+ \" W\"", "+ \" V\"", "+ \" A\"", "+ \" h\"", "+ \" mAh\"", "\" °C\"", "\" °F\""] {

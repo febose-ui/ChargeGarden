@@ -21,13 +21,13 @@ enum BatteryReadoutCopy {
         "\(percentageText(percent: percent, available: available)) / \(DisplayFormat.percent(Double(target)))"
     }
     static func chargeLevelAccessibility(percent: Int, target: Int, available: Bool) -> String {
-        available ? CopyText.format("Battery {percent} percent of {target} percent target", values: ["percent": String(percent), "target": String(target)]) : CopyText.format("Battery percentage not read yet; target {target} percent", values: ["target": String(target)])
+        available ? CopyText.format("Battery {percent} percent of {target} percent target", values: ["percent": DisplayFormat.decimal(Double(percent), digits: 0), "target": DisplayFormat.decimal(Double(target), digits: 0)]) : CopyText.format("Battery percentage not read yet; target {target} percent", values: ["target": DisplayFormat.decimal(Double(target), digits: 0)])
     }
     /// The ring's centre keeps the configured target visible even when the level is unknown.
-    static func chargeTargetText(target: Int) -> String { CopyText.format("of {target}%", values: ["target": String(target)]) }
+    static func chargeTargetText(target: Int) -> String { CopyText.format("of {target}", values: ["target": DisplayFormat.percent(Double(target))]) }
     static func chargeRingAccessibility(percent: Int, limit: Int, available: Bool, sailingLower: Int?) -> String {
-        let base = available ? CopyText.format("Battery {percent} percent, charge limit {limit} percent", values: ["percent": String(percent), "limit": String(limit)]) : CopyText.format("Battery percentage not read yet, charge limit {limit} percent", values: ["limit": String(limit)])
-        return base + (sailingLower.map { CopyText.format(", sailing from {lower} percent", values: ["lower": String($0)]) } ?? "")
+        let base = available ? CopyText.format("Battery {percent} percent, charge limit {limit} percent", values: ["percent": DisplayFormat.decimal(Double(percent), digits: 0), "limit": DisplayFormat.decimal(Double(limit), digits: 0)]) : CopyText.format("Battery percentage not read yet, charge limit {limit} percent", values: ["limit": DisplayFormat.decimal(Double(limit), digits: 0)])
+        return base + (sailingLower.map { CopyText.format(", sailing from {lower} percent", values: ["lower": DisplayFormat.decimal(Double($0), digits: 0)]) } ?? "")
     }
     static func buttonTitle(refreshing: Bool) -> String { refreshing ? CopyText.tr("Refreshing…") : CopyText.tr("Retry") }
     static func accessibilityLabel(refreshing: Bool) -> String { refreshing ? CopyText.tr("Refreshing battery reading") : CopyText.tr("Retry battery reading") }

@@ -153,7 +153,7 @@ extension AppText.Insights {
         return CopyText.format("Latest measured: {value}{health} on {day}.", values: ["value": value, "health": healthText, "day": day])
     }
     static func chargePlanSummary(rate: Double, neededPercent: Double, hoursNeeded: Double, start: Date) -> String {
-        CopyText.format("Your recent charging rate is {rate}%/hour. Charging {needed}% takes about {hours} — start a one-shot Top Up at {start}.", values: ["rate": DisplayFormat.decimal(rate, digits: 0), "needed": DisplayFormat.decimal(neededPercent, digits: 0), "hours": DisplayFormat.hours(hoursNeeded), "start": DisplayFormat.abbreviatedDateTime(start)])
+        CopyText.format("Your recent charging rate is {rate}/hour. Charging {needed} takes about {hours} — start a one-shot Top Up at {start}.", values: ["rate": DisplayFormat.percent(rate), "needed": DisplayFormat.percent(neededPercent), "hours": DisplayFormat.hours(hoursNeeded), "start": DisplayFormat.abbreviatedDateTime(start)])
     }
     static func topUpReturnsLimit(_ limit: Double) -> String {
         CopyText.format("The Top Up holds 100% until you unplug, then your {limit} limit returns. The estimate needs the Mac to stay plugged in from the start time.", values: ["limit": DisplayFormat.percent(limit.rounded())])
