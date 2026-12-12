@@ -36,3 +36,18 @@ Measured the largest production files before editing. The largest Swift entries 
 - No dead or duplicated helper in these seams survived the move, so none was removed. Larger copy tables and chart files were left intact because their contents are already cohesive.
 
 Verification: `scripts/check-headless.sh` passed **1,105,726 checks, 0 failures** plus production compile. `scripts/build-backend.sh` passed: **178 backend test results, 0 failures** across apierror/daemon/client/config/smc/events, plus the three 3-second fuzz smoke windows and allocation benchmarks; it rebuilt the helper binary, but the generated binary change was not committed because the move is behavior-neutral and final C12 build evidence remains pending. `scripts/check-native.sh` not run (owner step).
+
+## R8D-3 — Correct and localize website evidence (C10)
+
+Audited `index.html`/`pt.html` against current product behavior rather than treating the site as copy-only polish. Three stale or missing claims were real accuracy defects:
+
+- The platform chip claimed **“Apple silicon & Intel”**. `FEATURES.md` explicitly says this build targets Apple Silicon with macOS 15+ and claims no Intel/older-macOS parity, so both pages now say **“Apple silicon · macOS 15+”**.
+- The charge-limiter card implied the whole 20–100% range was always available. The app gates limits below 80% behind the explicit lower-limits setting, so both pages now state the 80–100% default and the opt-in 20% lower range.
+- The site did not represent adapter control/discharge and described time estimates only generically. Both pages now include supported-Mac adapter control, a measured time estimate in the menu-bar card, and copy explaining that thin data is shown as rough instead of precise.
+
+Visual evidence was also stale in two ways: the embedded dashboard still showed the pre-C3 `On power / No time estimate` hero state, and the Portuguese page embedded the English dashboard. Fresh synthetic-dashboard renders were produced with `scripts/render-offscreen.sh … docs` (`helper writes attempted: 0 []`), then compressed into content-hashed localized WebP assets. English and Portuguese now use separate localized light/dark dashboard artwork at the established 640×765 site size. The incorrect `height="766"` attribute was corrected to the actual 765 px.
+
+Website render evidence: `docs/snapshots/relay8d/website/` contains four full-page offscreen WebKit screenshots (`en-light.png`, `en-dark.png`, `pt-light.png`, `pt-dark.png`; 960 px CSS width, full page height). Visual review confirms the Portuguese dark hero now shows localized app copy (`Painel`, `A manter a carga`, `Oscilação`) and both languages use the corrected platform chip and adapter-control card. `docs/snapshots/relay8d/website-src/` retains the current English light/dark app-render sources used during asset preparation.
+
+Verification: `npm run check` passes **19 content/localisation/accessibility checks**, **6 local asset checks** and **8 HTTP route checks**. Page weight is **63,754 bytes English / 65,694 bytes Portuguese**, below both the 70,000-byte enforced budget and the prior 67,228-byte measurement. `AGENTS.md` operational check counts were updated for the current headless/backend/website totals. `scripts/check-native.sh` not run (owner step).
+
