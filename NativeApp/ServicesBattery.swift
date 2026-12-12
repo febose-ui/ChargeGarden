@@ -90,7 +90,14 @@ struct BatterySnapshot: Equatable {
         let text = condition.trimmingCharacters(in: .whitespacesAndNewlines)
         return !text.isEmpty && text.caseInsensitiveCompare("Unknown") != .orderedSame
     }
-    var healthAvailable: Bool { available && maximumHealth > 0 }
+    /// Positive raw/design operands are affirmative health evidence even when the ratio rounds
+    /// down to 0% on an extremely worn battery. The capacity-derived fallback has no separate
+    /// operands, so its zero remains ambiguous and unavailable as before.
+    var healthAvailable: Bool {
+        guard available else { return false }
+        if design > 0 && rawMaximumCapacity > 0 { return true }
+        return maximumHealth > 0
+    }
     var cycleCountReported: Bool { available && cycleCountAvailable }
     /// A real terminal-voltage key. Zero/negative values are sentinel or missing data for a Mac
     /// battery, not a measurable operating voltage.

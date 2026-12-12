@@ -74,9 +74,10 @@ enum BatteryTimeCalculation {
                          consumptionWatts smoothedConsumption: Double? = nil,
                          chargeWatts smoothedCharge: Double? = nil,
                          lowConfidence: Bool = false) -> Estimate? {
-        guard snapshot.available, snapshot.capacity > 0, snapshot.voltage.isFinite, snapshot.voltage > 0,
-              (1...100).contains(snapshot.percent) else { return nil }
-        let capacityWh = Double(snapshot.capacity) / 1000 * snapshot.voltage
+        let fullChargeCapacity = snapshot.capacity > 0 ? snapshot.capacity : snapshot.rawMaximumCapacity
+        guard snapshot.available, fullChargeCapacity > 0, snapshot.voltage.isFinite, snapshot.voltage > 0,
+              (0...100).contains(snapshot.percent) else { return nil }
+        let capacityWh = Double(fullChargeCapacity) / 1000 * snapshot.voltage
         guard capacityWh.isFinite, capacityWh > 0 else { return nil }
         let percent = Double(snapshot.percent)
         let target = Double(min(100, max(1, targetLimit)))

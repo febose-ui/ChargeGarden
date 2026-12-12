@@ -43,3 +43,16 @@ Changes:
 
 Evidence after: `scripts/check-headless.sh` exit 0, **1,115,379 checks, 0 failures**, plus production compile typecheck. Host load at run start: 7.10 7.94 7.89.
 
+### SW02-3 Battery-extreme derivations
+
+Evidence before: the new `swarmModelExtremeChecks` failing-first run at 14:07 had **4 failures** in 1,115,385 checks (host load 7.25 8.78 8.33): a charging battery at a real 0% could not get a time-to-limit estimate; a tiny adapter under a heavier measured load fell through to neutral “not charging” copy when the battery contributed less than 0.5 W; a positive raw maximum that rounded to 0% health on an extremely worn battery was treated as missing health; and a missing nominal-capacity key discarded an otherwise valid estimate even when raw maximum capacity was present.
+
+Changes:
+- The measured estimate accepts 0% as a real state for charging-to-limit calculations. Runtime at 0% still remains unknown rather than fake precision.
+- Charger-capacity evidence now wins once signed battery drain exceeds the shared 0.1 W measurement floor, instead of requiring the coarser 0.5 W generic-discharge threshold.
+- Positive raw/design capacity operands are affirmative health evidence even when their rounded ratio is 0%. Missing operands still produce unavailable health.
+- Time estimates use nominal full-charge capacity when present and measured raw maximum capacity as the fallback, never zero as a real capacity.
+- A boundary matrix pins zero-power 0%/100% behavior to `nil` rather than a fabricated estimate.
+
+Evidence after: `scripts/check-headless.sh` exit 0, **1,115,385 checks, 0 failures**, plus production compile typecheck. Host load at run start: 4.17 7.57 7.91. The first post-fix compile exposed that the new file had copied the wrong compile gate; it was corrected to `#if SELF_TEST` before the green run, so the production compile verifies the checks compile away.
+

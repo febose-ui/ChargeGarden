@@ -123,10 +123,11 @@ enum ChargePolicy {
         if !s.externalPower && s.chargingKnown && s.charging { return CopyText.tr("This reading says the Mac is unplugged but also charging, so ChargeGarden won't guess the power source.") }
         if !s.externalPower { return CopyText.format("Running on battery. Your {limit}% limit applies again when you plug in.", values: ["limit": String(s.limit)]) }
         if s.chargingKnown && s.charging { return s.limit >= 100 ? CopyText.tr("Charging to 100%.") : CopyText.format("Charging to your {limit}% limit.", values: ["limit": String(s.limit)]) }
+        if s.batteryWatts < -0.1, chargerCapacityExceeded(s) {
+            return CopyText.tr("Plugged in, but the charger can't keep up, so the battery is helping power your Mac.")
+        }
         if s.batteryWatts < -0.5 {
-            return chargerCapacityExceeded(s)
-                ? CopyText.tr("Plugged in, but the charger can't keep up, so the battery is helping power your Mac.")
-                : CopyText.tr("Plugged in, and the battery is supplying some of the power right now.")
+            return CopyText.tr("Plugged in, and the battery is supplying some of the power right now.")
         }
         guard s.chargingKnown else { return CopyText.format("Plugged in, but this reading didn't report whether the battery is charging. Your {limit}% limit is the configured setting.", values: ["limit": String(s.limit)]) }
         if s.percent > s.limit { return CopyText.format("Above your {limit}% limit; charging is stopped. Use Discharge to bring it down.", values: ["limit": String(s.limit)]) }
