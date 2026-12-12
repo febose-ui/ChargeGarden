@@ -15,7 +15,8 @@ import AppKit
     let helper = RefusingHelper()
     let model = BatteryModel(backend: helper, store: StateStore(url: temp.appendingPathComponent("state.json")), startPolling: false,
                              batteryReader: { await reader.read() }, now: { clock.now },
-                             dailyStats: DailyStatsStore(url: temp.appendingPathComponent("daily.json")))
+                             dailyStats: DailyStatsStore(url: temp.appendingPathComponent("daily.json")),
+                             monotonicNow: { clock.monotonic })
     func reading(_ percent: Int) -> BatterySnapshot {
         var s = BatterySnapshot(); s.available = true; s.percent = percent
         s.plugged = true; s.sourceKnown = true; s.charging = false; s.chargingKnown = true; s.watts = 0
@@ -79,18 +80,20 @@ import AppKit
     expect(shown.popoverPercent == "40%" && shown.menuPercent == "40%" && shown.popoverRetry == nil && shown.menuRetry == nil,
            "recovered: 40% everywhere and no Retry offered")
     let recoveredAt = clock.now
+    let recoveredUptime = clock.monotonic
 
     // 6. An old response arrives after a newer refresh starts, and again after it finishes.
     clock.now = clock.now.addingTimeInterval(5)
     let newer = await startRetry("newer refresh")
     let newerStart = clock.now
-    model.recordBatterySnapshot(reading(77), at: recoveredAt.addingTimeInterval(-3), background: false)
+    let newerUptime = clock.monotonic
+    model.recordBatterySnapshot(reading(77), at: recoveredAt.addingTimeInterval(-3), background: false, monotonic: recoveredUptime - 3)
     expect(model.readout.snapshot.percent == 40 && model.battery.percent == 40,
            "an old response that began before the last accepted read is ignored while a newer refresh is pending")
     clock.now = clock.now.addingTimeInterval(1)
     reader.release(reading(41))
     _ = await newer?.value
-    model.recordBatterySnapshot(reading(77), at: newerStart.addingTimeInterval(-1), background: false)
+    model.recordBatterySnapshot(reading(77), at: newerStart.addingTimeInterval(-1), background: false, monotonic: newerUptime - 1)
     shown = agree("after old response", .current)
     expect(model.readout.snapshot.percent == 41 && shown.popoverPercent == "41%" && shown.menuPercent == "41%" && shown.dashboardPercent == "41%",
            "an old response arriving after the newer result does not replace it (shown \(shown.popoverPercent))")

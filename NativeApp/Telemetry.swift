@@ -65,6 +65,36 @@ struct TelemetryPoint: Codable, Identifiable {
         MeasuredConsumption.watts(systemWatts: systemWatts, batteryWatts: measuredBatteryWatts)
     }
 }
+/// Timestamp ordering for telemetry evidence. Wall-clock corrections and restored/merged files
+/// can produce out-of-order or duplicated rows; derivations need one row per timestamp in
+/// timestamp order. Ordering is stable and the later row wins an exact duplicate, matching the
+/// order the evidence arrived or was stored.
+enum TelemetryChronology {
+    static func normalized(_ points: [TelemetryPoint]) -> [TelemetryPoint] {
+        var needsOrdering = false
+        var previous: Date?
+        for point in points {
+            if let previous, point.time <= previous { needsOrdering = true; break }
+            previous = point.time
+        }
+        guard needsOrdering else { return points }
+        let ordered = points.enumerated().sorted { left, right in
+            if left.element.time == right.element.time { return left.offset < right.offset }
+            return left.element.time < right.element.time
+        }
+        var result: [TelemetryPoint] = []
+        result.reserveCapacity(ordered.count)
+        for item in ordered {
+            if let last = result.last, last.time == item.element.time {
+                result[result.count - 1] = item.element
+            } else {
+                result.append(item.element)
+            }
+        }
+        return result
+    }
+}
+
 extension BatterySnapshot {
     /// Live-snapshot form of the same rule. Unlike a history row, the snapshot carries the
     /// charging flag, so a negative wattage while charging is rejected as contradictory.

@@ -115,17 +115,23 @@ struct DailyStat: Codable, Equatable, Identifiable {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         return formatter
     }()
-    static func date(fromDayKey key: String) -> Date? { dayFormatter.date(from: key) }
+    /// Strict machine-day-key parsing in the caller's calendar. Day keys are calendar dates,
+    /// not instants tied to one timezone offset; interpreting them in the active calendar keeps
+    /// DST and travel/timezone changes from shifting trend arithmetic by an hour.
+    static func date(fromDayKey key: String, calendar: Calendar = CopyCalendar.current) -> Date? {
+        let parts = key.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
+              let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]) else { return nil }
+        return calendar.date(from: DateComponents(year: year, month: month, day: day))
+    }
     /// The UI form of the machine day key. CSV export and trend math keep the stable key.
     static func displayDay(_ key: String, locale: Locale = CopyText.locale) -> String {
         guard let date = date(fromDayKey: key) else { return key }
         return DisplayFormat.abbreviatedDate(date, locale: locale)
     }
     /// Calendar-day distance, so a trend slope is per real day even when partial days are skipped.
-    static func dayOffset(_ key: String, from first: String) -> Int? {
-        guard let keyDate = date(fromDayKey: key), let firstDate = date(fromDayKey: first) else { return nil }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone.current
+    static func dayOffset(_ key: String, from first: String, calendar: Calendar = CopyCalendar.current) -> Int? {
+        guard let keyDate = date(fromDayKey: key, calendar: calendar), let firstDate = date(fromDayKey: first, calendar: calendar) else { return nil }
         return calendar.dateComponents([.day], from: firstDate, to: keyDate).day
     }
 }

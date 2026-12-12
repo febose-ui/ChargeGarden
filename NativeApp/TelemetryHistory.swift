@@ -75,6 +75,9 @@ import IOKit
     private var lastPrune = Date.distantPast
     var dirty = false
     private var saveRevision = 0
+    /// Monotonic time of the latest accepted live sample. Wall-clock corrections must neither
+    /// suppress real samples nor accelerate the writer cadence.
+    private var lastSampleMonotonic: TimeInterval?
     private static let writer = DispatchQueue(label: "local.chargegarden.telemetry-writer", qos: .background)
     init(file: URL? = nil) {
         self.file = file ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ChargeGarden/telemetry.json")
@@ -100,7 +103,7 @@ import IOKit
         let saved = (try? decoder.decode([TelemetryPoint].self, from: data)) ?? repairedTail(data).flatMap { try? decoder.decode([TelemetryPoint].self, from: $0) } ?? []
         let cutoff = now.addingTimeInterval(-86400)
         let compactCutoff = now.addingTimeInterval(-3600)
-        let sorted = saved.filter { $0.time > cutoff }.sorted { $0.time < $1.time }
+        let sorted = TelemetryChronology.normalized(saved.filter { $0.time > cutoff })
         var recent: [TelemetryPoint] = []
         recent.reserveCapacity(min(sorted.count, 2200))
         for point in sorted {
@@ -148,6 +151,25 @@ import IOKit
         if repaired.last == "," { repaired.removeLast() }
         return Data((repaired + "]").utf8)
     }
+    /// Insert one live sample while preserving the array invariant every binary-search consumer
+    /// relies on. The fast path is still O(1); only a backwards wall-clock correction walks the
+    /// binary-search insertion point. An exact duplicate timestamp is replaced by the newer read
+    /// rather than counted as a second measurement.
+    private func insertChronological(_ point: TelemetryPoint) {
+        if points.last.map({ $0.time < point.time }) ?? true {
+            points.append(point)
+            return
+        }
+        let index = firstIndex(atOrAfter: point.time)
+        guard index < points.count, points[index].time == point.time else {
+            points.insert(point, at: index)
+            return
+        }
+        var end = index + 1
+        while end < points.count && points[end].time == point.time { end += 1 }
+        points.replaceSubrange(index..<end, with: [point])
+    }
+
     /// Thins history older than `date` to one point per `spacing` seconds: the last hour keeps full
     /// detail, the rest of the day keeps ~1,400 points instead of up to 8,600.
     func compact(before date: Date, spacing: TimeInterval) {
@@ -171,20 +193,22 @@ import IOKit
         while low < high { let mid = (low + high) / 2; if points[mid].time <= date { low = mid + 1 } else { high = mid } }
         return low
     }
-    func append(_ snapshot: BatterySnapshot, minimumSpacing: TimeInterval = 5) {
-        let now = Date()
-        guard snapshot.available, points.last.map({ now.timeIntervalSince($0.time) >= minimumSpacing }) ?? true else { return }
+    func append(_ snapshot: BatterySnapshot, minimumSpacing: TimeInterval = 5, at time: Date? = nil, monotonic: TimeInterval? = nil) {
+        let now = time ?? Date()
+        let monotonicNow = monotonic ?? ProcessInfo.processInfo.systemUptime
+        guard snapshot.available, lastSampleMonotonic.map({ monotonicNow - $0 >= minimumSpacing }) ?? true else { return }
         // A level-only sample is available but has no health operands or CycleCount. Store that
         // as absence, not the model's 0 defaults: a zero would plot a false 0% health or
         // 0-cycle dip. A CycleCount IOKit actually reported as 0 is kept as a real zero.
         // The explicit flags keep that distinction; the encoder still writes the old numeric
         // health key so a previous build can decode the file (see TelemetryPoint's extension).
-        points.append(.init(percent: Double(snapshot.percent), temperature: snapshot.temperature, batteryWatts: snapshot.batteryPowerReported ? snapshot.watts : 0, systemWatts: snapshot.systemWatts,
-                            batteryWattsAvailable: snapshot.batteryPowerReported,
-                            health: snapshot.healthAvailable ? Double(snapshot.maximumHealth) : nil,
-                            cycles: snapshot.cycleCountReported ? snapshot.cycles : nil,
-                            healthAvailable: snapshot.healthAvailable, cyclesAvailable: snapshot.cycleCountReported,
-                            plugged: snapshot.plugged))
+        insertChronological(.init(time: now, percent: Double(snapshot.percent), temperature: snapshot.temperature, batteryWatts: snapshot.batteryPowerReported ? snapshot.watts : 0, systemWatts: snapshot.systemWatts,
+                                  batteryWattsAvailable: snapshot.batteryPowerReported,
+                                  health: snapshot.healthAvailable ? Double(snapshot.maximumHealth) : nil,
+                                  cycles: snapshot.cycleCountReported ? snapshot.cycles : nil,
+                                  healthAvailable: snapshot.healthAvailable, cyclesAvailable: snapshot.cycleCountReported,
+                                  plugged: snapshot.plugged))
+        lastSampleMonotonic = monotonicNow
         dirty = true; saveRevision += 1
         // Points are time-ordered: drop expired ones from the front once a minute instead of
         // filtering the whole day on every sample.

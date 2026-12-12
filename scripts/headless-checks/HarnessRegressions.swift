@@ -227,8 +227,16 @@ final class GatedBatteryReader: @unchecked Sendable {
 }
 
 final class FakeClock: @unchecked Sendable {
-    var now: Date
-    init(_ now: Date) { self.now = now }
+    var now: Date {
+        didSet { monotonic += max(0, now.timeIntervalSince(oldValue)) }
+    }
+    /// Monotonic elapsed time paired with the fake wall clock. Positive test jumps ordinarily
+    /// mean simulated elapsed time; backwards clock-correction jumps do not move it backwards.
+    var monotonic: TimeInterval
+    init(_ now: Date) {
+        self.now = now
+        self.monotonic = now.timeIntervalSinceReferenceDate
+    }
 }
 
 /// What a surface tells the user about the reading's freshness.

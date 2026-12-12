@@ -44,7 +44,16 @@ enum BatteryTimeCalculation {
             let middle = (lower + upper) / 2
             if points[middle].time <= now { lower = middle + 1 } else { upper = middle }
         }
-        let samples = points[first..<lower]
+        let windowSamples = points[first..<lower]
+        // Duplicate rows are repeated evidence of one instant, not independent measurements.
+        // Keep the later row (TelemetryChronology's stable ordering rule) so a duplicated spike
+        // cannot count twice and manufacture an averaged rate the battery never sustained.
+        var samples: [TelemetryPoint] = []
+        samples.reserveCapacity(windowSamples.count)
+        for point in windowSamples {
+            if let last = samples.last, last.time == point.time { samples[samples.count - 1] = point }
+            else { samples.append(point) }
+        }
         let consumption = samples.compactMap(\.consumptionWatts)
         let charge = samples.compactMap { point -> Double? in
             guard let watts = point.measuredBatteryWatts, watts.isFinite, watts > MeasuredConsumption.minimumWatts else { return nil }

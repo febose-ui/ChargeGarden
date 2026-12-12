@@ -33,8 +33,9 @@ enum InsightsMath {
     /// counted only up to `now`; the gap test still uses the raw span between samples.
     static func exposure(_ points: [TelemetryPoint], limit: Double, now: Date, gap: TimeInterval = 900) -> Exposure? {
         guard points.count > 1 else { return nil }
+        let ordered = TelemetryChronology.normalized(points)
         var result = Exposure(), levelWeight = 0.0, levelSum = 0.0
-        for pair in zip(points, points.dropFirst()) {
+        for pair in zip(ordered, ordered.dropFirst()) {
             let raw = pair.1.time.timeIntervalSince(pair.0.time)
             guard raw > 0, raw <= gap else { continue }
             let duration = min(raw, now.timeIntervalSince(pair.0.time))
@@ -68,12 +69,13 @@ enum InsightsMath {
     /// asleep) closes a session at its last seen point, so no session absorbs unknown
     /// wall-clock as charging time. Samples after `now` (a clock jump) are ignored.
     static func sessions(_ points: [TelemetryPoint], limit: Int = 20, now: Date = .distantFuture) -> [ChargingSession] {
+        let ordered = TelemetryChronology.normalized(points)
         var found: [ChargingSession] = []
         var current: ChargingSession?
         var wattsSum = 0.0, wattsCount = 0
         var last: Bool?
         var lastTime: Date?
-        for point in points {
+        for point in ordered {
             guard point.time <= now else { break }
             guard let state = plugState(point) else { continue }
             let gapped = lastTime.map { point.time.timeIntervalSince($0) > 900 } ?? false
@@ -190,7 +192,7 @@ enum InsightsMath {
     /// one-day measurement noise from becoming the headline, while a real step change still moves
     /// the slope. Confidence describes coverage honestly rather than pretending that two sparse
     /// points are a year-long trend.
-    static func healthWindowTrend(_ entries: [DailyStat], windowDays: Int, now: Date) -> HealthWindowTrend {
+    static func healthWindowTrend(_ entries: [DailyStat], windowDays: Int, now: Date, calendar: Calendar = CopyCalendar.current) -> HealthWindowTrend {
         let measured = entries.compactMap { entry -> (key: String, capacity: Double, design: Double)? in
             guard let capacity = entry.measuredCapacity, let design = entry.measuredDesignCapacity, design > 0 else { return nil }
             return (entry.day, Double(capacity), Double(design))
@@ -198,18 +200,29 @@ enum InsightsMath {
         guard let firstKey = measured.first?.key else {
             return HealthWindowTrend(windowDays: windowDays, measuredDays: 0, spanDays: 0, deltaMilliampHours: nil, deltaPercentOfDesign: nil, confidence: .insufficient)
         }
-        let windowStart = now.addingTimeInterval(-Double(windowDays) * 86400)
+        func dayKey(_ date: Date) -> String? {
+            let parts = calendar.dateComponents([.year, .month, .day], from: date)
+            guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
+            return String(format: "%04d-%02d-%02d", year, month, day)
+        }
+        guard let windowStart = calendar.date(byAdding: .day, value: -windowDays, to: now),
+              let windowStartKey = dayKey(windowStart), let nowKey = dayKey(now) else {
+            return HealthWindowTrend(windowDays: windowDays, measuredDays: 0, spanDays: 0, deltaMilliampHours: nil, deltaPercentOfDesign: nil, confidence: .insufficient)
+        }
+        // Windows are calendar-day windows. Multiplying by 86,400 seconds would drop the
+        // boundary row after a 25-hour autumn-back day and include too much after a 23-hour
+        // spring-forward day. Comparing strict yyyy-MM-dd keys also avoids reinterpreting old
+        // rows in whatever timezone the machine happens to use later.
         let rows = measured.filter { item in
-            guard let day = DailyStat.date(fromDayKey: item.key) else { return false }
-            return day >= windowStart && day <= now.addingTimeInterval(86400)
+            DailyStat.date(fromDayKey: item.key, calendar: calendar) != nil && item.key >= windowStartKey && item.key <= nowKey
         }
         guard rows.count >= 2, let first = rows.first, let last = rows.last,
-              let firstOffset = DailyStat.dayOffset(first.key, from: firstKey),
-              let span = DailyStat.dayOffset(last.key, from: first.key) else {
+              let firstOffset = DailyStat.dayOffset(first.key, from: firstKey, calendar: calendar),
+              let span = DailyStat.dayOffset(last.key, from: first.key, calendar: calendar) else {
             return HealthWindowTrend(windowDays: windowDays, measuredDays: rows.count, spanDays: 0, deltaMilliampHours: nil, deltaPercentOfDesign: nil, confidence: .insufficient)
         }
         let values = rows.compactMap { item -> (day: Double, value: Double)? in
-            guard let offset = DailyStat.dayOffset(item.key, from: first.key) else { return nil }
+            guard let offset = DailyStat.dayOffset(item.key, from: first.key, calendar: calendar) else { return nil }
             return (Double(offset), item.capacity)
         }
         let minimumSpan = min(max(7, windowDays / 5), 30)
@@ -283,7 +296,7 @@ enum InsightsMath {
         // covers only ~50 minutes of a promised three-hour window. History is compacted, so
         // this scan stays a few hundred points. Rows after `now` (a clock jump) are outside
         // the window and must not raise the average, matching the runtime estimate.
-        let charging = points.filter { $0.time >= cutoff && $0.time <= now && $0.batteryWatts > 1 }
+        let charging = TelemetryChronology.normalized(points).filter { $0.time >= cutoff && $0.time <= now && $0.batteryWatts > 1 }
         guard charging.count >= 6 else { return nil }
         let averageWatts = charging.reduce(0.0) { $0 + $1.batteryWatts } / Double(charging.count)
         // Full-cell energy is capacity(Ah) × voltage(V) watt-hours; percent per hour is

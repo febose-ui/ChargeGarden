@@ -15,3 +15,21 @@
 
 ## Items
 
+### SW02-1 Clock ordering, duplicate chronology and DST windows
+
+Evidence before: the new `swarmModelTimeChecks` failing-first run at 13:50 had **7 failures** in 1,105,739 checks (host load 3.10 4.08 7.09): a backwards wall-clock correction made a later successful battery read look older and be rejected; freshness could remain current from a negative wall-clock age; a wake transition after a backwards correction was dropped; telemetry stopped sampling until wall time caught up; duplicated/out-of-order history survived recovery and counted twice in the measured-rate window; and an out-of-order plug sequence could produce a session ending before it started.
+
+Changes:
+- Battery readout ordering and freshness now use the model's monotonic clock for event/read ordering and age, while wall timestamps remain display data. Read flights carry their monotonic start time, so a slow response remains ordered from when the read began.
+- Transitions are accepted in real notification order even if a wall-clock correction gives the newer transition an earlier display timestamp.
+- Telemetry writer cadence uses monotonic elapsed time. Live samples are upserted in timestamp order, and exact duplicate timestamps are replaced by the newer row rather than double-counted.
+- Saved/imported telemetry is normalized to one row per timestamp in timestamp order; measured-rate windows also collapse duplicate timestamps defensively.
+- Insights exposure/session/charge-rate inputs normalize out-of-order evidence before derivation, so no negative-duration session or exposure is manufactured.
+- Daily health windows are calendar-day windows in the caller's calendar instead of fixed multiples of 86,400 seconds. Strict `yyyy-MM-dd` day-key parsing is calendar-aware; this keeps the Europe/Lisbon 25-hour autumn-back boundary day inside the window.
+- Existing cross-surface readout fixtures now advance a paired fake monotonic clock and explicitly date simulated old responses; this is test-seam maintenance for the corrected ordering invariant.
+
+Evidence after:
+- `scripts/check-headless.sh`: exit 0, **1,115,377 checks, 0 failures**, plus production compile typecheck. Host load at the run start: 8.38 8.63 8.07. (The count rose because source scanners inspect the added regression file.)
+- The new regression set covers backward clock reads/freshness/transitions, monotonic telemetry sampling and ordering, duplicate/out-of-order recovery and estimate de-duplication, non-negative out-of-order sessions/exposure, and the Lisbon autumn-back window boundary.
+- Cross-lane note: `scripts/check-headless.sh`, `scripts/headless-checks/Harness.swift`, `HarnessCrossSurface.swift` and `HarnessRegressions.swift` received the smallest registration/test-clock changes needed because pure headless regression registration lives there. No script behavior outside test registration changed.
+
