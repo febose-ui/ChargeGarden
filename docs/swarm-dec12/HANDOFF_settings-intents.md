@@ -54,3 +54,11 @@
 - Evidence after: `scripts/check-headless.sh` exit 0, 1,115,741 checks / 0 failures, production compile passed (`/tmp/swarm-settings-intents-logs/search-coverage-after2.log`).
 - Files: `NativeApp/SettingsSearch.swift`, `NativeApp/SettingsCharge.swift`, `NativeApp/SettingsEnergy.swift`, `NativeApp/SettingsGeneral.swift`, `NativeApp/ChecksSwarmSettings.swift`, `scripts/headless-checks/Harness.swift`, `scripts/headless-checks/HarnessLocalisation.swift`.
 
+### SW07-7 — restoring settings is confirmation-gated
+
+- Evidence before: Restore Settings chose a JSON file and immediately replaced live preferences, schedules and task history; the corrected regression failed 2/1,115,743 checks (`/tmp/swarm-settings-intents-logs/restore-confirm-before2.log`).
+- Change: file selection now only stores a pending URL. A localized confirmation explains that the selected file replaces current preferences, schedules and history and that a `state.json.before-restore` copy is saved first; only the destructive Restore button calls the replacement path.
+- Evidence after: `scripts/check-headless.sh` exit 0, 1,115,743 checks / 0 failures, production compile passed (`/tmp/swarm-settings-intents-logs/restore-confirm-after.log`).
+- Files: `NativeApp/ModelReadout.swift` (small cross-lane settings-restore split), `NativeApp/SettingsGeneral.swift`, `NativeApp/AppTextCopySettings.swift`, `NativeApp/AppTextCopyCommon.swift`, `NativeApp/AppTextPortuguese.swift`, `NativeApp/ChecksSwarmSettings.swift`.
+- Cross-lane note: this required three copy strings and a small model readout refactor; both are limited to the settings-restore flow owned by this lane's destructive-action goal.
+

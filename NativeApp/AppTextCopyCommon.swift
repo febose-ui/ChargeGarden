@@ -15,6 +15,7 @@ extension AppText.Common {
     static var open: String { CopyText.tr("Open") }
     static var openBatterySettings: String { CopyText.tr("Open Battery Settings") }
     static var reset: String { CopyText.tr("Reset") }
+    static var restore: String { CopyText.tr("Restore") }
     static var save: String { CopyText.tr("Save") }
     static var settings: String { CopyText.tr("Settings…") }
     static var stop: String { CopyText.tr("Stop") }

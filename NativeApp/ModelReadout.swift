@@ -104,9 +104,12 @@ extension BatteryModel {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do { try StateStore(url: url).save(state, explicitlyReplacing: true); message = AppText.ActionCopy.settingsBackupSaved } catch { message = TelemetryExportCopy.failureMessage(ExportFailure.classify(error)) }
     }
-    func restoreSettings() {
+    func chooseSettingsRestoreFile() -> URL? {
         let panel = NSOpenPanel(); panel.canChooseDirectories = false
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK else { return nil }
+        return panel.url
+    }
+    func restoreSettings(from url: URL) {
         do {
             try replaceSettings(StateStore(url: url).load(), backupExtension: "before-restore")
             message = AppText.ActionCopy.settingsRestored

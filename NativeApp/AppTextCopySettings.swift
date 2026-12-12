@@ -180,6 +180,8 @@ extension AppText {
         static var savesOrRestoresPreferencesSchedulesAndTask: String { CopyText.tr("Saves or restores preferences, schedules and task history as one JSON file. Helper-owned battery settings are not included.") }
         static var backUpSettings: String { CopyText.tr("Back Up Settings…") }
         static var restoreSettings: String { CopyText.tr("Restore Settings…") }
+        static var restoreSettingsConfirmation: String { CopyText.tr("Restore Settings?") }
+        static var restoringSettingsReplacesTheCurrentPreferencesSchedulesAnd: String { CopyText.tr("Restoring replaces your current preferences, schedules and task history with the selected file. A copy of the current settings is saved next to them as state.json.before-restore.") }
         static var chargingHelper: String { CopyText.tr("Charging Helper") }
         static var theSmallPrivilegedHelperAppliesChargeControl: String { CopyText.tr("The small privileged helper applies charge-control settings; ChargeGarden itself cannot write charging state.") }
         static var installUpdateHelper: String { CopyText.tr("Install / Update Helper…") }

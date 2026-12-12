@@ -208,6 +208,7 @@ struct AppearanceSettings: View {
 struct GeneralSettings: View {
     @ObservedObject var model: BatteryModel
     @State private var confirmingReset = false
+    @State private var restoringURL: URL?
     @State private var confirmingHelperUpdate = false
     @State private var confirmingRemoveHelper = false
     @State private var alsoDeleteHelperSettings = false
@@ -242,7 +243,7 @@ struct GeneralSettings: View {
             Text(AppText.ReferenceLayout.savesOrRestoresPreferencesSchedulesAndTask).dsFont(style: .caption).foregroundStyle(.secondary)
             Button(AppText.ReferenceLayout.backUpSettings) { model.backupSettings() }
                 .settingsSearchAnchor("backup")
-            Button(AppText.ReferenceLayout.restoreSettings) { model.restoreSettings() }
+            Button(AppText.ReferenceLayout.restoreSettings) { restoringURL = model.chooseSettingsRestoreFile() }
                 .settingsSearchAnchor("restore-settings")
         }
         CareCard(title: AppText.ReferenceLayout.chargingHelper, symbol: "bolt.shield") {
@@ -262,6 +263,10 @@ struct GeneralSettings: View {
             Button(AppText.ReferenceLayout.resetSettings, role: .destructive) { confirmingReset = true }
                 .settingsSearchAnchor("reset-settings")
         }
+        .alert(AppText.ReferenceLayout.restoreSettingsConfirmation, isPresented: Binding(get: { restoringURL != nil }, set: { if !$0 { restoringURL = nil } }), presenting: restoringURL) { url in
+            Button(AppText.Common.cancel, role: .cancel) {}
+            Button(AppText.Common.restore, role: .destructive) { model.restoreSettings(from: url) }
+        } message: { _ in Text(AppText.ReferenceLayout.restoringSettingsReplacesTheCurrentPreferencesSchedulesAnd) }
         .alert(AppText.ReferenceLayout.resetSettingsConfirmation, isPresented: $confirmingReset) {
             Button(AppText.Common.cancel, role: .cancel) {}
             Button(AppText.Common.reset, role: .destructive) { model.resetSettings() }

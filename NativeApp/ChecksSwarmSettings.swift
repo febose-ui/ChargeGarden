@@ -258,6 +258,9 @@ final class SwarmIntentBackend: ChargingBackend {
     let portuguese = (try? String(contentsOf: root.appendingPathComponent("NativeApp/AppTextPortuguese.swift"), encoding: .utf8)) ?? ""
     expect(portuguese.contains("\"Delete scheduled task?\"") && portuguese.contains("\"This permanently deletes the scheduled task. It can't be undone.\""),
            "settings destructive actions: schedule deletion confirmation is localized in Portuguese")
+    let general = (try? String(contentsOf: root.appendingPathComponent("NativeApp/SettingsGeneral.swift"), encoding: .utf8)) ?? ""
+    expect(general.contains("restoringURL = model.chooseSettingsRestoreFile()"), "settings destructive actions: restore picker only chooses a file first")
+    expect(general.contains(".alert(AppText.ReferenceLayout.restoreSettingsConfirmation"), "settings destructive actions: restore replacement uses a confirmation alert")
 }
 
 @MainActor func swarmSettingsSearchCoverageChecks() {
