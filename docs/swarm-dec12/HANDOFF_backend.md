@@ -74,3 +74,16 @@ Tests/evidence after:
 - `go test ./pkg/daemon -run 'TestPowerOnFirmwareModeStillRunsWakeRecovery|TestManualSleepEscape|TestGardenDischargeSleep' -count=1`: pass.
 - Existing broader state-machine coverage already includes calibration phase flow, post-hold adapter restoration, interrupted calibration continuation, invalid temporary-disable/calibration combinations, scheduler restart/stale generation/stale postpone/missed wake/DST cases, garden heat/discharge/top-up/sleep transitions, and adapter timer restoration.
 - Host load while collecting this evidence: 7.94 7.96 10.85.
+
+### SW01-5 Extend request-decoder fuzzing and run 60-second windows
+
+Changes:
+- Added `FuzzDecodeJSONDocument` for the shared strict IPC decoder. It exercises arbitrary bytes against object, integer and string request shapes and checks that one input cannot simultaneously decode as incompatible shapes. Existing fuzz coverage already covered the config loader/readers, strict MagSafe scalar parser and energy plist parser.
+
+60-second local fuzz evidence (all PASS, no panics, no crashing inputs found, so there were no crash regressions to commit):
+- `FuzzFileLoadAndReaders`: 1m1s, 5,249 execs, 166 corpus/interesting inputs.
+- `FuzzParseControlMagSafeMode`: 1m0s, 8,392,989 execs, 678 corpus/interesting inputs.
+- `FuzzParseEnergyProcesses`: 1m1s, 2,393,230 execs, 327 corpus/interesting inputs.
+- `FuzzDecodeJSONDocument`: 1m1s, 571,616 execs, 374 corpus/interesting inputs.
+- Seed tests: `go test ./pkg/daemon ./pkg/config -run '^Fuzz' -count=1`: pass.
+- Host load while collecting this evidence: 26.33 24.50 17.58.
