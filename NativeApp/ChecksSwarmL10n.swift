@@ -104,6 +104,26 @@ import Foundation
     expect(DisplayFormat.percent(80, locale: pt) == "80%", "l10n formatting: Foundation pt-PT percent format is preserved")
     expect(DisplayFormat.compactDuration(minutes: 125, locale: pt) == "2h\(nbsp)05m", "l10n formatting: compact duration components do not break across lines")
 
+    CopyText.setPreference("portuguese")
+    expect(AppText.ReferenceLayout.maximumTemperature(35, fahrenheit: false) == "Temperatura máxima: 35\(nbsp)°C",
+           "l10n dynamic formatting: maximum temperature uses the formatter in Celsius — \(AppText.ReferenceLayout.maximumTemperature(35, fahrenheit: false))")
+    expect(AppText.ReferenceLayout.maximumTemperature(35, fahrenheit: true) == "Temperatura máxima: 95\(nbsp)°F",
+           "l10n dynamic formatting: maximum temperature honours Fahrenheit — \(AppText.ReferenceLayout.maximumTemperature(35, fahrenheit: true))")
+    expect(AppText.Insights.capacityWindowDelta(mAh: 12, percent: 1.5) == "+12\(nbsp)mAh · +1,5%",
+           "l10n dynamic formatting: capacity deltas format signed values with units — \(AppText.Insights.capacityWindowDelta(mAh: 12, percent: 1.5))")
+    expect(AppText.WidgetManualSleep.customDuration(minutes: 90) == "1h\(nbsp)30min" && AppText.WidgetManualSleep.customDuration(minutes: 60) == "1h",
+           "l10n dynamic formatting: custom durations use localized abbreviated units — \(AppText.WidgetManualSleep.customDuration(minutes: 90)) / \(AppText.WidgetManualSleep.customDuration(minutes: 60))")
+    expect(AppText.ActionCopy.batteryAboveLimitNotification(percent: 84, limit: 80) == "A bateria está a 84%, acima do seu limite de 80%. Abra o ChargeGarden para ver os detalhes.",
+           "l10n dynamic formatting: over-limit notification formats percent values")
+    CopyText.setPreference("system")
+
+    let actionsSource = (try? String(contentsOf: root.appendingPathComponent("NativeApp/AppTextCopyActions.swift"), encoding: .utf8)) ?? ""
+    expect(!actionsSource.contains(#"values: ["percent": "\(percent)", "limit": "\(limit)"]"#),
+           "l10n dynamic formatting: notification percent/limit are not raw integer interpolation")
+    let dynamicSource = (try? String(contentsOf: root.appendingPathComponent("NativeApp/AppTextDynamic.swift"), encoding: .utf8)) ?? ""
+    expect(!dynamicSource.contains("Maximum Temperature: {temperature} °C") && !dynamicSource.contains("{mAh} mAh · {percent}%") && !dynamicSource.contains("{hours} h {minutes} min"),
+           "l10n dynamic formatting: temperature, capacity and duration copy do not concatenate raw units")
+
     let localisationSource = (try? String(contentsOf: root.appendingPathComponent("NativeApp/Localisation.swift"), encoding: .utf8)) ?? ""
     for literal in ["+ \" W\"", "+ \" V\"", "+ \" A\"", "+ \" h\"", "+ \" mAh\"", "\" °C\"", "\" °F\""] {
         expect(!localisationSource.contains(literal), "l10n formatting: DisplayFormat does not concatenate breakable unit spacing (\(literal))")

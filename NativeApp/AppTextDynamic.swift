@@ -113,9 +113,9 @@ extension AppText.Insights {
         CopyText.format("{days} days", values: ["days": DisplayFormat.decimal(Double(days), digits: 0)])
     }
     static func capacityWindowDelta(mAh: Double, percent: Double) -> String {
-        CopyText.format("{mAh} mAh · {percent}%", values: [
-            "mAh": (mAh >= 0 ? "+" : "−") + DisplayFormat.decimal(abs(mAh), digits: 0),
-            "percent": (percent >= 0 ? "+" : "−") + DisplayFormat.decimal(abs(percent), digits: 1)
+        CopyText.format("{mAh} · {percent}", values: [
+            "mAh": DisplayFormat.milliampHoursDelta(mAh),
+            "percent": DisplayFormat.percent(percent, digits: 1, signed: true)
         ])
     }
     static func measuredDaysConfidence(_ measured: Int, confidence: String) -> String {
@@ -185,8 +185,8 @@ extension AppText.ReferenceLayout {
     static func sailingLevel(_ percent: Int) -> String {
         CopyText.format("Sailing Level: {percent}", values: ["percent": DisplayFormat.percent(Double(percent))])
     }
-    static func maximumTemperature(_ celsius: Double) -> String {
-        CopyText.format("Maximum Temperature: {temperature} °C", values: ["temperature": DisplayFormat.decimal(celsius.rounded(), digits: 0)])
+    static func maximumTemperature(_ celsius: Double, fahrenheit: Bool) -> String {
+        CopyText.format("Maximum Temperature: {temperature}", values: ["temperature": DisplayFormat.temperature(celsius.rounded(), fahrenheit: fahrenheit, digits: 0)])
     }
     static func reEnableSleep(at percent: Int) -> String {
         CopyText.format("Re-enable Sleep at {percent}", values: ["percent": DisplayFormat.percent(Double(percent))])
@@ -278,7 +278,7 @@ extension AppText.WidgetManualSleep {
         CopyText.format(unplug ? "Sleep comes back at {percent} or when you unplug." : "Sleep comes back at {percent}.", values: ["percent": DisplayFormat.percent(Double(percent))])
     }
     static func customDuration(minutes: Int) -> String {
-        CopyText.format("{hours} h {minutes} min", values: ["hours": DisplayFormat.decimal(Double(minutes / 60), digits: 0), "minutes": DisplayFormat.decimal(Double(minutes % 60), digits: 0)])
+        DisplayFormat.abbreviatedDuration(minutes: minutes)
     }
     static func timeLeft(until: Date) -> Text {
         Text("\(Text(until, style: .timer)) \(CopyText.tr("left"))")

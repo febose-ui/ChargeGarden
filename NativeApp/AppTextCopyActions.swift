@@ -18,7 +18,7 @@ extension AppText {
             CopyText.format("Could not resume charging: {error}", values: ["error": error])
         }
         static func batteryAboveLimitNotification(percent: Int, limit: Int) -> String {
-            CopyText.format("The battery is at {percent}%, above your {limit}% limit. Open ChargeGarden for details.", values: ["percent": "\(percent)", "limit": "\(limit)"])
+            CopyText.format("The battery is at {percent}, above your {limit} limit. Open ChargeGarden for details.", values: ["percent": DisplayFormat.percent(Double(percent)), "limit": DisplayFormat.percent(Double(limit))])
         }
         static var reconnectYourChargingCable: String { CopyText.tr("Reconnect your charging cable") }
         static var macOSCalibrationChargingPastLimit: String { CopyText.tr("macOS calibration is charging past your limit. Unplug and reconnect the cable to restore charge control.") }

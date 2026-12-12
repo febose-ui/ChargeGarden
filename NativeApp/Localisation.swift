@@ -63,14 +63,17 @@ enum DisplayFormat {
     static func amps(_ value: Double, digits: Int = 2, signed: Bool = false, locale: Locale = CopyText.locale) -> String {
         decimal(value, digits: digits, signed: signed, locale: locale) + unitSpace + "A"
     }
-    static func temperature(_ celsius: Double, fahrenheit: Bool, locale: Locale = CopyText.locale) -> String {
-        decimal(fahrenheit ? celsius * 1.8 + 32 : celsius, digits: 1, locale: locale) + unitSpace + (fahrenheit ? "°F" : "°C")
+    static func temperature(_ celsius: Double, fahrenheit: Bool, digits: Int = 1, locale: Locale = CopyText.locale) -> String {
+        decimal(fahrenheit ? celsius * 1.8 + 32 : celsius, digits: digits, locale: locale) + unitSpace + (fahrenheit ? "°F" : "°C")
     }
     static func milliampHours(_ value: Int, locale: Locale = CopyText.locale) -> String {
         decimal(Double(value), digits: 0, grouped: true, locale: locale) + unitSpace + "mAh"
     }
     static func hours(_ value: Double, digits: Int = 1, locale: Locale = CopyText.locale) -> String {
         decimal(value, digits: digits, locale: locale) + unitSpace + "h"
+    }
+    static func milliampHoursDelta(_ value: Double, locale: Locale = CopyText.locale) -> String {
+        decimal(value, digits: 0, signed: true, locale: locale) + unitSpace + "mAh"
     }
 
     /// Compact durations keep the popover's aligned `2h 05m` shape while formatting the numbers
@@ -81,6 +84,21 @@ enum DisplayFormat {
         let minuteKey = Key(locale: locale.identifier, minimumFractionDigits: 0, maximumFractionDigits: 0,
                             minimumIntegerDigits: 2, percent: false, grouped: false)
         return hours + "h" + unitSpace + number(Double(totalMinutes % 60), key: minuteKey) + "m"
+    }
+
+    /// Locale-aware abbreviated duration for compact controls. Foundation owns the translated
+    /// unit abbreviations and plurals; whitespace is made non-breaking after formatting.
+    static func abbreviatedDuration(minutes: Int, locale: Locale = CopyText.locale) -> String {
+        guard minutes >= 0 else { return "—" }
+        let formatter = DateComponentsFormatter()
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = locale
+        formatter.calendar = calendar
+        formatter.unitsStyle = .abbreviated
+        formatter.allowedUnits = minutes >= 60 && minutes % 60 == 0 ? [.hour] : minutes >= 60 ? [.hour, .minute] : [.minute]
+        formatter.zeroFormattingBehavior = .dropLeading
+        let text = formatter.string(from: TimeInterval(minutes * 60)) ?? compactDuration(minutes: minutes, locale: locale)
+        return text.replacingOccurrences(of: " ", with: unitSpace)
     }
 
     /// Whole-word durations for menus and sentences ("30 minutes", "1 hour" / "30 minutos",

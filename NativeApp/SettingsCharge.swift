@@ -51,7 +51,7 @@ struct ChargeReferenceSettings: View {
                 .settingsSearchAnchor("heat")
             Text(AppText.ReferenceLayout.pausesChargingWhenTheBatteryReachesYour).dsFont(style: .caption).foregroundStyle(.secondary)
             HStack {
-                ScaledStepper(title: AppText.ReferenceLayout.maximumTemperature(maxTemperature), value: $maxTemperature, range: 25...45)
+                ScaledStepper(title: AppText.ReferenceLayout.maximumTemperature(maxTemperature, fahrenheit: model.state.preferences.temperatureFahrenheit), value: $maxTemperature, range: 25...45)
                 // Same commit-a-pending-value interaction as the sailing stepper: same label,
                 // same unchanged-value guard.
                 Button(AppText.Common.apply) { Task { await model.changeCare(["maxTemperature": maxTemperature]) } }
