@@ -135,3 +135,22 @@ struct StateStore {
         try encoder.encode(state).write(to: url, options: .atomic)
     }
 }
+
+/// Preserve the exact bytes of a damaged persistence file before recovered operation can replace
+/// them. The original file itself is never edited in place; the sidecar is the forensic copy.
+enum PersistenceRecovery {
+    static func quarantine(file url: URL, data: Data) -> URL? {
+        guard !data.isEmpty else { return nil }
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let name = url.lastPathComponent + ".corrupt-" + formatter.string(from: Date()) + "-" + UUID().uuidString.prefix(8)
+        let target = url.deletingLastPathComponent().appendingPathComponent(name)
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: target, options: .atomic)
+            return target
+        } catch { return nil }
+    }
+}

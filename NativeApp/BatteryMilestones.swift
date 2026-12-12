@@ -12,11 +12,15 @@ import Combine
     private let url: URL
     init(url: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ChargeGarden/battery-milestones.json")) {
         self.url = url
-        if let data = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode(Record.self, from: data) {
-            // A future timestamp is clock-jump evidence, not an observed future event. Keep the
-            // file untouched but do not present it as fact; the next genuine saturation is still recorded.
-            lastFullCharge = saved.lastFullCharge.flatMap { $0.timeIntervalSinceNow <= 60 ? $0 : nil }
-            saturated = saved.saturated
+        if let data = try? Data(contentsOf: url), !data.isEmpty {
+            if let saved = try? JSONDecoder().decode(Record.self, from: data) {
+                // A future timestamp is clock-jump evidence, not an observed future event. Keep the
+                // file untouched but do not present it as fact; the next genuine saturation is still recorded.
+                lastFullCharge = saved.lastFullCharge.flatMap { $0.timeIntervalSinceNow <= 60 ? $0 : nil }
+                saturated = saved.saturated
+            } else {
+                _ = PersistenceRecovery.quarantine(file: url, data: data)
+            }
         }
     }
     func observe(_ battery: BatterySnapshot, now: Date = Date()) {

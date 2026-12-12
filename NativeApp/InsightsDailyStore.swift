@@ -145,7 +145,9 @@ struct DailyStat: Codable, Equatable, Identifiable {
     init(url: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ChargeGarden/daily-stats.json")) {
         self.url = url
         if let data = try? Data(contentsOf: url) {
-            entries = Self.loadRows(from: data)
+            let recovery = Self.recoveredRows(from: data)
+            if recovery.damaged { _ = PersistenceRecovery.quarantine(file: url, data: data) }
+            entries = recovery.rows
         }
     }
     /// Decodes the persisted record with the same philosophy as the telemetry history: a
@@ -155,13 +157,22 @@ struct DailyStat: Codable, Equatable, Identifiable {
     /// This record is the multi-year health history, so no valid row is sacrificed to a
     /// neighbour's damage.
     nonisolated static func loadRows(from data: Data) -> [DailyStat] {
+        recoveredRows(from: data).rows
+    }
+    /// Load rows and report whether any repair/per-row salvage was needed. A strict decode of
+    /// the original bytes is clean; every other path means the source file must be quarantined
+    /// before normal operation can replace it.
+    nonisolated static func recoveredRows(from data: Data) -> (rows: [DailyStat], damaged: Bool) {
         let decoder = JSONDecoder()
-        for candidate in [data, TelemetryHistory.repairedTail(data)].compactMap({ $0 }) {
-            if let rows = try? decoder.decode([DailyStat].self, from: candidate) { return merged(rows) }
-            let salvaged = salvagedRows(from: candidate)
-            if !salvaged.isEmpty { return merged(salvaged) }
+        if let rows = try? decoder.decode([DailyStat].self, from: data) { return (merged(rows), false) }
+        for candidate in [TelemetryHistory.repairedTail(data)].compactMap({ $0 }) {
+            if let rows = try? decoder.decode([DailyStat].self, from: candidate) { return (merged(rows), true) }
         }
-        return []
+        for candidate in [data, TelemetryHistory.repairedTail(data)].compactMap({ $0 }) {
+            let salvaged = salvagedRows(from: candidate)
+            if !salvaged.isEmpty { return (merged(salvaged), true) }
+        }
+        return ([], true)
     }
     /// Per-row recovery through exact JSON object boundaries: the array syntax must be intact,
     /// and each row is decoded strictly on its own.

@@ -56,3 +56,16 @@ Changes:
 
 Evidence after: `scripts/check-headless.sh` exit 0, **1,115,385 checks, 0 failures**, plus production compile typecheck. Host load at run start: 4.17 7.57 7.91. The first post-fix compile exposed that the new file had copied the wrong compile gate; it was corrected to `#if SELF_TEST` before the green run, so the production compile verifies the checks compile away.
 
+### SW02-4 Corruption quarantine for persisted model history
+
+Evidence before: the new `swarmModelPersistenceChecks` meaningful failing-first run at 14:10 had **3 failures** in 1,115,389 checks (host load 2.29 5.77 7.15): truncated telemetry recovered no complete rows together with a forensic copy, a wrong-typed daily-history row was not skipped while quarantining the multi-year original, and malformed milestone bytes could be replaced by the next observation without preservation. (An earlier run only found test-code compile errors; the quoted run is the behavioral red run.)
+
+Changes:
+- Added `PersistenceRecovery.quarantine`: exact original bytes are written atomically beside the live file as `<name>.corrupt-<timestamp>-<id>` before recovered operation can rewrite the live file. The damaged source itself is never edited in place.
+- Telemetry recovery now reports whether strict decoding failed even when tail repair succeeds; damaged input is quarantined while complete rows are still recovered.
+- Daily history recovery distinguishes a clean strict decode from tail repair or per-row salvage. Corrupt typed rows are dropped individually and valid neighbouring rows load, with the original multi-year file quarantined.
+- Malformed milestone files are quarantined before the next genuine saturation atomically replaces the live file.
+- The raw-copy audit now explicitly classifies the `.corrupt-` filename marker as machine bytes, not user prose.
+
+Evidence after: `scripts/check-headless.sh` exit 0, **1,115,389 checks, 0 failures**, plus production compile typecheck. Host load at run start: 2.48 4.71 6.54. Existing atomic writes were already in place for telemetry, daily rows, state and milestones; this item adds preservation and recovery evidence rather than changing write semantics.
+

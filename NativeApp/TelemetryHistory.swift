@@ -87,7 +87,9 @@ import IOKit
         let file = self.file
         Task.detached(priority: .utility) {
             guard let data = try? Data(contentsOf: file) else { return }
-            let compacted = Self.savedPoints(from: data, now: Date())
+            let recovery = Self.recoveredPoints(from: data, now: Date())
+            if recovery.damaged { _ = PersistenceRecovery.quarantine(file: file, data: data) }
+            let compacted = recovery.points
             await MainActor.run { [weak self, compacted] in
                 guard let self, !compacted.isEmpty else { return }
                 // Keep samples taken while loading; only prepend older saved ones.
@@ -101,8 +103,20 @@ import IOKit
     /// tail instead of discarding a whole day. Corruption inside an earlier row still fails the
     /// file honestly because guessing object boundaries there could resurrect malformed data.
     nonisolated static func savedPoints(from data: Data, now: Date) -> [TelemetryPoint] {
+        recoveredPoints(from: data, now: now).points
+    }
+    /// Recovered points plus whether recovery had to repair or reject damaged input. Callers use
+    /// the damage bit to quarantine the source bytes before a later atomic write replaces them.
+    nonisolated static func recoveredPoints(from data: Data, now: Date) -> (points: [TelemetryPoint], damaged: Bool) {
         let decoder = JSONDecoder()
-        let saved = (try? decoder.decode([TelemetryPoint].self, from: data)) ?? repairedTail(data).flatMap { try? decoder.decode([TelemetryPoint].self, from: $0) } ?? []
+        var damaged = false
+        let saved: [TelemetryPoint]
+        if let direct = try? decoder.decode([TelemetryPoint].self, from: data) {
+            saved = direct
+        } else {
+            damaged = true
+            saved = repairedTail(data).flatMap { try? decoder.decode([TelemetryPoint].self, from: $0) } ?? []
+        }
         let cutoff = now.addingTimeInterval(-86400)
         let compactCutoff = now.addingTimeInterval(-3600)
         let sorted = TelemetryChronology.normalized(saved.filter { $0.time > cutoff })
@@ -111,7 +125,7 @@ import IOKit
         for point in sorted {
             if point.time >= compactCutoff || recent.last.map({ point.time.timeIntervalSince($0.time) >= 60 }) ?? true { recent.append(point) }
         }
-        return recent
+        return (recent, damaged)
     }
     /// Removes incomplete final JSON objects and closes the array. Only the tail is repaired:
     /// the scanner tracks strings, escapes and object depth, so a brace inside a string can never
