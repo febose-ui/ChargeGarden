@@ -6,3 +6,29 @@
 - Start time: 2026-12-12 12:56
 - Scope: NativeApp/Backend/** only. No privileged helper install/update, sudo, SMC/charging writes, hardware-changing flows, installed-app changes, real-window interaction or scripts/check-native.sh.
 
+
+## Baseline
+
+- `go vet ./...`: exit 0.
+- `go test ./...`: exit 0, all backend test packages passed.
+- `go test -race ./...`: exit 0.
+- Allocation baselines (machine heavily loaded during timing runs; allocation counts are the stable values): `BenchmarkMaintainLoopLegacy` 7,693-7,700 B/op, 62 allocs/op; `BenchmarkGardenSave` 2,918-2,940 B/op, 9 allocs/op; `BenchmarkUnifiedTelemetryEncoding` 469 B/op, 9 allocs/op; `BenchmarkLoopRecorderAdd` 65 B/op, 0 allocs/op.
+
+## Items
+
+### SW01-1 Harden daemon/client IPC decoding and lifecycle
+
+Evidence before: newly added malformed-request tests failed pre-fix. Unknown JSON fields and trailing JSON documents were accepted deeply enough to reach handler logic (500s in the focused test harness because test globals were intentionally minimal); a null boolean was accepted as false; bodies had no daemon-side size limit; the daemon server had no read deadlines; the client event reconnect slept for the full retry interval after cancellation; ordinary clients had no default whole-request timeout or response-size bound.
+
+Changes:
+- Central daemon JSON decoding now bounds request bodies at 64 KiB and requires exactly one non-null JSON document, with unknown struct fields rejected. The MagSafe raw scalar endpoint uses the same body bound.
+- The Unix-socket HTTP server now has 2 s read-header, 5 s read, and 30 s idle deadlines. No write deadline is used because `/event` is intentionally a long-lived SSE stream.
+- Go clients created with `NewClient` now have a 15 s default whole-request timeout; explicit timeout construction remains available. Ordinary responses are bounded at 4 MiB and report typed `unexpected_response`.
+- SSE reconnect backoff is context-aware and exits promptly after cancellation instead of waiting up to the full retry interval.
+
+Tests/evidence after:
+- `go test ./pkg/daemon -run TestJSONHandlers -count=1`: pass.
+- `go test ./pkg/daemon -run TestDaemonHTTPServer -count=1`: pass, including a stalled-body socket test using 50 ms test deadlines.
+- `go test ./pkg/client -count=1`: pass, including prompt cancellation after 50 ms and oversized-response rejection.
+- `go test ./pkg/daemon ./pkg/client -count=1`: pass (`ok` daemon 9.938s, client 0.753s).
+- Host load while collecting this evidence: pending.

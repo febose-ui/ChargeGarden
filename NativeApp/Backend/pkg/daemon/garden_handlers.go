@@ -26,8 +26,7 @@ func setGarden(c *gin.Context) {
 		ExternalDisplay          *bool    `json:"externalDisplay"`
 		LogLevel                 *string  `json:"logLevel"`
 	}
-	if err := c.ShouldBindJSON(&request); err != nil {
-		writeAPIError(c, 400, apierror.CodeInvalidJSON, err)
+	if !shouldBindJSON(c, &request) {
 		return
 	}
 	if (request.BlinkDuringDischarge != nil && *request.BlinkDuringDischarge || request.MagSafeOffDuringSleep != nil && *request.MagSafeOffDuringSleep) && !capabilities.MagSafeLED {

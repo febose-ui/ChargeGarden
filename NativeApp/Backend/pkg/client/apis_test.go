@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -113,5 +114,43 @@ func TestSendDoesNotExposeUntypedDaemonBody(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "unexpected_response") {
 		t.Fatalf("unexpected-response code missing: %v", err)
+	}
+}
+
+func TestSubscribeEventsStopsPromptlyWhenContextIsCancelled(t *testing.T) {
+	client := &Client{httpClient: &http.Client{Transport: roundTripFunc(func(_ *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader("")),
+			Header:     make(http.Header),
+		}, nil
+	})}}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	events := client.SubscribeEvents(ctx)
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	select {
+	case _, open := <-events:
+		if open {
+			t.Fatal("event channel remained open after cancellation")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("event subscriber goroutine did not stop promptly after cancellation")
+	}
+}
+
+func TestSendRejectsOversizedResponse(t *testing.T) {
+	client := &Client{httpClient: &http.Client{Transport: roundTripFunc(func(_ *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(strings.Repeat("x", 4*1024*1024+1))),
+			Header:     make(http.Header),
+		}, nil
+	})}}
+
+	_, err := client.Get("/anything")
+	if err == nil || !strings.Contains(err.Error(), "unexpected_response") {
+		t.Fatalf("oversized response error = %v, want typed unexpected_response", err)
 	}
 }

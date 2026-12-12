@@ -155,7 +155,11 @@ func (c *Client) SubscribeEvents(ctx context.Context) <-chan events.Event {
 				}
 			}
 
-			time.Sleep(retry)
+			select {
+			case <-time.After(retry):
+			case <-ctx.Done():
+				return
+			}
 		}
 	}()
 	return ch

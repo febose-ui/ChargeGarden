@@ -18,8 +18,7 @@ func setGardenManualSleep(c *gin.Context) {
 		OnUnplug  bool `json:"onUnplug"`
 		Minutes   int  `json:"minutes"`
 	}
-	if err := c.ShouldBindJSON(&r); err != nil {
-		writeAPIError(c, 400, apierror.CodeInvalidJSON, err)
+	if !shouldBindJSON(c, &r) {
 		return
 	}
 	if r.Threshold < 5 || r.Threshold > 95 || r.Minutes < 0 || r.Minutes > 1440 {

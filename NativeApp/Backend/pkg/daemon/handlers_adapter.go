@@ -11,7 +11,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/peterneutron/powerkit-go/pkg/powerkit"
 	"github.com/sirupsen/logrus"
-	"io"
 	"math"
 	"net/http"
 	"time"
@@ -253,7 +252,7 @@ func setControlMagSafeLED(c *gin.Context) {
 		return
 	}
 
-	body, err := io.ReadAll(c.Request.Body)
+	body, err := readJSONBody(c)
 	if err != nil {
 		abortWithStatus(c, http.StatusBadRequest, apierror.CodeInvalidJSON, err)
 		return

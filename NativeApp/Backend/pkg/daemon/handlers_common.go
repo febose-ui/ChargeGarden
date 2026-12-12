@@ -1,7 +1,11 @@
 package daemon
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -15,23 +19,77 @@ import (
 // the error envelope; the diagnostic detail stays available to the CLI/logs but
 // is never the API's user-facing contract.
 
-// bindJSON decodes the request body into v. On failure it writes the 400
-// response exactly like the previous open-coded handlers and returns false.
-func bindJSON(c *gin.Context, v any) bool {
-	if err := c.BindJSON(v); err != nil {
+// maxRequestBodyBytes is deliberately far larger than any legitimate daemon
+// request (all current payloads are a scalar, small cron string, or small
+// settings object) while bounding the memory a local client can make the
+// daemon allocate before validation.
+const maxRequestBodyBytes = 64 * 1024
+
+// readJSONBody reads one bounded request body. Reading max+1 bytes lets the
+// decoder reject an oversized body without first allocating the attacker's
+// full input.
+func readJSONBody(c *gin.Context) ([]byte, error) {
+	if c.Request == nil || c.Request.Body == nil {
+		return nil, errors.New("request body is empty")
+	}
+	body, err := io.ReadAll(io.LimitReader(c.Request.Body, maxRequestBodyBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(body) > maxRequestBodyBytes {
+		return nil, fmt.Errorf("request body exceeds %d bytes", maxRequestBodyBytes)
+	}
+	return body, nil
+}
+
+// decodeJSONDocument decodes exactly one JSON value. It rejects trailing
+// whitespace-free junk, a second JSON document, null scalars, and unknown
+// object fields. Gin's binding helpers intentionally accept several of those
+// shapes, which made misspelled settings silently no-op.
+func decodeJSONDocument(data []byte, v any) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 {
+		return errors.New("request body is empty")
+	}
+	if bytes.Equal(trimmed, []byte("null")) {
+		return errors.New("request body must not be null")
+	}
+	decoder := json.NewDecoder(bytes.NewReader(trimmed))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(v); err != nil {
+		return err
+	}
+	var extra any
+	if err := decoder.Decode(&extra); err != io.EOF {
+		if err == nil {
+			return errors.New("request body contains more than one JSON value")
+		}
+		return err
+	}
+	return nil
+}
+
+func decodeRequestJSON(c *gin.Context, v any) bool {
+	body, err := readJSONBody(c)
+	if err == nil {
+		err = decodeJSONDocument(body, v)
+	}
+	if err != nil {
 		writeAPIError(c, http.StatusBadRequest, apierror.CodeInvalidJSON, err)
 		return false
 	}
 	return true
 }
 
-// shouldBindJSON is bindJSON for the ShouldBindJSON call sites.
+// bindJSON decodes the request body into v. On failure it writes the 400
+// response exactly like the previous open-coded handlers and returns false.
+func bindJSON(c *gin.Context, v any) bool {
+	return decodeRequestJSON(c, v)
+}
+
+// shouldBindJSON is bindJSON for the former ShouldBindJSON call sites.
 func shouldBindJSON(c *gin.Context, v any) bool {
-	if err := c.ShouldBindJSON(v); err != nil {
-		writeAPIError(c, http.StatusBadRequest, apierror.CodeInvalidJSON, err)
-		return false
-	}
-	return true
+	return decodeRequestJSON(c, v)
 }
 
 // writeAPIError writes a typed error envelope and aborts the context with the

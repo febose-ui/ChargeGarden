@@ -17,8 +17,7 @@ func setGardenPower(c *gin.Context) {
 		Mode    string `json:"mode"`
 		Enabled bool   `json:"enabled"`
 	}
-	if err := c.ShouldBindJSON(&r); err != nil {
-		writeAPIError(c, 400, apierror.CodeInvalidJSON, err)
+	if !shouldBindJSON(c, &r) {
 		return
 	}
 	if r.Mode == "" {

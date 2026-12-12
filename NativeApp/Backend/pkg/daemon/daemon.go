@@ -84,6 +84,26 @@ func setupRoutes() *gin.Engine {
 	return router
 }
 
+var (
+	daemonReadHeaderTimeout = 2 * time.Second
+	daemonReadTimeout       = 5 * time.Second
+	daemonIdleTimeout       = 30 * time.Second
+)
+
+// newDaemonHTTPServer applies bounded read deadlines to every daemon request.
+// There is intentionally no WriteTimeout: /event is a legitimate long-lived SSE
+// response, and Go's server-wide write deadline would kill it. Request bodies
+// are tiny and already bounded per handler, so a slow or stalled client cannot
+// hold a daemon connection open indefinitely while writing nothing.
+func newDaemonHTTPServer(handler http.Handler) *http.Server {
+	return &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: daemonReadHeaderTimeout,
+		ReadTimeout:       daemonReadTimeout,
+		IdleTimeout:       daemonIdleTimeout,
+	}
+}
+
 func Run(configPath string, unixSocketPath string, allowNonRoot bool) error {
 	var err error
 	initGarden(configPath + ".garden.json")
@@ -177,9 +197,7 @@ func Run(configPath string, unixSocketPath string, allowNonRoot bool) error {
 		}
 	}
 
-	srv := &http.Server{
-		Handler: router,
-	}
+	srv := newDaemonHTTPServer(router)
 
 	// Create the socket to listen on:
 	l, err := net.Listen("unix", unixSocketPath)
