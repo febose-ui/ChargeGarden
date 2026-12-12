@@ -15,3 +15,12 @@
 
 ## Items
 
+
+### SW04-1 — Portuguese terminology contract, semantic corrections and unit formatting
+
+- Evidence before: clean inherited baseline was 1,115,423 checks / 0 failures. The first enforced glossary run failed 16 checks and counted 126 forbidden-term violations in the 1,156-entry Portuguese table, including translated process name `mediaanálised`, `backup`, `suspensão`, `destino`/`alvo` charge targets, `reportar` sensor copy, mixed `fonte de energia`/`adaptador de alimentação`, and breakable unit spacing. Failing evidence: `/tmp/swarm-localisation-site-logs/sw04-1-quality-red.log`.
+- Added `docs/swarm-dec12/glossary.md` as the pt-PT terminology contract and `NativeApp/ChecksSwarmL10n.swift`, which parses the glossary's machine-enforced forbidden rules, pins canonical feature/status translations, rejects duplicate table keys, and verifies pt-PT decimal comma, percent shape, and non-breaking unit spacing through `DisplayFormat`.
+- Corrected the Portuguese table rather than weakening the check: Apple pt-PT terms now include `modo de pausa`, `proteção de ecrã`, `barra de menus`, `adaptador de corrente`, `ligado à corrente`, `cópia de segurança`, `comunicar`, and `objetivo`. Also fixed concrete mistranslations such as `mediaanalysisd`, power breakdown rendered as a power failure, press-and-hold wording, bare/ambiguous unplugged states, and the lost “lock on lid close” meaning. Forbidden-term count after correction: 0.
+- `DisplayFormat` now inserts U+00A0 between formatted values and W/V/A/°C/°F/mAh/h units, and between compact-duration components. VoiceOver conversion and compact menu-bar duration stripping were updated for that separator; existing exact pins were updated to the new intentional output.
+- Small cross-lane consequence (needed by the lane's formatter change): consumers/tests in `BatteryTimeCalculation.swift`, `ReadoutEstimates.swift`, `LayoutPrimitives.swift`, `PowerFlowNodes.swift`, `ChecksSwarmUIAccessibility.swift`, and the headless harness files were updated for non-breaking spacing. No view layout or backend behaviour changed.
+- Verification after: `scripts/check-headless.sh` exit 0, **1,115,444 checks, 0 failures**, production compile typecheck passed. Final scoped verification log: `/tmp/swarm-localisation-site-logs/sw04-1-scope-green.log`; host load while recording: 3.95 5.43 4.95.

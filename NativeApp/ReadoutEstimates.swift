@@ -115,7 +115,7 @@ enum BatterySystemTimeEstimateCopy {
             // `2h05` is a familiar compact duration shape: keep aligned minutes, drop only the
             // trailing unit letter. Under an hour the minute unit is needed because there is no
             // leading hour to establish the shape.
-            value = String(duration(estimate.minutes).replacingOccurrences(of: "h ", with: "h").dropLast())
+            value = String(duration(estimate.minutes).replacingOccurrences(of: "h" + DisplayFormat.unitSpace, with: "h").dropLast())
         } else {
             value = DisplayFormat.decimal(Double(estimate.minutes), digits: 0) + "m"
         }

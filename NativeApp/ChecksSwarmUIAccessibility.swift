@@ -31,7 +31,7 @@ import Foundation
            "VoiceOver announcement planner does not announce the new state again")
     expect(planner.plan(key: "charging", message: "Charging") == "Charging",
            "VoiceOver announcement planner treats a later reverse transition as a new state")
-    expect(StatusBarAccessibility.metricAccessibilityToolTip(title: "Power", value: "12.3 W") == "ChargeGarden · Power · 12.3 W",
+    expect(StatusBarAccessibility.metricAccessibilityToolTip(title: "Power", value: "12.3\u{00A0}W") == "ChargeGarden · Power · 12.3\u{00A0}W",
            "separate metric tooltip includes the live value")
     expect(StatusBarAccessibility.metricAccessibilityToolTip(title: "Power", value: "") == "ChargeGarden · Power",
            "separate metric tooltip omits an empty value")

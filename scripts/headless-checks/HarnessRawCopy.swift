@@ -94,7 +94,7 @@ func rawCopyMachineLiteral(_ value: String) -> Bool {
     // Corruption-sidecar filename markers are machine bytes, never shown as prose.
     if value == ".corrupt-" { return true }
     // Pure unit suffixes are identical in both languages and are appended by the formatter.
-    if [" mAh", " W", " V", " A", " h", " °C", " °F", "h ", "m"].contains(value) { return true }
+    if [" mAh", " W", " V", " A", " h", " °C", " °F", "mAh", "W", "V", "A", "h", "°C", "°F", "h ", "m"].contains(value) { return true }
     return ["AC Power:", "Energy Model", "CPU Energy", "ChargeGarden Sleep Control"].contains(value)
 }
 
@@ -187,14 +187,14 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
             expect(health.healthPercent == DisplayFormat.percent(94, locale: ptLocale) && health.designCapacity == DisplayFormat.milliampHours(5_103, locale: ptLocale),
                    "raw copy: Portuguese health card uses pt-PT percent/number formatting — \(health.healthPercent) / \(health.designCapacity)")
             expect(ChargePreset.daily.title == DisplayFormat.percent(80, locale: ptLocale), "raw copy: Portuguese preset title uses pt-PT percent — \(ChargePreset.daily.title)")
-            expect(AppText.ActionCopy.longevityRollbackLabel("preventIdleSleep") == "impedir a suspensão por inatividade", "raw copy: rollback labels are localised, not raw keys")
+            expect(AppText.ActionCopy.longevityRollbackLabel("preventIdleSleep") == "prevenção da pausa por inatividade", "raw copy: rollback labels are localised, not raw keys")
             expect(AppText.ActionCopy.shortcutHistoryTitle(CareAction.setLimit.title) == "Atalho · " + CareAction.setLimit.title, "raw copy: Portuguese Shortcut history title")
             expect(TelemetryExportRange.allCases.map(\.title) == ["15 minutos", "1 hora", "6 horas", "24 horas"], "raw copy: Portuguese graph-history picker titles — \(TelemetryExportRange.allCases.map(\.title))")
             expect(TelemetryExportRange.allCases.map(\.minutes) == [15, 60, 360, 1_440], "graph history: the picker tags keep their stored minutes")
-            expect(FlowNode.spokenValue(value: "25,6 W", active: false) == "25,6 watts, sem fluxo", "raw copy: Portuguese idle flow node is spoken in Portuguese — \(FlowNode.spokenValue(value: "25,6 W", active: false))")
-            expect(StatTile.spokenValue(value: "2,0 h", detail: nil) == "2,0 horas", "raw copy: Portuguese stat tile speaks hours in Portuguese — \(StatTile.spokenValue(value: "2,0 h", detail: nil))")
-            let report = DiagnosticsReport.make(osVersion: "macOS 15", percent: 77, temperature: "29,7 °C", details: "x", homeDirectory: "/Users/ops")
-            expect(report.contains("Bateria: 77% · 29,7 °C") && !report.contains("Battery:"), "raw copy: Portuguese diagnostics header — \(report.prefix(60))")
+            expect(FlowNode.spokenValue(value: "25,6\u{00A0}W", active: false) == "25,6 watts, inativo", "raw copy: Portuguese idle flow node is spoken in Portuguese — \(FlowNode.spokenValue(value: "25,6 W", active: false))")
+            expect(StatTile.spokenValue(value: "2,0\u{00A0}h", detail: nil) == "2,0 horas", "raw copy: Portuguese stat tile speaks hours in Portuguese — \(StatTile.spokenValue(value: "2,0 h", detail: nil))")
+            let report = DiagnosticsReport.make(osVersion: "macOS 15", percent: 77, temperature: "29,7\u{00A0}°C", details: "x", homeDirectory: "/Users/ops")
+            expect(report.contains("Bateria: 77% · 29,7\u{00A0}°C") && !report.contains("Battery:"), "raw copy: Portuguese diagnostics header — \(report.prefix(60))")
             let insufficient = InsightsPage.healthWindowDetail(measuredDays: 0, confidence: AppText.Insights.notEnoughData, hasDelta: false)
             expect(insufficient == "0 dias medidos" && !insufficient.contains(AppText.Insights.notEnoughData), "raw copy: Portuguese health window does not repeat the empty-state phrase — \(insufficient)")
             expect(FeatureCatalog.matching("aplicacoes").contains { $0.title == "Aplicações que usam energia significativa" },
@@ -215,7 +215,7 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
                    "helper status: Portuguese care statuses and the dynamic discharge target")
             expect(MetricFormatting.conditionText("Fair", reported: true) == "Razoável" && MetricFormatting.conditionText("Poor", reported: true) == "Pobre",
                    "diagnostics: Fair/Poor conditions are Portuguese")
-            expect(StatTile.spokenValue(value: "1,0 h", detail: nil) == "1,0 hora" && StatTile.spokenValue(value: "2,0 h", detail: nil) == "2,0 horas",
+            expect(StatTile.spokenValue(value: "1,0\u{00A0}h", detail: nil) == "1,0 hora" && StatTile.spokenValue(value: "2,0\u{00A0}h", detail: nil) == "2,0 horas",
                    "spoken units: one hour is singular in Portuguese")
             expect(AppText.Guidance.updateHelper == "Atualizar auxiliar…" && AppText.ReferenceLayout.applySailingRange == "Aplicar intervalo de oscilação",
                    "copy: Update Helper and Apply sailing range use verb + full noun")
@@ -229,7 +229,7 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
             expect(empty?.message == "No readings in this time range" && empty?.hint == "Telemetry appears after ChargeGarden records samples.", "raw copy: English chart empty state unchanged")
             expect(missing?.message == "No Battery Health measurements in this time range", "raw copy: English unavailable state unchanged — \(String(describing: missing))")
             expect(description.contains(" · battery reading ") && description.contains(" · latest refresh failed"), "raw copy: English VoiceOver fragments unchanged — \(description)")
-            expect(health.healthPercent == "94%" && health.designCapacity == "5,103 mAh" && health.cycleCount == "1,204",
+            expect(health.healthPercent == "94%" && health.designCapacity == "5,103\u{00A0}mAh" && health.cycleCount == "1,204",
                    "raw copy: English health card matches the menu-bar metric formatting — \(health.healthPercent) / \(health.designCapacity) / \(health.cycleCount)")
             expect(health.designCapacity == model.metric("capacity", battery: { var b = fixed; b.capacity = 5_103; return b }()),
                    "raw copy: health card and menu-bar capacity agree")
@@ -238,10 +238,10 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
             expect(AppText.ActionCopy.shortcutHistoryTitle(CareAction.setLimit.title) == "Shortcut · Set charge limit", "raw copy: English Shortcut history title uses the action's title, not its raw identifier")
             expect(AppText.ActionCopy.longevityRollbackLabel("care") == "heat and discharge settings", "raw copy: English rollback label")
             expect(TelemetryExportRange.allCases.map(\.title) == ["15 minutes", "1 hour", "6 hours", "24 hours"], "raw copy: English graph-history picker titles unchanged")
-            expect(FlowNode.spokenValue(value: "25.6 W", active: false) == "25.6 watts, idle", "raw copy: English idle flow node unchanged — \(FlowNode.spokenValue(value: "25.6 W", active: false))")
-            expect(StatTile.spokenValue(value: "2.0 h", detail: nil) == "2.0 hours", "raw copy: English stat tile spoken hours unchanged — \(StatTile.spokenValue(value: "2.0 h", detail: nil))")
-            let report = DiagnosticsReport.make(osVersion: "macOS 15", percent: 77, temperature: "29.7 °C", details: "x", homeDirectory: "/Users/ops")
-            expect(report.contains("Battery: 77% · 29.7 °C"), "raw copy: English diagnostics header unchanged — \(report.prefix(60))")
+            expect(FlowNode.spokenValue(value: "25.6\u{00A0}W", active: false) == "25.6 watts, idle", "raw copy: English idle flow node unchanged — \(FlowNode.spokenValue(value: "25.6 W", active: false))")
+            expect(StatTile.spokenValue(value: "2.0\u{00A0}h", detail: nil) == "2.0 hours", "raw copy: English stat tile spoken hours unchanged — \(StatTile.spokenValue(value: "2.0 h", detail: nil))")
+            let report = DiagnosticsReport.make(osVersion: "macOS 15", percent: 77, temperature: "29.7\u{00A0}°C", details: "x", homeDirectory: "/Users/ops")
+            expect(report.contains("Battery: 77% · 29.7\u{00A0}°C"), "raw copy: English diagnostics header unchanged — \(report.prefix(60))")
             expect(InsightsPage.healthWindowDetail(measuredDays: 0, confidence: AppText.Insights.notEnoughData, hasDelta: false) == "0 measured days", "raw copy: English health window detail unchanged")
             expect(AppText.ReferenceLayout.chargeControlModeText("legacy") == "direct control" && AppText.ReferenceLayout.chargeControlModeText("firmware") == "firmware control" && AppText.ReferenceLayout.chargeControlModeText("unknown") == "not reported",
                    "diagnostics: English hardware backend values read as words, not protocol identifiers")
@@ -262,7 +262,7 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
                    "helper status: known care statuses are copy, dynamic discharge keeps its target, unknown values fall back")
             expect(MetricFormatting.conditionText("Fair", reported: true) == "Fair" && MetricFormatting.conditionText("Poor", reported: true) == "Poor",
                    "diagnostics: Fair/Poor conditions are localised instead of leaking the OS string")
-            expect(StatTile.spokenValue(value: "1.0 h", detail: nil) == "1.0 hour" && StatTile.spokenValue(value: "2.0 h", detail: nil) == "2.0 hours",
+            expect(StatTile.spokenValue(value: "1.0\u{00A0}h", detail: nil) == "1.0 hour" && StatTile.spokenValue(value: "2.0\u{00A0}h", detail: nil) == "2.0 hours",
                    "spoken units: one hour is singular")
             expect(AppText.Insights.measuredDays(1) == "1 measured day" && AppText.Insights.measuredDays(2) == "2 measured days", "plural: English measured-day singular")
             expect(AppText.WidgetCharge.cyclesDetail(1) == "1 cycle" && AppText.WidgetCharge.cyclesDetail(2) == "2 cycles", "plural: English stat-tile cycle singular")
@@ -414,7 +414,7 @@ func flowLayoutProperties() {
 
 /// R5-7: a key with leading/trailing spaces is concatenated with neighbouring text, so its
 /// translation must keep exactly those edge spaces. Three Portuguese entries had dropped them
-/// ("SoC4,8 W", "Ciclos:676.", "…dias.Ciclos: 676."). Templates are preferred; this contract
+/// ("SoC4,8\u{00A0}W", "Ciclos:676.", "…dias.Ciclos: 676."). Templates are preferred; this contract
 /// makes any remaining edge-spaced fragment safe.
 @MainActor func translationEdgeWhitespaceChecks() {
     func edges(_ s: String) -> (Int, Int) {
@@ -423,11 +423,11 @@ func flowLayoutProperties() {
     let broken = PortugueseCopy.table.filter { edges($0.key) != edges($0.value) }.map(\.key).sorted()
     expect(broken.isEmpty, "translation edges: Portuguese keeps every key's leading/trailing spaces — \(broken.prefix(5))")
     CopyText.setPreference("portuguese")
-    expect(AppText.PowerFlow.socWatts(4.8) == "SoC 4,8 W", "translation edges: Portuguese SoC reading is spaced — \(AppText.PowerFlow.socWatts(4.8))")
+    expect(AppText.PowerFlow.socWatts(4.8) == "SoC 4,8\u{00A0}W", "translation edges: Portuguese SoC reading is spaced — \(AppText.PowerFlow.socWatts(4.8))")
     expect(AppText.Insights.cyclesLine("1204") == "Ciclos: 1204.", "translation edges: Portuguese cycles line is spaced")
     expect(AppText.Insights.cyclesAfterReason("Sem novos ciclos.", cycles: "676") == "Sem novos ciclos. Ciclos: 676.", "translation edges: reason and cycles are separated")
     CopyText.setPreference("english")
-    expect(AppText.PowerFlow.socWatts(4.8) == "SoC 4.8 W" && AppText.Insights.cyclesLine("1,204") == "Cycles: 1,204.", "translation edges: English output unchanged")
+    expect(AppText.PowerFlow.socWatts(4.8) == "SoC 4.8\u{00A0}W" && AppText.Insights.cyclesLine("1,204") == "Cycles: 1,204.", "translation edges: English output unchanged")
     CopyText.setPreference("system")
 }
 

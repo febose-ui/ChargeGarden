@@ -189,7 +189,7 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
         let model = BatteryModel(store: StateStore(url: stateURL), startPolling: false, dailyStats: DailyStatsStore(url: statsURL))
         model.state.preferences.graphMinutes = 1440
         let graph = TelemetryGraph(model: model, history: history, kind: "healthGraph", endTime: base.addingTimeInterval(86_400))
-        let menuValues: [(key: String, value: String)] = [("percentage", "72%"), ("power", "+12.5 W"), ("temperature", "29.7 °C")]
+        let menuValues: [(key: String, value: String)] = [("percentage", "72%"), ("power", "+12.5\u{00A0}W"), ("temperature", "29.7\u{00A0}°C")]
         measure("MenuBarLayout textKey, three live values", iterations: 200_000) {
             _ = MenuBarLayout.textKey(colorKey: "dark|plain", menuSpacing: 5, hiddenIcons: ["power"], values: menuValues)
         }

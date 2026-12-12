@@ -100,17 +100,17 @@ final class FakeUptime: @unchecked Sendable {
 }
 
 @MainActor func menuBarRedrawKeyChecks() {
-    let values: [(key: String, value: String)] = [("percentage", "72%"), ("power", "+12.5 W")]
+    let values: [(key: String, value: String)] = [("percentage", "72%"), ("power", "+12.5\u{00A0}W")]
     let base = MenuBarLayout.textKey(colorKey: "dark|tinted", menuSpacing: 5, hiddenIcons: ["power", "voltage"], values: values)
     expect(base == MenuBarLayout.textKey(colorKey: "dark|tinted", menuSpacing: 5, hiddenIcons: ["voltage", "power"], values: values),
            "menu redraw key: hidden-icon order does not redraw identical content")
     expect(base == MenuBarLayout.textKey(colorKey: "dark|tinted", menuSpacing: 5, hiddenIcons: ["power", "voltage"], values: values),
            "menu redraw key: unchanged readout text keeps the same key")
-    expect(base != MenuBarLayout.textKey(colorKey: "dark|tinted", menuSpacing: 5, hiddenIcons: ["power", "voltage"], values: [("percentage", "73%"), ("power", "+12.5 W")]),
+    expect(base != MenuBarLayout.textKey(colorKey: "dark|tinted", menuSpacing: 5, hiddenIcons: ["power", "voltage"], values: [("percentage", "73%"), ("power", "+12.5\u{00A0}W")]),
            "menu redraw key: a changed percentage redraws")
     expect(base != MenuBarLayout.textKey(colorKey: "dark|tinted", menuSpacing: 6, hiddenIcons: ["power", "voltage"], values: values),
            "menu redraw key: spacing changes redraw")
-    expect(MenuBarLayout.valueTextKey(colorKey: "dark", showIcon: true, value: "29.7 °C") != MenuBarLayout.valueTextKey(colorKey: "dark", showIcon: false, value: "29.7 °C"),
+    expect(MenuBarLayout.valueTextKey(colorKey: "dark", showIcon: true, value: "29.7\u{00A0}°C") != MenuBarLayout.valueTextKey(colorKey: "dark", showIcon: false, value: "29.7\u{00A0}°C"),
            "menu redraw key: icon visibility redraws a separate value item")
 
     // Four practical menu-bar variants, measured with the exact attributed strings and font used
@@ -124,7 +124,7 @@ final class FakeUptime: @unchecked Sendable {
     expect(BatterySystemTimeEstimateCopy.menuText(BatterySystemTimeEstimate(direction: .toEmpty, minutes: 45, basis: .unplugged)) == "↓45m",
            "menu width: sub-hour estimates keep the minute unit")
     let compactTime = MenuBarLayout.text(key: "remaining", value: "↓2h05", showIcon: true, color: .labelColor).size().width
-    let sentenceTime = MenuBarLayout.text(key: "remaining", value: "2h 05m remaining", showIcon: true, color: .labelColor).size().width
+    let sentenceTime = MenuBarLayout.text(key: "remaining", value: "2h\u{00A0}05m remaining", showIcon: true, color: .labelColor).size().width
     expect(compactTime + 25 < sentenceTime, "menu width: compact time removes at least 25 pt versus the sentence form (\(compactTime) vs \(sentenceTime))")
     func variantWidth(_ values: [(key: String, value: String)], spacing: Double = 5, hiddenIcons: [String] = [], iconWidth: CGFloat = 18) -> CGFloat {
         MenuBarLayout.width(iconWidth: iconWidth, values: values, menuSpacing: spacing, hiddenIcons: hiddenIcons)
@@ -132,7 +132,7 @@ final class FakeUptime: @unchecked Sendable {
     let iconOnly = variantWidth([])
     let percent = variantWidth([("percentage", "100%")])
     let time = variantWidth([("remaining", "↓10h59")])
-    let compact = variantWidth([("percentage", "100%"), ("remaining", "↓10h59"), ("power", "+99.9 W")], spacing: 5, hiddenIcons: ["remaining", "power"], iconWidth: 0)
+    let compact = variantWidth([("percentage", "100%"), ("remaining", "↓10h59"), ("power", "+99.9\u{00A0}W")], spacing: 5, hiddenIcons: ["remaining", "power"], iconWidth: 0)
     expect(iconOnly <= 40, "menu width: icon-only fits the narrow 160 pt strip with ample slack (\(iconOnly))")
     expect(percent <= 75, "menu width: percentage fits the narrow 160 pt strip (\(percent))")
     expect(time <= 115, "menu width: time remaining fits the narrow 160 pt strip (\(time))")

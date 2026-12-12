@@ -153,7 +153,7 @@ enum BatteryTimeCalculationCopy {
         let arrow = estimate.kind == .chargingToLimit ? "↑" : "↓"
         let compact: String
         if estimate.minutes >= 60 {
-            compact = String(DisplayFormat.compactDuration(minutes: estimate.minutes).replacingOccurrences(of: "h ", with: "h").dropLast())
+            compact = String(DisplayFormat.compactDuration(minutes: estimate.minutes).replacingOccurrences(of: "h" + DisplayFormat.unitSpace, with: "h").dropLast())
         } else {
             compact = DisplayFormat.decimal(Double(estimate.minutes), digits: 0) + "m"
         }

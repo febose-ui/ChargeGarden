@@ -150,7 +150,7 @@ import Foundation
     CopyText.setPreference("english")
     expect(StoredCopyLocalization.localized("Não foi possível retomar a carga: auxiliar indisponível") == "Could not resume charging: auxiliar indisponível",
            "stored copy: Portuguese history template renders in English after a language switch")
-    expect(StoredCopyLocalization.localized("Ocorrência perdida ignorada. Ative a recuperação para executar tarefas perdidas depois de acordar.") == "Missed occurrence skipped. Enable catch-up to run missed tasks after waking.",
+    expect(StoredCopyLocalization.localized("Ocorrência perdida ignorada. Ative a recuperação para executar tarefas perdidas após a reativação.") == "Missed occurrence skipped. Enable catch-up to run missed tasks after waking.",
            "stored copy: exact Portuguese history result renders in English after a language switch")
     let statusModel = BatteryModel(backend: RefusingHelper(), store: StateStore(url: FileManager.default.temporaryDirectory.appendingPathComponent("status-copy-\(UUID().uuidString).json")), startPolling: false)
     CopyText.setPreference("english")
@@ -235,7 +235,7 @@ import Foundation
     expect(LimitEnforcementCopy.worksTitle == "Continua disponível" && LimitEnforcementCopy.pausedTitle == "Requer o auxiliar",
            "live language: helper availability fact titles follow the preference")
     expect(CareAction.topUp.title == "Carregar até 100%", "live language: automation action titles follow the preference")
-    expect(AutomationError.invalidTarget.errorDescription == "Os destinos de carga devem estar entre 20 e 100 por cento.", "live language: automation errors follow the preference")
+    expect(AutomationError.invalidTarget.errorDescription == "Os objetivos de carga devem estar entre 20 e 100 por cento.", "live language: automation errors follow the preference")
     expect(TelemetryExportCopy.preview(count: 1, range: .oneHour) == "1 amostra em bruto no intervalo de 1 hora — sem redução do gráfico.", "live language: telemetry export previews follow the preference")
     expect(TelemetryExportCopy.dailyCount([DailyStat(day: "2026-12-09", health: 90, capacity: 3700, cycles: 669, designCapacity: 4629)]) == "1 linha diária registada.", "live language: telemetry daily counts follow the preference")
     expect(AppText.ActionCopy.lowPowerPolicy(LowPowerPolicy.always.title) == "Modo de baixo consumo: Sempre ligado.", "live language: action result composition localises interpolated policy names")

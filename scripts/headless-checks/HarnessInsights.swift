@@ -67,11 +67,11 @@ import AppKit
            "time tile calculates time remaining while actually on battery")
     expect(BatteryTimeCalculation.estimate(snapshot: timeSnapshot(percent: 80, watts: 0, systemWatts: nil, charging: false, plugged: true), targetLimit: 80) == nil,
            "time tile does not invent an estimate without measured consumption")
-    expect(chargeTime.map { BatteryTimeCalculationCopy.liveText($0, targetLimit: 80) } == "Time to 80% limit: 0h 12m",
+    expect(chargeTime.map { BatteryTimeCalculationCopy.liveText($0, targetLimit: 80) } == "Time to 80% limit: 0h\u{00A0}12m",
            "level chart charging copy names the configured target rather than a full charge")
-    expect(heldTime.map { BatteryTimeCalculationCopy.liveText($0, targetLimit: 80) } == "Battery runtime if unplugged: 3h 12m",
+    expect(heldTime.map { BatteryTimeCalculationCopy.liveText($0, targetLimit: 80) } == "Battery runtime if unplugged: 3h\u{00A0}12m",
            "level chart plugged-idle copy labels the runtime as hypothetical")
-    expect(batteryTime.map { BatteryTimeCalculationCopy.liveText($0, targetLimit: 80) } == "Time Remaining: 3h 36m",
+    expect(batteryTime.map { BatteryTimeCalculationCopy.liveText($0, targetLimit: 80) } == "Time Remaining: 3h\u{00A0}36m",
            "level chart on-battery copy uses the time-remaining direction")
     expect(BatteryTimeCalculationCopy.text(measured: heldTime, targetLimit: 80, freshness: .unavailable) == "Time estimate unavailable — no successful battery reading yet",
            "level chart does not substitute a different estimate while its readout is unavailable")

@@ -765,7 +765,7 @@ func fullPageAuditMatrixRegression() {
     model.recordBatterySnapshot(fixed, at: at, background: false)
     let levelBefore = TelemetryGraph(model: model, history: model.telemetry, kind: "levelGraph", endTime: at)
     let powerBefore = TelemetryGraph(model: model, history: model.telemetry, kind: "powerGraph", endTime: at)
-    expect(levelBefore.systemTimeEstimateText == "Time Remaining: 2h 20m",
+    expect(levelBefore.systemTimeEstimateText == "Time Remaining: 2h\u{00A0}20m",
            "level chart uses the same measured runtime as the dashboard tile, even when macOS reports none (\(levelBefore.systemTimeEstimateText))")
     expect(model.measuredTimeEstimate(now: at) == BatteryTimeCalculation.Estimate(kind: .runtimeOnBattery, minutes: 140)
            && model.metric("remaining") == "↓2h20",
@@ -774,7 +774,7 @@ func fullPageAuditMatrixRegression() {
     model.state.preferences.remainingAverageMinutes = 15
     let lowConfidenceLevel = TelemetryGraph(model: model, history: model.telemetry, kind: "levelGraph", endTime: at)
     expect(model.measuredTimeEstimate(now: at)?.lowConfidence == true
-           && lowConfidenceLevel.systemTimeEstimateText == "Time Remaining: roughly 2h 20m"
+           && lowConfidenceLevel.systemTimeEstimateText == "Time Remaining: roughly 2h\u{00A0}20m"
            && model.metric("remaining") == "~↓2h20",
            "an undersampled average is marked low-confidence identically on every time surface")
     model.state.preferences.remainingAverageMinutes = 0

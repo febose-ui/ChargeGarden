@@ -1,0 +1,106 @@
+import Foundation
+
+#if SELF_TEST
+/// SW04 localisation quality ratchet. Unlike the structural contract, these checks enforce the
+/// human pt-PT glossary in docs/swarm-dec12/glossary.md: no Brazilian terms, no machine-translation
+/// calques, canonical feature names, and locale-correct unit spacing. The forbidden terms are read
+/// from the glossary itself so documentation and enforcement cannot drift apart.
+@MainActor func swarmL10nQualityChecks() {
+    let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+    let glossaryURL = root.appendingPathComponent("docs/swarm-dec12/glossary.md")
+    guard let glossary = try? String(contentsOf: glossaryURL, encoding: .utf8) else {
+        expect(false, "l10n glossary: docs/swarm-dec12/glossary.md is readable")
+        return
+    }
+    expect(glossary.contains("modo de pausa") && glossary.contains("adaptador de corrente") && glossary.contains("cópia de segurança"),
+           "l10n glossary: canonical Apple pt-PT terms are documented")
+
+    var forbidden: [(term: String, advice: String)] = []
+    for line in glossary.split(separator: "\n") {
+        guard line.hasPrefix("- forbidden: ") else { continue }
+        let rest = line.dropFirst("- forbidden: ".count)
+        let parts = rest.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+        let term = parts.first?.trimmingCharacters(in: .whitespaces) ?? ""
+        let advice = parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : ""
+        if !term.isEmpty { forbidden.append((term, advice)) }
+    }
+    expect(forbidden.count >= 25, "l10n glossary: machine-enforced forbidden-term rules are present (\(forbidden.count))")
+
+    func violates(_ value: String, term: String) -> Bool {
+        let lower = value.lowercased()
+        let needle = term.lowercased()
+        if needle == "barra de menu" {
+            return lower.replacingOccurrences(of: "barra de menus", with: "").contains(needle)
+        }
+        return lower.contains(needle)
+    }
+    var violations: [String] = []
+    for (key, value) in PortugueseCopy.table {
+        for rule in forbidden where violates(value, term: rule.term) {
+            violations.append("\(rule.term) in ‘\(key.prefix(48))’ — \(rule.advice)")
+        }
+    }
+    expect(violations.isEmpty,
+           "l10n glossary: Portuguese copy contains no forbidden pt-BR/calque/inconsistent terms (\(violations.count)): \(violations.prefix(10).joined(separator: " | "))")
+
+    let canonical: [String: String] = [
+        "Sleep": "Pausa",
+        "Sleep Control": "Controlo do modo de pausa",
+        "Manual Sleep Control": "Controlo manual do modo de pausa",
+        "Power & Sleep": "Energia e pausa",
+        "Power Adapter": "Adaptador de corrente",
+        "High Power Mode": "Modo de alta potência",
+        "Low Power Mode": "Modo de baixo consumo",
+        "Power Flow": "Fluxo de potência",
+        "Holding": "A manter",
+        "Plugged in": "Ligado à corrente",
+        "Unplugged": "Desligado da corrente",
+        "Back Up Settings…": "Criar cópia de segurança das definições…",
+        "Settings Backup": "Cópia de segurança das definições",
+        "Target": "Objetivo",
+        "Target: {target}": "Objetivo: {target}",
+        "Charge Control": "Controlo de carga",
+        "Charge control": "Controlo de carga",
+        "Live Status": "Estado em tempo real",
+        "Charge Before…": "Carregar antes de…",
+    ]
+    var wrongCanonical: [String] = []
+    for (key, expected) in canonical where PortugueseCopy.table[key] != expected {
+        wrongCanonical.append("\(key) => \(PortugueseCopy.table[key] ?? "<missing>")")
+    }
+    expect(wrongCanonical.isEmpty, "l10n glossary: canonical feature/status translations are consistent: \(wrongCanonical.sorted().prefix(8).joined(separator: " | "))")
+
+    // Duplicate keys in a Swift dictionary literal compile silently and discard one translation.
+    // The runtime table cannot see the loser, so scan the source lines as text as well.
+    let tableURL = root.appendingPathComponent("NativeApp/AppTextPortuguese.swift")
+    let tableSource = (try? String(contentsOf: tableURL, encoding: .utf8)) ?? ""
+    var seen: Set<String> = []
+    var duplicates: [String] = []
+    for line in tableSource.split(separator: "\n") {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.hasPrefix("\""), let colon = trimmed.range(of: "\":") else { continue }
+        let rawKey = String(trimmed[..<colon.lowerBound])
+        if !seen.insert(rawKey).inserted { duplicates.append(rawKey) }
+    }
+    expect(duplicates.isEmpty, "l10n table: no duplicate Portuguese keys in the source literal: \(duplicates.prefix(5))")
+
+    // pt-PT units use decimal comma and a non-breaking space between number and unit. This is a
+    // formatter contract, not something individual copy call sites may concatenate differently.
+    let pt = Locale(identifier: "pt_PT")
+    let nbsp = "\u{00A0}"
+    expect(DisplayFormat.decimal(12.5, digits: 1, locale: pt) == "12,5", "l10n formatting: pt-PT decimal comma")
+    expect(DisplayFormat.watts(12.5, locale: pt) == "12,5\(nbsp)W", "l10n formatting: watts use a non-breaking unit space — \(DisplayFormat.watts(12.5, locale: pt))")
+    expect(DisplayFormat.volts(20.0, locale: pt) == "20,00\(nbsp)V", "l10n formatting: volts use a non-breaking unit space")
+    expect(DisplayFormat.amps(-1.0, signed: true, locale: pt) == "-1,00\(nbsp)A", "l10n formatting: signed amps use locale minus and a non-breaking unit space")
+    expect(DisplayFormat.temperature(29.7, fahrenheit: false, locale: pt) == "29,7\(nbsp)°C", "l10n formatting: Celsius uses a non-breaking unit space")
+    expect(DisplayFormat.milliampHours(5103, locale: pt).hasSuffix("\(nbsp)mAh"), "l10n formatting: mAh uses a non-breaking unit space")
+    expect(DisplayFormat.hours(2.0, locale: pt) == "2,0\(nbsp)h", "l10n formatting: hours use a non-breaking unit space")
+    expect(DisplayFormat.percent(80, locale: pt) == "80%", "l10n formatting: Foundation pt-PT percent format is preserved")
+    expect(DisplayFormat.compactDuration(minutes: 125, locale: pt) == "2h\(nbsp)05m", "l10n formatting: compact duration components do not break across lines")
+
+    let localisationSource = (try? String(contentsOf: root.appendingPathComponent("NativeApp/Localisation.swift"), encoding: .utf8)) ?? ""
+    for literal in ["+ \" W\"", "+ \" V\"", "+ \" A\"", "+ \" h\"", "+ \" mAh\"", "\" °C\"", "\" °F\""] {
+        expect(!localisationSource.contains(literal), "l10n formatting: DisplayFormat does not concatenate breakable unit spacing (\(literal))")
+    }
+}
+#endif

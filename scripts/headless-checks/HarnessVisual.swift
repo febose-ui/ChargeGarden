@@ -3,10 +3,10 @@ import SwiftUI
 import AppKit
 
 @MainActor func accessibleText() {
-    expect(StatTile.spokenValue(value: "2.0 h", detail: nil) == "2.0 hours", "tile: hours spoken in words")
+    expect(StatTile.spokenValue(value: "2.0\u{00A0}h", detail: nil) == "2.0 hours", "tile: hours spoken in words")
     expect(StatTile.spokenValue(value: "—", detail: "676 cycles") == "not available, 676 cycles", "tile: a dash is spoken as not available")
-    expect(FlowNode.spokenValue(value: "25.6 W", active: true) == "25.6 watts", "flow node: watts spoken in words")
-    expect(FlowNode.spokenValue(value: "+0.0 W", active: false) == "+0.0 watts, idle", "flow node: idle is said, not only greyed")
+    expect(FlowNode.spokenValue(value: "25.6\u{00A0}W", active: true) == "25.6 watts", "flow node: watts spoken in words")
+    expect(FlowNode.spokenValue(value: "+0.0\u{00A0}W", active: false) == "+0.0 watts, idle", "flow node: idle is said, not only greyed")
     expect(FlowNode.spokenValue(value: "—", active: false) == "not measured, idle", "flow node: no reading is not measured")
 }
 
@@ -364,7 +364,7 @@ func enhancementContrastChecks() {
     expect(CalibrationAvailability.unavailableReason(ready: false, supported: true) == "Instale ou atualize primeiro o auxiliar de carregamento."
            && CalibrationAvailability.unavailableReason(ready: true, supported: false) == "A calibração está indisponível neste hardware.",
            "calibration: the helper and hardware reasons are distinguished in Portuguese")
-    expect(AppText.ActionCopy.settingsFileInvalid == "Esse ficheiro não é um backup das definições do ChargeGarden.", "settings restore: an invalid file is explained in Portuguese")
+    expect(AppText.ActionCopy.settingsFileInvalid == "Esse ficheiro não é uma cópia de segurança das definições do ChargeGarden.", "settings restore: an invalid file is explained in Portuguese")
     expect(AppText.Popover.addsWidget == "Adiciona este widget ao popover.", "popover: the add-widget hint is Portuguese")
     expect(MenuBarLayout.moving("b", in: ["a", "b", "c"], offset: -1) == ["b", "a", "c"], "menu bar: an item moves up one place")
     expect(MenuBarLayout.moving("b", in: ["a", "b", "c"], offset: 1) == ["a", "c", "b"], "menu bar: an item moves down one place")
@@ -603,7 +603,7 @@ func chartAccessibilitySummaryChecks() {
     let falling = TelemetryChart.accessibilitySummary(segments: [[ChartSample(time: t0, value: 80), ChartSample(time: t0.addingTimeInterval(60), value: 75)]], title: "Battery Level", valueText: { DisplayFormat.decimal($0, digits: 1, locale: enUS) })
     expect(falling.contains("Trend: falling from 80.0 to 75.0"), "chart accessibility summary describes the overall falling trend — \(falling)")
     let german = TelemetryChart.accessibilitySummary(segments: [[ChartSample(time: t0, value: 75.5)]], title: "Battery Temperature", valueText: { DisplayFormat.temperature($0, fahrenheit: false, locale: Locale(identifier: "de_DE")) })
-    expect(german.contains("75,5 °C"), "chart accessibility summary carries localized units")
+    expect(german.contains("75,5\u{00A0}°C"), "chart accessibility summary carries localized units")
     let split = TelemetryChart.accessibilitySummary(segments: [[ChartSample(time: t0, value: 75)], [ChartSample(time: t0.addingTimeInterval(600), value: 80)]], title: "Battery Level")
     expect(split.contains("2 separated runs"), "chart accessibility summary exposes a visible gap")
 }

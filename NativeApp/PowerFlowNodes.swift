@@ -38,7 +38,7 @@ struct FlowNode: View {
         .accessibilityValue(Self.spokenValue(value: value, active: active))
     }
     static func spokenValue(value: String, active: Bool) -> String {
-        let spoken = value == "—" || value.isEmpty ? AppText.PowerFlow.notMeasured : value.replacingOccurrences(of: " W", with: " watts")
+        let spoken = value == "—" || value.isEmpty ? AppText.PowerFlow.notMeasured : value.replacingOccurrences(of: DisplayFormat.unitSpace, with: " ").replacingOccurrences(of: " W", with: " watts")
         return AppText.PowerFlow.spokenValue(spoken, active: active)
     }
 }

@@ -14,10 +14,10 @@ import AppKit
     // Temperature: absent reads are dashes, conversion is exact, one decimal always.
     expect(TemperatureFormat.text(nil, fahrenheit: false) == "—", "temperature: missing reads are a dash")
     expect(TemperatureFormat.text(nil, fahrenheit: true) == "—", "temperature: missing reads are a dash in Fahrenheit too")
-    expect(TemperatureFormat.text(30, fahrenheit: false, locale: enUS) == "30.0 °C", "temperature: Celsius passthrough")
-    expect(TemperatureFormat.text(30, fahrenheit: true, locale: enUS) == "86.0 °F", "temperature: exact Fahrenheit conversion")
-    expect(TemperatureFormat.text(0, fahrenheit: true, locale: enUS) == "32.0 °F", "temperature: freezing converts exactly")
-    expect(TemperatureFormat.text(-5.25, fahrenheit: false, locale: enUS) == "-5.2 °C", "temperature: negative single decimal")
+    expect(TemperatureFormat.text(30, fahrenheit: false, locale: enUS) == "30.0\u{00A0}°C", "temperature: Celsius passthrough")
+    expect(TemperatureFormat.text(30, fahrenheit: true, locale: enUS) == "86.0\u{00A0}°F", "temperature: exact Fahrenheit conversion")
+    expect(TemperatureFormat.text(0, fahrenheit: true, locale: enUS) == "32.0\u{00A0}°F", "temperature: freezing converts exactly")
+    expect(TemperatureFormat.text(-5.25, fahrenheit: false, locale: enUS) == "-5.2\u{00A0}°C", "temperature: negative single decimal")
 
     let full = BatterySnapshot.parse(["CurrentCapacity": 72, "AppleRawCurrentCapacity": 3500, "AppleRawMaxCapacity": 4700,
                                       "DesignCapacity": 5000, "CycleCount": 312, "Temperature": 3100, "Voltage": 12600,
@@ -39,7 +39,7 @@ import AppKit
     expect(MetricFormatting.text("hardware", battery: empty, fahrenheit: false) == "--", "hardware: unreadable BMS value is --")
 
     // Power/voltage/current carry signs and units; unavailable reads dash.
-    expect(MetricFormatting.text("power", battery: full, fahrenheit: false)!.hasSuffix(" W") &&
+    expect(MetricFormatting.text("power", battery: full, fahrenheit: false)!.hasSuffix(DisplayFormat.unitSpace + "W") &&
            MetricFormatting.text("power", battery: full, fahrenheit: false)!.contains("+") ||
            MetricFormatting.text("power", battery: full, fahrenheit: false)!.contains("-"),
            "power: signed watts")
@@ -52,18 +52,18 @@ import AppKit
     let zeroVolt = BatterySnapshot.parse(["CurrentCapacity": 50, "Voltage": 0, "Amperage": -1000])
     expect(zeroVolt.watts == 0 && zeroVolt.currentAmps == -1,
            "current fixture: invalid voltage blocks derived watts but preserves measured amps")
-    expect(MetricFormatting.text("current", battery: zeroVolt, fahrenheit: false, locale: enUS) == "-1.00 A",
+    expect(MetricFormatting.text("current", battery: zeroVolt, fahrenheit: false, locale: enUS) == "-1.00\u{00A0}A",
            "current: invalid voltage does not erase the measured discharge current (\(MetricFormatting.text("current", battery: zeroVolt, fahrenheit: false)!))")
     let noCurrent = BatterySnapshot.parse(["CurrentCapacity": 50, "Voltage": 12000])
     expect(noCurrent.currentAmps == nil && MetricFormatting.text("current", battery: noCurrent, fahrenheit: false, locale: enUS) == "—",
            "current: absent Amperage is unavailable rather than a derived zero")
     expect(!noCurrent.batteryPowerReported && MetricFormatting.text("power", battery: noCurrent, fahrenheit: false, locale: enUS) == "—",
            "power: absent Amperage is unavailable rather than a fabricated idle zero")
-    expect(MetricFormatting.text("voltage", battery: noCurrent, fahrenheit: false, locale: enUS) == "12.00 V",
+    expect(MetricFormatting.text("voltage", battery: noCurrent, fahrenheit: false, locale: enUS) == "12.00\u{00A0}V",
            "voltage: a reported terminal voltage still renders without current")
     let noVoltage = BatterySnapshot.parse(["CurrentCapacity": 50, "Amperage": 0])
     expect(!noVoltage.voltageReported && MetricFormatting.text("voltage", battery: noVoltage, fahrenheit: false, locale: enUS) == "—",
-           "voltage: absent Voltage is unavailable rather than 0.00 V")
+           "voltage: absent Voltage is unavailable rather than 0.00\u{00A0}V")
     expect(noVoltage.currentAmps == 0 && !noVoltage.batteryPowerReported && MetricFormatting.text("power", battery: noVoltage, fahrenheit: false, locale: enUS) == "—",
            "power: absent Voltage is unavailable even when current is a measured zero")
     let measuredIdle = BatterySnapshot.parse(["CurrentCapacity": 50, "Voltage": 12000, "Amperage": 0])
@@ -121,9 +121,9 @@ import AppKit
     expect(MetricFormatting.text("adapterVoltage", battery: empty, fahrenheit: false) == "",
            "adapterVoltage: no charger means no text, not zeros")
     if full.physicalAdapter {
-        expect(MetricFormatting.text("adapterVoltage", battery: full, fahrenheit: false)!.hasSuffix(" V"),
+        expect(MetricFormatting.text("adapterVoltage", battery: full, fahrenheit: false)!.hasSuffix(DisplayFormat.unitSpace + "V"),
                "adapterVoltage: attached charger renders volts")
-        expect(MetricFormatting.text("adapterCurrent", battery: full, fahrenheit: false, locale: enUS) == "1.50 A",
+        expect(MetricFormatting.text("adapterCurrent", battery: full, fahrenheit: false, locale: enUS) == "1.50\u{00A0}A",
                "adapterCurrent: attached charger renders live telemetry amps")
     }
     let contractOnly = BatterySnapshot.parse(["ExternalConnected": true, "AdapterDetails": ["Watts": 60, "AdapterVoltage": 20000, "Current": 3000]])
@@ -135,15 +135,15 @@ import AppKit
 
     // Explicit locales pin localized decimal separators and percent spacing without depending on
     // the host machine's language. Production defaults remain Locale.current.
-    expect(TemperatureFormat.text(30, fahrenheit: false, locale: deDE) == "30,0 °C", "temperature: German decimal comma")
-    expect(DisplayFormat.watts(12.5, locale: deDE) == "12,5 W", "watts: German decimal comma")
+    expect(TemperatureFormat.text(30, fahrenheit: false, locale: deDE) == "30,0\u{00A0}°C", "temperature: German decimal comma")
+    expect(DisplayFormat.watts(12.5, locale: deDE) == "12,5\u{00A0}W", "watts: German decimal comma")
     expect(DisplayFormat.percent(72, locale: enUS) == "72%", "percent: en_US compact suffix")
     expect(DisplayFormat.percent(72, locale: deDE).contains("72") && DisplayFormat.percent(72, locale: deDE).contains("%"), "percent: localized percent keeps value and symbol")
-    expect(DisplayFormat.volts(12.34, locale: deDE) == "12,34 V", "volts: German decimal comma")
-    expect(DisplayFormat.amps(-1.25, locale: deDE) == "-1,25 A", "amps: German decimal comma")
+    expect(DisplayFormat.volts(12.34, locale: deDE) == "12,34\u{00A0}V", "volts: German decimal comma")
+    expect(DisplayFormat.amps(-1.25, locale: deDE) == "-1,25\u{00A0}A", "amps: German decimal comma")
     expect(DisplayFormat.decimal(1234, digits: 0, grouped: true, locale: enUS) == "1,234", "grouped number: en_US separator")
     expect(DisplayFormat.decimal(1234, digits: 0, grouped: true, locale: deDE) == "1.234", "grouped number: German separator")
-    expect(DisplayFormat.compactDuration(minutes: 307, locale: enUS) == "5h 07m", "compact duration: padded minute shape")
+    expect(DisplayFormat.compactDuration(minutes: 307, locale: enUS) == "5h\u{00A0}07m", "compact duration: padded minute shape")
     if let afternoon = Calendar.current.date(from: DateComponents(year: 2026, month: 1, day: 2, hour: 14, minute: 5, second: 0)) {
         expect(DisplayFormat.time(afternoon, locale: enUS).contains("PM"), "time: en_US uses a meridiem")
         expect(DisplayFormat.time(afternoon, locale: deDE).hasPrefix("14:05"), "time: German 24-hour clock")
