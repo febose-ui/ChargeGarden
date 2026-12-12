@@ -34,7 +34,9 @@ struct MenuBarSettings: View {
             .settingsSearchAnchor("menubar")
             Text(AppText.ReferenceLayout.liveStatusShowsWhatTheMacIs).dsFont(style: .caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.showPercentage, isOn: Binding(get: { model.state.preferences.menuItems.contains("percentage") }, set: { on in model.customize { p in p.menuItems.removeAll { $0 == "percentage" }; if on { p.menuItems.insert("percentage", at: 0) } } }))
+                .settingsSearchAnchor("menubar-percentage")
             Toggle(AppText.ReferenceLayout.lowPowerModeTint, isOn: model.preference(\.lowPowerTint))
+                .settingsSearchAnchor("menubar-tint")
             Text(AppText.ReferenceLayout.tintsTheMenuBarIconYellowWhile).dsFont(style: .caption).foregroundStyle(.secondary)
         }
         CareCard(title: AppText.ReferenceLayout.menuBarItemCatalog, symbol: "square.grid.3x3") {
@@ -108,15 +110,19 @@ struct MenuBarSettings: View {
         }
         CareCard(title: AppText.ReferenceLayout.fineTune, symbol: "slider.horizontal.3") {
             Toggle(AppText.ReferenceLayout.separateMenuBarItems, isOn: model.preference(\.separateMenuItems))
+                .settingsSearchAnchor("separate-menu-items")
             Text(model.state.preferences.separateMenuItems
                  ? AppText.ReferenceLayout.eachValueIsItsOwnMenuBar
                  : AppText.ReferenceLayout.allValuesShareTheIconSMenu).dsFont(style: .caption).foregroundStyle(.secondary)
             Slider(value: model.preference(\.menuSpacing), in: 0...20, step: 1) { Text(AppText.ReferenceLayout.menuBarItemSpacing).padding(.trailing, DS.Inset.chipHorizontal) }
                 .disabled(model.state.preferences.separateMenuItems)
+                .settingsSearchAnchor("menu-spacing")
             Text(model.state.preferences.separateMenuItems ? AppText.ReferenceLayout.macOSSpacesSeparateItems : AppText.ReferenceLayout.menuSpacingGap(points: Int(model.state.preferences.menuSpacing))).dsFont(style: .caption).foregroundStyle(.secondary)
             Slider(value: model.preference(\.updateInterval), in: 2...20, step: 1) { Text(AppText.ReferenceLayout.menuBarUpdateInterval).padding(.trailing, DS.Inset.chipHorizontal) }
+                .settingsSearchAnchor("menu-update-interval")
             Text(AppText.ReferenceLayout.menuUpdateInterval(seconds: Int(model.state.preferences.updateInterval))).dsFont(style: .caption).foregroundStyle(.secondary)
             ScaledMenuPicker(title: AppText.ReferenceLayout.menuBarRightClick, selection: model.preference(\.rightClickAction), options: rightClickOptions)
+                .settingsSearchAnchor("menu-right-click")
         }
     }
 }
@@ -129,12 +135,16 @@ struct WidgetSettings: View {
                 .settingsSearchAnchor("popover")
             Text(AppText.ReferenceLayout.youCanAlsoPressAndHoldThe).dsFont(style: .caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.showPercentage, isOn: model.preference(\.popoverShowPercentage))
+                .settingsSearchAnchor("popover-percentage")
             Text(AppText.ReferenceLayout.showsTheLargeChargePercentageInThe).dsFont(style: .caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.showOnStartup, isOn: model.preference(\.showOnStartup))
+                .settingsSearchAnchor("popover-startup")
             Text(AppText.ReferenceLayout.opensThePopoverOnceAfterChargegardenLaunches).dsFont(style: .caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.popupAnimation, isOn: model.preference(\.popupAnimation))
+                .settingsSearchAnchor("popover-animation")
             Text(AppText.ReferenceLayout.animatesThePopoverAsItOpensAnd).dsFont(style: .caption).foregroundStyle(.secondary)
             ScaledMenuPicker(title: AppText.ReferenceLayout.graphHistory, selection: model.preference(\.graphMinutes), options: TelemetryExportRange.allCases.map { (title: $0.title, value: $0.minutes) })
+                .settingsSearchAnchor("graph-history")
             Text(AppText.ReferenceLayout.setsHowMuchHistoryThePopoverAnd).dsFont(style: .caption).foregroundStyle(.secondary)
         }
         CareCard(title: AppText.ReferenceLayout.popoverStyles, symbol: "rectangle.on.rectangle") {
@@ -159,8 +169,10 @@ struct AppearanceSettings: View {
                 .settingsSearchAnchor("appearance")
             Text(AppText.ReferenceLayout.keepsChargegardenVisibleInTheDockWhile).dsFont(style: .caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.reduceTransparency, isOn: model.preference(\.reduceTransparency))
+                .settingsSearchAnchor("reduce-transparency")
             Text(AppText.ReferenceLayout.usesMoreSolidWindowAndSidebarBackgrounds).dsFont(style: .caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.restoreWindowLayoutOnRelaunch, isOn: model.preference(\.restoreWindowLayout))
+                .settingsSearchAnchor("restore-layout")
             Text(AppText.ReferenceLayout.reopensTheDashboardAtItsPreviousSize).dsFont(style: .caption).foregroundStyle(.secondary)
             ScaledMenuPicker(title: AppText.ReferenceLayout.language, selection: model.preference(\.copyLanguage), options: [
                 (title: AppText.ReferenceLayout.system, value: "system"),
@@ -173,12 +185,14 @@ struct AppearanceSettings: View {
                 (title: AppText.ReferenceLayout.light, value: "light"),
                 (title: AppText.ReferenceLayout.dark, value: "dark")
             ])
+            .settingsSearchAnchor("theme")
             ScaledMenuPicker(title: AppText.ReferenceLayout.accentColor, selection: model.preference(\.accent), options: [
                 (title: AppText.ReferenceLayout.blue, value: "blue"),
                 (title: AppText.ReferenceLayout.green, value: "green"),
                 (title: AppText.ReferenceLayout.orange, value: "orange"),
                 (title: AppText.ReferenceLayout.purple, value: "purple")
             ])
+            .settingsSearchAnchor("accent")
         }
         CareCard(title: AppText.ReferenceLayout.dashboardLayout, symbol: "square.grid.2x2") {
             Text(AppText.ReferenceLayout.addRemoveAndReorderWidgetsWithEdit).dsFont(style: .caption).foregroundStyle(.secondary)
@@ -186,6 +200,7 @@ struct AppearanceSettings: View {
                 model.selectedTab = "dashboard"
                 model.dashboardLayoutEditing = true
             }
+            .settingsSearchAnchor("dashboard-layout")
         }
     }
 }
@@ -209,12 +224,15 @@ struct GeneralSettings: View {
                 .settingsSearchAnchor("general")
             Text(AppText.ReferenceLayout.startsChargegardenAutomaticallyWhenYouLogIn).dsFont(style: .caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.applyMyLimitOnUserSwitching, isOn: model.preference(\.perUserLimits))
+                .settingsSearchAnchor("user-switching")
             Text(AppText.ReferenceLayout.keepsYourChargeLimitWhenAnotherUser).dsFont(style: .caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.backgroundDashboardUpdates, isOn: model.preference(\.backgroundDashboardUpdates))
+                .settingsSearchAnchor("background-updates")
             Text(AppText.ReferenceLayout.keepsDashboardValuesCurrentWhileTheWindow).dsFont(style: .caption).foregroundStyle(.secondary)
         }
         CareCard(title: AppText.ReferenceLayout.unitsFeedback, symbol: "textformat") {
             Toggle(AppText.ReferenceLayout.showTemperaturesInFahrenheit, isOn: model.preference(\.temperatureFahrenheit))
+                .settingsSearchAnchor("fahrenheit")
             Text(AppText.ReferenceLayout.usesFahrenheitEverywhereTemperaturesAreShownExports).dsFont(style: .caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.macOSNotifications, isOn: model.preference(\.systemNotifications))
                 .settingsSearchAnchor("notifications")
@@ -223,20 +241,26 @@ struct GeneralSettings: View {
         CareCard(title: AppText.ReferenceLayout.settingsBackup, symbol: "externaldrive") {
             Text(AppText.ReferenceLayout.savesOrRestoresPreferencesSchedulesAndTask).dsFont(style: .caption).foregroundStyle(.secondary)
             Button(AppText.ReferenceLayout.backUpSettings) { model.backupSettings() }
+                .settingsSearchAnchor("backup")
             Button(AppText.ReferenceLayout.restoreSettings) { model.restoreSettings() }
+                .settingsSearchAnchor("restore-settings")
         }
         CareCard(title: AppText.ReferenceLayout.chargingHelper, symbol: "bolt.shield") {
             Text(AppText.ReferenceLayout.theSmallPrivilegedHelperAppliesChargeControl).dsFont(style: .caption).foregroundStyle(.secondary)
             Button(AppText.ReferenceLayout.installUpdateHelper) { confirmingHelperUpdate = true }.disabled(model.busy)
+                .settingsSearchAnchor("helper-install")
             Toggle(AppText.ReferenceLayout.alsoDeleteHelperSettingsWhenRemoving, isOn: $alsoDeleteHelperSettings).dsFont(style: .caption)
             Text(AppText.ReferenceLayout.offByDefaultRemovingTheHelperKeeps).dsFont(style: .caption2).foregroundStyle(.secondary)
             Button(AppText.ReferenceLayout.removeChargingHelper, role: .destructive) { confirmingRemoveHelper = true }.disabled(model.busy)
+                .settingsSearchAnchor("helper-remove")
         }
         CareCard(title: AppText.ReferenceLayout.setup, symbol: "sparkles") {
             Text(AppText.ReferenceLayout.revisitTheFirstRunGuideOrReturn).dsFont(style: .caption).foregroundStyle(.secondary)
             Button(AppText.ReferenceLayout.onboardingAndQuickSetupSurvey) { model.customize { $0.onboardingCompleted = false }; model.selectedTab = "dashboard" }
+                .settingsSearchAnchor("onboarding")
             Toggle(AppText.ReferenceLayout.showOnboardingAfterReset, isOn: model.preference(\.showOnboardingAfterReset))
             Button(AppText.ReferenceLayout.resetSettings, role: .destructive) { confirmingReset = true }
+                .settingsSearchAnchor("reset-settings")
         }
         .alert(AppText.ReferenceLayout.resetSettingsConfirmation, isPresented: $confirmingReset) {
             Button(AppText.Common.cancel, role: .cancel) {}

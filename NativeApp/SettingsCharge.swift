@@ -27,11 +27,13 @@ struct ChargeReferenceSettings: View {
             Text(AppText.ReferenceLayout.thisTradesPortableRuntimeAndPeakPerformance).dsFont(style: .caption).foregroundStyle(.secondary)
             if !active {
                 Button(AppText.ReferenceLayout.applyLongevityProfile) { Task { await model.enableLongevityProfile() } }.disabled(!model.gardenReady || !model.directControl || model.busy || model.calibrationActive)
+                    .settingsSearchAnchor("longevity")
             }
         }
         CareCard(title: AppText.ReferenceLayout.chargeControl, symbol: "bolt.badge.a") {
             MacOSPolicyStatus(model: model)
             Toggle(AppText.ReferenceLayout.allowChargeLimitsBelow80, isOn: model.preference(\.allowBelow80))
+                .settingsSearchAnchor("below80")
             Text(AppText.ReferenceLayout.allowsLowerLimitsThatFurtherReduceCharge).dsFont(style: .caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.automaticDischarge, isOn: Binding(get: { model.care?.automaticDischarge ?? false }, set: { value in Task { await model.changeCare(["automaticDischarge": value]) } })).disabled(!model.gardenReady || !model.capabilities.adapterControl || model.busy)
                 .settingsSearchAnchor("discharge")
@@ -67,6 +69,7 @@ struct ChargeReferenceSettings: View {
                 (title: AppText.ReferenceLayout.dischargeToChargeLimit, value: "discharge"),
                 (title: AppText.ReferenceLayout.continueCalibration, value: "continue")
             ]).disabled(!model.gardenReady || model.busy)
+                .settingsSearchAnchor("after-calibration")
             Text(AppText.ReferenceLayout.macOSAutomaticCalibrationOwnsChargingUntilIts).dsFont(style: .caption).foregroundStyle(.secondary)
         }
         .task { maxTemperature = model.care?.maxTemperature ?? 35; syncSailing() }
@@ -91,11 +94,14 @@ struct MagSafeSettingsPage: View {
             let indicate = MagSafeSettings.indicate(mode: mode, remembered: model.state.preferences.magSafeIndicate)
             let unavailable = !model.capabilities.magSafeLED || model.busy
             Toggle(AppText.ReferenceLayout.indicateChargeLimit, isOn: Binding(get: { indicate }, set: { value in Task { await model.applyMagSafeSettings(indicate: value, setting: setting) } })).disabled(unavailable)
+                .settingsSearchAnchor("magsafe-indicate")
             Text(AppText.ReferenceLayout.greenOnceYourChargeLimitIsReached).dsFont(style: .caption).foregroundStyle(.secondary)
             Toggle(AppText.ReferenceLayout.blinkOrangeDuringDischarge, isOn: Binding(get: { model.care?.blinkDuringDischarge ?? false }, set: { value in Task { await model.changeCare(["blinkDuringDischarge": value]) } })).disabled(!model.gardenReady || unavailable || !indicate)
+                .settingsSearchAnchor("magsafe-blink")
             Text(AppText.ReferenceLayout.blinksOrangeWhileAControlledDischargeIs).dsFont(style: .caption).foregroundStyle(.secondary)
             ScaledMenuPicker(title: AppText.ReferenceLayout.ledSetting, selection: Binding(get: { setting }, set: { (value: MagSafeSettings.LEDSetting) in Task { await model.applyMagSafeSettings(indicate: indicate, setting: value) } }), options: MagSafeSettings.LEDSetting.allCases.map { (title: $0.title, value: $0) })
             .disabled(unavailable || !model.gardenReady)
+            .settingsSearchAnchor("magsafe-led")
             if !model.capabilities.magSafeLED { Text(AppText.ReferenceLayout.thisMacHasNoMagsafeLedChargegarden).dsFont(style: .caption).foregroundStyle(.secondary) }
             else if !model.helperCurrent { Text(AppText.ReferenceLayout.updateTheHelperForTheFullColour).dsFont(style: .caption).readableForeground(.orange) }
         }

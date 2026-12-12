@@ -7,9 +7,10 @@ struct SettingsSearchEntry: Identifiable, Equatable {
     let titleKey: String
     let detailKey: String
     let page: String
+    var anchorID: String? = nil
     var title: String { CopyText.tr(titleKey) }
     var detail: String { CopyText.tr(detailKey) }
-    var target: SettingsSearchTarget { SettingsSearchTarget(id: id, page: page) }
+    var target: SettingsSearchTarget { SettingsSearchTarget(id: anchorID ?? id, page: page) }
 }
 
 /// A pending exact-control jump. `anchor` is stable English-independent source identity, so the
@@ -62,7 +63,47 @@ enum SettingsSearchCatalog {
         .init(id: "appearance", titleKey: "Appearance and Dashboard Layout", detailKey: "Change the theme, accent, Dock icon, or dashboard spacing.", page: "appearance"),
         .init(id: "language", titleKey: "Language", detailKey: "How ChargeGarden looks and behaves.", page: "appearance"),
         .init(id: "general", titleKey: "Login, Backups and Helper Setup", detailKey: "Set launch at login, back up settings, and install or update the charging helper.", page: "general"),
-        .init(id: "notifications", titleKey: "Notifications", detailKey: "Alerts for blocked actions, charging above the limit and macOS calibration cable steps.", page: "general")
+        .init(id: "notifications", titleKey: "Notifications", detailKey: "Alerts for blocked actions, charging above the limit and macOS calibration cable steps.", page: "general"),
+        .init(id: "longevity", titleKey: "Apply Longevity Profile", detailKey: "50% charge limit", page: "charge"),
+        .init(id: "below80", titleKey: "Allow Charge Limits Below 80%", detailKey: "Allows lower limits that further reduce charge exposure, at the cost of portable runtime.", page: "charge"),
+        .init(id: "after-calibration", titleKey: "When macOS finishes charging to full", detailKey: "macOS automatic calibration owns charging until its override ends. Charge changes are locked while that system override is active.", page: "charge"),
+        .init(id: "magsafe-indicate", titleKey: "Indicate Charge Limit", detailKey: "Green once your charge limit is reached; orange while charging or discharging toward it. Off: macOS controls the LED.", page: "magsafe"),
+        .init(id: "magsafe-blink", titleKey: "Blink Orange during Discharge", detailKey: "Blinks orange while a controlled discharge is moving the battery toward its target.", page: "magsafe"),
+        .init(id: "magsafe-led", titleKey: "LED Setting", detailKey: "Green once your charge limit is reached; orange while charging or discharging toward it. Off: macOS controls the LED.", page: "magsafe"),
+        .init(id: "energy-threshold", titleKey: "Show Apps Above", detailKey: "Low lists apps with light energy use too; Medium is close to what macOS reports; High only shows the most demanding apps, such as video editors, 3D tools and games.", page: "energy"),
+        .init(id: "energy-background", titleKey: "Include Background Processes", detailKey: "Also lists background processes and system services (for example mediaanalysisd). They usually can't be quit safely, so they have no Quit button.", page: "energy"),
+        .init(id: "power-widget", titleKey: "Power Mode widget", detailKey: "Full always shows power-mode controls; Compact hides the widget until Low or High Power Mode is active.", page: "energy"),
+        .init(id: "disable-sleep-limit", titleKey: "Disable Sleep until Charge Limit", detailKey: "While plugged in and charging toward your limit, the Mac stays awake (even with the lid closed). At the limit, or when you unplug, normal sleep comes back.", page: "sleep"),
+        .init(id: "manual-sleep", titleKey: "Re-enable Sleep when Unplugged", detailKey: "With this on, Sleep Control ends as soon as you unplug and can't be started on battery.", page: "sleep"),
+        .init(id: "display-sleep", titleKey: "Allow Display Sleep and Screen Saver", detailKey: "These apply whenever ChargeGarden keeps your Mac awake: Disable Sleep until Charge Limit, Sleep Control, Calibration Mode or Discharge with the lid closed.", page: "sleep"),
+        .init(id: "mute-display", titleKey: "Mute when Display is off and Sleep is Disabled", detailKey: "These apply whenever ChargeGarden keeps your Mac awake: Disable Sleep until Charge Limit, Sleep Control, Calibration Mode or Discharge with the lid closed.", page: "sleep"),
+        .init(id: "lock-lid", titleKey: "Lock Screen when Lid Closed while Sleep Disabled", detailKey: "Locks when you close the lid while plugged in, ChargeGarden is keeping the Mac awake and no external display is connected.", page: "sleep"),
+        .init(id: "stop-on-quit", titleKey: "Stop Charging when App Closed", detailKey: "On: quitting ChargeGarden stops charging at the current level until you open it again. Off: the helper keeps holding your charge limit while the app is closed, so the Mac never charges past it.", page: "sleep"),
+        .init(id: "discharge-lid", titleKey: "Discharge with Lid Closed", detailKey: "Keeps the Mac awake during Discharge so it continues with the lid closed. In clamshell mode (external display) ChargeGarden does this automatically.", page: "sleep"),
+        .init(id: "menubar-percentage", titleKey: "Show Percentage", detailKey: "Live Status shows what the Mac is doing: leaf + bolt = charging, leaf + pause = holding at the limit, leaf + arrow = plugged in but running on battery, outline leaf = unplugged. Heat Protection, Top Up and Calibration add their own badge.", page: "menubar"),
+        .init(id: "menubar-tint", titleKey: "Low Power Mode Tint", detailKey: "Tints the menu bar icon yellow while Low Power Mode is active.", page: "menubar"),
+        .init(id: "separate-menu-items", titleKey: "Separate Menu Bar Items", detailKey: "Each value is its own menu bar item, left of the icon: ⌘-drag it anywhere and it stays there after a relaunch. Changing the list here lines them up in list order again. The percentage stays with the icon.", page: "menubar"),
+        .init(id: "menu-spacing", titleKey: "Menu Bar Item Spacing", detailKey: "All values share the icon's menu bar item, which redraws the least.", page: "menubar"),
+        .init(id: "menu-update-interval", titleKey: "Menu Bar Update Interval", detailKey: "Live Status shows what the Mac is doing: leaf + bolt = charging, leaf + pause = holding at the limit, leaf + arrow = plugged in but running on battery, outline leaf = unplugged. Heat Protection, Top Up and Calibration add their own badge.", page: "menubar"),
+        .init(id: "menu-right-click", titleKey: "Menu Bar Right-Click", detailKey: "Configure ordered metrics, icon styles, spacing and quick actions.", page: "menubar"),
+        .init(id: "popover-percentage", titleKey: "Show Percentage", detailKey: "Shows the large charge percentage in the popover header.", page: "popover"),
+        .init(id: "popover-startup", titleKey: "Show on Startup", detailKey: "Opens the popover once after ChargeGarden launches.", page: "popover"),
+        .init(id: "popover-animation", titleKey: "Popup Animation", detailKey: "Animates the popover as it opens and closes.", page: "popover"),
+        .init(id: "graph-history", titleKey: "Graph History", detailKey: "Sets how much history the popover and dashboard graphs show.", page: "popover"),
+        .init(id: "reduce-transparency", titleKey: "Reduce Transparency", detailKey: "Uses more solid window and sidebar backgrounds.", page: "appearance"),
+        .init(id: "restore-layout", titleKey: "Restore Window Layout on Relaunch", detailKey: "Reopens the dashboard at its previous size and position.", page: "appearance"),
+        .init(id: "theme", titleKey: "Appearance Mode", detailKey: "Change the theme, accent, Dock icon, or dashboard spacing.", page: "appearance"),
+        .init(id: "accent", titleKey: "Accent Color", detailKey: "Change the theme, accent, Dock icon, or dashboard spacing.", page: "appearance"),
+        .init(id: "dashboard-layout", titleKey: "Open Dashboard Layout Editor", detailKey: "Add, remove and reorder widgets with Edit layout on the Dashboard.", page: "appearance"),
+        .init(id: "user-switching", titleKey: "Apply My Limit on User Switching", detailKey: "Keeps your charge limit when another user account becomes active.", page: "general"),
+        .init(id: "background-updates", titleKey: "Background Dashboard Updates", detailKey: "Keeps dashboard values current while the window is not visible.", page: "general"),
+        .init(id: "fahrenheit", titleKey: "Show Temperatures in Fahrenheit", detailKey: "Uses Fahrenheit everywhere temperatures are shown; exports stay exact.", page: "general"),
+        .init(id: "backup", titleKey: "Back Up Settings…", detailKey: "Saves or restores preferences, schedules and task history as one JSON file. Helper-owned battery settings are not included.", page: "general"),
+        .init(id: "restore-settings", titleKey: "Restore Settings…", detailKey: "Saves or restores preferences, schedules and task history as one JSON file. Helper-owned battery settings are not included.", page: "general"),
+        .init(id: "helper-install", titleKey: "Install / Update Helper…", detailKey: "The small privileged helper applies charge-control settings; ChargeGarden itself cannot write charging state.", page: "general"),
+        .init(id: "helper-remove", titleKey: "Remove charging helper…", detailKey: "The small privileged helper applies charge-control settings; ChargeGarden itself cannot write charging state.", page: "general"),
+        .init(id: "onboarding", titleKey: "Onboarding and Quick Setup Survey…", detailKey: "Revisit the first-run guide or return ChargeGarden's own settings to their defaults.", page: "general"),
+        .init(id: "reset-settings", titleKey: "Reset Settings…", detailKey: "Revisit the first-run guide or return ChargeGarden's own settings to their defaults.", page: "general")
     ] }
 
     private static func normalized(_ text: String) -> String {

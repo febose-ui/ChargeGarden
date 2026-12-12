@@ -214,10 +214,10 @@ import Foundation
     expect(!sourceText.isEmpty, "settings search: production sources readable for anchor audit")
     for entry in SettingsSearchCatalog.entries {
         let target = entry.target
-        expect(target.id == entry.id && target.page == entry.page, "settings search: \(entry.id) target carries its entry identity")
+        expect(target.id == (entry.anchorID ?? entry.id) && target.page == entry.page, "settings search: \(entry.id) target carries its entry identity")
         expect(NavSection.all.contains { $0.tabs.contains { $0.id == target.page } }, "settings search: \(entry.id) target page exists")
-        expect(target.anchor == "settings-search-\(entry.id)", "settings search: \(entry.id) anchor is stable and language-independent")
-        expect(sourceText.contains(".settingsSearchAnchor(\"\(entry.id)\")"), "settings search: \(entry.id) has an exact control anchor")
+        expect(target.anchor == "settings-search-\(entry.anchorID ?? entry.id)", "settings search: \(entry.id) anchor is stable and language-independent")
+        expect(sourceText.contains(".settingsSearchAnchor(\"\(entry.anchorID ?? entry.id)\")"), "settings search: \(entry.id) has an exact control anchor")
     }
 
     // Live switching: catalogues and helper-missing copy must not have captured English in a

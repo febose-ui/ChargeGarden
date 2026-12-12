@@ -260,4 +260,31 @@ final class SwarmIntentBackend: ChargingBackend {
            "settings destructive actions: schedule deletion confirmation is localized in Portuguese")
 }
 
+@MainActor func swarmSettingsSearchCoverageChecks() {
+    let required = [
+        "longevity", "below80", "after-calibration",
+        "magsafe-indicate", "magsafe-blink", "magsafe-led",
+        "energy-threshold", "energy-background", "power-widget",
+        "disable-sleep-limit", "manual-sleep", "display-sleep", "mute-display", "lock-lid", "stop-on-quit", "discharge-lid",
+        "menubar-percentage", "menubar-tint", "separate-menu-items", "menu-spacing", "menu-update-interval", "menu-right-click",
+        "popover-percentage", "popover-startup", "popover-animation", "graph-history",
+        "reduce-transparency", "restore-layout", "theme", "accent", "dashboard-layout",
+        "user-switching", "background-updates", "fahrenheit", "backup", "restore-settings", "helper-install", "helper-remove", "onboarding", "reset-settings"
+    ]
+    let ids = Set(SettingsSearchCatalog.entries.map(\ .id))
+    for id in required { expect(ids.contains(id), "settings search coverage: catalog contains \(id)") }
+
+    CopyText.setPreference("english")
+    expect(SettingsSearchCatalog.search("Reduce Transparency").first?.id == "reduce-transparency", "settings search coverage: exact English accessibility setting")
+    expect(SettingsSearchCatalog.search("Restore Settings").first?.id == "restore-settings", "settings search coverage: exact English restore setting")
+    expect(SettingsSearchCatalog.search("Include Background Processes").first?.id == "energy-background", "settings search coverage: exact English energy setting")
+    expect(SettingsSearchCatalog.search("Accent Color").first?.id == "accent", "settings search coverage: exact English accent setting")
+    CopyText.setPreference("portuguese")
+    expect(SettingsSearchCatalog.search("Reduzir a transparência").first?.id == "reduce-transparency", "settings search coverage: exact Portuguese accessibility setting")
+    expect(SettingsSearchCatalog.search("Restaurar definições").first?.id == "restore-settings", "settings search coverage: exact Portuguese restore setting")
+    expect(SettingsSearchCatalog.search("Indicar limite de carga").first?.id == "magsafe-indicate", "settings search coverage: exact Portuguese MagSafe setting")
+    expect(SettingsSearchCatalog.search("Cor de destaque").first?.id == "accent", "settings search coverage: exact Portuguese accent setting")
+    CopyText.setPreference("system")
+}
+
 #endif
