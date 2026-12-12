@@ -69,9 +69,33 @@ import Foundation
     expect(powerFlow.contains("Contrast.muted") && powerFlow.contains("flowNodeTextBackdrop"),
            "power-flow captions and secondary readings use measured readable ink")
 
+    let controlStyles = source("ControlStyles.swift")
+    expect(controlStyles.contains("DS.strokeOpacity(0.35, increaseContrast: DS.increaseContrast)"),
+           "increase contrast strengthens pill-button outlines")
+    expect(controlStyles.contains("DS.hairline(dark: colorScheme == .dark, increaseContrast: DS.increaseContrast)"),
+           "increase contrast strengthens settings-row separators")
+    let widgetCharge = source("WidgetCharge.swift")
+    expect(widgetCharge.contains("DS.strokeOpacity(0.14, increaseContrast: DS.increaseContrast)"),
+           "increase contrast strengthens the charge-target field border")
+    let batteryBar = source("EnhancementsBatteryBar.swift")
+    expect(batteryBar.contains("increaseContrast: Bool") && batteryBar.contains("DS.strokeOpacity(0.24, increaseContrast: increaseContrast)"),
+           "increase contrast strengthens the battery-bar shell border")
+    let chargeRing = source("EnhancementsChargeRing.swift")
+    expect(chargeRing.contains("DS.strokeOpacity(0.10, increaseContrast: DS.increaseContrast)"),
+           "increase contrast strengthens the charge-ring track")
+    expect(powerFlow.contains("DS.strokeOpacity(hovered && !reduce ? 0.45 : 0.22, increaseContrast: DS.increaseContrast)"),
+           "increase contrast strengthens the power-flow strip border")
+    expect(powerFlow.contains("DS.strokeOpacity(highlight == nil ? 0.10 : 0.35, increaseContrast: DS.increaseContrast)"),
+           "increase contrast strengthens power-flow node borders")
+    let layoutPrimitives = source("LayoutPrimitives.swift")
+    expect(layoutPrimitives.contains("DS.hairline(dark: dark, increaseContrast: DS.increaseContrast)"),
+           "increase contrast strengthens stat-tile and spec-row hairlines")
+
     let popover = source("Popover.swift")
     expect(popover.contains("PopoverHeaderActionFocus") && popover.contains(".focused($headerActionFocus"),
            "popover edit and done controls participate in managed keyboard focus")
+    expect(popover.contains("keys: [.escape]") && popover.contains("guard editing else { return .ignored }"),
+           "escape leaves popover edit mode and uses the same focus restoration as Done")
     expect(popover.contains("headerActionFocus = editing ? .done : .edit"),
            "leaving popover edit mode restores keyboard focus to the edit control")
     expect(popover.contains("!editing") && popover.contains("editHandle"),

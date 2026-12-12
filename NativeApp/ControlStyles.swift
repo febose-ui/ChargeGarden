@@ -38,7 +38,7 @@ struct PillButtonStyle: ButtonStyle {
                     Capsule().fill(color.opacity(dark ? Contrast.pillAlpha.dark : Contrast.pillAlpha.light))
                 }
             }
-            .overlay(Capsule().strokeBorder(color.opacity(prominent ? 0 : 0.35), lineWidth: 1))
+            .overlay(Capsule().strokeBorder(color.opacity(prominent ? 0 : DS.strokeOpacity(0.35, increaseContrast: DS.increaseContrast)), lineWidth: 1))
             .contentShape(Capsule())
             .opacity(isEnabled ? (configuration.isPressed ? 0.78 : 1) : 0.4)
             .scaleEffect(configuration.isPressed && !reduce ? 0.97 : 1)
@@ -68,7 +68,7 @@ private struct SettingsSwitchRow: View {
         }
         .padding(.vertical, DS.Inset.rowVerticalTight)
         .overlay(alignment: .bottom) {
-            Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1).offset(y: 4).accessibilityHidden(true)
+            Rectangle().fill(DS.hairline(dark: colorScheme == .dark, increaseContrast: DS.increaseContrast)).frame(height: 1).offset(y: 4).accessibilityHidden(true)
         }
     }
 }

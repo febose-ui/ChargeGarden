@@ -12,6 +12,7 @@ private struct AnimatedBatteryCanvas: View, Animatable {
     var mode: BatteryVisualMode
     var activeColor: Color
     var liveAnimate: Bool
+    var increaseContrast: Bool
 
     var animatableData: AnimatablePair<Double, Double> {
         get { AnimatablePair(fillFraction, limitFraction) }
@@ -175,7 +176,7 @@ private struct AnimatedBatteryCanvas: View, Animatable {
 
                 // Crisp outer border (soft accent pulse while actively charging)
                 let borderPulse = (liveAnimate && mode == .charging) ? (0.35 + 0.25 * (0.5 + 0.5 * sin(t * 3.2))) : 0.24
-                let borderColor = (liveAnimate && mode == .charging) ? activeColor.opacity(borderPulse) : Color.primary.opacity(0.24)
+                let borderColor = (liveAnimate && mode == .charging) ? activeColor.opacity(DS.strokeOpacity(borderPulse, increaseContrast: increaseContrast)) : Color.primary.opacity(DS.strokeOpacity(0.24, increaseContrast: increaseContrast))
                 context.stroke(shellPath, with: .color(borderColor), lineWidth: 1)
             }
         }
@@ -216,7 +217,8 @@ struct AnimatedBatteryBar: View {
                     sailingLower: sailingLower,
                     mode: mode,
                     activeColor: activeColor,
-                    liveAnimate: liveAnimate
+                    liveAnimate: liveAnimate,
+                    increaseContrast: DS.increaseContrast
                 )
 
                 // Compact live percentage + icon badge inside the battery bar. At very large

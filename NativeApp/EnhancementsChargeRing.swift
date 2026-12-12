@@ -38,7 +38,7 @@ struct ChargeRing: View {
         let radius = (size - 7) / 2
 
         ZStack {
-            Circle().stroke(Color.primary.opacity(0.10), lineWidth: 7)
+            Circle().stroke(Color.primary.opacity(DS.strokeOpacity(0.10, increaseContrast: DS.increaseContrast)), lineWidth: 7)
             if let sailingLower = readout.sailingLower {
                 Circle()
                     .trim(from: CGFloat(sailingLower) / 100, to: CGFloat(limit) / 100)

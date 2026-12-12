@@ -177,7 +177,7 @@ struct PowerFlowDiagram: View {
         }
         .padding(.horizontal, DS.Space.s).padding(.vertical, DS.Space.xs)
         .background(RoundedRectangle(cornerRadius: DS.Radius.inset).fill(.background.opacity(0.88)))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.inset).stroke((highlight ?? Color.primary).opacity(highlight == nil ? 0.10 : 0.35), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.inset).stroke((highlight ?? Color.primary).opacity(DS.strokeOpacity(highlight == nil ? 0.10 : 0.35, increaseContrast: DS.increaseContrast)), lineWidth: 1))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(watts.map { DisplayFormat.watts($0, signed: signed) } ?? "—")
@@ -251,7 +251,7 @@ struct PowerFlowBar: View {
         .padding(DS.Space.m)
         .background(LinearGradient(colors: [Hue.power.opacity(hovered && !reduce ? SurfaceTint.flowStripHover : SurfaceTint.flowStrip), Hue.adapter.opacity(SurfaceTint.flowAdapter)], startPoint: .leading, endPoint: .trailing),
                     in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(Hue.power.opacity(hovered && !reduce ? 0.45 : 0.22), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(Hue.power.opacity(DS.strokeOpacity(hovered && !reduce ? 0.45 : 0.22, increaseContrast: DS.increaseContrast)), lineWidth: 1))
         .onHover { hovered = $0 }
         .animation(reduce ? nil : Motion.gentle, value: hovered)
         .onAppear { if tracksVisibility { model.widgetAppeared("flow") } }.onDisappear { if tracksVisibility { model.widgetDisappeared("flow") } }

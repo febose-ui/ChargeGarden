@@ -258,7 +258,7 @@ struct ChargeWidget: View {
 
     private var targetFieldBorder: Color {
         if enteredLimit != nil && parsedTarget == nil { return .orange }
-        return targetFocused ? model.accentColor : Color.primary.opacity(0.14)
+        return targetFocused ? model.accentColor : Color.primary.opacity(DS.strokeOpacity(0.14, increaseContrast: DS.increaseContrast))
     }
 
     private func applyTypedLimit() {

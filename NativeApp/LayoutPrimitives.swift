@@ -18,7 +18,7 @@ struct SpecRows: View {
                 .padding(.vertical, DS.Inset.rowVertical)
                 .accessibilityElement(children: .combine)
                 if index < rows.count - 1 {
-                    Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1)
+                    Rectangle().fill(DS.hairline(dark: colorScheme == .dark, increaseContrast: DS.increaseContrast)).frame(height: 1)
                 }
             }
         }
@@ -111,7 +111,7 @@ struct StatTile: View {
         .padding(.vertical, DS.Inset.tileVertical)
         .background(LinearGradient(colors: [color.opacity(dark ? Contrast.tileAlpha.dark : Contrast.tileAlpha.light), color.opacity(dark ? 0.04 : 0.025)], startPoint: .topLeading, endPoint: .bottomTrailing),
                     in: RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous).strokeBorder(DS.hairline(dark: dark), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous).strokeBorder(DS.hairline(dark: dark, increaseContrast: DS.increaseContrast), lineWidth: 1))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(Self.spokenValue(value: value, detail: detail))

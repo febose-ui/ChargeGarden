@@ -250,6 +250,11 @@ struct PopoverView: View {
         .preferredColorScheme(model.state.preferences.theme == "system" ? nil : model.state.preferences.theme == "light" ? .light : .dark)
         .readableAccentTint(model.accentColor)
         .environment(\.cardAccent, model.accentColor)
+        .onKeyPress(keys: [.escape]) { _ in
+            guard editing else { return .ignored }
+            Motion.run(reduce) { model.popoverEditing = false }
+            return .handled
+        }
     }
     private var editHandle: some View {
         ZStack {
