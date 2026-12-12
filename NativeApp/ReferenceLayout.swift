@@ -54,7 +54,7 @@ struct NavSection: Identifiable {
 
 struct ReferenceAppView: View {
     @ObservedObject var model: BatteryModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotionEffective) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Namespace private var sidebarSelection
     @State private var confirmingHelperUpdate = false
@@ -125,7 +125,9 @@ struct ReferenceAppView: View {
             .foregroundStyle(.secondary)
             .padding(.horizontal, DS.Layout.sidebarContentHorizontal).padding(.vertical, DS.Space.s)
         }
-        .background(model.state.preferences.reduceTransparency ? Color(nsColor: .windowBackgroundColor) : Color.primary.opacity(0.03))
+        .background(ReferenceLayoutAccessibility.reduceTransparency(preference: model.state.preferences.reduceTransparency,
+                                                                 system: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
+                    ? Color(nsColor: .windowBackgroundColor) : Color.primary.opacity(0.03))
     }
     func nav(_ section: NavSection) -> some View {
         let selected = NavSection.section(for: model.selectedTab).id == section.id
@@ -255,6 +257,12 @@ private struct PageTabs: View {
     }
 }
 
+enum ReferenceLayoutAccessibility {
+    /// macOS's Reduce Transparency setting is honoured even when the app-specific appearance
+    /// toggle is off; the app toggle remains an additional opt-in.
+    static func reduceTransparency(preference: Bool, system: Bool) -> Bool { preference || system }
+}
+
 struct ThemedBackdrop: View {
     @Environment(\.colorScheme) private var colorScheme
     var body: some View { DS.windowBackground(dark: colorScheme == .dark).ignoresSafeArea() }
@@ -262,7 +270,7 @@ struct ThemedBackdrop: View {
 
 /// App identity and the live state at the top of the sidebar, so every page shows the battery.
 struct SidebarBrand: View {
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotionEffective) private var reduce
     @ObservedObject var model: BatteryModel
     var body: some View {
         HStack(spacing: 10) {

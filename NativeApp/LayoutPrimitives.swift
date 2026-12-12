@@ -67,7 +67,7 @@ extension PageHeader where Accessory == EmptyView {
 
 /// One headline number with a label, used in the dashboard hero.
 struct StatTile: View {
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotionEffective) private var reduce
     var label: String
     var value: String
     var detail: String?

@@ -195,7 +195,7 @@ struct AnimatedBatteryBar: View {
     var compact: Bool = false
     var available = true
     var powerSourceKnown = true
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotionEffective) private var reduce
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private struct Key: Equatable { let percent: Int; let limit: Double; let lower: Double?; let mode: BatteryVisualMode }
@@ -285,7 +285,7 @@ struct LevelBar: View {
     /// No successful reading exists yet. Draw a hatched placeholder instead of an empty fill,
     /// which would look like a real 0%; the target marker still shows the configured value.
     var unknown: Bool = false
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotionEffective) private var reduce
     @Environment(\.colorScheme) private var colorScheme
     private struct Key: Equatable { let fraction: Double; let marker: Double?; let unknown: Bool }
     var body: some View {

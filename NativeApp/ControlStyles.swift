@@ -10,7 +10,7 @@ struct PillButtonStyle: ButtonStyle {
     @Environment(\.cardHue) private var cardHue
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotionEffective) private var reduce
     @Environment(\.controlSize) private var controlSize
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     func makeBody(configuration: Configuration) -> some View {

@@ -22,7 +22,7 @@ struct ChargeWidget: View {
     @State private var confirmingDischarge = false
     @State private var dischargeTarget = 0
     @FocusState private var targetFocused: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotionEffective) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorScheme) private var colorScheme
 

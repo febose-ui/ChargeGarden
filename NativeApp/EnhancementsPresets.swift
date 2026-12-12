@@ -59,7 +59,7 @@ enum ChargePresetAvailability {
 struct ChargePresetBar: View {
     @ObservedObject var model: BatteryModel
     let apply: (Int) -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotionEffective) private var reduce
     @Environment(\.colorScheme) private var colorScheme
     @Namespace private var presetSelection
     var body: some View {

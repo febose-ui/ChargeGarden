@@ -8,13 +8,16 @@ import AppKit
 /// and an orbiting energy pulse animates along the arc when visible.
 struct ChargeRing: View {
     @ObservedObject var model: BatteryModel
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotionEffective) private var reduce
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.cardHue) private var cardHue
     var size: CGFloat = 82
     /// The hero passes the state colour; elsewhere the ring keeps the app accent.
     var tint: Color? = nil
     var readout: ChargeLevelReadout { model.chargeLevelReadout }
+    /// Stroke caps, the target tick and the tip halo all draw outside the nominal circle.
+    /// The canvas includes that overhang instead of clipping the ring at its frame edge.
+    static let canvasPadding: CGFloat = 7
     private struct Key: Equatable { let percent: Int; let limit: Int; let lower: Int; let available: Bool; let mode: BatteryVisualMode }
     var body: some View {
         let readout = self.readout
@@ -142,6 +145,7 @@ struct ChargeRing: View {
             }
         }
         .frame(width: size, height: size)
+        .padding(Self.canvasPadding)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(readout.ringAccessibility)
     }

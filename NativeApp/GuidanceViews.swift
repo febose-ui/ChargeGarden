@@ -160,7 +160,7 @@ struct HelperMissingBanner: View {
 
 struct NoticeBanners: View {
     @ObservedObject var model: BatteryModel
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotionEffective) private var reduce
     var body: some View {
         ForEach(model.notices) { notice in
             VStack(alignment: .leading, spacing: DS.Space.s) {
@@ -206,7 +206,7 @@ struct MacOSPolicyStatus: View {
 struct OnboardingView: View {
     @ObservedObject var model: BatteryModel
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotionEffective) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Render/check seam: production leaves this zero and walks the flow interactively;
     /// offscreen evidence injects a step so every page can be reviewed without a pointer.

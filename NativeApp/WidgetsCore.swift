@@ -107,7 +107,7 @@ struct WidgetEditRow: View {
 
 struct WidgetDashboard: View {
     @ObservedObject var model: BatteryModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotionEffective) private var reduceMotion
     private var editing: Bool { model.dashboardLayoutEditing }
     /// Charge control and status live in the hero card above the grid, so they aren't grid widgets.
     static let heroIDs: Set<String> = ["charge", "status"]

@@ -34,7 +34,7 @@ struct BatteryHealthGauge: View, Equatable {
     private let lastFullCharge: Date?
     private let copyLanguage: String
     private let uiVisible: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotionEffective) private var reduce
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.cardHue) private var cardHue
     @State private var appeared = false

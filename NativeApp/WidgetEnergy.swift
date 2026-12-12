@@ -16,6 +16,8 @@ struct EnergyWidget: View, Equatable {
     private let copyLanguage: String
     @State private var hovered: Int32?
     @FocusState private var focusedQuit: Int32?
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.cardHue) private var cardHue
 
     init(model: BatteryModel) {
         self.model = model
@@ -35,6 +37,8 @@ struct EnergyWidget: View, Equatable {
         lhs.accent == rhs.accent && lhs.copyLanguage == rhs.copyLanguage
     }
     var body: some View {
+        let dark = colorScheme == .dark
+        let muted = Contrast.muted(on: Contrast.cardBackground(hue: cardHue, dark: dark), dark: dark).color
         let rows = EnergyUsage.rows(apps, threshold: thresholdLevel, includeBackground: includeBackground)
         let peak = max(1, rows.first?.impact ?? 1)
         let state = Self.contentState(gardenReady: helperReady, helperCurrent: helperIsCurrent, energyError: samplerError, rowsEmpty: rows.isEmpty)
@@ -59,7 +63,8 @@ struct EnergyWidget: View, Equatable {
                         let quitVisible = hovered == row.pid || focusedQuit == row.pid
                         ZStack(alignment: .trailing) {
                             Text(EnergyUsage.label(row.impact))
-                                .foregroundStyle(.secondary)
+                                .fontWeight(.medium)
+                                .foregroundStyle(muted)
                                 .opacity(quitVisible ? 0 : 1)
                             Button(AppText.WidgetEnergy.quit) { NSRunningApplication(processIdentifier: row.pid)?.terminate() }
                                 .controlSize(.small)
@@ -69,11 +74,11 @@ struct EnergyWidget: View, Equatable {
                                 .accessibilityLabel(AppText.WidgetEnergy.quit + " " + row.name)
                                 .accessibilityValue(EnergyUsage.label(row.impact))
                         }
-                    } else { Text(EnergyUsage.label(row.impact)).foregroundStyle(.secondary) }
+                    } else { Text(EnergyUsage.label(row.impact)).fontWeight(.medium).foregroundStyle(muted) }
                 }.dsFont(style: .caption).frame(height: 20).contentShape(Rectangle())
                 .onHover { inside in hovered = inside ? row.pid : (hovered == row.pid ? nil : hovered) }
             } }
-            Text(AppText.WidgetEnergy.measuredEnergyImpactMacosPowermetricsAveragedOver).dsFont(style: .caption2).foregroundStyle(.secondary)
+            Text(AppText.WidgetEnergy.measuredEnergyImpactMacosPowermetricsAveragedOver).dsFont(style: .caption2).foregroundStyle(muted)
         }.onAppear { model.widgetAppeared("activity") }.onDisappear { model.widgetDisappeared("activity") }
     }
 }

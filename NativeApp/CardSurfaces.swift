@@ -28,7 +28,7 @@ struct CardSurface: ViewModifier {
     /// A faint wash of the card's colour from the top edge; nil keeps the card neutral.
     var hue: Color? = nil
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotionEffective) private var reduceMotion
     @Environment(\.cardAccent) private var cardAccent
     func body(content: Content) -> some View {
         let dark = colorScheme == .dark
@@ -79,7 +79,7 @@ struct CareCard<Content: View>: View {
     /// nil picks the card's colour from its title and symbol (`Hue.of`).
     var hue: Color? = nil
     @ViewBuilder var content: () -> Content
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotionEffective) private var reduceMotion
     @Environment(\.cardDensity) private var density
     @State private var hovered = false
     var body: some View {

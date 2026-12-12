@@ -4,51 +4,62 @@ import SwiftUI
 /// what it uses; while hidden, a badge on the Mac counts the hidden streams.
 struct PowerFlowView: View {
     @ObservedObject var model: BatteryModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotionEffective) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.cardHue) private var cardHue
     var compact = false
     var tracksVisibility = true
-    @State private var details = false
-    init(model: BatteryModel, compact: Bool = false, tracksVisibility: Bool = true) {
+    private let initialDetails: Bool
+    @State private var details: Bool
+    init(model: BatteryModel, compact: Bool = false, tracksVisibility: Bool = true, initialDetails: Bool = false) {
         self.model = model
         self.compact = compact
         self.tracksVisibility = tracksVisibility
+        self.initialDetails = initialDetails
+        _details = State(initialValue: initialDetails)
     }
     var body: some View {
         let flow = model.powerFlow
+        let dark = colorScheme == .dark
+        let muted = Contrast.muted(on: Contrast.cardBackground(hue: cardHue, dark: dark), dark: dark).color
         let symbol = flow.isNeutral ? flow.neutralSymbol : "point.3.connected.trianglepath.dotted"
         CareCard(title: AppText.PowerFlow.powerFlowTitle, symbol: symbol, hue: Hue.power) {
             PowerFlowDiagram(flow: flow, details: details, accent: model.accentColor, adapterName: model.battery.available ? (model.battery.sourceKnown ? (model.battery.plugged ? AppText.PowerFlow.adapter : AppText.PowerFlow.unplugged) : AppText.PowerFlow.unknown) : AppText.PowerFlow.notRead, animate: model.uiVisible && !reduceMotion && !flow.lastKnown) { details.toggle() }
                 .frame(height: details && !flow.isNeutral ? 190 : 130)
-            Text(flow.displayCaption).dsFont(style: .caption).foregroundStyle(.secondary)
+            Text(flow.displayCaption).dsFont(style: .caption).foregroundStyle(muted)
             if details && !flow.isNeutral {
                 ForEach(flow.visibleBreakdown) { part in
-                    HStack { Text(part.title).foregroundStyle(.secondary); Spacer(); Text(DisplayFormat.watts(part.watts)).monospacedDigit() }.dsFont(style: .caption)
+                    HStack { Text(part.title).foregroundStyle(muted).fontWeight(.medium); Spacer(); Text(DisplayFormat.watts(part.watts)).monospacedDigit() }.dsFont(style: .caption)
                 }
-                if flow.breakdown.isEmpty { Text(flow.lastKnown ? AppText.PowerFlow.theLastKnownReadingDidnTInclude : model.socSampler.knownUnavailable ? AppText.PowerFlow.thisMacDoesnTReportAPower : AppText.PowerFlow.measuring).dsFont(style: .caption).foregroundStyle(.secondary) }
+                if flow.breakdown.isEmpty { Text(flow.lastKnown ? AppText.PowerFlow.theLastKnownReadingDidnTInclude : model.socSampler.knownUnavailable ? AppText.PowerFlow.thisMacDoesnTReportAPower : AppText.PowerFlow.measuring).dsFont(style: .caption).foregroundStyle(muted) }
                 if let loss = model.battery.adapterLossWatts, model.battery.sourceKnown, model.battery.plugged, loss >= PowerFlowModel.threshold {
-                    HStack { Text(AppText.PowerFlow.chargerConversionLoss).foregroundStyle(.secondary); Spacer(); Text(DisplayFormat.watts(loss)).monospacedDigit() }.dsFont(style: .caption)
+                    HStack { Text(AppText.PowerFlow.chargerConversionLoss).foregroundStyle(muted); Spacer(); Text(DisplayFormat.watts(loss)).monospacedDigit() }.dsFont(style: .caption)
                 }
-                Text(AppText.PowerFlow.socIsTheChipCpuGpuNeural).dsFont(style: .caption2).foregroundStyle(.secondary)
+                Text(AppText.PowerFlow.socIsTheChipCpuGpuNeural).dsFont(style: .caption2).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
             }
         }.onAppear { if tracksVisibility { model.widgetAppeared("flow") } }.onDisappear { if tracksVisibility { model.widgetDisappeared("flow") } }
     }
 }
 
 struct PowerFlowDiagram: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.cardHue) private var cardHue
     var flow: PowerFlowModel
     var details: Bool
     var accent: Color
     var adapterName: String
     var animate: Bool = false
     var toggle: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotionEffective) private var reduceMotion
     var body: some View {
+        let dark = colorScheme == .dark
+        let muted = Contrast.muted(on: Contrast.cardBackground(hue: cardHue, dark: dark), dark: dark).color
         if flow.isNeutral {
             VStack(spacing: 6) {
                 Image(systemName: flow.neutralSymbol)
                     .dsFont(style: .title2).foregroundStyle(.secondary)
                 Text(flow.neutralTitle)
-                    .dsFont(style: .caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .dsFont(style: .caption).foregroundStyle(muted).multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement(children: .ignore)
@@ -157,10 +168,12 @@ struct PowerFlowDiagram: View {
         }
     }
     func node(_ symbol: String, _ title: String, _ watts: Double?, signed: Bool = false, highlight: Color? = nil, hideFromAccessibility: Bool = false) -> some View {
-        VStack(spacing: 1) {
+        let dark = colorScheme == .dark
+        let muted = Contrast.muted(on: Contrast.cardBackground(hue: cardHue, dark: dark), dark: dark).color
+        return VStack(spacing: 1) {
             Image(systemName: symbol).dsFont(style: .title3).readableForeground(highlight, fallback: .primary)
             Text(title).dsFont(style: .caption2)
-            Text(watts.map { DisplayFormat.watts($0, signed: signed) } ?? "—").dsFont(style: .caption2).monospacedDigit().foregroundStyle(.secondary)
+            Text(watts.map { DisplayFormat.watts($0, signed: signed) } ?? "—").dsFont(style: .caption2).monospacedDigit().foregroundStyle(muted)
         }
         .padding(.horizontal, DS.Space.s).padding(.vertical, DS.Space.xs)
         .background(RoundedRectangle(cornerRadius: DS.Radius.inset).fill(.background.opacity(0.88)))
@@ -175,7 +188,8 @@ struct PowerFlowDiagram: View {
 /// The dashboard's one-line summary; clicking the bar opens the full diagram.
 struct PowerFlowBar: View {
     @ObservedObject var model: BatteryModel
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotionEffective) private var reduce
+    @Environment(\.colorScheme) private var colorScheme
     @State private var expanded = false
     @State private var hovered = false
     var tracksVisibility = true
@@ -185,6 +199,8 @@ struct PowerFlowBar: View {
     }
     var body: some View {
         let flow = model.powerFlow
+        let dark = colorScheme == .dark
+        let stripMuted = Contrast.muted(on: Contrast.flowNodeTextBackdrop(dark: dark), dark: dark).color
         let watts = flow.batteryWatts ?? 0
         let batColor: Color? = watts > 0.5 ? model.accentColor : watts < -0.5 ? .orange : nil
         VStack(alignment: .leading, spacing: DS.Space.s) {
@@ -204,7 +220,7 @@ struct PowerFlowBar: View {
                                 FlowConnector(color: nodeBatteryColor(watts), active: abs(watts) > 0.5 || adapterFlows)
                                 FlowNode(symbol: "laptopcomputer", title: AppText.PowerFlow.mac, value: flow.macWattsText, color: Hue.time, active: true)
                                 if let soc = flow.socWatts {
-                                    Text(AppText.PowerFlow.socWatts(soc)).dsFont(style: .caption).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+                                    Text(AppText.PowerFlow.socWatts(soc)).dsFont(style: .caption).monospacedDigit().foregroundStyle(stripMuted).fixedSize()
                                 }
                             }
                             compactSummary(flow: flow, batColor: batColor, spacing: 14, showSoC: true)
@@ -225,7 +241,7 @@ struct PowerFlowBar: View {
             .help(PowerFlowCopy.expandLabel(expanded: expanded))
             .accessibilityLabel(PowerFlowCopy.expandLabel(expanded: expanded))
             .accessibilityValue(flow.accessibilityCaption)
-            if let chip = flow.freshnessChip { Text(chip).dsFont(style: .caption2).foregroundStyle(.secondary) }
+            if let chip = flow.freshnessChip { Text(chip).dsFont(style: .caption2).foregroundStyle(stripMuted) }
             if expanded {
                 PowerFlowView(model: model, tracksVisibility: tracksVisibility)
                     .transition(reduce ? .opacity : .opacity.combined(with: .scale(scale: 0.985, anchor: .top)))
@@ -253,6 +269,8 @@ struct PowerFlowBar: View {
     /// The one-line summary. Every reading keeps its full width (no "25…"): `ViewThatFits`
     /// tries this with less spacing, without the SoC reading, then in a smaller size.
     @ViewBuilder private func compactSummary(flow: PowerFlowModel, batColor: Color?, spacing: CGFloat, showSoC: Bool) -> some View {
+        let dark = colorScheme == .dark
+        let stripMuted = Contrast.muted(on: Contrast.flowNodeTextBackdrop(dark: dark), dark: dark).color
         HStack(spacing: spacing) {
             Label(flow.adapterWattsText, systemImage: model.battery.plugged ? "powerplug.fill" : "powerplug")
                 .foregroundStyle(model.battery.plugged ? .primary : .secondary)
@@ -266,7 +284,7 @@ struct PowerFlowBar: View {
                 .readableForeground(batColor)
             Label(flow.macWattsText, systemImage: "laptopcomputer")
                 .fixedSize()
-            if showSoC, let soc = flow.socWatts { Text(AppText.PowerFlow.socWatts(soc)).foregroundStyle(.secondary).fixedSize() }
+            if showSoC, let soc = flow.socWatts { Text(AppText.PowerFlow.socWatts(soc)).foregroundStyle(stripMuted).fixedSize() }
         }
     }
 }

@@ -48,7 +48,7 @@ struct ActiveModesStrip: View, Equatable {
     let keys: [String]
     let accent: Color
     let copyLanguage: String
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotionEffective) private var reduce
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.cardHue) private var cardHue
 

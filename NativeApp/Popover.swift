@@ -58,7 +58,7 @@ enum PopoverHeaderActionFocus: Hashable { case edit, done }
 struct PopoverHeader: View {
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var model: BatteryModel
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotionEffective) private var reduce
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @FocusState private var headerActionFocus: PopoverHeaderActionFocus?
     private var editing: Bool { model.popoverEditing }
@@ -167,7 +167,7 @@ struct PopoverHeader: View {
 
 struct PopoverView: View {
     @ObservedObject var model: BatteryModel
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotionEffective) private var reduce
     @Environment(\.colorScheme) private var colorScheme
     @State private var holdProgress = false
     @FocusState private var editHandleFocused: Bool

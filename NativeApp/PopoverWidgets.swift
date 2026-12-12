@@ -52,7 +52,7 @@ struct BatteryReadoutLine: View {
 /// Plain-words description of what ChargeGarden is doing right now.
 struct StatusWidget: View {
     @ObservedObject var model: BatteryModel
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotionEffective) private var reduce
     @Environment(\.cardDensity) private var density
     var body: some View {
         if density == .compact { compactBody } else { regularBody }

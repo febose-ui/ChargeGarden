@@ -1092,6 +1092,49 @@ final class ReadOnlyHelper: ChargingBackend {
             exit(0)
         }
 
+        // relay9 ui-a11y evidence: lane surfaces under Reduce Motion, Reduce Transparency,
+        // Increase Contrast and their combination, in English light/dark at default and
+        // accessibility-5 text. The same mode also renders the popover at every Dynamic Type size.
+        // PNG count stays reviewable because each image is a contact sheet rather than one frame
+        // per surface; the individual surfaces inside it are the production views.
+        if only == ["uiaccessibility"] {
+            CopyText.setPreference("english")
+            for theme in ["light", "dark"] {
+                model.state.preferences.theme = theme
+                let dark = theme == "dark"
+                await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                    PopoverDynamicTypeSheet(model: model)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }, size: CGSize(width: 1120, height: 1480), dark: dark,
+                to: out.appendingPathComponent("\(theme)-popover-every-dynamic-type.png"))
+                let modes: [(suffix: String, reduceMotion: Bool, reduceTransparency: Bool, increaseContrast: Bool)] = [
+                    ("reduce-motion", true, false, false),
+                    ("reduce-transparency", false, true, false),
+                    ("increase-contrast", false, false, true),
+                    ("combined", true, true, true),
+                ]
+                for mode in modes {
+                    Motion.overrideReduceMotion = mode.reduceMotion
+                    DS.overrideIncreaseContrast = mode.increaseContrast
+                    model.state.preferences.reduceTransparency = mode.reduceTransparency
+                    for (typeSuffix, typeSize, height) in [("default", DynamicTypeSize.large, CGFloat(1350)), ("a11y5", DynamicTypeSize.accessibility5, CGFloat(1750))] as [(String, DynamicTypeSize, CGFloat)] {
+                        await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                            UIAccessibilityModeSheet(model: model, typeSize: typeSize)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                                .environment(\.accessibilityReduceMotionOverride, mode.reduceMotion)
+                        }, size: CGSize(width: 640, height: height), dark: dark,
+                        to: out.appendingPathComponent("\(theme)-uiaccessibility-\(mode.suffix)-\(typeSuffix).png"))
+                    }
+                }
+                Motion.overrideReduceMotion = nil
+                DS.overrideIncreaseContrast = nil
+                model.state.preferences.reduceTransparency = false
+            }
+            CopyText.setPreference("system")
+            print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
+            exit(0)
+        }
+
         // Focused evidence for settings search's exact-control jump. These are interaction-state
         // captures, not part of the standard visual matrix: the target is set before hosting, the
         // offscreen window is given time for ScrollViewReader to consume it, and the captured page
@@ -1250,6 +1293,71 @@ final class ReadOnlyHelper: ChargingBackend {
             try? rep.representation(using: .png, properties: [:])?.write(to: url)
         }
         window.orderOut(nil)
+    }
+}
+
+private func uiTypeSizeLabel(_ size: DynamicTypeSize) -> String {
+    switch size {
+    case .xSmall: return "xSmall"
+    case .small: return "small"
+    case .medium: return "medium"
+    case .large: return "large"
+    case .xLarge: return "xLarge"
+    case .xxLarge: return "xxLarge"
+    case .xxxLarge: return "xxxLarge"
+    case .accessibility1: return "accessibility1"
+    case .accessibility2: return "accessibility2"
+    case .accessibility3: return "accessibility3"
+    case .accessibility4: return "accessibility4"
+    case .accessibility5: return "accessibility5"
+    @unknown default: return "unknown"
+    }
+}
+
+/// Twelve real popovers in one capture: every Dynamic Type size at the popover's fixed size.
+/// Clipping visible here is therefore product clipping, not a renderer scaling artefact.
+private struct PopoverDynamicTypeSheet: View {
+    @ObservedObject var model: BatteryModel
+    private let sizes = DynamicTypeSize.allCases
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(0..<4, id: \.self) { row in
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(0..<3, id: \.self) { column in
+                        let index = row * 3 + column
+                        if index < sizes.count {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(uiTypeSizeLabel(sizes[index])).font(.caption2).foregroundStyle(.secondary)
+                                PopoverRoot(model: model)
+                                    .dynamicTypeSize(sizes[index])
+                                    .overlay(Rectangle().stroke(Color.secondary.opacity(0.25), lineWidth: 0.5))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(12)
+    }
+}
+
+/// Contact sheet of the lane's interactive surfaces. The renderer applies accessibility-mode
+/// overrides outside this view; the views inside are unchanged production views.
+private struct UIAccessibilityModeSheet: View {
+    @ObservedObject var model: BatteryModel
+    var typeSize: DynamicTypeSize
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            ChargeWidget(model: model)
+                .frame(width: 560, alignment: .leading)
+            EnergyWidget(model: model)
+                .frame(width: 560, alignment: .leading)
+            PowerFlowView(model: model, tracksVisibility: false, initialDetails: true)
+                .frame(width: 560, alignment: .leading)
+            OnboardingView(model: model, initialStep: 0)
+        }
+        .padding(20)
+        .dynamicTypeSize(typeSize)
     }
 }
 

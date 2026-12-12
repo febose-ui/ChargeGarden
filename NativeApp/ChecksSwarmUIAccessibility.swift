@@ -47,6 +47,28 @@ import Foundation
     expect(energy.contains("quitVisible") && energy.contains("hovered == row.pid"),
            "energy quit controls keep hover disclosure while adding focus disclosure")
 
+    expect(ChargeRing.canvasPadding >= 7,
+           "charge ring canvas includes stroke, target-tick and tip-halo overhang")
+
+    expect(ReferenceLayoutAccessibility.reduceTransparency(preference: false, system: true),
+           "the system Reduce Transparency setting is honoured even without the app toggle")
+    expect(ReferenceLayoutAccessibility.reduceTransparency(preference: true, system: false),
+           "the app Reduce Transparency toggle still forces opaque backgrounds")
+    expect(!ReferenceLayoutAccessibility.reduceTransparency(preference: false, system: false),
+           "translucent backgrounds remain only when neither Reduce Transparency setting is on")
+    let motionSource = source("EnhancementsMotion.swift")
+    expect(motionSource.contains("accessibilityReduceMotionOverride") && motionSource.contains("overrideReduceMotion"),
+           "offscreen renders can simulate Reduce Motion through the production motion path")
+    let referenceLayout = source("ReferenceLayout.swift")
+    expect(referenceLayout.contains("accessibilityDisplayShouldReduceTransparency"),
+           "the dashboard honours the system Reduce Transparency setting")
+
+    let powerFlow = source("PowerFlow.swift")
+    expect(powerFlow.contains("socIsTheChipCpuGpuNeural).dsFont(style: .caption2).foregroundStyle(muted).fixedSize"),
+           "the expanded power-flow explanation wraps instead of truncating")
+    expect(powerFlow.contains("Contrast.muted") && powerFlow.contains("flowNodeTextBackdrop"),
+           "power-flow captions and secondary readings use measured readable ink")
+
     let popover = source("Popover.swift")
     expect(popover.contains("PopoverHeaderActionFocus") && popover.contains(".focused($headerActionFocus"),
            "popover edit and done controls participate in managed keyboard focus")

@@ -4,7 +4,7 @@ import AppKit
 /// One end of the power-flow strip: a coloured symbol disc, a small title and the reading.
 /// The title names the state ("Charging", "Discharging"), so colour is never the only cue.
 struct FlowNode: View {
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotionEffective) private var reduce
     var symbol: String
     var title: String
     var value: String
