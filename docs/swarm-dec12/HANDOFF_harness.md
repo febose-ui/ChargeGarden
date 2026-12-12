@@ -16,3 +16,10 @@
 
 ## Items
 
+### SW05-1 — Split oversized harness and renderer files byte-identically (in progress)
+
+- Harness split committed in `e5bcbb2 test(harness): split oversized regression files`: `HarnessModelRegressions.swift` (794 lines) is now `HarnessModelCharting.swift` (506), `HarnessModelStates.swift` (179), and `HarnessPopoverRegressions.swift` (114); `HarnessVisual.swift` (628) is now `HarnessVisualAccessibility.swift` (339), `HarnessVisualContrast.swift` (198), and `HarnessVisualLayout.swift` (94). No check was removed or renumbered.
+- After the split and the renderer-source scan update, `scripts/check-headless.sh` exits 0 with exactly **1,115,452 checks, 0 failures** plus production compile (`/tmp/swarm-harness-logs/check-headless-split2.log`), identical to the integration count. That validation run started at load average 12.39 22.39 26.50 and took 61.13 s wall because the split changed several harness inputs; it is not the warm-cache timing measurement.
+- Renderer nondeterminism had to be fixed before a byte-identical split could be proved. The same pre-fix binary differed on repeat runs (`uiaccessibility`: 2/18 PNGs; `narrow`: 4/40 PNGs). Root causes found: wall-clock TimelineView phases, unpinned monotonic model time, visibility-triggered asynchronous refreshes, value/enter animations and repeating symbol effects. The renderer-only copy now pins timeline phases and animation/symbol effects; the fixture uses the deterministic visibility seam and a fixed monotonic clock. Production Swift is unchanged. Repeat validation of the fixed pre-split binary: `uiaccessibility` **18/18 identical** and `narrow` **40/40 identical** (`/tmp/swarm-harness-logs/stability-frozen-summary.txt`).
+- Pre-split evidence matrix is complete: **555 PNGs across 23 PNG-producing modes, 0 mode failures** (`/tmp/swarm-harness-logs/render-matrix-before.log`). The post-split matrix is still being captured for hash comparison.
+
