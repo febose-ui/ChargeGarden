@@ -148,8 +148,8 @@ func settingsMigration() throws {
     expect(secondSave == firstSave, "loading and saving again changes nothing (migration is idempotent)")
     let persisted = try JSONSerialization.jsonObject(with: secondSave) as? [String: Any]
     let persistedPreferences = persisted?["preferences"] as? [String: Any] ?? [:]
-    let removedKeys = ["menuPercentage", "menuHardware", "menuTemperature", "menuWatts", "showFlow", "showSpecs", "showActivity", "activityThreshold"]
-    expect(removedKeys.allSatisfy { persistedPreferences[$0] == nil }, "migration-only settings keys are not written back")
+    let legacyKeys = ["menuPercentage", "menuHardware", "showFlow", "popoverPreset"]
+    expect(legacyKeys.allSatisfy { persistedPreferences[$0] != nil }, "legacy settings keys are preserved for downgrade compatibility")
     expect(persistedPreferences["menuItems"] != nil && persistedPreferences["hiddenWidgets"] != nil, "current list-based settings round-trip after migration")
 
     // Disposable backup/restore failure cases. A corrupt backup is rejected as a readable document;

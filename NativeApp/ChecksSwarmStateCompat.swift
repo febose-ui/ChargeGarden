@@ -111,4 +111,155 @@ import Foundation
     let names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
     expect(!names.contains { $0.contains(".tmp-") }, "state compatibility: durable writes leave no temporary files")
 }
+
+private func stateCompatJSONObject<T: Encodable>(_ value: T) throws -> [String: Any] {
+    guard let object = (try JSONSerialization.jsonObject(with: JSONEncoder().encode(value))) as? [String: Any] else {
+        throw AutomationError.command("state compatibility fixture did not encode as an object")
+    }
+    return object
+}
+
+private func stateCompatJSONEqual(_ lhs: Any?, _ rhs: Any?) -> Bool {
+    if lhs == nil && rhs == nil { return true }
+    if lhs is NSNull && rhs is NSNull { return true }
+    guard let lhs, let rhs else { return false }
+    if let left = lhs as? String { return left == rhs as? String }
+    if let left = lhs as? [String: Any], let right = rhs as? [String: Any] {
+        return left.count == right.count && left.allSatisfy { key, value in stateCompatJSONEqual(value, right[key]) }
+    }
+    if let left = lhs as? [Any], let right = rhs as? [Any] {
+        return left.count == right.count && zip(left, right).allSatisfy { stateCompatJSONEqual($0, $1) }
+    }
+    if let left = lhs as? NSNumber, let right = rhs as? NSNumber {
+        return CFGetTypeID(left) == CFGetTypeID(right) && left == right
+    }
+    return false
+}
+
+@MainActor func swarmStateHistoricalMigrationChecks() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("cg-swarm-state-history-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+
+    let formats: [(name: String, commit: String, keys: String)] = [
+        ("format-1", "3ee91cd", "target,iconStyle,menuPercentage,menuHardware,menuTemperature,menuWatts,showFlow,showSpecs,showActivity,compact,theme,accent,temperatureFahrenheit,stopOnQuit,perUserLimits,keepAwake,keepDisplayAwake,activityThreshold,includeBackground,widgetOrder,hiddenWidgets,menuItems,menuItemIcons,menuSpacing,updateInterval,rightClickAction,lowPowerTint,showDockIcon,restoreWindowLayout,showOnStartup,reduceTransparency,popupAnimation,allowBelow80,muteDuringDisplaySleep,lockWhenLidClosed,sleepBatteryThreshold,sleepOnUnplug,manualSleepDurationMinutes,graphMinutes,remainingAverageMinutes,backgroundDashboardUpdates,energyUsageThreshold,compactPowerMode,specificationFields,onboardingCompleted,showOnboardingAfterReset,popoverPreset,systemNotifications"),
+        ("format-2", "f7578df", "target,iconStyle,menuPercentage,menuHardware,menuTemperature,menuWatts,showFlow,showSpecs,showActivity,compact,theme,accent,temperatureFahrenheit,stopOnQuit,perUserLimits,pausedForQuit,keepAwake,keepDisplayAwake,activityThreshold,includeBackground,widgetOrder,hiddenWidgets,menuItems,menuItemIcons,menuSpacing,updateInterval,rightClickAction,lowPowerTint,showDockIcon,restoreWindowLayout,showOnStartup,reduceTransparency,popupAnimation,allowBelow80,muteDuringDisplaySleep,lockWhenLidClosed,sleepBatteryThreshold,sleepOnUnplug,manualSleepDurationMinutes,graphMinutes,remainingAverageMinutes,backgroundDashboardUpdates,energyUsageThreshold,compactPowerMode,specificationFields,onboardingCompleted,showOnboardingAfterReset,popoverPreset,systemNotifications"),
+        ("format-3", "4d2246f", "target,iconStyle,menuPercentage,menuHardware,menuTemperature,menuWatts,showFlow,showSpecs,showActivity,compact,theme,accent,temperatureFahrenheit,stopOnQuit,perUserLimits,pausedForQuit,keepAwake,keepDisplayAwake,activityThreshold,includeBackground,widgetOrder,hiddenWidgets,menuItems,menuItemIcons,hiddenItemIcons,menuSpacing,updateInterval,rightClickAction,lowPowerTint,showDockIcon,restoreWindowLayout,showOnStartup,reduceTransparency,popupAnimation,allowBelow80,muteDuringDisplaySleep,lockWhenLidClosed,sleepBatteryThreshold,sleepOnUnplug,manualSleepDurationMinutes,graphMinutes,remainingAverageMinutes,backgroundDashboardUpdates,energyUsageThreshold,compactPowerMode,specificationFields,onboardingCompleted,showOnboardingAfterReset,popoverPreset,popoverWidgets,popoverShowPercentage,systemNotifications"),
+        ("format-4", "af2fd1f", "target,iconStyle,menuPercentage,menuHardware,menuTemperature,menuWatts,showFlow,showSpecs,showActivity,compact,theme,accent,temperatureFahrenheit,stopOnQuit,perUserLimits,pausedForQuit,keepDisplayAwake,activityThreshold,includeBackground,widgetOrder,hiddenWidgets,menuItems,menuItemIcons,hiddenItemIcons,menuSpacing,updateInterval,rightClickAction,lowPowerTint,showDockIcon,restoreWindowLayout,showOnStartup,reduceTransparency,popupAnimation,allowBelow80,muteDuringDisplaySleep,lockWhenLidClosed,sleepBatteryThreshold,sleepOnUnplug,manualSleepDurationMinutes,graphMinutes,remainingAverageMinutes,backgroundDashboardUpdates,energyUsageThreshold,compactPowerMode,specificationFields,onboardingCompleted,showOnboardingAfterReset,popoverPreset,popoverWidgets,popoverShowPercentage,systemNotifications"),
+        ("format-5", "e3f087e", "target,iconStyle,menuPercentage,menuHardware,menuTemperature,menuWatts,showFlow,showSpecs,showActivity,compact,theme,accent,temperatureFahrenheit,stopOnQuit,perUserLimits,pausedForQuit,keepDisplayAwake,activityThreshold,includeBackground,widgetOrder,hiddenWidgets,menuItems,menuItemIcons,hiddenItemIcons,menuSpacing,updateInterval,rightClickAction,lowPowerTint,showDockIcon,restoreWindowLayout,showOnStartup,reduceTransparency,popupAnimation,allowBelow80,muteDuringDisplaySleep,lockWhenLidClosed,sleepBatteryThreshold,sleepOnUnplug,magSafeIndicate,manualSleepDurationMinutes,graphMinutes,remainingAverageMinutes,backgroundDashboardUpdates,energyUsageThreshold,compactPowerMode,specificationFields,onboardingCompleted,showOnboardingAfterReset,popoverPreset,popoverWidgets,popoverShowPercentage,systemNotifications"),
+        ("format-6", "b2d7d1f", "target,iconStyle,menuPercentage,menuHardware,menuTemperature,menuWatts,showFlow,showSpecs,showActivity,compact,theme,accent,temperatureFahrenheit,stopOnQuit,perUserLimits,pausedForQuit,keepDisplayAwake,activityThreshold,includeBackground,widgetOrder,hiddenWidgets,menuItems,menuItemIcons,hiddenItemIcons,menuSpacing,updateInterval,rightClickAction,lowPowerTint,showDockIcon,restoreWindowLayout,showOnStartup,reduceTransparency,popupAnimation,allowBelow80,muteDuringDisplaySleep,lockWhenLidClosed,sleepBatteryThreshold,sleepOnUnplug,magSafeIndicate,manualSleepDurationMinutes,graphMinutes,remainingAverageMinutes,backgroundDashboardUpdates,energyUsageThreshold,compactPowerMode,specificationFields,onboardingCompleted,showOnboardingAfterReset,popoverPreset,popoverWidgets,popoverShowPercentage,systemNotifications,urlActionAllowlist"),
+        ("format-7", "14c1b32", "target,iconStyle,menuPercentage,menuHardware,menuTemperature,menuWatts,showFlow,showSpecs,showActivity,compact,theme,accent,temperatureFahrenheit,stopOnQuit,perUserLimits,pausedForQuit,keepDisplayAwake,activityThreshold,includeBackground,widgetOrder,hiddenWidgets,menuItems,menuItemIcons,hiddenItemIcons,menuSpacing,separateMenuItems,updateInterval,rightClickAction,lowPowerTint,showDockIcon,restoreWindowLayout,showOnStartup,reduceTransparency,popupAnimation,allowBelow80,muteDuringDisplaySleep,lockWhenLidClosed,sleepBatteryThreshold,sleepOnUnplug,magSafeIndicate,manualSleepDurationMinutes,graphMinutes,remainingAverageMinutes,backgroundDashboardUpdates,energyUsageThreshold,compactPowerMode,specificationFields,onboardingCompleted,showOnboardingAfterReset,popoverPreset,popoverWidgets,popoverShowPercentage,systemNotifications,urlActionAllowlist"),
+        ("format-8", "db1eba1", "target,iconStyle,menuPercentage,menuHardware,menuTemperature,menuWatts,showFlow,showSpecs,showActivity,compact,theme,accent,temperatureFahrenheit,stopOnQuit,perUserLimits,pausedForQuit,keepDisplayAwake,activityThreshold,includeBackground,widgetOrder,hiddenWidgets,menuItems,menuItemIcons,hiddenItemIcons,menuSpacing,separateMenuItems,updateInterval,rightClickAction,lowPowerTint,showDockIcon,restoreWindowLayout,showOnStartup,reduceTransparency,popupAnimation,allowBelow80,muteDuringDisplaySleep,lockWhenLidClosed,sleepBatteryThreshold,sleepOnUnplug,magSafeIndicate,manualSleepDurationMinutes,graphMinutes,remainingAverageMinutes,backgroundDashboardUpdates,energyUsageThreshold,compactPowerMode,specificationFields,onboardingCompleted,showOnboardingAfterReset,popoverPreset,popoverWidgets,popoverShowPercentage,systemNotifications"),
+        ("format-9", "29b62da", "target,iconStyle,compact,theme,accent,temperatureFahrenheit,stopOnQuit,perUserLimits,pausedForQuit,keepDisplayAwake,includeBackground,widgetOrder,hiddenWidgets,menuItems,menuItemIcons,hiddenItemIcons,menuSpacing,separateMenuItems,updateInterval,rightClickAction,lowPowerTint,showDockIcon,restoreWindowLayout,showOnStartup,reduceTransparency,popupAnimation,allowBelow80,muteDuringDisplaySleep,lockWhenLidClosed,sleepBatteryThreshold,sleepOnUnplug,magSafeIndicate,manualSleepDurationMinutes,graphMinutes,remainingAverageMinutes,backgroundDashboardUpdates,energyUsageThreshold,compactPowerMode,specificationFields,onboardingCompleted,showOnboardingAfterReset,popoverPreset,popoverWidgets,popoverShowPercentage,systemNotifications"),
+        ("format-10", "115509e", "target,iconStyle,compact,theme,accent,temperatureFahrenheit,stopOnQuit,perUserLimits,pausedForQuit,keepDisplayAwake,includeBackground,widgetOrder,hiddenWidgets,menuItems,hiddenItemIcons,menuSpacing,separateMenuItems,updateInterval,rightClickAction,lowPowerTint,showDockIcon,restoreWindowLayout,showOnStartup,reduceTransparency,popupAnimation,allowBelow80,muteDuringDisplaySleep,lockWhenLidClosed,sleepBatteryThreshold,sleepOnUnplug,magSafeIndicate,manualSleepDurationMinutes,graphMinutes,remainingAverageMinutes,backgroundDashboardUpdates,energyUsageThreshold,compactPowerMode,specificationFields,onboardingCompleted,showOnboardingAfterReset,popoverPreset,popoverWidgets,popoverShowPercentage,systemNotifications"),
+        ("format-11", "59d9c50", "target,iconStyle,theme,accent,temperatureFahrenheit,stopOnQuit,perUserLimits,pausedForQuit,keepDisplayAwake,includeBackground,widgetOrder,hiddenWidgets,menuItems,hiddenItemIcons,menuSpacing,separateMenuItems,updateInterval,rightClickAction,lowPowerTint,showDockIcon,restoreWindowLayout,showOnStartup,reduceTransparency,popupAnimation,allowBelow80,muteDuringDisplaySleep,lockWhenLidClosed,sleepBatteryThreshold,sleepOnUnplug,magSafeIndicate,manualSleepDurationMinutes,graphMinutes,remainingAverageMinutes,backgroundDashboardUpdates,energyUsageThreshold,compactPowerMode,specificationFields,onboardingCompleted,showOnboardingAfterReset,popoverWidgets,popoverShowPercentage,systemNotifications"),
+        ("format-12", "eae0ccc", "target,iconStyle,theme,accent,temperatureFahrenheit,copyLanguage,stopOnQuit,perUserLimits,pausedForQuit,keepDisplayAwake,includeBackground,widgetOrder,hiddenWidgets,menuItems,hiddenItemIcons,menuSpacing,separateMenuItems,updateInterval,rightClickAction,lowPowerTint,showDockIcon,restoreWindowLayout,showOnStartup,reduceTransparency,popupAnimation,allowBelow80,muteDuringDisplaySleep,lockWhenLidClosed,sleepBatteryThreshold,sleepOnUnplug,magSafeIndicate,manualSleepDurationMinutes,graphMinutes,remainingAverageMinutes,backgroundDashboardUpdates,energyUsageThreshold,compactPowerMode,specificationFields,onboardingCompleted,showOnboardingAfterReset,popoverWidgets,popoverShowPercentage,systemNotifications"),
+    ]
+    expect(formats.count == 12, "state migration history: all 12 unique first-parent preference formats are represented")
+
+    let sentinel: [String: Any] = [
+        "target": 67, "iconStyle": "status", "menuPercentage": false, "menuHardware": true,
+        "menuTemperature": true, "menuWatts": false, "showFlow": false, "showSpecs": true,
+        "showActivity": false, "compact": true, "theme": "light", "accent": "purple",
+        "temperatureFahrenheit": true, "copyLanguage": "portuguese", "stopOnQuit": true,
+        "perUserLimits": false, "pausedForQuit": true, "keepAwake": true, "keepDisplayAwake": true,
+        "activityThreshold": 12.0, "includeBackground": true,
+        "widgetOrder": ["specs", "health", "adapter", "flow"], "hiddenWidgets": ["activity"],
+        "menuItems": ["percentage", "temperature"], "menuItemIcons": ["percentage"],
+        "hiddenItemIcons": ["temperature"], "menuSpacing": 7.5, "separateMenuItems": true,
+        "updateInterval": 12.5, "rightClickAction": "context", "lowPowerTint": false,
+        "showDockIcon": false, "restoreWindowLayout": false, "showOnStartup": false,
+        "reduceTransparency": true, "popupAnimation": false, "allowBelow80": false,
+        "muteDuringDisplaySleep": true, "lockWhenLidClosed": true, "sleepBatteryThreshold": 33,
+        "sleepOnUnplug": true, "magSafeIndicate": true, "manualSleepDurationMinutes": 45,
+        "graphMinutes": 120, "remainingAverageMinutes": 30, "backgroundDashboardUpdates": false,
+        "energyUsageThreshold": "high", "compactPowerMode": true,
+        "specificationFields": ["cycles", "health"], "onboardingCompleted": true,
+        "showOnboardingAfterReset": false, "popoverPreset": "health",
+        "popoverWidgets": ["status", "specs"], "popoverShowPercentage": false,
+        "systemNotifications": false,
+        "urlActionAllowlist": ["alwaysAllowedActions": ["topUp"]]
+    ]
+    let actionsByFormat: [[String]] = [
+        ["setLimit", "topUp", "pause", "resume", "discharge", "calibration", "lowPowerOn", "lowPowerOff", "highPowerOn", "highPowerOff"],
+        ["setLimit", "topUp", "pause", "resume", "discharge", "calibration", "lowPowerOn", "lowPowerOff", "highPowerOn", "highPowerOff", "stopCharging"],
+        ["setLimit", "topUp", "pause", "resume", "discharge", "calibration", "lowPowerOn", "lowPowerOff", "highPowerOn", "highPowerOff", "stopCharging"],
+        ["setLimit", "topUp", "pause", "resume", "discharge", "calibration", "lowPowerOn", "lowPowerOff", "highPowerOn", "highPowerOff", "stopCharging"],
+        ["setLimit", "topUp", "pause", "resume", "discharge", "calibration", "lowPowerOn", "lowPowerOff", "highPowerOn", "highPowerOff", "stopCharging", "ledGreen", "ledOrange", "ledBlink", "ledOff", "ledAutomatic"],
+        ["setLimit", "topUp", "pause", "resume", "discharge", "calibration", "lowPowerOn", "lowPowerOff", "highPowerOn", "highPowerOff", "stopCharging", "ledGreen", "ledOrange", "ledBlink", "ledOff", "ledAutomatic"],
+        ["setLimit", "topUp", "pause", "resume", "discharge", "calibration", "lowPowerOn", "lowPowerOff", "highPowerOn", "highPowerOff", "stopCharging", "ledGreen", "ledOrange", "ledBlink", "ledOff", "ledAutomatic"],
+        ["setLimit", "topUp", "pause", "resume", "discharge", "calibration", "lowPowerOn", "lowPowerOff", "highPowerOn", "highPowerOff", "stopCharging", "ledGreen", "ledOrange", "ledBlink", "ledOff", "ledAutomatic"],
+        ["setLimit", "topUp", "pause", "resume", "discharge", "calibration", "lowPowerOn", "lowPowerOff", "highPowerOn", "highPowerOff", "stopCharging", "ledGreen", "ledOrange", "ledBlink", "ledOff", "ledAutomatic"],
+        ["setLimit", "topUp", "pause", "resume", "discharge", "calibration", "lowPowerOn", "lowPowerOff", "highPowerOn", "highPowerOff", "stopCharging", "ledGreen", "ledOrange", "ledBlink", "ledOff", "ledAutomatic"],
+        ["setLimit", "topUp", "pause", "resume", "discharge", "calibration", "lowPowerOn", "lowPowerOff", "highPowerOn", "highPowerOff", "stopCharging", "ledGreen", "ledOrange", "ledBlink", "ledOff", "ledAutomatic"],
+        ["setLimit", "topUp", "pause", "resume", "discharge", "calibration", "lowPowerOn", "lowPowerOff", "highPowerOn", "highPowerOff", "stopCharging", "ledGreen", "ledOrange", "ledBlink", "ledOff", "ledAutomatic"]
+    ]
+    guard let currentDefaults = (try JSONSerialization.jsonObject(with: JSONEncoder().encode(Preferences()))) as? [String: Any] else {
+        expect(false, "state migration history: current defaults encode"); return
+    }
+
+    for (formatIndex, format) in formats.enumerated() {
+        let names = format.keys.split(separator: ",").map(String.init)
+        var preferences: [String: Any] = [:]
+        for name in names {
+            guard let value = sentinel[name] else {
+                expect(false, "state migration history: sentinel covers \(name) in \(format.name)"); continue
+            }
+            preferences[name] = value
+        }
+        var scheduleRows: [Any] = []
+        for action in actionsByFormat[formatIndex] {
+            var task = ScheduledTask()
+            task.name = "Historical " + action
+            task.action = CareAction(rawValue: action) ?? .setLimit
+            task.target = 68
+            var row = try stateCompatJSONObject(task)
+            row["action"] = action
+            scheduleRows.append(row)
+        }
+        let legacyHistory: [String: Any] = [
+            "id": UUID().uuidString, "date": 790_000_000.0,
+            "title": "Historical action", "result": "Done", "success": true
+        ]
+        let document: [String: Any] = ["preferences": preferences, "schedules": scheduleRows, "history": [legacyHistory]]
+        let file = directory.appendingPathComponent(format.name + ".json")
+        try JSONSerialization.data(withJSONObject: document).write(to: file)
+        let store = StateStore(url: file)
+        let migrated: SavedState
+        do { migrated = try store.load() } catch {
+            expect(false, "state migration history: \(format.name) (\(format.commit)) remains readable — \(error)"); continue
+        }
+        let migratedObject = try stateCompatJSONObject(migrated.preferences)
+        for name in names where currentDefaults[name] != nil {
+            var expected = sentinel[name]
+            if name == "widgetOrder" { expected = ["specs", "health", "healthGauge", "adapter", "flow"] }
+            expect(stateCompatJSONEqual(migratedObject[name], expected),
+                   "state migration history: \(format.name) preserves current setting \(name) (got \(String(describing: migratedObject[name])))")
+        }
+        expect(migrated.schedules.count == scheduleRows.count && Set(migrated.schedules.map(\.action.rawValue)) == Set(actionsByFormat[formatIndex]),
+               "state migration history: \(format.name) preserves every historical schedule action")
+        expect(migrated.history.count == 1 && migrated.history.first?.title == "Historical action" && migrated.history.first?.titleOrigin == nil,
+               "state migration history: \(format.name) preserves legacy history without inventing provenance")
+
+        try store.save(migrated)
+        let raw = (try JSONSerialization.jsonObject(with: Data(contentsOf: file))) as? [String: Any] ?? [:]
+        let rawPreferences = raw["preferences"] as? [String: Any] ?? [:]
+        for name in names where name != "urlActionAllowlist" {
+            expect(rawPreferences[name] != nil, "state migration history: \(format.name) does not lose setting bytes for \(name)")
+        }
+        if names.contains("urlActionAllowlist") {
+            expect(rawPreferences["urlActionAllowlist"] == nil,
+                   "state migration history: \(format.name) retires persisted URL grants instead of preserving a confirmation bypass")
+        }
+    }
+
+    // Legacy rows predate provenance; rows written after provenance keep it. Both forms migrate losslessly.
+    var currentHistory = TaskHistory(title: "Provenance action", result: "Done", success: true, titleOrigin: .user)
+    currentHistory.id = UUID(uuidString: "00000000-0000-0000-0000-000000000001") ?? currentHistory.id
+    let provenanceFile = directory.appendingPathComponent("provenance.json")
+    try JSONSerialization.data(withJSONObject: ["preferences": [:], "schedules": [], "history": [try stateCompatJSONObject(currentHistory)]]).write(to: provenanceFile)
+    let provenanceState = try StateStore(url: provenanceFile).load()
+    expect(provenanceState.history.first?.titleOrigin == .user, "state migration history: current history provenance survives")
+}
+
 #endif

@@ -100,10 +100,7 @@ struct StateStore {
     static var standard: Self { Self(url: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ChargeGarden/state.json")) }
     static let currentSchemaVersion = 1
     private static let rootKeys: Set<String> = ["schemaVersion", "preferences", "schedules", "history"]
-    private static let retiredPreferenceKeys: Set<String> = [
-        "activityThreshold", "compact", "keepAwake", "menuHardware", "menuItemIcons", "menuPercentage",
-        "menuTemperature", "menuWatts", "popoverPreset", "showActivity", "showFlow", "showSpecs", "urlActionAllowlist"
-    ]
+    private static let retiredPreferenceKeys: Set<String> = ["urlActionAllowlist"]
     private static let scheduleKeys: Set<String> = ["id", "name", "action", "target", "start", "nextRun", "repeatRule", "weekdays", "enabled", "catchUp"]
     private static let historyKeys: Set<String> = ["id", "date", "title", "result", "success", "titleOrigin"]
     private static let defaultPreferences: [String: Any] = {
