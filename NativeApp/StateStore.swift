@@ -118,10 +118,44 @@ struct StateStore {
         }
         // Settings saved before onboarding existed belong to people who already set the app up.
         if oldPreferences["onboardingCompleted"] == nil { preferences["onboardingCompleted"] = true }
+        // Forward compatibility: a newer version may write a value shape or enum case this build
+        // does not know. Drop only that value/row instead of making every setting unreadable.
+        for (key, value) in Array(preferences) where !Self.preferenceValueCompatible(key, value) {
+            // Known keys must remain present with their default: the synthesized Preferences
+            // decoder has no per-key defaulting. Unknown future keys are simply omitted.
+            if let fallback = Self.defaultPreferences[key] { preferences[key] = fallback } else { preferences.removeValue(forKey: key) }
+        }
         saved["preferences"] = preferences
-        if saved["schedules"] == nil { saved["schedules"] = [Any]() }
-        if saved["history"] == nil { saved["history"] = [Any]() }
+        if let rows = saved["schedules"] as? [Any] {
+            saved["schedules"] = rows.compactMap { row -> Any? in
+                guard let object = row as? [String: Any], Self.decodedRow(ScheduledTask.self, from: object) != nil else { return nil }
+                return object
+            }
+        } else { saved["schedules"] = [Any]() }
+        if let rows = saved["history"] as? [Any] {
+            saved["history"] = rows.compactMap { row -> Any? in
+                guard var object = row as? [String: Any] else { return nil }
+                if Self.decodedRow(TaskHistory.self, from: object) != nil { return object }
+                // Provenance was added after legacy rows; a future provenance enum must not erase
+                // the user's otherwise readable history entry.
+                object.removeValue(forKey: "titleOrigin")
+                return Self.decodedRow(TaskHistory.self, from: object) == nil ? nil : object
+            }
+        } else { saved["history"] = [Any]() }
         return try JSONDecoder().decode(SavedState.self, from: JSONSerialization.data(withJSONObject: saved))
+    }
+    private static func decodedSavedState(_ object: [String: Any]) -> SavedState? {
+        guard JSONSerialization.isValidJSONObject(object), let data = try? JSONSerialization.data(withJSONObject: object) else { return nil }
+        return try? JSONDecoder().decode(SavedState.self, from: data)
+    }
+    private static func preferenceValueCompatible(_ key: String, _ value: Any) -> Bool {
+        var trial = defaultPreferences
+        trial[key] = value
+        return decodedSavedState(["preferences": trial, "schedules": [Any](), "history": [Any]()]) != nil
+    }
+    private static func decodedRow<T: Decodable>(_ type: T.Type, from object: [String: Any]) -> T? {
+        guard JSONSerialization.isValidJSONObject(object), let data = try? JSONSerialization.data(withJSONObject: object) else { return nil }
+        return try? JSONDecoder().decode(T.self, from: data)
     }
     func save(_ state: SavedState, explicitlyReplacing: Bool = false) throws {
         if !explicitlyReplacing {

@@ -17,3 +17,11 @@
 - Evidence after: `scripts/check-headless.sh` exit 0, 1,115,511 checks / 0 failures, production compile passed (`/tmp/swarm-settings-intents-logs/url-hostile-after.log`, load averages about 11-25 during the run).
 - Files: `NativeApp/Core.swift`, `NativeApp/ChecksSwarmSettings.swift`, `scripts/headless-checks/Harness.swift`.
 
+### SW07-2 — forward-compatible settings persistence
+
+- Evidence before: the regression failed exactly once in 1,115,512 headless checks: a state file containing one valid schedule/history beside future enum cases and wrongly typed values made the entire file unreadable (`/tmp/swarm-settings-intents-logs/settings-forward-before.log`). A diagnostic rerun identified the synthesized decoder's missing-key failure after the first incomplete sanitizing attempt (`settings-forward-debug.log`).
+- Change: `StateStore.load()` now validates each current preference value against the current schema and resets only incompatible known keys to defaults; unknown future keys remain ignored and are not written back. Schedule rows decode individually, so future actions/repeat rules or malformed rows drop without sacrificing valid schedules. History rows also decode individually, with an unknown future `titleOrigin` removed so the readable user-visible entry survives.
+- Evidence after: `scripts/check-headless.sh` exit 0, 1,115,519 checks / 0 failures, production compile passed (`/tmp/swarm-settings-intents-logs/settings-forward-after3.log`, load averages about 24-28 during the run). Disposable state files only.
+- Files: `NativeApp/StateStore.swift`, `NativeApp/ChecksSwarmSettings.swift`, `scripts/headless-checks/Harness.swift`.
+- Cross-lane note: `StateStore.swift` is outside the lane's original ownership list, but this is the settings persistence/migration goal itself; the change is confined to load-time sanitising.
+
