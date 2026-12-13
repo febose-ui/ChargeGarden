@@ -12,18 +12,26 @@ enum PopoverWarmthPolicy {
 }
 
 extension StatusBarController {
-    func obtainPopoverContent(size: CGSize) -> NSHostingController<PopoverRoot> {
+    func obtainPopoverContent(size: CGSize, visibleSize: CGSize? = nil) -> NSHostingController<PopoverRoot> {
         popoverReleaseWork?.cancel()
         popoverReleaseWork = nil
+        let root = PopoverRoot(model: model, size: size, visibleSize: visibleSize) { [weak self] preferred in
+            self?.updatePopoverContentSize(preferred)
+        }
         if let existing = popoverContent {
-            if existing.rootView.size != size {
-                existing.rootView = PopoverRoot(model: model, size: size)
+            if existing.rootView.size != size || existing.rootView.visibleSize != visibleSize {
+                existing.rootView = root
             }
             return existing
         }
-        let created = NSHostingController(rootView: PopoverRoot(model: model, size: size))
+        let created = NSHostingController(rootView: root)
         popoverContent = created
         return created
+    }
+
+    func updatePopoverContentSize(_ size: CGSize) {
+        guard let activePopover, activePopover.contentSize != size else { return }
+        activePopover.contentSize = size
     }
 
     func schedulePopoverRelease() {
@@ -94,8 +102,9 @@ extension StatusBarController {
             Self.perfLog.info("togglePopover skipped: no visible status button window")
             return
         }
-        let size = window.screen.map { PopoverLayout.size(on: $0.visibleFrame.size) } ?? PopoverLayout.preferredSize
-        let content = obtainPopoverContent(size: size)
+        let visibleSize = window.screen?.visibleFrame.size
+        let size = visibleSize.map { PopoverLayout.size(on: $0) } ?? PopoverLayout.preferredSize
+        let content = obtainPopoverContent(size: size, visibleSize: visibleSize)
         // Detach the shared hosting controller from any still-animating closing popover before
         // attaching it to the new one, so an earlier close completion cannot clear it.
         if let closingPopover {

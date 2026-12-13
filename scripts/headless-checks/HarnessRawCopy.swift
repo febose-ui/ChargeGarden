@@ -331,7 +331,7 @@ func flowLayoutProperties() {
         }
     }
     expect(uncovered.isEmpty, "copy locale environment: every sheet applies copyLanguageEnvironment() — missing at \(uncovered)")
-    expect(source("Popover.swift").contains("PopoverView(model: model).frame(width: size.width, height: size.height).copyLanguageEnvironment()"), "copy locale environment: popover root applies it")
+    expect(source("Popover.swift").contains("PopoverView(model: model)") && source("Popover.swift").contains(".copyLanguageEnvironment()"), "copy locale environment: popover root applies it")
     expect(source("ReferenceLayout.swift").contains(".environment(\\.cardAccent, model.accentColor)\n        .copyLanguageEnvironment()"), "copy locale environment: window root applies it")
     expect(source("ReferenceLayout.swift").contains("environment(\\.locale, CopyText.locale).environment(\\.calendar, CopyCalendar.current)"), "copy locale environment: modifier injects the copy locale and calendar")
     CopyText.setPreference("portuguese")

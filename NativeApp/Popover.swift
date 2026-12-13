@@ -33,9 +33,25 @@ enum PopoverLayout {
         controlRowHeight * DS.Font.typeScale(typeSize)
     }
 
-    static func size(on visibleSize: CGSize) -> CGSize {
-        CGSize(width: min(preferredSize.width, max(1, visibleSize.width - 24)),
-               height: min(preferredSize.height, max(1, floor(visibleSize.height * 0.48))))
+    /// Largest popover height used at accessibility text sizes. The cap is deliberately finite:
+    /// scrolling remains part of the design for long widget lists, while ordinary compact content
+    /// no longer has to fit the same 320 pt box as the default text size.
+    static let accessibilityMaximumHeight: CGFloat = 560
+
+    /// The default-size contract is exact and unchanged: 344x320, capped at 48% of the visible
+    /// display height. Accessibility text sizes are allowed to grow proportionally with the app's
+    /// measured type scale, up to 72% of the display and `accessibilityMaximumHeight`. Width never
+    /// grows; narrow rows already reflow, and a wider popover would be a redesign rather than an
+    /// accessibility accommodation.
+    static func size(on visibleSize: CGSize, typeSize: DynamicTypeSize = .large) -> CGSize {
+        let width = min(preferredSize.width, max(1, visibleSize.width - 24))
+        guard typeSize.isAccessibilitySize else {
+            return CGSize(width: width, height: min(preferredSize.height, max(1, floor(visibleSize.height * 0.48))))
+        }
+        let proportionalHeight = preferredSize.height * DS.Font.typeScale(typeSize)
+        let desiredHeight = min(accessibilityMaximumHeight, proportionalHeight)
+        let displayCap = max(1, floor(visibleSize.height * 0.72))
+        return CGSize(width: width, height: min(desiredHeight, displayCap))
     }
 
     static func preferredEdge(isFlipped: Bool) -> NSRectEdge {
@@ -47,7 +63,24 @@ enum PopoverLayout {
 struct PopoverRoot: View {
     @ObservedObject var model: BatteryModel
     var size = PopoverLayout.preferredSize
-    var body: some View { PopoverView(model: model).frame(width: size.width, height: size.height).copyLanguageEnvironment() }
+    /// Real-popover-only display bounds. When present the root resolves its height from the actual
+    /// Dynamic Type environment; offscreen deterministic snapshots that pass only `size` remain fixed.
+    var visibleSize: CGSize? = nil
+    var preferredSizeChange: ((CGSize) -> Void)? = nil
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var resolvedSize: CGSize {
+        guard let visibleSize else { return size }
+        return PopoverLayout.size(on: visibleSize, typeSize: dynamicTypeSize)
+    }
+
+    var body: some View {
+        PopoverView(model: model)
+            .frame(width: resolvedSize.width, height: resolvedSize.height)
+            .copyLanguageEnvironment()
+            .onAppear { preferredSizeChange?(resolvedSize) }
+            .onChange(of: dynamicTypeSize) { _, _ in preferredSizeChange?(resolvedSize) }
+    }
 }
 
 /// The popover's always-visible header. Its percentage is the same shared readout the menu

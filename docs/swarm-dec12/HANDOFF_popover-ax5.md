@@ -30,6 +30,10 @@ Important inherited evidence:
 5. Thumbnail note: because every matrix cell currently fails for repeated hit-target classes rather than 2,880 distinct clipping defects, rendering one redundant thumbnail per cell would be noise and would exceed the evidence budget without adding information. Closest measurable alternative for P0: the hash-stable deduplicated manifest records every failing cell and every frame; representative before/after visual contact sheets are scheduled in P3 after the product fix. The matrix itself uses no visible windows and refused 0 helper writes.
 
 
+### P1 — popover shell growth and reachability fixes (in progress)
+
+6. Implemented accessibility-only popover shell growth in `PopoverLayout.size(on:typeSize:)`: default `.large` and all non-accessibility sizes still resolve to exactly 344x320 on ordinary displays and use the inherited 48% short-display cap; accessibility sizes grow proportionally with `DS.Font.typeScale`, capped at 72% of visible display height and 560 pt. `PopoverRoot` resolves the real SwiftUI `dynamicTypeSize` in the live popover and reports the resolved size back to its `NSPopover`; deterministic offscreen snapshots that pass a fixed size remain unchanged. First hosted measurement at accessibility-5/display-height-700/all-widgets: root 344x504 instead of 344x320, scroll viewport height 402 instead of 218, document height 3,937. This does not remove scrolling for the deliberately longest widget list; it makes the scroll window large enough to use. Evidence: `/tmp/swarm-popover-ax5-probe/smoke-after-height.log`; `scripts/check-headless.sh` exit 0, **2,389,282 checks, 0 failures**, production compile typecheck passed (`/tmp/swarm-popover-ax5-probe/check-headless-p1c.log`).
+
 ## Notes for the integrator
 
 Pending.

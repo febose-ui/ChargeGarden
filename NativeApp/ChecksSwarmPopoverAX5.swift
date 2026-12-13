@@ -5,6 +5,9 @@ import Foundation
 /// produces hosted view-tree measurements; these checks pin the pure failure rules without
 /// creating an application, window, status item or view host.
 @MainActor func swarmPopoverAX5ScannerChecks() {
+    func source(_ name: String) -> String {
+        (try? String(contentsOf: URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("NativeApp").appendingPathComponent(name), encoding: .utf8)) ?? ""
+    }
     let root = LayoutScanRect(x: 0, y: 0, width: 344, height: 320)
     let scroll = LayoutScanScrollView(id: "s", viewport: LayoutScanRect(x: 0, y: 0, width: 344, height: 200),
                                       document: LayoutScanRect(x: 0, y: 0, width: 344, height: 600),
@@ -36,11 +39,28 @@ import Foundation
     expect(rules.contains("primary-text-truncated"), "popover ax5 scanner: flags primary text that cannot fit")
     expect(!rules.contains("secondary"), "popover ax5 scanner: secondary text measurements do not use the primary-label rule")
 
+    let display700 = CGSize(width: 1440, height: 700)
+    expect(PopoverLayout.size(on: display700) == CGSize(width: 344, height: 320),
+           "popover ax5 sizing: default Dynamic Type keeps the inherited 344x320 contract")
+    expect(PopoverLayout.size(on: display700, typeSize: .large) == CGSize(width: 344, height: 320),
+           "popover ax5 sizing: explicit large size is byte-layout identical to the inherited default")
+    expect(PopoverLayout.size(on: display700, typeSize: .accessibility5) == CGSize(width: 344, height: 504),
+           "popover ax5 sizing: accessibility5 grows to the 72 percent small-display cap")
+    expect(PopoverLayout.size(on: CGSize(width: 1440, height: 900), typeSize: .accessibility5) == CGSize(width: 344, height: 528),
+           "popover ax5 sizing: accessibility5 uses its proportional height when the display permits")
+    expect(PopoverLayout.size(on: CGSize(width: 1440, height: 700), typeSize: .xLarge).height == 320,
+           "popover ax5 sizing: non-accessibility large text sizes do not grow the popover shell")
+
     let renderer = rendererSource()
     expect(renderer.contains("popover-matrix") && renderer.contains("LayoutScanEvaluator.violations"),
            "popover ax5 scanner: offscreen renderer has a popover matrix mode wired to the evaluator")
     expect(renderer.contains("DynamicTypeSize.allCases") && renderer.contains("accessibility5"),
            "popover ax5 scanner: matrix covers every Dynamic Type size through accessibility5")
+    let popoverSource = source("Popover.swift")
+    expect(popoverSource.contains("typeSize.isAccessibilitySize") && popoverSource.contains("accessibilityMaximumHeight") && popoverSource.contains("preferredSize.height * DS.Font.typeScale(typeSize)"),
+           "popover ax5 sizing: popover shell growth is proportional and limited to accessibility sizes")
+    expect(popoverSource.contains("preferredSizeChange") && popoverSource.contains("onChange(of: dynamicTypeSize)"),
+           "popover ax5 sizing: real popover reports Dynamic Type resolved size back to its NSPopover")
     for fragment in ["english", "portuguese", "light", "dark", "reduceTransparency", "increaseContrast", "calibrating", "all-widgets", "longest-titles"] {
         expect(renderer.contains(fragment), "popover ax5 scanner: matrix source includes \(fragment)")
     }

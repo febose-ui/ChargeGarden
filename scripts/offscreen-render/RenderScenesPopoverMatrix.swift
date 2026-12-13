@@ -148,7 +148,7 @@ extension RenderContext {
             model.calibration = [:]
         }
         let visible = CGSize(width: 1440, height: CGFloat(displayHeight))
-        let size = PopoverLayout.size(on: visible)
+        let size = PopoverLayout.size(on: visible, typeSize: typeSize)
 
         func seedKey(_ seed: ScanControlSeed) -> String {
             [seed.scrollID ?? "root", seed.className, String(seed.rect.x), String(seed.rect.y), String(seed.rect.width), String(seed.rect.height)].joined(separator: "|")
