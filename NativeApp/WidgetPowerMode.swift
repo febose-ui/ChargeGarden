@@ -18,6 +18,7 @@ struct PowerModeWidget: View, Equatable {
     private let lowPowerSupported: Bool
     private let lowPowerSupportKnown: Bool
     private let copyLanguage: String
+    private let readFailed: Bool
 
     init(model: BatteryModel, forceExpanded: Bool = false) {
         self.model = model
@@ -33,6 +34,7 @@ struct PowerModeWidget: View, Equatable {
         lowPowerSupported = model.lowPowerSupported
         lowPowerSupportKnown = model.lowPowerSupportKnown
         copyLanguage = model.state.preferences.copyLanguage
+        readFailed = model.powerModesReadFailed
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
@@ -40,10 +42,20 @@ struct PowerModeWidget: View, Equatable {
         lhs.batteryMode == rhs.batteryMode && lhs.adapterMode == rhs.adapterMode &&
         lhs.compactStyle == rhs.compactStyle && lhs.lowBattery == rhs.lowBattery && lhs.lowAdapter == rhs.lowAdapter &&
         lhs.helperReady == rhs.helperReady && lhs.busy == rhs.busy &&
-        lhs.lowPowerSupported == rhs.lowPowerSupported && lhs.lowPowerSupportKnown == rhs.lowPowerSupportKnown && lhs.copyLanguage == rhs.copyLanguage
+        lhs.lowPowerSupported == rhs.lowPowerSupported && lhs.lowPowerSupportKnown == rhs.lowPowerSupportKnown && lhs.copyLanguage == rhs.copyLanguage && lhs.readFailed == rhs.readFailed
     }
     var body: some View {
-        if forceExpanded || !compactStyle || lowBattery || lowAdapter || batteryMode == "high" || adapterMode == "high" {
+        if readFailed {
+            CareCard(title: AppText.WidgetPowerMode.energyMode, symbol: "leaf") {
+                Text(AppText.WidgetPowerMode.stateUnavailable)
+                    .dsFont(style: .callout, weight: .semibold)
+                    .readableForeground(.orange)
+                Text(AppText.WidgetPowerMode.stateUnavailableDetail)
+                    .dsFont(style: .caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else if forceExpanded || !compactStyle || lowBattery || lowAdapter || batteryMode == "high" || adapterMode == "high" {
             if highSupported {
                 // Macs with High Power Mode: Automatic / Low / High per power source.
                 CareCard(title: AppText.WidgetPowerMode.energyMode, symbol: "leaf") {

@@ -18,6 +18,8 @@ extension AppText {
         static var onBattery: String { CopyText.tr("On battery") }
         static var averageLevel: String { CopyText.tr("Average level") }
         static var noReadingsRecordedInTheLastDay: String { CopyText.tr("No readings recorded in the last day yet.") }
+        static var recordedHistoryCouldNotBeRead: String { CopyText.tr("Some recorded battery history could not be read.") }
+        static var recordedHistoryReadFailureDetail: String { CopyText.tr("ChargeGarden is preserving the existing file and will keep recording new data. Restore a backup or contact support if this continues.") }
         static var theInsightFillsInAsChargegardenRuns: String { CopyText.tr("The insight fills in as ChargeGarden runs.") }
         static var sessionsLastDayNewestFirst: String { CopyText.tr("Sessions (last day, newest first)") }
         static var noChargingSessionRecordedYet: String { CopyText.tr("No charging session recorded yet.") }

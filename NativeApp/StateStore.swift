@@ -385,14 +385,19 @@ enum DurableAtomicWriter {
         let temporary = directory.appendingPathComponent("." + url.lastPathComponent + ".tmp-" + UUID().uuidString)
         defer { try? files.removeItem(at: temporary) }
         try data.write(to: temporary, options: [])
-        copyPermissions(from: permissionSource ?? url, to: temporary)
+        try copyPermissions(from: permissionSource ?? url, to: temporary)
         try sync(temporary)
         try replace(temporary, with: url)
         try sync(directory)
     }
-    private static func copyPermissions(from source: URL, to destination: URL) {
-        guard let mode = (try? FileManager.default.attributesOfItem(atPath: source.path))?[.posixPermissions] as? NSNumber else { return }
-        try? FileManager.default.setAttributes([.posixPermissions: mode.intValue], ofItemAtPath: destination.path)
+    private static func copyPermissions(from source: URL, to destination: URL) throws {
+        // A first-time write has no source mode to preserve. When a source does exist, mode
+        // preservation is part of the durability contract: propagate metadata failures rather
+        // than silently replacing a protected file with broader default permissions.
+        guard FileManager.default.fileExists(atPath: source.path) else { return }
+        let attributes = try FileManager.default.attributesOfItem(atPath: source.path)
+        guard let mode = attributes[.posixPermissions] as? NSNumber else { throw CocoaError(.fileReadUnknown) }
+        try FileManager.default.setAttributes([.posixPermissions: mode.intValue], ofItemAtPath: destination.path)
     }
     private static func replace(_ temporary: URL, with destination: URL) throws {
         try temporary.path.withCString { source in

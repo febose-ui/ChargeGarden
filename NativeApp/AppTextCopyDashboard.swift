@@ -76,6 +76,8 @@ extension AppText {
             CopyText.format("Step {step} of {count}: {stage}", values: ["step": "\(step)", "count": "\(count)", "stage": stage])
         }
         static var stoppedDetail: String { CopyText.tr("Calibration stopped before it finished. Check the power adapter, then stop it and try again.") }
+        static var stateUnavailable: String { CopyText.tr("Calibration state unavailable") }
+        static var stateUnavailableDetail: String { CopyText.tr("ChargeGarden could not read the helper's calibration state. Charge controls stay paused until it answers again.") }
     }
 }
 
@@ -165,6 +167,8 @@ extension AppText {
         static var automatic: String { CopyText.tr("Automatic") }
         static var lowPower: String { CopyText.tr("Low Power") }
         static var highPower: String { CopyText.tr("High Power") }
+        static var stateUnavailable: String { CopyText.tr("Energy mode state unavailable") }
+        static var stateUnavailableDetail: String { CopyText.tr("ChargeGarden could not read the current power mode. Controls are disabled until the helper answers again.") }
     }
 }
 

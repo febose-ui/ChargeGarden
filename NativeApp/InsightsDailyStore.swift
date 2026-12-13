@@ -138,17 +138,31 @@ struct DailyStat: Codable, Equatable, Identifiable {
 
 @MainActor final class DailyStatsStore: ObservableObject {
     @Published private(set) var entries: [DailyStat] = []
+    /// True when an existing history file could not be read at all. Corrupt-but-readable files use
+    /// the quarantine/recovery path instead; this bit means “unknown existing history”, not empty.
+    @Published private(set) var loadFailed = false
     private let url: URL
     private var pendingSave = false
     private var lastSaveAttempt = Date.distantPast
     private static let log = Logger(subsystem: "local.chargegarden.app", category: "daily-history")
     init(url: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ChargeGarden/daily-stats.json")) {
         self.url = url
-        if let data = try? Data(contentsOf: url) {
+        do {
+            let data = try Data(contentsOf: url)
             let recovery = Self.recoveredRows(from: data)
             if recovery.damaged { _ = PersistenceRecovery.quarantine(file: url, data: data) }
             entries = recovery.rows
+        } catch {
+            if !Self.isMissingFile(error) {
+                loadFailed = true
+                Self.log.error("Could not read daily battery history: \(error.localizedDescription, privacy: .private)")
+            }
         }
+    }
+    private nonisolated static func isMissingFile(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        return (nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileReadNoSuchFileError)
+            || (nsError.domain == NSPOSIXErrorDomain && nsError.code == Int(ENOENT))
     }
     /// Decodes the persisted record with the same philosophy as the telemetry history: a
     /// truncated tail is repaired at the last complete row boundary; a row whose values carry

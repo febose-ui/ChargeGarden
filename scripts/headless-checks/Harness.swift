@@ -75,6 +75,7 @@ import AppKit
         visibilityInvalidationRegression()
         helperMissingRegression()
         await hardwareStateRegression()
+        await helperOptionalFailureRegression()
         featureFinderAndDiagnosticsPrivacyChecks()
         deadPreferenceKeyAudit()
         deadCopyKeyAudit()

@@ -50,7 +50,7 @@ struct CalibrationWidget: View {
         let phase = model.calibrationPhase
         let activeStep = CalibrationPhaseProgress.activeStep(for: phase)
         let controls = CalibrationControlState.resolve(active: model.calibrationActive,
-                                                       failed: model.calibrationStopped,
+                                                       failed: model.calibrationStopped || model.calibrationReadFailed,
                                                        canPause: model.calibration["canPause"] as? Bool,
                                                        canStop: model.calibration["canCancel"] as? Bool)
         let card = Contrast.cardBackground(hue: cardHue, dark: colorScheme == .dark)
@@ -80,7 +80,12 @@ struct CalibrationWidget: View {
                 .accessibilityValue(AppText.WidgetCalibration.progressValue(step: activeStep + 1, count: steps.count, stage: steps[activeStep]))
             }
             if model.calibrationActive {
-                if controls.showsStoppedDetail {
+                if model.calibrationReadFailed {
+                    Text(AppText.WidgetCalibration.stateUnavailableDetail)
+                        .dsFont(style: .caption)
+                        .readableForeground(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if controls.showsStoppedDetail {
                     Text(AppText.WidgetCalibration.stoppedDetail)
                         .dsFont(style: .caption)
                         .readableForeground(.orange)

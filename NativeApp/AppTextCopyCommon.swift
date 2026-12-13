@@ -21,6 +21,7 @@ extension AppText.Common {
     static var stop: String { CopyText.tr("Stop") }
 }
 
+
 extension AppText {
     enum AppSurface {
         static var chargegarden: String { CopyText.tr("ChargeGarden") }
@@ -127,6 +128,18 @@ extension AppText {
         static var heat: String { CopyText.tr("Heat") }
         static var topUp: String { CopyText.tr("Top Up") }
         static var calibration: String { CopyText.tr("Calibration") }
+        static func couldNotCreateDirectory(path: String, error: String) -> String {
+            CopyText.format("Snapshots: could not create {path}: {error}", values: ["path": path, "error": error])
+        }
+        static func failedToWriteImages(count: Int, paths: String) -> String {
+            CopyText.format("Snapshots: failed to write {count} image(s): {paths}", values: ["count": DisplayFormat.decimal(Double(count), digits: 0), "paths": paths])
+        }
+        static func couldNotEncodePNG(path: String) -> String {
+            CopyText.format("Snapshots: could not encode PNG for {path}", values: ["path": path])
+        }
+        static func couldNotWritePNG(path: String, error: String) -> String {
+            CopyText.format("Snapshots: could not write {path}: {error}", values: ["path": path, "error": error])
+        }
     }
 }
 

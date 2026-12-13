@@ -70,5 +70,36 @@ import Foundation
         expect(!quarantines(in: directory, original: "milestones.json").isEmpty,
                "persistence: malformed milestones are quarantined before replacement")
     }
+
+    // An unreadable existing file is not the same as no history. The stores expose that state so
+    // Insights can say the record is unknown instead of inviting the user to believe nothing was
+    // ever recorded; the original bytes are left untouched.
+    do {
+        let directory = temporary("unreadable")
+        defer {
+            for name in ["telemetry.json", "daily-stats.json"] {
+                let file = directory.appendingPathComponent(name)
+                try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+            }
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let telemetryFile = directory.appendingPathComponent("telemetry.json")
+        try! Data("[]".utf8).write(to: telemetryFile)
+        try! FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: telemetryFile.path)
+        let history = TelemetryHistory(file: telemetryFile)
+        var telemetryFailed = false
+        for _ in 0..<200 {
+            if history.loadFailed { telemetryFailed = true; break }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        expect(telemetryFailed, "persistence: unreadable telemetry exposes an explicit load failure")
+
+        let dailyFile = directory.appendingPathComponent("daily-stats.json")
+        try! Data("[]".utf8).write(to: dailyFile)
+        try! FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: dailyFile.path)
+        expect(DailyStatsStore(url: dailyFile).loadFailed,
+               "persistence: unreadable daily history exposes an explicit load failure")
+    }
+
 }
 #endif

@@ -28,11 +28,28 @@ struct InsightsPage: View {
 
     var body: some View {
         VStack(spacing: 20) {
+            if history.loadFailed || daily.loadFailed { persistenceWarning }
             exposureCard
             trendCard
             plannerCard
             exportCard
         }
+    }
+
+    private var persistenceWarning: some View {
+        HStack(alignment: .top, spacing: DS.Space.s) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .readableForeground(.orange)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: DS.Space.xs) {
+                Text(AppText.Insights.recordedHistoryCouldNotBeRead).dsFont(style: .callout, weight: .semibold)
+                Text(AppText.Insights.recordedHistoryReadFailureDetail).dsFont(style: .caption).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(DS.Space.m)
+        .cardSurface(hue: .orange)
+        .accessibilityElement(children: .combine)
     }
 
     private var chargeLimit: Double { Double(model.config["limit"] as? Int ?? Int(model.state.preferences.target)) }

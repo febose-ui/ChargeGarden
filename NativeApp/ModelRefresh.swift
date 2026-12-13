@@ -19,8 +19,10 @@ extension BatteryModel {
         care = nil
         config = [:]
         calibration = [:]
+        calibrationReadFailed = false
         careValues = [:]
         powerModes = [:]
+        powerModesReadFailed = false
         lastConfigData = nil; lastCareData = nil; lastCalibrationData = nil; lastPowerData = nil
         lastHelperVersionCheckedFor = nil; lastHelperCurrent = false
         lastVersionPoll = .distantPast; lastCalibrationPoll = .distantPast; lastBackgroundHelperPoll = .distantPast; lastConfigPoll = .distantPast
@@ -159,10 +161,14 @@ extension BatteryModel {
                    let expectedHelperRelease, !expectedHelperRelease.isEmpty {
                     if !background || lastHelperVersionCheckedFor != careVersion || Date().timeIntervalSince(lastVersionPoll) >= 600 {
                         var current = false
-                        if let data = try? await backend.request("/version", payload: nil),
-                           let release = try? JSONDecoder().decode(String.self, from: data),
-                           release.range(of: #"^\d+\.\d+\.\d+-chargegarden\.\d+\.\d+$"#, options: .regularExpression) != nil {
-                            current = release.compare(expectedHelperRelease, options: .numeric) != .orderedAscending
+                        do {
+                            let data = try await backend.request("/version", payload: nil)
+                            let release = try JSONDecoder().decode(String.self, from: data)
+                            if release.range(of: #"^\d+\.\d+\.\d+-chargegarden\.\d+\.\d+$"#, options: .regularExpression) != nil {
+                                current = release.compare(expectedHelperRelease, options: .numeric) != .orderedAscending
+                            }
+                        } catch {
+                            AppLog.helper.error("Could not read helper version: \(error.localizedDescription, privacy: .private)")
                         }
                         lastHelperVersionCheckedFor = careVersion
                         lastHelperCurrent = current
@@ -186,10 +192,31 @@ extension BatteryModel {
             // Calibration progress is live only while a calibration runs; otherwise a CLI-started
             // calibration is discovered on a 20 s cadence on screen (120 s hidden) instead of
             // paying a socket round-trip on every single visible tick.
-            if calibrationActive || Date().timeIntervalSince(lastCalibrationPoll) >= (visible ? 20 : 120) {
+            // An unknown calibration state is conservative for control safety, but it is not evidence
+            // of an active calibration worth a socket request on every visible tick; keep it on the
+            // normal cadence until a successful read proves the phase is live.
+            if (calibrationActive && !calibrationReadFailed) || Date().timeIntervalSince(lastCalibrationPoll) >= (visible ? 20 : 120) {
                 lastCalibrationPoll = Date()
-                if let data = try? await backend.request("/telemetry?power=0", payload: nil), data != lastCalibrationData, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                    calibration = object["calibration"] as? [String: Any] ?? [:]; lastCalibrationData = data
+                do {
+                    let data = try await backend.request("/telemetry?power=0", payload: nil)
+                    if data != lastCalibrationData {
+                        do {
+                            guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw AutomationError.daemon(.invalidJSON) }
+                            calibration = object["calibration"] as? [String: Any] ?? [:]
+                            if calibrationReadFailed { calibrationReadFailed = false }
+                            lastCalibrationData = data
+                        } catch {
+                            if !calibration.isEmpty { calibration = [:] }
+                            if !calibrationReadFailed { calibrationReadFailed = true }
+                            lastCalibrationData = nil
+                            AppLog.helper.error("Could not decode calibration telemetry: \(error.localizedDescription, privacy: .private)")
+                        }
+                    }
+                } catch {
+                    if !calibration.isEmpty { calibration = [:] }
+                    if !calibrationReadFailed { calibrationReadFailed = true }
+                    lastCalibrationData = nil
+                    AppLog.helper.error("Could not read calibration telemetry: \(error.localizedDescription, privacy: .private)")
                 }
             }
             if let error = care?.lastError {
@@ -222,8 +249,27 @@ extension BatteryModel {
         if Date().timeIntervalSince(lastActivityRead) >= (visible ? 20 : 300) {
             lastActivityRead = Date()
             if gardenReady {
-                if let powerData = try? await backend.request("/garden/power", payload: nil), powerData != lastPowerData {
-                    powerModes = (try? JSONSerialization.jsonObject(with: powerData)) as? [String: Any] ?? [:]; lastPowerData = powerData
+                do {
+                    let powerData = try await backend.request("/garden/power", payload: nil)
+                    if powerData != lastPowerData {
+                        do {
+                            guard let decoded = try JSONSerialization.jsonObject(with: powerData) as? [String: Any],
+                                  decoded["battery"] is String && decoded["adapter"] is String else { throw AutomationError.daemon(.invalidJSON) }
+                            powerModes = decoded
+                            if powerModesReadFailed { powerModesReadFailed = false }
+                            lastPowerData = powerData
+                        } catch {
+                            if !powerModes.isEmpty { powerModes = [:] }
+                            if !powerModesReadFailed { powerModesReadFailed = true }
+                            lastPowerData = nil
+                            AppLog.helper.error("Could not decode power modes: \(error.localizedDescription, privacy: .private)")
+                        }
+                    }
+                } catch {
+                    if !powerModes.isEmpty { powerModes = [:] }
+                    if !powerModesReadFailed { powerModesReadFailed = true }
+                    lastPowerData = nil
+                    AppLog.helper.error("Could not read power modes: \(error.localizedDescription, privacy: .private)")
                 }
                 if visible && onScreen["activity", default: 0] > 0 {
                     do {

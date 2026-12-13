@@ -87,10 +87,15 @@ enum HelperConnectionMessage: Equatable {
     @Published var care: GardenStatus?
     @Published var config: [String: Any] = [:]
     @Published var calibration: [String: Any] = [:]
+    /// Live calibration state is safety-critical. A failed optional telemetry read is therefore
+    /// explicit rather than looking like Idle or keeping a stale phase alive.
+    @Published var calibrationReadFailed = false
     @Published var careValues: [String: Any] = [:]
     @Published var energyApps: [EnergyApp] = []
     @Published var energyError = AppText.ActionCopy.installHelperForMeasuredEnergy
     @Published var powerModes: [String: Any] = [:]
+    /// Energy-mode controls must not silently reuse a stale mode after the helper read fails.
+    @Published var powerModesReadFailed = false
     let telemetry = TelemetryHistory()
     let milestones = BatteryMilestones()
     /// One row per day of health/capacity/cycles — the long-term record behind Insights.

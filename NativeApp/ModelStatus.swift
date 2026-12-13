@@ -54,6 +54,7 @@ extension BatteryModel {
     }
     var statusExplanation: String { statusReadout.explanation }
     private var modeStatusTitle: String? {
+        if calibrationReadFailed { return AppText.WidgetCalibration.stateUnavailable }
         if calibrationActive { return AppText.ActionCopy.calibrationPrefix + " · " + calibrationPhaseTitle }
         if let care, !care.status.isEmpty, (care.topUp || care.paused || care.heatHeld || care.ownsAdapter) {
             return AppText.ActionCopy.careStatus(care.status)
@@ -75,7 +76,10 @@ extension BatteryModel {
 }
 
 extension BatteryModel {
-    var calibrationActive: Bool { let phase = calibration["phase"] as? String ?? "Idle"; return phase != "Idle" }
+    /// Unknown calibration state is treated as active for charge-control safety: the app must not
+    /// start a conflicting mode while the helper may still be running a calibration. The card and
+    /// status line use `calibrationReadFailed` to describe that conservativeness honestly.
+    var calibrationActive: Bool { calibrationReadFailed || (calibration["phase"] as? String ?? "Idle") != "Idle" }
     /// The helper's phase identifier, read once so views do not compare raw protocol strings.
     var calibrationPhase: String { calibration["phase"] as? String ?? "Idle" }
     /// The daemon sets the Error phase when a calibration could not finish; the card explains it
@@ -83,6 +87,6 @@ extension BatteryModel {
     var calibrationStopped: Bool { calibrationPhase == "Error" }
 
     var calibrationPhaseTitle: String {
-        AppText.ActionCopy.calibrationPhase(calibration["phase"] as? String ?? "Idle")
+        calibrationReadFailed ? AppText.WidgetCalibration.stateUnavailable : AppText.ActionCopy.calibrationPhase(calibration["phase"] as? String ?? "Idle")
     }
 }

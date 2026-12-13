@@ -63,6 +63,24 @@ Inherited gate reference at the base: headless 2,389,285 checks / 0 failures plu
 - After: lexical word-boundary scan measures exactly **49 production occurrences**, 0 production `try!` and 2 production `@unchecked Sendable`; classification table committed at `docs/relay10/try-inventory.md` with 33 harmless and 16 occurrences requiring work.
 - Evidence/log: the scan command and per-site table are recorded in the inventory itself; fixes remain open and are not marked done here.
 
+### RC-R2-2 — silent persistence and helper-endpoint failures
+
+- Before: 16 production `try?` occurrences could hide unreadable multi-year history, failed telemetry/milestone writes, broken optional helper responses, snapshot artifact failures or permission-preservation failures.
+- After: unreadable telemetry/daily history is logged and surfaced in Insights; calibration and energy-mode endpoint failures are logged, non-stale, localized unavailable states; malformed incomplete power payloads cannot masquerade as Automatic; snapshot artifact failures are localized stderr/os_log failures; durable atomic writes propagate permission-metadata failures. Regression coverage now injects unreadable persistence files and failed/malformed/empty helper responses.
+- Evidence/log: `/tmp/relay10-chargegarden-r2-final.log` — **2,389,297/2,389,297 headless checks plus production compile passed** at 13:02:40. This final run includes the post-pass power-payload tightening (`both battery and adapter keys required`, empty-object regression) and repeated-failure publication throttling. `docs/relay10/try-inventory.md` is the per-site inventory.
+
+### RC-R0-4 — hidden performance-measurement recovery
+
+- Before: the elided continuation contained an `idleperf` harness draft and a three-run `perf` measurement whose status was not visible in the handoff.
+- After: artifacts recovered under `/tmp/relay10-chargegarden-r0/perf/`: three optimized `perf` runs exited 0 with zero helper writes; medians varied sharply with host load (popover cold 45.93/24.52/66.73 ms; popover live update 7.09/5.44/8.43 ms; dashboard 24 h live battery update 72.01/43.81/80.46 ms; insights raster 1544.13/661.71/950.38 ms). These are **contaminated orientation data, not clean R0 baseline evidence**, because the compile/measurement overlapped active R2 source edits and every run recompiled changed sources. Final R8 evidence must use fresh quiescent medians-of-3.
+- Evidence/log: `/tmp/relay10-chargegarden-r0/perf/run{1,2,3}.log`; load averages are recorded inside each log. `summary.tsv` has a malformed first label (`run 3` where run 1 belongs) and is not authoritative.
+
+### RC-R0-5 — first idleperf probe
+
+- Before: no production-shaped idle evidence existed for resident memory, CPU, provider reads or helper cadence.
+- After: the first compiled `idleperf` probe exited 0 after 12.252 s, reporting 0 warm-window battery provider reads, 0 warm-window helper requests, 0.0110 s CPU (0.0896%), resident memory 27→27 MiB. It also exposed one startup `/garden` write attempt, traced to the intentional external-display environment report: the fake helper response omitted the backend's `externalDisplay` field, so the production model correctly tried to synchronize it. The fixture must be corrected to match the backend contract and a 125 s probe must be run before this counts as baseline evidence.
+- Evidence/log: `/tmp/relay10-chargegarden-r0/idleprobe2.log`; compile overlapped extreme unrelated host load (start load 21.35 18.04 29.84; end load 41.91 108.34 122.96), so even the successful numbers are orientation only.
+
 ## Gate log
 
 ### R0 baseline gates — 13 Dec 2026

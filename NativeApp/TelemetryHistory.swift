@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import AppKit
 import CoreAudio
 import IOKit
@@ -70,6 +71,11 @@ import IOKit
         return rates
     }
 
+    /// True when an existing telemetry file could not be read at all. A readable damaged file is
+    /// quarantined and recovered instead; this state prevents that I/O failure looking like “no
+    /// readings were ever recorded”.
+    @Published private(set) var loadFailed = false
+    private nonisolated static let logger = Logger(subsystem: "local.chargegarden.app", category: "telemetry-history")
     private let file: URL
     /// Save/prune cadence lives in the same monotonic clock domain as sample spacing. These are
     /// elapsed-time policies, so wall-clock corrections must not pause or accelerate them.
@@ -86,7 +92,16 @@ import IOKit
         // Decode and compact the saved day of history off the main thread so launch stays lean.
         let file = self.file
         Task.detached(priority: .utility) {
-            guard let data = try? Data(contentsOf: file) else { return }
+            let data: Data
+            do {
+                data = try Data(contentsOf: file)
+            } catch {
+                if !Self.isMissingFile(error) {
+                    Self.logger.error("Could not read telemetry history: \(error.localizedDescription, privacy: .private)")
+                    await MainActor.run { [weak self] in self?.loadFailed = true }
+                }
+                return
+            }
             let recovery = Self.recoveredPoints(from: data, now: Date())
             if recovery.damaged { _ = PersistenceRecovery.quarantine(file: file, data: data) }
             let compacted = recovery.points
@@ -97,6 +112,11 @@ import IOKit
                 self.points = compacted.filter { $0.time < firstLive } + self.points
             }
         }
+    }
+    private nonisolated static func isMissingFile(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        return (nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileReadNoSuchFileError)
+            || (nsError.domain == NSPOSIXErrorDomain && nsError.code == Int(ENOENT))
     }
     /// Decodes and bounds persisted history. A crash can only leave the old atomic file or a
     /// truncated new one; for the truncated case, keep every complete row before the damaged
@@ -245,7 +265,10 @@ import IOKit
         // A failed batch stays dirty and is retried at the next interval, sleep or quit.
         lastSaveMonotonic = monotonic ?? ProcessInfo.processInfo.systemUptime
         Self.writer.async {
-            guard let data = try? JSONEncoder().encode(snapshot) else { return }
+            guard let data = try? JSONEncoder().encode(snapshot) else {
+                Self.logger.error("Could not encode telemetry history for saving")
+                return
+            }
             do {
                 try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try data.write(to: file, options: .atomic)
@@ -255,7 +278,10 @@ import IOKit
                     guard let self, self.saveRevision == revision else { return }
                     self.dirty = false
                 }
-            } catch { /* Leave dirty set: no sample is lost to a transient I/O failure. */ }
+            } catch {
+                // Leave dirty set: no sample is lost to a transient I/O failure.
+                Self.logger.error("Could not save telemetry history: \(error.localizedDescription, privacy: .private)")
+            }
         }
     }
     /// Blocks until the pending history is written; used when the app quits. A failed write keeps
@@ -265,12 +291,18 @@ import IOKit
         let snapshot = points, file = file
         var succeeded = false
         Self.writer.sync {
-            guard let data = try? JSONEncoder().encode(snapshot) else { return }
+            guard let data = try? JSONEncoder().encode(snapshot) else {
+                Self.logger.error("Could not encode telemetry history for flushing")
+                return
+            }
             do {
                 try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try data.write(to: file, options: .atomic)
                 succeeded = true
-            } catch { /* Keep dirty so the next save retries. */ }
+            } catch {
+                // Keep dirty so the next save retries.
+                Self.logger.error("Could not flush telemetry history: \(error.localizedDescription, privacy: .private)")
+            }
         }
         if succeeded { dirty = false; lastSaveMonotonic = ProcessInfo.processInfo.systemUptime }
     }

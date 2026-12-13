@@ -131,6 +131,11 @@ final class SwarmIntentBackend: ChargingBackend {
     var lowSupported = false
     var highSupported = false
     var modes: [String: String] = ["battery": "automatic", "adapter": "automatic"]
+    var failTelemetryReadOnce = false
+    var malformedTelemetryOnce = false
+    var failPowerReadOnce = false
+    var malformedPowerOnce = false
+    var emptyPowerOnce = false
     func request(_ endpoint: String, payload: [String: Any]?) async throws -> Data {
         if let payload { calls.append(endpoint + " " + (String(data: (try? JSONSerialization.data(withJSONObject: payload, options: .sortedKeys)) ?? Data(), encoding: .utf8) ?? "")) }
         else { calls.append(endpoint) }
@@ -142,11 +147,32 @@ final class SwarmIntentBackend: ChargingBackend {
             if payload != nil { return Data("{}".utf8) }
             return Data(#"{"version":5,"heatEnabled":false,"maxTemperature":35,"automaticDischarge":false,"dischargeTarget":0,"topUp":false,"restoreLimit":80,"paused":false,"heatHeld":false,"ownsAdapter":false,"keepAwakeDuringDischarge":false,"blinkDuringDischarge":false,"magSafeOffDuringSleep":false,"status":"Maintaining charge limit","lastError":""}"#.utf8)
         case "/garden/power":
+            if payload == nil && failPowerReadOnce {
+                failPowerReadOnce = false
+                throw AutomationError.command("Injected power policy read failure")
+            }
+            if payload == nil && malformedPowerOnce {
+                malformedPowerOnce = false
+                return Data("not json".utf8)
+            }
+            if payload == nil && emptyPowerOnce {
+                emptyPowerOnce = false
+                return Data("{}".utf8)
+            }
             if let payload, let source = payload["source"] as? String, let mode = payload["mode"] as? String { modes[source] = mode }
             var object: [String: Any] = modes
             object["lowSupported"] = lowSupported; object["highSupported"] = highSupported
             return try JSONSerialization.data(withJSONObject: object)
-        case "/telemetry?power=0": return Data(#"{"calibration":{"phase":"Idle"}}"#.utf8)
+        case "/telemetry?power=0":
+            if failTelemetryReadOnce {
+                failTelemetryReadOnce = false
+                throw AutomationError.command("Injected calibration telemetry read failure")
+            }
+            if malformedTelemetryOnce {
+                malformedTelemetryOnce = false
+                return Data("not json".utf8)
+            }
+            return Data(#"{"calibration":{"phase":"Idle"}}"#.utf8)
         default: return Data("{}".utf8)
         }
     }
