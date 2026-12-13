@@ -148,6 +148,12 @@ R3.5 adds table-driven daemon API validation evidence across scalar shape, numer
 - After: the charge-target editing control is a deliberately small `NSViewRepresentable` (`NativeApp/ChargeTargetTextField.swift`) that applies `ChargeTargetFieldLayout.font(typeScale:)` directly to its `NSTextField`, keeps the exact measured width/height as the outer frame, and preserves editing, submit, focus, disabled and accessibility behavior. This removes the SwiftUI platform-adaptor/intrinsic-size ordering from the render path rather than weakening readiness or excluding the mode.
 - Evidence: `/tmp/relay10-r1-customfield-headless.log` — exit 0, **2,389,301/2,389,301 headless checks plus production compile typecheck**. `/tmp/relay10-r1-uia-custom/result.txt` — `arc=0 brc=0 diff=0`; both focused uiaccessibility renders wrote all 18 PNGs byte-identically. Visual crop `/tmp/relay10-uia-crops/custom-target-default.png` confirms the `80 %` value remains centered and legible. The full 26-mode proof is still pending and remains the R1 acceptance gate.
 
+### RC-R1-7a — render capture settling made evidence-driven
+
+- Before: every capture waited a fixed 1.5 s before even testing pixel stability. That made each two-run every-mode proof cost roughly half an hour on hundreds of mostly static images, while a genuinely running animation still needed the stability check rather than the fixed delay.
+- After: the capture pumps first-turn work once, then requires two consecutive byte-identical pixel captures. Static trees finish immediately; running animations extend the wait only until pixels actually stop changing, with the same loud deadline failure if they never do.
+- Evidence: warm focused `searchjump` render before **5.818 s** at load `5.30 4.84 4.92` versus after **2.844 s** at load `5.09 4.86 4.92`; both PNG SHA-256 values were byte-identical across the seam (`4542bef8…17294`, `4a13b0d3…91a6`). A twelve-image `missingpower` warm adaptive render completed in **9.136 s** with 0 helper writes. Full every-mode proof remains the closure gate.
+
 ### RC-R1-8 — combined menu-bar readout degrades whole metrics
 
 - Before: the combined menu-bar readout appended every selected metric without a content-width ceiling; with enough metrics, large Dynamic Type-like units, wide spacing or a notch/crowded menu bar, AppKit could clip the tail and slice through a number or unit.

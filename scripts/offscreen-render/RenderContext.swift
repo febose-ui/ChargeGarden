@@ -122,11 +122,12 @@ import AppKit
             window.orderOut(nil)
             exit(1)
         }
-        let settleDeadline = Date().addingTimeInterval(1.5)
-        while Date() < settleDeadline {
-            pump(0.05)
-            await Task.yield()
-        }
+        // Give first-turn dispatch and layout work one real chance to start, then let the pixel
+        // stream decide how long to wait. A fixed 1.5 s pause made every artifact pay the worst
+        // animation cost even when the tree was already stable; continuing animations are not
+        // trusted here because consecutive captures keep differing until they finish.
+        pump()
+        await Task.yield()
         host.layoutSubtreeIfNeeded()
         func capture() -> (rep: NSBitmapImageRep, bytes: Data)? {
             guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height), bitsPerSample: 8, samplesPerPixel: 4,
@@ -136,10 +137,12 @@ import AppKit
             return (rep, Data(bytes: planes, count: rep.bytesPerRow * rep.pixelsHigh))
         }
         // Layout and text input geometry can settle through more than one deferred AppKit turn.
-        // A fixed sleep cannot prove that state, so require two consecutive pixel captures to be
-        // byte-identical after another pumped run-loop turn. Continuous animation would make this
-        // fail loudly; the renderer's copied sources pin those inputs, so a stable pair is evidence
-        // that the hosted tree rather than luck produced the artifact.
+        // Require two consecutive pixel captures to be byte-identical after another pumped run-loop
+        // turn. A static view finishes in milliseconds; a running animation keeps changing the
+        // pixels and therefore extends the wait until it actually finishes (or fails loudly at the
+        // deadline). Continuous animation would never stabilize; the renderer's copied sources pin
+        // those inputs, so a stable pair is evidence that the hosted tree rather than luck produced
+        // the artifact.
         guard var previous = capture() else {
             print("render ERROR: bitmap capture unavailable")
             window.orderOut(nil)
