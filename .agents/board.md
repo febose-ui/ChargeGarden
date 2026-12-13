@@ -1,6 +1,7 @@
 # Claims
 | Agent | Files | Since |
 |---|---|---|
+| Devin relay9-popover-ax5 | NativeApp/Popover*.swift; popover widget layout; Settings layout; menu-bar readout; offscreen popover/settings/menu-bar scenes; docs/swarm-dec12/HANDOFF_popover-ax5.md | 2026-12-13 07:04 |
 
 - relay4 note (2026-12-09 08:39): the previous relay1b and relay3 claim rows were stale session leftovers; relay3 is completed and pushed per its handoff, so relay4 is taking over the board for this worktree only.
 
