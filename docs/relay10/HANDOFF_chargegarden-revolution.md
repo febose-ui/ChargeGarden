@@ -121,7 +121,7 @@ Inherited gate reference at the base: headless 2,389,285 checks / 0 failures plu
 
 - Before: cmd/batt was 17.5% covered, pkg/client 67.0%, and there were no fuzz targets for CLI argument parsing or client response decoding. The first new CLI fuzz run immediately exposed that standard negative durations such as `-1s` parsed successfully even though every command using them requires a positive delay.
 - After: table-driven tests cover integer argument validation, restore-delay formatting, time-to-limit math, battery-state mapping, `fetchStatusData`, and exact status JSON shape against an in-test Unix-socket daemon. New fuzz targets cover CLI duration/integer parsing and strict client response decoding. `parseDuration` now rejects negative standard durations; the generated `-1s` regression input is committed under `cmd/batt/testdata/fuzz/`.
-- Evidence: `/tmp` orientation plus `build/r3/build-after-duration-fix.log` — exit 0 at 15:31 WET, load `6.31 5.27 6.03 → 10.74 6.24 6.36`; **318 passing test results, 0 failing, 14 passing package results**, coverage **44.2%**, vet/race/fuzz/benchmark jobs green. R3 remains open for daemon/GUI/atomic-file coverage and the required 120 s fuzz windows.
+- Evidence: `/tmp` orientation plus `build/r3/build-after-duration-fix.log` — exit 0 at 15:31 WET, load `6.31 5.27 6.03 → 10.74 6.24 6.36`; **318 passing test results, 0 failing, 14 passing package results**, coverage **44.2%**, vet/race/fuzz/benchmark jobs green. Additional config mutation/export/timer round-trip coverage is committed in the following R3.3 increment. R3 remains open for daemon/GUI/atomic-file coverage and the required 120 s fuzz windows.
 
 ## Gate log
 
