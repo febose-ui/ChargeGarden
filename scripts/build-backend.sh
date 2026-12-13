@@ -24,10 +24,14 @@ FUZZ2=$!
 FUZZ3=$!
 "$TASK_GO" test ./pkg/daemon -run '^$' -fuzz FuzzDecodeJSONDocument -fuzztime 3s > ../../build/backend-fuzz-ipc.log 2>&1 &
 FUZZ4=$!
+"$TASK_GO" test ./cmd/batt -run '^$' -fuzz FuzzParseDurationAndIntArg -fuzztime 3s > ../../build/backend-fuzz-cli.log 2>&1 &
+FUZZ5=$!
+"$TASK_GO" test ./pkg/client -run '^$' -fuzz FuzzResponseDecoding -fuzztime 3s > ../../build/backend-fuzz-client.log 2>&1 &
+FUZZ6=$!
 "$TASK_GO" test ./pkg/daemon -run '^$' -bench 'Benchmark(MaintainLoopLegacy|GardenSave|UnifiedTelemetryEncoding|LoopRecorderAdd)' -benchtime=100x -benchmem > ../../build/backend-benchmarks.txt 2>&1 &
 BENCH=$!
 FAILED=0
-for pid in "$TEST_PID" "$VET_PID" "$RACE_PID" "$FUZZ1" "$FUZZ2" "$FUZZ3" "$FUZZ4" "$BENCH"; do wait "$pid" || FAILED=1; done
+for pid in "$TEST_PID" "$VET_PID" "$RACE_PID" "$FUZZ1" "$FUZZ2" "$FUZZ3" "$FUZZ4" "$FUZZ5" "$FUZZ6" "$BENCH"; do wait "$pid" || FAILED=1; done
 if [ "$FAILED" -ne 0 ]; then echo "backend tests/vet/race/fuzz/benchmarks failed — see build/backend-*.log" >&2; exit 1; fi
 "$TASK_GO" tool cover -func=../../build/backend-coverage.out > ../../build/backend-coverage.txt
 python3 -I - ../../build/backend-coverage.txt <<'PYCOVER'
