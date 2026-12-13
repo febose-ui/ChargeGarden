@@ -53,11 +53,31 @@ struct DailyStat: Codable, Equatable, Identifiable {
     }
 
     func isMeasured(_ field: Measurement) -> Bool { measured.contains(field) }
-    var measuredHealth: Double? { isMeasured(.health) ? health : nil }
-    var measuredCapacity: Int? { isMeasured(.capacity) ? capacity : nil }
-    var measuredCycles: Int? { isMeasured(.cycles) ? cycles : nil }
-    var measuredDesignCapacity: Int? { isMeasured(.designCapacity) ? designCapacity : nil }
-    var isPartial: Bool { measured.count < Measurement.allCases.count }
+    /// A measurement flag says the row was written as measured, but a persisted/corrupt value
+    /// still has to satisfy the same bounds as the parser that would have produced it. Values
+    /// outside those bounds are unavailable evidence, never precise negative or impossible data.
+    var measuredHealth: Double? {
+        isMeasured(.health) && health.isFinite && (0...100).contains(health) ? health : nil
+    }
+    var measuredCapacity: Int? {
+        isMeasured(.capacity) && (1...30_000).contains(capacity) ? capacity : nil
+    }
+    var measuredCycles: Int? {
+        isMeasured(.cycles) && (0...10_000).contains(cycles) ? cycles : nil
+    }
+    var measuredDesignCapacity: Int? {
+        isMeasured(.designCapacity) && (1...30_000).contains(designCapacity) ? designCapacity : nil
+    }
+    func hasValidMeasurement(_ field: Measurement) -> Bool {
+        switch field {
+        case .health: return measuredHealth != nil
+        case .capacity: return measuredCapacity != nil
+        case .cycles: return measuredCycles != nil
+        case .designCapacity: return measuredDesignCapacity != nil
+        }
+    }
+    var validMeasurements: [Measurement] { Measurement.allCases.filter(hasValidMeasurement) }
+    var isPartial: Bool { validMeasurements.count < Measurement.allCases.count }
 
     mutating func markMeasured(_ field: Measurement) {
         guard !measured.contains(field) else { return }
@@ -129,8 +149,27 @@ struct DailyStat: Codable, Equatable, Identifiable {
         guard let date = date(fromDayKey: key) else { return key }
         return DisplayFormat.abbreviatedDate(date, locale: locale)
     }
+    /// Strict ordinal for a valid proleptic-Gregorian key. Civil-date subtraction is exact
+    /// integer arithmetic: DST rules change instants, never the number of calendar dates between
+    /// two `yyyy-MM-dd` keys. This keeps year-long trend scans linear in cost as well as correct.
+    private static func gregorianOrdinal(_ key: String) -> Int? {
+        let parts = key.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
+              let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]),
+              (1...12).contains(month) else { return nil }
+        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+        let monthDays = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]
+        guard (1...monthDays).contains(day) else { return nil }
+        let a = (14 - month) / 12
+        let adjustedYear = year + 4800 - a
+        let adjustedMonth = month + 12 * a - 3
+        return day + (153 * adjustedMonth + 2) / 5 + 365 * adjustedYear + adjustedYear / 4 - adjustedYear / 100 + adjustedYear / 400 - 32045
+    }
     /// Calendar-day distance, so a trend slope is per real day even when partial days are skipped.
     static func dayOffset(_ key: String, from first: String, calendar: Calendar = CopyCalendar.current) -> Int? {
+        if calendar.identifier == .gregorian, let end = gregorianOrdinal(key), let start = gregorianOrdinal(first) {
+            return end - start
+        }
         guard let keyDate = date(fromDayKey: key, calendar: calendar), let firstDate = date(fromDayKey: first, calendar: calendar) else { return nil }
         return calendar.dateComponents([.day], from: firstDate, to: keyDate).day
     }
@@ -290,8 +329,8 @@ struct DailyStat: Codable, Equatable, Identifiable {
     /// Latest real measurement for a field, preferring the last day before `key`; a later day is
     /// used only when the clock moved backwards and no earlier measurement exists.
     private func latestMeasured(_ field: DailyStat.Measurement, before key: String) -> DailyStat? {
-        entries.last { $0.day < key && $0.isMeasured(field) }
-            ?? entries.first { $0.day > key && $0.isMeasured(field) }
+        entries.last { $0.day < key && $0.hasValidMeasurement(field) }
+            ?? entries.first { $0.day > key && $0.hasValidMeasurement(field) }
     }
     func flush(now: Date = Date()) {
         guard pendingSave else { return }

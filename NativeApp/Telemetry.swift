@@ -58,11 +58,26 @@ struct TelemetryPoint: Codable, Identifiable {
     /// (or, for legacy rows, when a nonzero value proves they existed). The stored zero remains
     /// for file compatibility; it is not enough evidence to export or consume as a measurement.
     var measuredBatteryWatts: Double? {
+        // Parser bounds admit at most 900 W (30 V × 30 A); 1,000 W is a generous corruption
+        // ceiling rather than a operating-range claim. Non-finite or absurd persisted values are
+        // absent evidence, not measurements that can manufacture plug state, rates or exports.
+        guard batteryWatts.isFinite, abs(batteryWatts) <= 1_000 else { return nil }
         if let batteryWattsAvailable { return batteryWattsAvailable ? batteryWatts : nil }
         return batteryWatts != 0 ? batteryWatts : nil
     }
+    /// A plausible state-of-charge measurement. Insights must not let a corrupt negative,
+    /// above-100 or non-finite row become an average level or a precise session percentage.
+    var measuredPercent: Double? {
+        percent.isFinite && (0...100).contains(percent) ? percent : nil
+    }
+    /// Persisted system power has no separate availability key; its measured domain is finite
+    /// nonnegative power with the same generous corruption ceiling as battery power.
+    var measuredSystemWatts: Double? {
+        guard let systemWatts, systemWatts.isFinite, (0...1_000).contains(systemWatts) else { return nil }
+        return systemWatts
+    }
     var consumptionWatts: Double? {
-        MeasuredConsumption.watts(systemWatts: systemWatts, batteryWatts: measuredBatteryWatts)
+        MeasuredConsumption.watts(systemWatts: measuredSystemWatts, batteryWatts: measuredBatteryWatts)
     }
 }
 /// Timestamp ordering for telemetry evidence. Wall-clock corrections and restored/merged files
