@@ -152,14 +152,44 @@ extension RenderContext {
     /// The root is hosted in an unordered borderless window object; lazy scroll content is then
     /// materialised in an identical-width tall host. Control identifiers are assigned only after
     /// deterministic geometric sorting, so the scanner does not encode Dictionary iteration noise.
-    @MainActor private func scanHostedSurface<Content: View>(rootView: Content, size: CGSize, cell: String, texts: [LayoutScanTextMeasurement], ready: @MainActor (NSView) -> Bool = { _ in true }) -> LayoutScanReport {
+    @MainActor private func scanHostedSurface<Content: View>(rootView: Content, size: CGSize, cell: String, texts: [LayoutScanTextMeasurement], ready: @MainActor (NSView) -> Bool = { _ in true }) async -> LayoutScanReport {
         func seedKey(_ seed: ScanControlSeed) -> String {
             [seed.scrollID ?? "root", seed.className, String(seed.rect.x), String(seed.rect.y), String(seed.rect.width), String(seed.rect.height)].joined(separator: "|")
         }
-        func settle(_ host: NSView, _ delay: TimeInterval = 0.03) {
+        func pump(_ host: NSView, _ delay: TimeInterval = 0.03) {
             host.layoutSubtreeIfNeeded()
-            RunLoop.main.run(until: Date().addingTimeInterval(delay))
+            RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(delay))
             host.layoutSubtreeIfNeeded()
+        }
+        // The scanner itself is MainActor. Pumping without yielding can leave the very
+        // SwiftUI/AppKit continuations that finish lazy scroll geometry unable to start.
+        func settle(_ host: NSView, _ delay: TimeInterval = 0.03) async {
+            pump(host, delay)
+            await Task.yield()
+            try? await Task.sleep(nanoseconds: 1_000_000)
+            pump(host, 0)
+        }
+        func scrollSignature(_ objects: [(id: String, scroll: NSScrollView, document: NSView)], host: NSView) -> String {
+            objects.map { item in
+                let viewport = LayoutScanRect(item.scroll.convert(item.scroll.bounds, to: host)).rounded()
+                let document = LayoutScanRect(item.document.bounds).rounded()
+                let visible = LayoutScanRect(item.scroll.documentVisibleRect).rounded()
+                return "\(item.id)|\(viewport)|\(document)|\(visible)"
+            }.joined(separator: ";")
+        }
+        func settledScrolls(_ host: NSView, cell: String, phase: String) async -> [(id: String, scroll: NSScrollView, document: NSView)] {
+            var objects = collectScrolls(host: host)
+            var last = scrollSignature(objects, host: host)
+            var identicalTurns = 0
+            for _ in 0..<40 {
+                await settle(host, 0.02)
+                objects = collectScrolls(host: host)
+                let current = scrollSignature(objects, host: host)
+                if current == last { identicalTurns += 1 } else { identicalTurns = 0; last = current }
+                if identicalTurns >= 1 { return objects }
+            }
+            print("surface scan ERROR: scroll geometry did not become stable for \(cell) during \(phase)")
+            exit(1)
         }
         func collectScrolls(host: NSView) -> [(id: String, scroll: NSScrollView, document: NSView)] {
             var result: [(id: String, scroll: NSScrollView, document: NSView)] = []
@@ -183,16 +213,17 @@ extension RenderContext {
         let host = NSHostingView(rootView: rootView)
         host.frame = CGRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.animationBehavior = .none
         window.contentView = host
         let readinessDeadline = Date().addingTimeInterval(10)
-        while !ready(host) && Date() < readinessDeadline { settle(host) }
+        while !ready(host) && Date() < readinessDeadline { await settle(host) }
         guard ready(host) else {
             print("surface scan ERROR: readiness condition did not settle for \(cell)")
             exit(1)
         }
-        settle(host)
+        await settle(host)
 
-        let scrollObjects = collectScrolls(host: host)
+        let scrollObjects = await settledScrolls(host, cell: cell, phase: "normal host")
         var scrollMeasurements: [LayoutScanScrollView] = []
         for item in scrollObjects {
             let viewport = LayoutScanRect(item.scroll.convert(item.scroll.bounds, to: host)).rounded()
@@ -210,15 +241,16 @@ extension RenderContext {
             let tallHost = NSHostingView(rootView: rootView)
             tallHost.frame = CGRect(origin: .zero, size: tallSize)
             let tallWindow = NSWindow(contentRect: CGRect(origin: .zero, size: tallSize), styleMask: [.borderless], backing: .buffered, defer: false)
+            tallWindow.animationBehavior = .none
             tallWindow.contentView = tallHost
             let tallDeadline = Date().addingTimeInterval(10)
-            while !ready(tallHost) && Date() < tallDeadline { settle(tallHost) }
+            while !ready(tallHost) && Date() < tallDeadline { await settle(tallHost) }
             guard ready(tallHost) else {
                 print("surface scan ERROR: tall-host readiness condition did not settle for \(cell)")
                 exit(1)
             }
-            settle(tallHost)
-            let tallScrollObjects = collectScrolls(host: tallHost)
+            await settle(tallHost)
+            let tallScrollObjects = await settledScrolls(tallHost, cell: cell, phase: "tall host")
             var tallHarvested: [String: ScanControlSeed] = [:]
             harvestInto(tallHost, tallScrollObjects, &tallHarvested)
             for (key, seed) in tallHarvested where seed.scrollID != nil { merged[key] = seed }
@@ -250,7 +282,7 @@ extension RenderContext {
                                 texts: texts)
     }
 
-    @MainActor private func scanPopover(typeSize: DynamicTypeSize, typeLabel: String, displayHeight: Int, listName: String, widgets: [String], calibrating: Bool, cell: String) -> LayoutScanReport {
+    @MainActor private func scanPopover(typeSize: DynamicTypeSize, typeLabel: String, displayHeight: Int, listName: String, widgets: [String], calibrating: Bool, cell: String) async -> LayoutScanReport {
         model.state.preferences.popoverWidgets = widgets
         if calibrating {
             model.calibration = ["phase": "DischargeToThreshold", "paused": false]
@@ -259,7 +291,7 @@ extension RenderContext {
         }
         let visible = CGSize(width: 1440, height: CGFloat(displayHeight))
         let size = PopoverLayout.size(on: visible, typeSize: typeSize)
-        return scanHostedSurface(rootView: PopoverRoot(model: model, size: size).dynamicTypeSize(typeSize), size: size, cell: cell,
+        return await scanHostedSurface(rootView: PopoverRoot(model: model, size: size).dynamicTypeSize(typeSize), size: size, cell: cell,
                                  texts: popoverPrimaryTextMeasurements(typeSize: typeSize, popoverWidth: size.width))
     }
 
@@ -273,17 +305,17 @@ extension RenderContext {
         }
     }
 
-    @MainActor private func scanReferencePage(_ tab: String, typeSize: DynamicTypeSize, cell: String) -> LayoutScanReport {
+    @MainActor private func scanReferencePage(_ tab: String, typeSize: DynamicTypeSize, cell: String) async -> LayoutScanReport {
         model.selectedTab = tab
         let size = CGSize(width: 1000, height: 810)
-        return scanHostedSurface(rootView: ReferenceAppView(model: model).dynamicTypeSize(typeSize), size: size, cell: cell,
+        return await scanHostedSurface(rootView: ReferenceAppView(model: model).dynamicTypeSize(typeSize), size: size, cell: cell,
                                  texts: referencePrimaryTextMeasurements(typeSize: typeSize),
                                  ready: { host in referenceSearchFieldReady(host, typeSize: typeSize) })
     }
 
-    @MainActor private func scanOnboarding(step: Int, typeSize: DynamicTypeSize, cell: String) -> LayoutScanReport {
+    @MainActor private func scanOnboarding(step: Int, typeSize: DynamicTypeSize, cell: String) async -> LayoutScanReport {
         let size = CGSize(width: 560, height: typeSize.isAccessibilitySize ? 640 : 470)
-        return scanHostedSurface(rootView: OnboardingView(model: model, initialStep: step).dynamicTypeSize(typeSize), size: size, cell: cell, texts: [])
+        return await scanHostedSurface(rootView: OnboardingView(model: model, initialStep: step).dynamicTypeSize(typeSize), size: size, cell: cell, texts: [])
     }
 
     @MainActor func renderSurfaceMatrixSmoke() async {
@@ -291,8 +323,8 @@ extension RenderContext {
         DS.overrideIncreaseContrast = false
         var reports: [LayoutScanReport] = []
         for typeSize in [DynamicTypeSize.large, DynamicTypeSize.accessibility5] {
-            reports.append(scanReferencePage("general", typeSize: typeSize, cell: "smoke-general-\(uiTypeSizeLabel(typeSize))"))
-            reports.append(scanOnboarding(step: 0, typeSize: typeSize, cell: "smoke-onboarding-\(uiTypeSizeLabel(typeSize))"))
+            reports.append(await scanReferencePage("general", typeSize: typeSize, cell: "smoke-general-\(uiTypeSizeLabel(typeSize))"))
+            reports.append(await scanOnboarding(step: 0, typeSize: typeSize, cell: "smoke-onboarding-\(uiTypeSizeLabel(typeSize))"))
         }
         for report in reports {
             let violations = LayoutScanEvaluator.violations(for: report)
@@ -306,7 +338,7 @@ extension RenderContext {
         Motion.overrideReduceMotion = false
         DS.overrideIncreaseContrast = false
         let start = Date()
-        let report = scanPopover(typeSize: .accessibility5, typeLabel: "accessibility5", displayHeight: 700,
+        let report = await scanPopover(typeSize: .accessibility5, typeLabel: "accessibility5", displayHeight: 700,
                                  listName: "all-widgets", widgets: (PopoverCatalog.widgets + PopoverCatalog.graphs).map(\.id), calibrating: false,
                                  cell: "smoke")
         let violations = LayoutScanEvaluator.violations(for: report)
@@ -360,7 +392,7 @@ extension RenderContext {
                                 let cell = "\(keyText)-\(theme)-\(mode.suffix)"
                                 if scans[key] == nil {
                                     let started = Date()
-                                    let report = scanPopover(typeSize: typeSize, typeLabel: typeLabel, displayHeight: displayHeight,
+                                    let report = await scanPopover(typeSize: typeSize, typeLabel: typeLabel, displayHeight: displayHeight,
                                                              listName: list.name, widgets: list.widgets, calibrating: list.calibrating, cell: cell)
                                     scans[key] = (report, LayoutScanEvaluator.violations(for: report))
                                     print("matrix measured \(scans.count)/288 \(keyText) in \(String(format: "%.2f", Date().timeIntervalSince(started)))s")
@@ -425,13 +457,13 @@ extension RenderContext {
                 let typeLabel = uiTypeSizeLabel(typeSize)
                 for tab in surfacePages {
                     let cell = "\(languageSuffix)-\(typeLabel)-page-\(tab)"
-                    let report = scanReferencePage(tab, typeSize: typeSize, cell: cell)
+                    let report = await scanReferencePage(tab, typeSize: typeSize, cell: cell)
                     surfaceReports.append(report)
                     surfaceViolations.append(contentsOf: LayoutScanEvaluator.violations(for: report))
                 }
                 for step in 0...5 {
                     let cell = "\(languageSuffix)-\(typeLabel)-onboarding-\(step)"
-                    let report = scanOnboarding(step: step, typeSize: typeSize, cell: cell)
+                    let report = await scanOnboarding(step: step, typeSize: typeSize, cell: cell)
                     surfaceReports.append(report)
                     surfaceViolations.append(contentsOf: LayoutScanEvaluator.violations(for: report))
                 }

@@ -120,6 +120,7 @@ import AppKit
         let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
         host.frame = CGRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: size.width, height: size.height), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.animationBehavior = .none
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.contentView = host; window.orderBack(nil)
         host.layoutSubtreeIfNeeded()
@@ -178,6 +179,9 @@ import AppKit
         }
         var canonicalSince = Date()
         var stable = false
+        var sampleCount = 0
+        var changeCount = 0
+        var longestStable: TimeInterval = 0
         let requiredStableDuration: TimeInterval = 1.5
         let stabilityDeadline = Date().addingTimeInterval(12)
         while Date() < stabilityDeadline {
@@ -186,17 +190,23 @@ import AppKit
             try? await Task.sleep(nanoseconds: 2_000_000)
             host.layoutSubtreeIfNeeded()
             guard let current = capture() else { continue }
+            sampleCount += 1
             if current.bytes != canonical.bytes {
+                changeCount += 1
+                longestStable = max(longestStable, Date().timeIntervalSince(canonicalSince))
                 canonical = current
                 canonicalSince = Date()
-            } else if Date().timeIntervalSince(canonicalSince) >= requiredStableDuration {
+            } else {
+                longestStable = max(longestStable, Date().timeIntervalSince(canonicalSince))
+            }
+            if current.bytes == canonical.bytes && Date().timeIntervalSince(canonicalSince) >= requiredStableDuration {
                 try? current.rep.representation(using: .png, properties: [:])?.write(to: url)
                 stable = true
                 break
             }
         }
         if !stable {
-            print("render ERROR: capture did not reach pixel stability")
+            print("render ERROR: capture did not reach pixel stability for \(url.lastPathComponent): samples=\(sampleCount) changes=\(changeCount) longestStable=\(String(format: "%.2f", longestStable))s")
             window.orderOut(nil)
             exit(1)
         }
