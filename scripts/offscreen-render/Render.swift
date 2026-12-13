@@ -113,6 +113,7 @@ import AppKit
         if only == ["emptycharts"] { await context.renderEmptyCharts() }
         if only == ["menucatalog"] { await context.renderMenuCatalog() }
         if only == ["perf"] { await context.renderPerf() }
+        if only == ["idleperf"] { await context.renderIdlePerf() }
         if only == ["chargestates"] { await context.renderChargeStates() }
         if only == ["l10nhistory"] { await context.renderL10nHistory() }
         if only == ["uiaccessibility"] { await context.renderUIAccessibility() }

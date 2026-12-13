@@ -7,6 +7,17 @@ final class ReadOnlyHelper: ChargingBackend {
     init(mode overrideMode: String? = nil) { mode = overrideMode ?? ProcessInfo.processInfo.environment["CG_FAKE_HELPER"] ?? "current" }
     let bundled = String((try? String(contentsOfFile: "NativeApp/Resources/chargegarden-helper-version.txt", encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     var release: String { bundled }
+
+    /// Headless renderer-local copy of the display-environment probe. Duplicating the tiny CoreGraphics
+    /// query keeps the production actor isolation unchanged while letting the fake helper represent the
+    /// same steady-state environment the app would report.
+    private static func rendererExternalDisplayConnected() -> Bool {
+        var count: UInt32 = 0
+        guard CGGetOnlineDisplayList(0, nil, &count) == .success, count > 0 else { return false }
+        var displays = [CGDirectDisplayID](repeating: 0, count: Int(count))
+        guard CGGetOnlineDisplayList(count, &displays, &count) == .success else { return false }
+        return displays.prefix(Int(count)).contains { CGDisplayIsBuiltin($0) == 0 }
+    }
     struct Refused: Error {}
     struct Unreachable: Error {}
     func request(_ endpoint: String, payload: [String: Any]?) async throws -> Data {
@@ -21,7 +32,29 @@ final class ReadOnlyHelper: ChargingBackend {
                 : Data(#"{"chargingControl":true,"chargeControlMode":"legacy","sleepHooks":true,"magSafeLED":true,"adapterControl":true,"calibration":true}"#.utf8)
         case "/garden":
             let lastError = mode == "daemonerror" ? "temperature_read_failed" : ""
-            return Data("{\"version\":5,\"heatEnabled\":true,\"maxTemperature\":35,\"automaticDischarge\":false,\"dischargeTarget\":0,\"topUp\":false,\"restoreLimit\":80,\"paused\":false,\"heatHeld\":false,\"ownsAdapter\":false,\"keepAwakeDuringDischarge\":false,\"blinkDuringDischarge\":false,\"magSafeOffDuringSleep\":false,\"status\":\"Maintaining charge limit\",\"lastError\":\"\(lastError)\"}".utf8)
+            // The real daemon serializes these environment fields. Seeding them from the fixture's
+            // current headless environment models the steady state after the app's one startup
+            // report, instead of manufacturing a recurring mismatch that is not idle work.
+            let care: [String: Any] = [
+                "version": 5,
+                "heatEnabled": true,
+                "maxTemperature": 35,
+                "automaticDischarge": false,
+                "dischargeTarget": 0,
+                "topUp": false,
+                "restoreLimit": 80,
+                "paused": false,
+                "heatHeld": false,
+                "ownsAdapter": false,
+                "keepAwakeDuringDischarge": false,
+                "blinkDuringDischarge": false,
+                "magSafeOffDuringSleep": false,
+                "externalDisplay": Self.rendererExternalDisplayConnected(),
+                "logLevel": "info",
+                "status": "Maintaining charge limit",
+                "lastError": lastError,
+            ]
+            return try JSONSerialization.data(withJSONObject: care)
         case "/garden/power": return Data(#"{"battery":"automatic","adapter":"low","lowSupported":true,"highSupported":false}"#.utf8)
         case "/garden/energy": return Data(#"{"processes":[{"pid":4242,"name":"Render Studio","impact":132},{"pid":4243,"name":"Browser","impact":46},{"pid":4244,"name":"backupd","impact":24}]}"#.utf8)
         default:

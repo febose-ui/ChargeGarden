@@ -1,6 +1,163 @@
 import SwiftUI
 import AppKit
 
+
+/// Counts read-only battery-provider entries during the hosted idle measurement. The provider
+/// itself is a fixed synthetic snapshot; the count is the evidence that a timer/notification
+/// actually woke the model and performed work.
+final class IdleBatteryReadCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var reads = 0
+    private let snapshot: BatterySnapshot
+    init(snapshot: BatterySnapshot) { self.snapshot = snapshot }
+    func read() -> BatterySnapshot {
+        lock.lock(); reads += 1; lock.unlock()
+        return snapshot
+    }
+    func count() -> Int {
+        lock.lock(); defer { lock.unlock() }
+        return reads
+    }
+}
+
+/// Counting wrapper around the renderer's read-only helper. It measures endpoint cadence while
+/// preserving the fixture responses and the write-refusal contract.
+final class IdleCountingBackend: ChargingBackend {
+    private let wrapped = ReadOnlyHelper()
+    private let lock = NSLock()
+    private var hitCounts: [String: Int] = [:]
+    private var writeDescriptions: [String] = []
+    private func record(_ endpoint: String) {
+        lock.lock(); hitCounts[endpoint, default: 0] += 1; lock.unlock()
+    }
+    private func recordWrite(_ endpoint: String, detail: String) {
+        lock.lock(); writeDescriptions.append(detail.isEmpty ? endpoint : "\(endpoint)[\(detail)]"); lock.unlock()
+    }
+    func request(_ endpoint: String, payload: [String: Any]?) async throws -> Data {
+        record(endpoint)
+        if let payload { recordWrite(endpoint, detail: payload.keys.sorted().joined(separator: ";")) }
+        return try await wrapped.request(endpoint, payload: payload)
+    }
+    func rawRequest(_ endpoint: String, method: String, body: Data?) async throws -> Data {
+        record(endpoint)
+        recordWrite(endpoint, detail: method)
+        return try await wrapped.rawRequest(endpoint, method: method, body: body)
+    }
+    var totalHits: Int {
+        lock.lock(); defer { lock.unlock() }
+        return hitCounts.values.reduce(0, +)
+    }
+    func hitSnapshot() -> [String: Int] {
+        lock.lock(); defer { lock.unlock() }
+        return hitCounts
+    }
+    func hitDeltaDescription(since start: [String: Int]) -> String {
+        lock.lock(); defer { lock.unlock() }
+        let parts = Set(hitCounts.keys).union(start.keys).sorted().compactMap { key -> String? in
+            let delta = (hitCounts[key] ?? 0) - (start[key] ?? 0)
+            return delta > 0 ? "\(key)=\(delta)" : nil
+        }
+        return parts.isEmpty ? "none" : parts.joined(separator: ",")
+    }
+    var writes: [String] {
+        lock.lock(); defer { lock.unlock() }
+        return writeDescriptions
+    }
+}
+
+/// Process-local CPU and resident-memory sample for the idle model measurement. Using rusage
+/// avoids any external monitor process and keeps the measurement inside the headless fixture.
+struct IdleProcessSample {
+    var cpuSeconds: Double
+    var residentBytes: UInt64
+    static func read() -> IdleProcessSample {
+        var usage = rusage()
+        getrusage(RUSAGE_SELF, &usage)
+        let user = Double(usage.ru_utime.tv_sec) + Double(usage.ru_utime.tv_usec) / 1_000_000
+        let system = Double(usage.ru_stime.tv_sec) + Double(usage.ru_stime.tv_usec) / 1_000_000
+        var info = mach_task_basic_info()
+        var count = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { rebound in
+                task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), rebound, &count)
+            }
+        }
+        return IdleProcessSample(cpuSeconds: user + system, residentBytes: result == KERN_SUCCESS ? info.resident_size : 0)
+    }
+}
+
+extension RenderContext {
+    /// Measures a real production BatteryModel polling loop with fake read-only inputs. No window
+    /// is attached, the helper is the same write-refusing fixture as the visual renders, and all
+    /// state files live under the renderer's temporary directory. The first read is warm-up; the
+    /// measurement window starts only after that initial launch work has drained.
+    @MainActor func renderIdlePerf() async {
+        setvbuf(stdout, nil, _IOLBF, 0)
+        let requestedSeconds = Double(ProcessInfo.processInfo.environment["CG_IDLE_SECONDS"] ?? "") ?? 125
+        let seconds = max(5, requestedSeconds)
+        let idleTemp = temp.appendingPathComponent("idleperf")
+        try? FileManager.default.createDirectory(at: idleTemp, withIntermediateDirectories: true)
+        let counter = IdleBatteryReadCounter(snapshot: fixed)
+        let countingBackend = IdleCountingBackend()
+        let idleModel = BatteryModel(backend: countingBackend,
+                                     store: StateStore(url: idleTemp.appendingPathComponent("state.json")),
+                                     startPolling: true,
+                                     expectedHelperRelease: helper.bundled,
+                                     batteryReader: { counter.read() },
+                                     now: { Date() },
+                                     dailyStats: DailyStatsStore(url: idleTemp.appendingPathComponent("daily.json")),
+                                     monotonicNow: { ProcessInfo.processInfo.systemUptime },
+                                     socSampler: FixtureSoCSampler())
+        idleModel.state.preferences.onboardingCompleted = true
+
+        func pump(_ slice: TimeInterval = 0.05) {
+            RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(slice))
+        }
+        let warmupDeadline = Date().addingTimeInterval(5)
+        while counter.count() == 0 && Date() < warmupDeadline {
+            pump()
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        // Let the launch-time helper/config burst finish before opening the measurement window.
+        let settleEnd = Date().addingTimeInterval(1)
+        while Date() < settleEnd {
+            pump()
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+
+        let startDate = Date()
+        let startSample = IdleProcessSample.read()
+        let startReads = counter.count()
+        let startHits = countingBackend.totalHits
+        let startHitCounts = countingBackend.hitSnapshot()
+        let startWrites = countingBackend.writes
+        while Date().timeIntervalSince(startDate) < seconds {
+            // Block in the run loop rather than spin it. The loop itself is only the host for the
+            // production timer; frequent artificial pumping would be measured as model idle CPU.
+            let remaining = seconds - Date().timeIntervalSince(startDate)
+            pump(min(5, max(0.05, remaining)))
+        }
+        let elapsed = Date().timeIntervalSince(startDate)
+        let endSample = IdleProcessSample.read()
+        let readDelta = counter.count() - startReads
+        let hitDelta = countingBackend.totalHits - startHits
+        let endWrites = countingBackend.writes
+        let writeDelta = Array(endWrites.dropFirst(startWrites.count))
+        let cpuDelta = endSample.cpuSeconds - startSample.cpuSeconds
+        let memoryDelta = Int64(endSample.residentBytes) - Int64(startSample.residentBytes)
+        print(String(format: "idleperf duration: %.3f s", elapsed))
+        print("idleperf warm-up helper requests: \(startHits) \(startHitCounts.keys.sorted().map { "\($0)=\(startHitCounts[$0] ?? 0)" }.joined(separator: ","))")
+        print("idleperf warm-up helper writes attempted: \(startWrites.count) \(startWrites)")
+        print(String(format: "idleperf battery provider reads: %d (%.2f/hour)", readDelta, Double(readDelta) * 3600 / elapsed))
+        print(String(format: "idleperf helper requests: %d (%.2f/hour) %@", hitDelta, Double(hitDelta) * 3600 / elapsed, countingBackend.hitDeltaDescription(since: startHitCounts)))
+        print(String(format: "idleperf cpu: %.4f s over %.3f s (%.4f%%)", cpuDelta, elapsed, cpuDelta * 100 / elapsed))
+        print("idleperf resident memory: \(startSample.residentBytes / 1_048_576) MiB -> \(endSample.residentBytes / 1_048_576) MiB (delta \(memoryDelta / 1024) KiB)")
+        print("idleperf helper writes attempted: \(writeDelta.count) \(writeDelta)")
+        idleModel.timer?.invalidate()
+        exit(0)
+    }
+}
+
 extension RenderContext {
     @MainActor func renderMenuBar() async {
         // Menu-bar variant review. These are not full-screen or real status-item captures: the
