@@ -115,74 +115,47 @@ extension TelemetryGraph {
     /// Shared bounded sampler for exact gap preservation. `sampleOffsets` may come from the legacy
     /// stride or the production peak-preserving min/max sampler; either way, both raw sides of a
     /// recording gap are kept when they fit and otherwise the first kept sample after the gap is
-    /// flagged so the chart still stops instead of inventing readings.
+    /// flagged so the chart still stops instead of inventing readings. Membership uses the small
+    /// sorted keep list and gap list, not dense arrays sized to the raw window.
     static func sampledWithGaps(window: ArraySlice<TelemetryPoint>, sampleOffsets: Set<Int>, gapStarts: [Int],
                                 value: ((TelemetryPoint) -> Double?)? = nil, missingOffsets: [Bool]? = nil) -> [TelemetryPoint] {
         let base = window.startIndex
-        // Contiguous legitimate windows need neither the exact-gap-edge copies nor dense membership
-        // arrays. Walk the small sorted keep list once while scanning for missing measurements.
-        if gapStarts.isEmpty {
-            let orderedOffsets = sampleOffsets.union([window.count - 1]).sorted()
-            var nextKeep = 0
-            var out: [TelemetryPoint] = []
-            out.reserveCapacity(min(window.count, chartPointBudget + 1))
-            var breakBeforeNextKeptValue = false
-            for offset in 0..<window.count {
-                let point = window[base + offset]
-                if let missingOffsets {
-                    if missingOffsets[offset] { breakBeforeNextKeptValue = true }
-                } else if let value, value(point) == nil {
-                    breakBeforeNextKeptValue = true
-                }
-                let keepOffset = nextKeep < orderedOffsets.count && orderedOffsets[nextKeep] == offset
-                if keepOffset { nextKeep += 1 }
-                guard keepOffset else { continue }
-                var kept = point
-                if breakBeforeNextKeptValue && !out.isEmpty { kept.breakBefore = true }
-                breakBeforeNextKeptValue = false
-                if let last = out.last, last.time == kept.time {
-                    if kept.breakBefore { out[out.count - 1].breakBefore = true }
-                    continue
-                }
-                out.append(kept)
+        var baseOffsets = sampleOffsets
+        baseOffsets.insert(window.count - 1)
+        var keepOffsets = baseOffsets
+        // Exact raw gap edges are kept whenever they fit. More than two holes per budget slot cannot
+        // fit even with shared consecutive edges, so hostile histories skip the edge union entirely;
+        // the first kept point after each hole is still flagged and no line crosses it.
+        if gapStarts.count <= Self.chartPointBudget * 2 {
+            var withGapEdges = baseOffsets
+            for index in gapStarts {
+                let offset = index - base
+                guard offset > 0, offset < window.count else { continue }
+                withGapEdges.insert(offset - 1)
+                withGapEdges.insert(offset)
             }
-            return out
+            if withGapEdges.count <= Self.chartPointBudget { keepOffsets = withGapEdges }
         }
-        var wanted = [Bool](repeating: false, count: window.count)
-        var wantedCount = 0
-        func want(_ offset: Int, into flags: inout [Bool], count: inout Int) {
-            if offset >= 0, offset < flags.count, !flags[offset] { flags[offset] = true; count += 1 }
-        }
-        for offset in sampleOffsets { want(offset, into: &wanted, count: &wantedCount) }
-        want(window.count - 1, into: &wanted, count: &wantedCount)
-        let strideOnly = wanted
-        var isGapStart = [Bool](repeating: false, count: window.count)
-        var withGapEdges = wanted
-        var withGapEdgeCount = wantedCount
-        for index in gapStarts {
-            let offset = index - base
-            guard offset > 0, offset < window.count else { continue }
-            isGapStart[offset] = true
-            want(offset - 1, into: &withGapEdges, count: &withGapEdgeCount)
-            want(offset, into: &withGapEdges, count: &withGapEdgeCount)
-        }
-        // Exact raw gap edges are kept whenever they fit. When a corrupt/imported history has more
-        // holes than the point budget can represent exactly, the peak/extrema sample still wins and
-        // the first kept point after each hole is flagged, so no line crosses the unknown interval.
-        let keep = withGapEdgeCount <= chartPointBudget ? withGapEdges : strideOnly
+        let orderedOffsets = keepOffsets.sorted()
+        let orderedGaps = gapStarts.map { $0 - base }.sorted()
+        var nextKeep = 0, nextGap = 0
         var out: [TelemetryPoint] = []
-        out.reserveCapacity(min(window.count, chartPointBudget + 1))
+        out.reserveCapacity(min(window.count, Self.chartPointBudget + 1))
         var breakBeforeNextKeptValue = false
         for offset in 0..<window.count {
-            if isGapStart[offset] { breakBeforeNextKeptValue = true }
-            let point = window[base + offset]
+            while nextGap < orderedGaps.count && orderedGaps[nextGap] == offset {
+                breakBeforeNextKeptValue = true
+                nextGap += 1
+            }
             if let missingOffsets {
                 if missingOffsets[offset] { breakBeforeNextKeptValue = true }
-            } else if let value, value(point) == nil {
+            } else if let value, value(window[base + offset]) == nil {
                 breakBeforeNextKeptValue = true
             }
-            guard keep[offset] else { continue }
-            var kept = point
+            let keepOffset = nextKeep < orderedOffsets.count && orderedOffsets[nextKeep] == offset
+            if keepOffset { nextKeep += 1 }
+            guard keepOffset else { continue }
+            var kept = window[base + offset]
             if breakBeforeNextKeptValue && !out.isEmpty { kept.breakBefore = true }
             breakBeforeNextKeptValue = false
             if let last = out.last, last.time == kept.time {
