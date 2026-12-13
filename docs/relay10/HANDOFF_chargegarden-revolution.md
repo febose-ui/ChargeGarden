@@ -35,7 +35,7 @@ Inherited gate reference at the base: headless 2,389,285 checks / 0 failures plu
 |---|---|---|
 | R0 truth, handoff and baseline | in progress | gate medians measured; popover/perf repeats still running under extreme external load |
 | R1 finish popover-ax5 and deterministic renders | in progress | low-power render input pinned in working tree; repeat validation pending |
-| R2 no silent failures | todo | pending |
+| R2 no silent failures | done | 2,389,297/2,389,297 headless checks + production compile; commit `58c1852` |
 | R3 backend trust | todo | pending |
 | R4 correct and honest numbers | todo | pending |
 | R5 native-reading localisation | todo | pending |
@@ -67,7 +67,7 @@ Inherited gate reference at the base: headless 2,389,285 checks / 0 failures plu
 
 - Before: 16 production `try?` occurrences could hide unreadable multi-year history, failed telemetry/milestone writes, broken optional helper responses, snapshot artifact failures or permission-preservation failures.
 - After: unreadable telemetry/daily history is logged and surfaced in Insights; calibration and energy-mode endpoint failures are logged, non-stale, localized unavailable states; malformed incomplete power payloads cannot masquerade as Automatic; snapshot artifact failures are localized stderr/os_log failures; durable atomic writes propagate permission-metadata failures. Regression coverage now injects unreadable persistence files and failed/malformed/empty helper responses.
-- Evidence/log: `/tmp/relay10-chargegarden-r2-final.log` — **2,389,297/2,389,297 headless checks plus production compile passed** at 13:02:40. This final run includes the post-pass power-payload tightening (`both battery and adapter keys required`, empty-object regression) and repeated-failure publication throttling. `docs/relay10/try-inventory.md` is the per-site inventory.
+- Evidence/log: `/tmp/relay10-chargegarden-r2-final.log` — **2,389,297/2,389,297 headless checks plus production compile passed** at 13:02:40; committed as `58c1852 R2.2 Surface silent persistence and helper failures`. This final run includes the post-pass power-payload tightening (`both battery and adapter keys required`, empty-object regression) and repeated-failure publication throttling. `docs/relay10/try-inventory.md` is the per-site inventory.
 
 ### RC-R0-4 — hidden performance-measurement recovery
 
