@@ -19,17 +19,19 @@ uptime
 for mode in "${MODES[@]}"; do
   a="$ROOT/$mode/a"; b="$ROOT/$mode/b"
   rm -rf "$a" "$b"; mkdir -p "$a" "$b"
+  # The two passes are independent processes and the renderer compile/publish step is already
+  # serialized by render-offscreen.sh's lock. Running them together halves wall time and makes
+  # the byte proof stronger, not weaker: output must remain identical even when a sibling render
+  # is competing for CPU and the run loop. Persistent animations cannot hide behind a quiet machine.
   if [ "$mode" = default ]; then
-    scripts/render-offscreen.sh "$a" > "$ROOT/$mode-a.log" 2>&1
-    arc=$?
-    scripts/render-offscreen.sh "$b" > "$ROOT/$mode-b.log" 2>&1
-    brc=$?
+    scripts/render-offscreen.sh "$a" > "$ROOT/$mode-a.log" 2>&1 & apid=$!
+    scripts/render-offscreen.sh "$b" > "$ROOT/$mode-b.log" 2>&1 & bpid=$!
   else
-    scripts/render-offscreen.sh "$a" "$mode" > "$ROOT/$mode-a.log" 2>&1
-    arc=$?
-    scripts/render-offscreen.sh "$b" "$mode" > "$ROOT/$mode-b.log" 2>&1
-    brc=$?
+    scripts/render-offscreen.sh "$a" "$mode" > "$ROOT/$mode-a.log" 2>&1 & apid=$!
+    scripts/render-offscreen.sh "$b" "$mode" > "$ROOT/$mode-b.log" 2>&1 & bpid=$!
   fi
+  wait "$apid"; arc=$?
+  wait "$bpid"; brc=$?
   if [ "$arc" -ne 0 ] || [ "$brc" -ne 0 ]; then
     echo "FAIL $mode: renderer exits $arc/$brc"
     FAILED=1
