@@ -32,7 +32,7 @@ final class ReadOnlyHelper: ChargingBackend {
     func rawRequest(_ endpoint: String, method: String, body: Data?) async throws -> Data { writes.append(endpoint); throw Refused() }
 }
 
-private func uiTypeSizeLabel(_ size: DynamicTypeSize) -> String {
+func uiTypeSizeLabel(_ size: DynamicTypeSize) -> String {
     switch size {
     case .xSmall: return "xSmall"
     case .small: return "small"

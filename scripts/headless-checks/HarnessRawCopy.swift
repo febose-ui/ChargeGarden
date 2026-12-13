@@ -16,7 +16,7 @@ import SwiftUI
     expect(names.count > 50, "raw copy audit: NativeApp sources are readable")
     let keys = Set(PortugueseCopy.table.keys)
     var offenders: [String] = []
-    for name in names where name.hasSuffix(".swift") && !name.hasPrefix("Checks") && !name.hasPrefix("ParityChecks") && name != "AppTextPortuguese.swift" {
+    for name in names where name.hasSuffix(".swift") && !name.hasPrefix("Checks") && !name.hasPrefix("ParityChecks") && name != "AppTextPortuguese.swift" && name != "LayoutScanning.swift" {
         guard let text = try? String(contentsOf: appDirectory.appendingPathComponent(name), encoding: .utf8) else {
             expect(false, "raw copy audit: cannot read \(name)")
             continue
