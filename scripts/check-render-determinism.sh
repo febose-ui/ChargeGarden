@@ -60,12 +60,14 @@ run_lane() {
 # Modes are independent output trees. Packing the measured large modes across four lanes keeps
 # the whole gate near the cost of its largest lane rather than the sum of 26 serial modes. The
 # grouping is cost-based (artifact count), not semantic; unknown future modes join the small lane.
-lane1="" lane2="" lane3="" lane4=""
+lane1="" lane2="" lane3="" lane4="" lane5="" lane6=""
 for mode in "${MODES[@]}"; do
   case "$mode" in
     audit) lane1="$lane1 $mode" ;;
     states|docs) lane2="$lane2 $mode" ;;
     controls|narrow|enhancements7|default) lane3="$lane3 $mode" ;;
+    chartpeak|chartaudit|chartinspect|emptycharts|menucatalog|chargestates|l10nhistory) lane5="$lane5 $mode" ;;
+    uiaccessibility|popover-matrix|searchjump) lane6="$lane6 $mode" ;;
     *) lane4="$lane4 $mode" ;;
   esac
 done
@@ -75,6 +77,8 @@ if [ -n "${lane1# }" ]; then run_lane 1 $lane1 & pids="$pids $!"; fi
 if [ -n "${lane2# }" ]; then run_lane 2 $lane2 & pids="$pids $!"; fi
 if [ -n "${lane3# }" ]; then run_lane 3 $lane3 & pids="$pids $!"; fi
 if [ -n "${lane4# }" ]; then run_lane 4 $lane4 & pids="$pids $!"; fi
+if [ -n "${lane5# }" ]; then run_lane 5 $lane5 & pids="$pids $!"; fi
+if [ -n "${lane6# }" ]; then run_lane 6 $lane6 & pids="$pids $!"; fi
 lanerc=0
 for pid in $pids; do wait "$pid" || lanerc=1; done
 
