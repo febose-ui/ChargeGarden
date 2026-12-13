@@ -62,19 +62,19 @@ func Parse(version string) (Version, error) {
 	}
 
 	major, err := strconv.Atoi(parts[0])
-	if err != nil {
+	if err != nil || major < 0 {
 		return Version{}, fmt.Errorf("invalid major version: %s", parts[0])
 	}
 
 	minor, err := strconv.Atoi(parts[1])
-	if err != nil {
+	if err != nil || minor < 0 {
 		return Version{}, fmt.Errorf("invalid minor version: %s", parts[1])
 	}
 
 	patch := 0
 	if len(parts) == 3 {
 		patch, err = strconv.Atoi(parts[2])
-		if err != nil {
+		if err != nil || patch < 0 {
 			return Version{}, fmt.Errorf("invalid patch version: %s", parts[2])
 		}
 	}

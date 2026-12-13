@@ -6,12 +6,16 @@ TASK_GO="${CHARGEGARDEN_GO:-go}"
 HELPER_RELEASE="$(cat ../Resources/chargegarden-helper-version.txt)"
 "$TASK_GO" version
 export CGO_CFLAGS='-mmacosx-version-min=15.0' CGO_LDFLAGS='-mmacosx-version-min=15.0 -Wl,-no_warn_duplicate_libraries' MACOSX_DEPLOYMENT_TARGET=15.0
-# The test suite, the four fuzz smoke windows and the allocation benchmarks are
-# independent jobs writing separate logs, so they run concurrently and the wall-clock is the
-# longest of them instead of their sum (measured: 22–26 s sequential, ~14 s parallel). The
-# 3 s fuzz windows and 100x benchmark iterations are unchanged — evidence, not weakened gates.
-"$TASK_GO" test -json ./... > ../../build/backend-checks.jsonl 2>&1 &
+# The test+coverage suite, vet, race detector, four fuzz smoke windows and allocation
+# benchmarks are independent jobs writing separate logs, so they run concurrently and the
+# wall-clock is the longest of them instead of their sum. The 3 s fuzz windows and 100x
+# benchmark iterations are unchanged — evidence, not weakened gates.
+"$TASK_GO" test -json -coverprofile=../../build/backend-coverage.out ./... > ../../build/backend-checks.jsonl 2>&1 &
 TEST_PID=$!
+"$TASK_GO" vet ./... > ../../build/backend-vet.log 2>&1 &
+VET_PID=$!
+"$TASK_GO" test -race ./... > ../../build/backend-race.log 2>&1 &
+RACE_PID=$!
 "$TASK_GO" test ./pkg/config -run '^$' -fuzz FuzzFileLoadAndReaders -fuzztime 3s > ../../build/backend-fuzz-config.log 2>&1 &
 FUZZ1=$!
 "$TASK_GO" test ./pkg/config -run '^$' -fuzz FuzzParseControlMagSafeMode -fuzztime 3s > ../../build/backend-fuzz-magsafe.log 2>&1 &
@@ -23,8 +27,26 @@ FUZZ4=$!
 "$TASK_GO" test ./pkg/daemon -run '^$' -bench 'Benchmark(MaintainLoopLegacy|GardenSave|UnifiedTelemetryEncoding|LoopRecorderAdd)' -benchtime=100x -benchmem > ../../build/backend-benchmarks.txt 2>&1 &
 BENCH=$!
 FAILED=0
-for pid in "$TEST_PID" "$FUZZ1" "$FUZZ2" "$FUZZ3" "$FUZZ4" "$BENCH"; do wait "$pid" || FAILED=1; done
-if [ "$FAILED" -ne 0 ]; then echo "backend tests/fuzz/benchmarks failed — see build/backend-*.log" >&2; exit 1; fi
+for pid in "$TEST_PID" "$VET_PID" "$RACE_PID" "$FUZZ1" "$FUZZ2" "$FUZZ3" "$FUZZ4" "$BENCH"; do wait "$pid" || FAILED=1; done
+if [ "$FAILED" -ne 0 ]; then echo "backend tests/vet/race/fuzz/benchmarks failed — see build/backend-*.log" >&2; exit 1; fi
+"$TASK_GO" tool cover -func=../../build/backend-coverage.out > ../../build/backend-coverage.txt
+python3 -I - ../../build/backend-coverage.txt <<'PYCOVER'
+import re
+import sys
+
+lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+total = next((line for line in reversed(lines) if line.startswith("total:")), "")
+match = re.search(r"([0-9]+(?:\.[0-9]+)?)%", total)
+if not match:
+    raise SystemExit("backend coverage total missing")
+coverage = float(match.group(1))
+# R3 ratchet: never drop below the measured contract-test baseline. Raise this only after
+# intentionally adding durable coverage; do not lower it to make a regression pass.
+minimum = 42.5
+print(f"backend coverage: {coverage:.1f}% of statements (ratchet >= {minimum:.1f}%)")
+if coverage < minimum:
+    raise SystemExit(f"backend coverage {coverage:.1f}% is below ratchet {minimum:.1f}%")
+PYCOVER
 python3 -I - ../../build/backend-checks.jsonl <<'PYEOF'
 import json
 import sys
