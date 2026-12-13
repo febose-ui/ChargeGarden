@@ -47,7 +47,10 @@ symbols = 0
 animation_pattern = re.compile(r'\.animation\((?:reduce|reduceMotion) \? nil : Motion\.[A-Za-z]+, value:')
 symbol_pattern = re.compile(r'\.symbolEffect\(\.pulse, options: \.repeating, isActive: [^)]+\)')
 low_power_needle = 'ProcessInfo.processInfo.isLowPowerModeEnabled'
+transition_needle = '.contentTransition(.numericTextUnlessReduced(reduce))'
 low_power = 0
+transitions = 0
+paused_timelines = 0
 for path in pathlib.Path(sys.argv[1]).glob('*.swift'):
     text = path.read_text()
     found = text.count(needle)
@@ -58,16 +61,26 @@ for path in pathlib.Path(sys.argv[1]).glob('*.swift'):
     if low_found:
         text = text.replace(low_power_needle, 'false')
         low_power += low_found
+    transition_found = text.count(transition_needle)
+    if transition_found:
+        text = text.replace(transition_needle, '.contentTransition(.identity)')
+        transitions += transition_found
+    pause_count = text.count('paused: !running') + text.count('paused: !activePulse')
+    if pause_count:
+        text = text.replace('paused: !running', 'paused: true').replace('paused: !activePulse', 'paused: true')
+        paused_timelines += pause_count
     text, animation_count = animation_pattern.subn('.animation(nil, value:', text)
     gentle_count = text.count('.animation(Motion.gentle, value:')
     text = text.replace('.animation(Motion.gentle, value:', '.animation(nil, value:')
     text, symbol_count = symbol_pattern.subn('.symbolEffect(.pulse, options: .repeating, isActive: false)', text)
     animations += animation_count + gentle_count
     symbols += symbol_count
-    if found or low_found or animation_count or gentle_count or symbol_count:
+    if found or low_found or transition_found or pause_count or animation_count or gentle_count or symbol_count:
         path.write_text(text)
 assert count == 4, f"expected 4 timeline phase reads in the render copy, found {count}"
 assert low_power == 4, f"expected 4 low-power-mode reads in the render copy, found {low_power}"
+assert transitions == 11, f"expected 11 numeric content transitions in the render copy, found {transitions}"
+assert paused_timelines == 4, f"expected 4 live timeline pause inputs in the render copy, found {paused_timelines}"
 assert animations == 27, f"expected 27 animation modifiers in the render copy, found {animations}"
 assert symbols == 3, f"expected 3 repeating symbol effects in the render copy, found {symbols}"
 PY

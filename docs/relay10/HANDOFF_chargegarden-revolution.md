@@ -1,11 +1,11 @@
 # ChargeGarden relay10 revolution handoff — 13 Dec 2026
 
-- Worktree: `/Users/ops/.t3/worktrees/ChargeGarden/relay10-chargegarden-re-29b3c7ff8a486b36`
-- Branch: `relay10/chargegarden-revolution-dec13`
+- Worktree: `/Users/ops/.t3/worktrees/ChargeGarden/relay10-chargegarden-re-2155cf57e9269328` (continuation worktree; the interrupted session began in `relay10-chargegarden-re-29b3c7ff8a486b36`)
+- Branch: `relay10/chargegarden-revolution-dec13-r2` (same commit line as `relay10/chargegarden-revolution-dec13` at continuation start)
 - Base commit: `7fa4f1d29d45d26279d521d6c04e76c74eea77d8` (`docs(popover-ax5): record default render comparison caveat`, chain tip inherited from relay9 popover-ax5)
 - Start time: 2026-12-13 09:48 WET
 - Host load at start: `9:48  up 1 day, 21:13, 2 users, load averages: 2.64 4.68 4.52`
-- Carry-over disposition: `/Users/ops/.prompts/20261212/swarm/carry/chargegarden/` contains no unapplied patch or untracked archive outside `applied/`; carry-over: none pending.
+- Carry-over disposition: the interrupted session initially found none, but `rev-r1.patch` appeared when it was cut off. This continuation applied that patch with `git apply --3way`; no matching untracked archive exists. Validation evidence is in RC-R1-1 below, after which the patch is moved to `applied/`.
 - Relay-chain audit: every `relay9/chargegarden-*` branch older than the base contributes zero commits missing from `HEAD`; no merge was needed. Empty non-`-seq` stubs remain ignored.
 - `scripts/check-native.sh` will not be run because it opens windows and remains the owner's step. No sudo, privileged-helper installation/update, SMC write, charging/calibration/discharge change, real-window interaction, full-screen capture, installed-app replacement, force-push, PR operation, or port-5173 use is permitted or planned.
 
@@ -47,9 +47,15 @@ Inherited gate reference at the base: headless 2,389,285 checks / 0 failures plu
 | R11 final sweep | todo | pending |
 | R12 integrate and push | todo | pending |
 
+
 ## Items
 
-Items will be numbered `RC-<phase>-<n>` and each will record before/after evidence, commit and log path.
+### RC-R1-1 — carry-over deterministic render freeze
+
+- Before: the inherited render seam still allowed numeric-content transitions and live TimelineView capture invalidation; the interrupted session's uncommitted carry patch rewrote 11 numeric transitions to identity and paused 4 live timelines in the renderer copy.
+- Evidence: two consecutive `scripts/render-offscreen.sh … uiaccessibility` runs on the patched tree exited 0, refused 0 helper writes, and produced 18/18 byte-identical PNG SHA-256 values. Wall times 40.92 s and 37.13 s; start/end loads `22.78 58.53 51.84` → `10.40 46.23 47.74`; logs/hashes `/tmp/relay10-chargegarden-r1/repeat-ui.log`, `uiA.sha`, `uiB.sha`, `repeat-ui.diff` (diff exit 0).
+- After: carry patch validated for the failing `uiaccessibility` mode; broader every-mode determinism remains an R1 acceptance item.
+
 
 ## Gate log
 
