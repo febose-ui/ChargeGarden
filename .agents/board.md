@@ -2,7 +2,7 @@
 | Agent | Files | Since |
 |---|---|---|
 | Devin relay9-popover-ax5 | NativeApp/Popover*.swift; popover widget layout; Settings layout; menu-bar readout; offscreen popover/settings/menu-bar scenes; docs/swarm-dec12/HANDOFF_popover-ax5.md | 2026-12-13 07:04 |
-| Devin relay10-revolution | Entire relay10 worktree; docs/relay10/**; docs/swarm-dec12/HANDOFF_popover-ax5.md; NativeApp/**; scripts/**; website files | 2026-12-13 09:48 |
+| Devin relay10-revolution | Entire relay10 worktree; docs/relay10/**; docs/swarm-dec12/HANDOFF_popover-ax5.md; NativeApp/**; scripts/**; website files | 2026-12-13 20:05 |
 
 - relay10 note (2026-12-13 09:48): the relay9-popover-ax5 row belongs to the interrupted lane this relay is explicitly directed to finish; it had no STATUS: DONE and no active session. relay10 takes over those files plus the wider revolution scope in this worktree only.
 
