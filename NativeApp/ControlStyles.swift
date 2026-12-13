@@ -46,6 +46,37 @@ struct PillButtonStyle: ButtonStyle {
     }
 }
 
+/// Disclosure rows whose entire header is a 24 pt-or-larger button target. Native disclosure
+/// triangles expose only the small chevron as the focus/hit measurement in the hosted scanner;
+/// this keeps the same collapsed/expanded behaviour without a sub-pointer-sized target.
+struct AccessibleDisclosureGroup<Content: View>: View {
+    var title: String
+    @Binding var expanded: Bool
+    @ViewBuilder var content: () -> Content
+    @Environment(\.accessibilityReduceMotionEffective) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Space.xs) {
+            Button {
+                Motion.run(reduceMotion) { expanded.toggle() }
+            } label: {
+                HStack(spacing: DS.Space.xs) {
+                    Image(systemName: "chevron.right")
+                        .dsFont(style: .caption, weight: .semibold)
+                        .rotationEffect(.degrees(expanded ? 90 : 0))
+                        .accessibilityHidden(true)
+                    Text(title).foregroundStyle(.primary)
+                    Spacer(minLength: DS.Space.s)
+                }
+                .frame(minHeight: 24)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if expanded { content() }
+        }
+    }
+}
+
 /// Settings rows read like System Settings: the label on the left, a small switch on the right.
 /// The label stays attached to the switch for VoiceOver.
 struct SettingsSwitchStyle: ToggleStyle {

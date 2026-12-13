@@ -142,11 +142,13 @@ extension RenderContext {
     @MainActor func renderPagesA11y() async {
         // Every settings page at accessibility-5, light, Portuguese, for the large-type sweep.
         model.state.preferences.theme = "light"
-        for page in ["appearance", "schedule", "shortcuts", "help", "features", "magsafe", "popover", "general", "charge", "sleep", "energy", "menubar"] {
+        CopyText.setPreference("portuguese")
+        for page in ["dashboard", "appearance", "schedule", "shortcuts", "help", "features", "magsafe", "popover", "general", "charge", "sleep", "energy", "menubar"] {
             model.selectedTab = page
             await write(ReferenceAppView(model: model).dynamicTypeSize(.accessibility5), size: CGSize(width: 1000, height: 1800), dark: false,
                         to: out.appendingPathComponent("\(page)-a11y.png"))
         }
+        CopyText.setPreference("system")
         print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
         exit(0)
     

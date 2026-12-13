@@ -62,8 +62,9 @@ private struct PopoverEditorSection<Content: View>: View {
 
 struct SpecificationRowsEditor: View {
     @ObservedObject var model: BatteryModel
+    @State private var rowsExpanded = false
     var body: some View {
-        DisclosureGroup(AppText.Popover.rowsShown) {
+        AccessibleDisclosureGroup(title: AppText.Popover.rowsShown, expanded: $rowsExpanded) {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading) {
                 ForEach(MenuMetric.catalog.filter { !["topUp", "heat", "sailing", "calibration"].contains($0.id) }) { item in
                     Toggle(item.title, isOn: Binding(get: { model.state.preferences.specificationFields.contains(item.id) }, set: { value in model.customize { if value { $0.specificationFields.append(item.id) } else { $0.specificationFields.removeAll { $0 == item.id } } } })).toggleStyle(.checkbox)

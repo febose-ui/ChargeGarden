@@ -147,15 +147,15 @@ extension RenderContext {
                     ScheduleEditor(task: task, highPower: true) { _ in }.dynamicTypeSize(.accessibility5)
                 }, size: CGSize(width: 560, height: 1200), dark: dark,
                 to: out.appendingPathComponent("\(theme)-schedule-editor-a11y5\(langSuffix).png"))
-                // 4-6. Onboarding pages: welcome, survey choices with a selection, summary.
-                for page in [0, 3, 5] {
+                // Onboarding pages: welcome, survey choices, recommendation and summary.
+                for page in 0...5 {
                     await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
                         OnboardingView(model: model, initialStep: page)
                     }, size: CGSize(width: 560, height: 470), dark: dark,
                     to: out.appendingPathComponent("\(theme)-onboarding-\(page)\(langSuffix).png"))
                 }
                 // Onboarding at accessibility-5: the fixed 560x470 sheet must not clip the step.
-                for page in [0, 3, 5] {
+                for page in 0...5 {
                     await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
                         OnboardingView(model: model, initialStep: page)
                     }.dynamicTypeSize(.accessibility5), size: CGSize(width: 560, height: 900), dark: dark,

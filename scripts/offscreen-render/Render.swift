@@ -118,6 +118,7 @@ import AppKit
         if only == ["l10nhistory"] { await context.renderL10nHistory() }
         if only == ["uiaccessibility"] { await context.renderUIAccessibility() }
         if only == ["popover-matrix-smoke"] { await context.renderPopoverMatrixSmoke() }
+        if only == ["surface-matrix-smoke"] { await context.renderSurfaceMatrixSmoke() }
         if only == ["popover-matrix"] { await context.renderPopoverMatrix() }
         if only == ["searchjump"] { await context.renderSearchJump() }
         if only == ["docs"] { await context.renderDocs() }

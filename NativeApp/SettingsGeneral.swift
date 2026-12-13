@@ -85,6 +85,8 @@ struct MenuBarSettings: View {
                             Text(value.isEmpty ? (metric?.title ?? AppText.WidgetSpecifications.unavailable) : value).monospacedDigit()
                             Text(value.isEmpty ? AppText.ReferenceLayout.shownOnlyWhileActive : (metric?.title ?? AppText.WidgetSpecifications.unavailable)).foregroundStyle(.secondary)
                         }
+                        .frame(minHeight: 24)
+                        .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                         .help(id == "percentage" ? AppText.ReferenceLayout.thePercentageSitsNextToTheMain : iconHidden ? AppText.ReferenceLayout.showIcon : AppText.ReferenceLayout.hideIcon)
                         .accessibilityHint(id == "percentage" ? AppText.ReferenceLayout.thePercentageSitsNextToTheMain : iconHidden ? AppText.ReferenceLayout.showIcon : AppText.ReferenceLayout.hideIcon)
@@ -284,6 +286,7 @@ struct GeneralSettings: View {
 
 struct SupportSettings: View {
     @ObservedObject var model: BatteryModel
+    @State private var diagnosticsExpanded = false
     var body: some View {
         CareCard(title: AppText.ReferenceLayout.helpDiagnostics, symbol: "questionmark.circle") {
             Text(AppText.ReferenceLayout.chargegardenIsAnIndependentBatteryCareApp)
@@ -291,7 +294,7 @@ struct SupportSettings: View {
             Button(AppText.ReferenceLayout.exportDebugFile) { model.exportDiagnostics() }
             Toggle(AppText.ReferenceLayout.detailedHelperLogging, isOn: Binding(get: { model.helperDebugLogging }, set: { value in Task { await model.changeCare(["logLevel": value ? "debug" : "info"]) } })).disabled(!model.helperCurrent || model.busy)
             Text(AppText.ReferenceLayout.detailedLoggingRecordsChargingDecisionsForTroubleshooting).dsFont(style: .caption).foregroundStyle(.secondary)
-            DisclosureGroup(AppText.ReferenceLayout.diagnostics) { Text(model.details).dsFont(size: DS.Font.diagnosticsSize, design: .monospaced).textSelection(.enabled) }
+            AccessibleDisclosureGroup(title: AppText.ReferenceLayout.diagnostics, expanded: $diagnosticsExpanded) { Text(model.details).dsFont(size: DS.Font.diagnosticsSize, design: .monospaced).textSelection(.enabled) }
             Link(AppText.ReferenceLayout.batteryBackendCommunity, destination: URL(string: "https://github.com/charlie0129/batt")!)
         }
     }

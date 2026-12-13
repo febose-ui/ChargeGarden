@@ -24,7 +24,7 @@ struct AdvancedSleepSettings: View {
             Text(AppText.ReferenceLayout.withThisOnSleepControlEndsAs).dsFont(style: .caption).foregroundStyle(.secondary)
         }
         CareCard(title: AppText.ReferenceLayout.advanced, symbol: "slider.horizontal.3") {
-            DisclosureGroup(AppText.ReferenceLayout.showAdvancedSettings, isExpanded: $showAdvanced) {
+            AccessibleDisclosureGroup(title: AppText.ReferenceLayout.showAdvancedSettings, expanded: $showAdvanced) {
                 VStack(alignment: .leading, spacing: DS.Space.m) {
                     Text(AppText.ReferenceLayout.theseApplyWheneverChargegardenKeepsYourMac).dsFont(style: .caption).foregroundStyle(.secondary)
                     ScaledMenuPicker(title: AppText.ReferenceLayout.allowDisplaySleepAndScreenSaver, selection: model.preference(\.keepDisplayAwake), options: [

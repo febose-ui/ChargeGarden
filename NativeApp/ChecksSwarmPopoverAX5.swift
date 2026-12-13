@@ -94,5 +94,16 @@ import Foundation
     for fragment in ["english", "portuguese", "light", "dark", "reduceTransparency", "increaseContrast", "calibrating", "all-widgets", "longest-titles"] {
         expect(renderer.contains(fragment), "popover ax5 scanner: matrix source includes \(fragment)")
     }
+    for fragment in ["surface-matrix-manifest.json", "scanReferencePage", "scanOnboarding", "surfacePages", "\"menubar\"", "\"help\"", "\"sleep\""] {
+        expect(renderer.contains(fragment), "popover ax5 scanner: reference/onboarding surface matrix includes \(fragment)")
+    }
+    let controlStyles = source("ControlStyles.swift")
+    expect(controlStyles.contains("struct AccessibleDisclosureGroup") && controlStyles.contains(".frame(minHeight: 24)"),
+           "popover ax5 hit targets: disclosure headers expose a 24 pt-or-larger pointer target")
+    let settingsGeneral = source("SettingsGeneral.swift")
+    expect(settingsGeneral.contains("AccessibleDisclosureGroup(title: AppText.ReferenceLayout.diagnostics") && settingsGeneral.contains(".frame(minHeight: 24)"),
+           "popover ax5 hit targets: diagnostics disclosure and menu metric rows keep 24 pt targets")
+    expect(!source("SettingsEnergy.swift").contains(" DisclosureGroup(") && !source("PopoverEditing.swift").contains(" DisclosureGroup("),
+           "popover ax5 hit targets: sub-24 pt native disclosure chevrons are not reintroduced")
 }
 #endif

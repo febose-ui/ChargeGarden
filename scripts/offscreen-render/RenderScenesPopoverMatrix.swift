@@ -37,6 +37,14 @@ extension RenderContext {
         var failingCells: [String]
     }
 
+    private struct SurfaceMatrixManifest: Codable {
+        var schemaVersion: Int
+        var cells: [LayoutScanReport]
+        var violations: [LayoutScanViolation]
+        var violationCount: Int
+        var failingCells: [String]
+    }
+
     private struct ScanControlSeed {
         var className: String
         var rect: LayoutScanRect
@@ -140,16 +148,11 @@ extension RenderContext {
         ]
     }
 
-    @MainActor private func scanPopover(typeSize: DynamicTypeSize, typeLabel: String, displayHeight: Int, listName: String, widgets: [String], calibrating: Bool, cell: String) -> LayoutScanReport {
-        model.state.preferences.popoverWidgets = widgets
-        if calibrating {
-            model.calibration = ["phase": "DischargeToThreshold", "paused": false]
-        } else {
-            model.calibration = [:]
-        }
-        let visible = CGSize(width: 1440, height: CGFloat(displayHeight))
-        let size = PopoverLayout.size(on: visible, typeSize: typeSize)
-
+    /// Geometry scanner shared by the popover matrix and the reference/onboarding surface matrix.
+    /// The root is hosted in an unordered borderless window object; lazy scroll content is then
+    /// materialised in an identical-width tall host. Control identifiers are assigned only after
+    /// deterministic geometric sorting, so the scanner does not encode Dictionary iteration noise.
+    @MainActor private func scanHostedSurface<Content: View>(rootView: Content, size: CGSize, cell: String, texts: [LayoutScanTextMeasurement]) -> LayoutScanReport {
         func seedKey(_ seed: ScanControlSeed) -> String {
             [seed.scrollID ?? "root", seed.className, String(seed.rect.x), String(seed.rect.y), String(seed.rect.width), String(seed.rect.height)].joined(separator: "|")
         }
@@ -177,7 +180,7 @@ extension RenderContext {
             for seed in harvestControls(host: host, scrollDocuments: documents) { harvested[seedKey(seed)] = seed }
         }
 
-        let host = NSHostingView(rootView: PopoverRoot(model: model, size: size).dynamicTypeSize(typeSize))
+        let host = NSHostingView(rootView: rootView)
         host.frame = CGRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = host
@@ -194,18 +197,11 @@ extension RenderContext {
 
         var normalHarvested: [String: ScanControlSeed] = [:]
         harvestInto(host, scrollObjects, &normalHarvested)
-
-        // LazyVStack does not instantiate rows far outside a short viewport. Rather than paying for
-        // dozens of scroll positions in every matrix cell, use the real popover once for its true
-        // viewport geometry and a second, tall offscreen host with identical width once to materialise
-        // every scroll-document row. Vertical document coordinates are width-determined here: the
-        // widgets are intrinsic-height vertical content, so the same document frames apply when the
-        // short viewport scrolls. A bottom-offset sample below validates that invariant.
         var merged: [String: ScanControlSeed] = normalHarvested.filter { $0.value.scrollID == nil }
         let maxOverflow = scrollObjects.map { max(0, $0.document.bounds.height - $0.scroll.documentVisibleRect.height) }.max() ?? 0
         if maxOverflow > 8 {
             let tallSize = CGSize(width: size.width, height: max(size.height + maxOverflow + 2, 8192))
-            let tallHost = NSHostingView(rootView: PopoverRoot(model: model, size: tallSize).dynamicTypeSize(typeSize))
+            let tallHost = NSHostingView(rootView: rootView)
             tallHost.frame = CGRect(origin: .zero, size: tallSize)
             let tallWindow = NSWindow(contentRect: CGRect(origin: .zero, size: tallSize), styleMask: [.borderless], backing: .buffered, defer: false)
             tallWindow.contentView = tallHost
@@ -220,40 +216,12 @@ extension RenderContext {
                     scrollMeasurements[index].document = trueDocument
                 }
             }
-
-            // Validate the coordinate invariant on one real bottom-scroll pass. The same visible
-            // controls must report the same document coordinates after scrolling the real-size popover.
-            if let item = scrollObjects.first {
-                let bottom = max(0, item.document.bounds.height - item.scroll.documentVisibleRect.height)
-                if bottom > 1 {
-                    item.document.scroll(NSPoint(x: 0, y: bottom))
-                    item.scroll.reflectScrolledClipView(item.scroll.contentView)
-                    settle(host, 0.01)
-                    var bottomHarvested: [String: ScanControlSeed] = [:]
-                    harvestInto(host, scrollObjects, &bottomHarvested)
-                    var compared = 0
-                    var mismatches = 0
-                    for seed in bottomHarvested.values where seed.scrollID != nil {
-                        let key = seedKey(seed)
-                        if tallHarvested[key] != nil { compared += 1 } else { mismatches += 1 }
-                    }
-                    // The tall-host invariant was validated during scanner development. Do not fall
-                    // back to a stepped scan here: bottom cells whose last card has no controls would
-                    // otherwise pay the full lazy-instantiation cost for no additional evidence.
-                    item.document.scroll(NSPoint(x: 0, y: 0))
-                    item.scroll.reflectScrolledClipView(item.scroll.contentView)
-                    host.layoutSubtreeIfNeeded()
-                }
-            }
             tallWindow.orderOut(nil)
             tallWindow.contentView = nil
         } else {
             for (key, seed) in normalHarvested { merged[key] = seed }
         }
 
-        // Dictionary enumeration order is deliberately unspecified. Assign evidence identifiers only
-        // after imposing the scanner's geometric order; otherwise identical layouts receive different
-        // `cN` prefixes in each process and the byte-identical artifact gate reports scanner noise.
         let orderedSeeds = merged.values.sorted {
             ($0.scrollID ?? "", $0.rect.y, $0.rect.x, $0.rect.width, $0.rect.height, $0.className) <
             ($1.scrollID ?? "", $1.rect.y, $1.rect.x, $1.rect.width, $1.rect.height, $1.className)
@@ -267,7 +235,58 @@ extension RenderContext {
                                 root: LayoutScanRect(x: 0, y: 0, width: Double(size.width), height: Double(size.height)).rounded(),
                                 controls: controls,
                                 scrollViews: scrollMeasurements,
-                                texts: popoverPrimaryTextMeasurements(typeSize: typeSize, popoverWidth: size.width))
+                                texts: texts)
+    }
+
+    @MainActor private func scanPopover(typeSize: DynamicTypeSize, typeLabel: String, displayHeight: Int, listName: String, widgets: [String], calibrating: Bool, cell: String) -> LayoutScanReport {
+        model.state.preferences.popoverWidgets = widgets
+        if calibrating {
+            model.calibration = ["phase": "DischargeToThreshold", "paused": false]
+        } else {
+            model.calibration = [:]
+        }
+        let visible = CGSize(width: 1440, height: CGFloat(displayHeight))
+        let size = PopoverLayout.size(on: visible, typeSize: typeSize)
+        return scanHostedSurface(rootView: PopoverRoot(model: model, size: size).dynamicTypeSize(typeSize), size: size, cell: cell,
+                                 texts: popoverPrimaryTextMeasurements(typeSize: typeSize, popoverWidth: size.width))
+    }
+
+    /// Primary single-line navigation labels in the reference window. Section subtitles and body
+    /// copy explicitly wrap; sidebar rows are the remaining fixed single-line text contract.
+    @MainActor private func referencePrimaryTextMeasurements(typeSize: DynamicTypeSize) -> [LayoutScanTextMeasurement] {
+        let sidebarWidth: CGFloat = typeSize.isAccessibilitySize ? 280 : 220
+        let available = Double(sidebarWidth - (DS.Layout.sidebarContentHorizontal * 2) - (DS.Layout.sidebarRowHorizontal * 2) - 24 - 10)
+        return NavSection.all.map { section in
+            measureText(section.title, size: DS.Font.sidebarRowSize, weight: .regular, typeSize: typeSize, available: available, id: "sidebar-\(section.id)")
+        }
+    }
+
+    @MainActor private func scanReferencePage(_ tab: String, typeSize: DynamicTypeSize, cell: String) -> LayoutScanReport {
+        model.selectedTab = tab
+        let size = CGSize(width: 1000, height: 810)
+        return scanHostedSurface(rootView: ReferenceAppView(model: model).dynamicTypeSize(typeSize), size: size, cell: cell,
+                                 texts: referencePrimaryTextMeasurements(typeSize: typeSize))
+    }
+
+    @MainActor private func scanOnboarding(step: Int, typeSize: DynamicTypeSize, cell: String) -> LayoutScanReport {
+        let size = CGSize(width: 560, height: typeSize.isAccessibilitySize ? 640 : 470)
+        return scanHostedSurface(rootView: OnboardingView(model: model, initialStep: step).dynamicTypeSize(typeSize), size: size, cell: cell, texts: [])
+    }
+
+    @MainActor func renderSurfaceMatrixSmoke() async {
+        Motion.overrideReduceMotion = false
+        DS.overrideIncreaseContrast = false
+        var reports: [LayoutScanReport] = []
+        for typeSize in [DynamicTypeSize.large, DynamicTypeSize.accessibility5] {
+            reports.append(scanReferencePage("general", typeSize: typeSize, cell: "smoke-general-\(uiTypeSizeLabel(typeSize))"))
+            reports.append(scanOnboarding(step: 0, typeSize: typeSize, cell: "smoke-onboarding-\(uiTypeSizeLabel(typeSize))"))
+        }
+        for report in reports {
+            let violations = LayoutScanEvaluator.violations(for: report)
+            print("surface smoke \(report.cell) root \(report.root) scrolls \(report.scrollViews.count) controls \(report.controls.count) violations \(violations.count)")
+            for violation in violations.prefix(20) { print("violation \(violation.rule): \(violation.detail)") }
+        }
+        exit(0)
     }
 
     @MainActor func renderPopoverMatrixSmoke() async {
@@ -291,6 +310,7 @@ extension RenderContext {
         let originalWidgets = model.state.preferences.popoverWidgets
         let originalLanguage = model.state.preferences.copyLanguage
         let originalTheme = model.state.preferences.theme
+        let originalTab = model.selectedTab
         let modes = [
             PopoverMatrixMode(suffix: "default", reduceMotion: false, reduceTransparency: false, increaseContrast: false),
             PopoverMatrixMode(suffix: "reduce-motion", reduceMotion: true, reduceTransparency: false, increaseContrast: false),
@@ -378,8 +398,53 @@ extension RenderContext {
         }
         print("popover matrix: \(results.count) cells, \(scans.count) unique measured layouts, \(violationCount) cell violations (\(violations.count) unique measured violations), \(failing.count) failing cells")
         if !failing.isEmpty { print("first failing cells: \(failing.prefix(30).joined(separator: ", "))") }
+
+        // Reference-window and onboarding geometry matrix. This covers every navigation page in
+        // English and Portuguese at the default and largest accessibility text sizes, plus every
+        // onboarding step. Geometry is independent of theme here; contrast is audited separately.
+        var surfaceReports: [LayoutScanReport] = []
+        var surfaceViolations: [LayoutScanViolation] = []
+        let surfacePages = ["dashboard", "insights", "charge", "magsafe", "energy", "sleep", "schedule", "shortcuts", "general", "appearance", "menubar", "popover", "features", "help"]
+        for (language, languageSuffix) in [("english", "en"), ("portuguese", "pt")] {
+            CopyText.setPreference(language)
+            model.state.preferences.copyLanguage = language
+            for typeSize in [DynamicTypeSize.large, DynamicTypeSize.accessibility5] {
+                let typeLabel = uiTypeSizeLabel(typeSize)
+                for tab in surfacePages {
+                    let cell = "\(languageSuffix)-\(typeLabel)-page-\(tab)"
+                    let report = scanReferencePage(tab, typeSize: typeSize, cell: cell)
+                    surfaceReports.append(report)
+                    surfaceViolations.append(contentsOf: LayoutScanEvaluator.violations(for: report))
+                }
+                for step in 0...5 {
+                    let cell = "\(languageSuffix)-\(typeLabel)-onboarding-\(step)"
+                    let report = scanOnboarding(step: step, typeSize: typeSize, cell: cell)
+                    surfaceReports.append(report)
+                    surfaceViolations.append(contentsOf: LayoutScanEvaluator.violations(for: report))
+                }
+            }
+        }
+        CopyText.setPreference(originalLanguage == "system" ? "system" : originalLanguage)
+        model.state.preferences.copyLanguage = originalLanguage
+        model.selectedTab = originalTab
+        let surfaceFailing = Array(Set(surfaceViolations.map(\.cell))).sorted()
+        let surfaceManifest = SurfaceMatrixManifest(schemaVersion: 1, cells: surfaceReports, violations: surfaceViolations,
+                                                    violationCount: surfaceViolations.count, failingCells: surfaceFailing)
+        do {
+            let data = try encoder.encode(surfaceManifest)
+            let url = out.appendingPathComponent("surface-matrix-manifest.json")
+            try data.write(to: url, options: .atomic)
+            let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            let sumsURL = out.appendingPathComponent("SHA256SUMS")
+            let existing = (try? String(contentsOf: sumsURL, encoding: .utf8)) ?? ""
+            try? (existing + digest + "  surface-matrix-manifest.json\n").write(to: sumsURL, atomically: true, encoding: .utf8)
+        } catch {
+            print("surface-matrix manifest write failed: \(error)")
+        }
+        print("surface matrix: \(surfaceReports.count) cells, \(surfaceViolations.count) violations, \(surfaceFailing.count) failing cells")
+        if !surfaceFailing.isEmpty { print("first failing surface cells: \(surfaceFailing.prefix(30).joined(separator: ", "))") }
         print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
-        exit(violationCount == 0 ? 0 : 1)
+        exit(violationCount == 0 && surfaceViolations.isEmpty ? 0 : 1)
     }
 }
 #endif
