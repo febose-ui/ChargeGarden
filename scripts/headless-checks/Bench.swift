@@ -27,6 +27,12 @@ func benchThreadNanoseconds() -> UInt64 {
     return UInt64(value.tv_sec) * 1_000_000_000 + UInt64(value.tv_nsec)
 }
 
+func benchUptimeNanoseconds() -> UInt64 {
+    var value = timespec()
+    clock_gettime(CLOCK_MONOTONIC_RAW, &value)
+    return UInt64(value.tv_sec) * 1_000_000_000 + UInt64(value.tv_nsec)
+}
+
 @discardableResult
 func measure(_ name: String, iterations: Int, _ body: () -> Void) -> Double {
     body() // warm up
@@ -35,6 +41,7 @@ func measure(_ name: String, iterations: Int, _ body: () -> Void) -> Double {
     let elapsed = Double(benchThreadNanoseconds() - start)
     let milliseconds = elapsed / Double(iterations) / 1_000_000
     print(String(format: "%-62@ %10.4f ms", name as NSString, milliseconds))
+    fflush(stdout)
     benchMeasurements.append((name, milliseconds))
     return milliseconds
 }
@@ -42,13 +49,14 @@ func measure(_ name: String, iterations: Int, _ body: () -> Void) -> Double {
 @discardableResult
 func measureAsync(_ name: String, iterations: Int, _ body: () async -> Void) async -> Double {
     await body() // warm up
-    // CPU time charged to this thread excludes host preemption. Wall-clock uptime would make
-    // async benches fail under unrelated shared-host load even when ChargeGarden did no extra work.
-    let start = benchThreadNanoseconds()
+    // Async continuations may resume on a different cooperative thread. Subtracting two
+    // thread-specific CPU clocks can therefore underflow and trap; use monotonic uptime here.
+    let start = benchUptimeNanoseconds()
     for _ in 0..<iterations { await body() }
-    let elapsed = Double(benchThreadNanoseconds() - start)
+    let elapsed = Double(benchUptimeNanoseconds() - start)
     let milliseconds = elapsed / Double(iterations) / 1_000_000
     print(String(format: "%-62@ %10.4f ms", name as NSString, milliseconds))
+    fflush(stdout)
     benchMeasurements.append((name, milliseconds))
     return milliseconds
 }
