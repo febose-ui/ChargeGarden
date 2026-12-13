@@ -34,7 +34,7 @@ Inherited gate reference at the base: headless 2,389,285 checks / 0 failures plu
 | Phase | Status | Verification/evidence |
 |---|---|---|
 | R0 truth, handoff and baseline | in progress | gate medians measured; popover/perf repeats still running under extreme external load |
-| R1 finish popover-ax5 and deterministic renders | in progress | low-power render input pinned in working tree; repeat validation pending |
+| R1 finish popover-ax5 and deterministic renders | in progress | carry-over uiaccessibility repeat is byte-identical; every-mode gate running; popover-ax5 P2-P4 pending |
 | R2 no silent failures | done | 2,389,297/2,389,297 headless checks + production compile; commit `58c1852` |
 | R3 backend trust | todo | pending |
 | R4 correct and honest numbers | todo | pending |
@@ -80,6 +80,12 @@ Inherited gate reference at the base: headless 2,389,285 checks / 0 failures plu
 - Before: no production-shaped idle evidence existed for resident memory, CPU, provider reads or helper cadence.
 - After: the first compiled `idleperf` probe exited 0 after 12.252 s, reporting 0 warm-window battery provider reads, 0 warm-window helper requests, 0.0110 s CPU (0.0896%), resident memory 27→27 MiB. It also exposed one startup `/garden` write attempt, traced to the intentional external-display environment report: the fake helper response omitted the backend's `externalDisplay` field, so the production model correctly tried to synchronize it. The fixture must be corrected to match the backend contract and a 125 s probe must be run before this counts as baseline evidence.
 - Evidence/log: `/tmp/relay10-chargegarden-r0/idleprobe2.log`; compile overlapped extreme unrelated host load (start load 21.35 18.04 29.84; end load 41.91 108.34 122.96), so even the successful numbers are orientation only.
+
+### RC-R0-6 — hosted idle harness correction and validation
+
+- Before: the first `idleperf` probe measured a write caused by an inaccurate fake-helper steady state and conflated warm-up with the measurement window.
+- After: the fake `/garden` fixture now matches the real daemon's external-display/log-level contract; endpoint counts and write attempts are separated into warm-up versus measurement, writes include payload keys, and the run loop is hosted without artificial 10 ms spinning. An 8 s compile/probe exited 0 with 0 warm-up writes, 0 measurement writes, 0 measurement helper requests and 0.0203% CPU over 8.001 s. A full 125 s probe is running separately; short-window zero read counts are expected because hidden production polling is once per minute.
+- Evidence/log: `/tmp/relay10-chargegarden-r0/idlevalidate.log`; harness committed as `86f2eda R0.5 Add hosted idle performance measurement`. The every-mode artifact gate is committed as `fa7b5ff R1.6 Add every-mode render determinism gate` and its first full run is `/tmp/relay10-chargegarden-r1-determinism.log` (completion pending).
 
 ## Gate log
 
