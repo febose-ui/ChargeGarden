@@ -137,6 +137,10 @@ import AppKit
         while !ready(host) && Date() < readinessDeadline {
             pump()
             await Task.yield()
+            // `run(mode:before:)` returns immediately when no source is currently armed. Sleeping
+            // briefly keeps parallel proof processes from spinning against each other while still
+            // letting the run loop and MainActor perform the deferred layout being measured.
+            try? await Task.sleep(nanoseconds: 5_000_000)
             host.layoutSubtreeIfNeeded()
         }
         if !ready(host) {
@@ -179,6 +183,7 @@ import AppKit
         while Date() < stabilityDeadline {
             pump(0.03)
             await Task.yield()
+            try? await Task.sleep(nanoseconds: 2_000_000)
             host.layoutSubtreeIfNeeded()
             guard let current = capture() else { continue }
             if current.bytes != canonical.bytes {
