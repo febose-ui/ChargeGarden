@@ -33,8 +33,8 @@ Inherited gate reference at the base: headless 2,389,285 checks / 0 failures plu
 
 | Phase | Status | Verification/evidence |
 |---|---|---|
-| R0 truth, handoff and baseline | in progress | handoff started; baseline pending |
-| R1 finish popover-ax5 and deterministic renders | todo | pending |
+| R0 truth, handoff and baseline | in progress | gate medians measured; popover/perf repeats still running under extreme external load |
+| R1 finish popover-ax5 and deterministic renders | in progress | low-power render input pinned in working tree; repeat validation pending |
 | R2 no silent failures | todo | pending |
 | R3 backend trust | todo | pending |
 | R4 correct and honest numbers | todo | pending |
@@ -53,7 +53,28 @@ Items will be numbered `RC-<phase>-<n>` and each will record before/after eviden
 
 ## Gate log
 
-Pending R0 baseline.
+### R0 baseline gates — 13 Dec 2026
+
+Three consecutive `scripts/gate-all.sh` runs, logs preserved in `/tmp/relay10-chargegarden-baseline/`:
+
+| Run | Host load start/end | Wall | Result |
+|---|---:|---:|---|
+| 1 cold bench cache | 14.87 14.05 8.80 → 8.89 14.67 11.28 | 389.052 s | FAIL at bench: AX conversion 1.8089 ms > 1.7430 ms; headless/backend/website already passed |
+| 2 warm bench cache | 7.33 13.55 11.03 → 16.41 17.15 14.06 | 424.244 s | PASS: 2,389,285 checks; backend 242+9; website 28+6+8; bench 53/53; build-app |
+| 3 warm bench cache | 16.41 17.15 14.06 → 37.10 35.72 24.36 | 466.641 s | PASS with same counts |
+
+AX chart-descriptor conversion measurements: 1.8089 ms (cold failing run), 1.5114 ms, 1.1424 ms; warm median 1.5114 ms. This is recorded as a marginal cold/host-sensitive benchmark failure, not a license to raise the budget. The earlier cache-miss exit-133 trap remains a separate open defect. macOS crash reports in `~/Library/Logs/DiagnosticReports/bench-headless-*.ips` show `EXC_BREAKPOINT`/`SIGTRAP` in `specialized static Bench.main()` with only a three-frame async stack; exact line-level root cause is still unresolved.
+
+Static inventory measured in R0: 105 production Swift files, 33 check/parity files; 49 production `try?` occurrences (largest: StateStore 10, ModelRefresh 7, InsightsDailyStore 6, Snapshots 5, TelemetryHistory 5); zero production `try!`; two `@unchecked Sendable`; Go backend 128 files / 43 test files. `AGENTS.md` still says 2,389,258 headless checks and is stale by 27 after popover-ax5.
+
+`NativeApp/Resources/batt` differs after each backend build although backend source is unchanged (regenerated SHA-256 `41670cb62894dd5f4a8821385a85159e4b8205ab45d2275cb9182127b532897b`; committed `158f4f5562233858015c600b00b631ae154ddd1297560522bf1dcce7485bce2e`). The regenerated artifact was restored rather than committed; reproducibility drift is an R3 finding, not silent dirt.
+
+### R1 investigation checkpoint — 13 Dec 2026
+
+Prior repeated evidence in `/tmp/swarm-popover-ax5-uiafter` and `/tmp/swarm-popover-ax5-uirepeat` shows 17/18 uiaccessibility images byte-identical within the same host power state, while `light-popover-every-dynamic-type.png` still differed. Compared with committed evidence, exactly the motion-enabled Increase Contrast/Reduce Transparency sheets and popover dynamic-type sheets differed. The uncontrolled input common to those paths is `ProcessInfo.processInfo.isLowPowerModeEnabled` (four production reads). The render copy now pins those reads to `false` in `scripts/render-offscreen.sh`, with an exact count assertion; validation renders are pending because an unrelated relay10 worker is driving host load above 300 and the baseline popover matrix is CPU-starved.
+
+Baseline popover matrix repetition is running directly against the already compiled current-tree renderer so concurrent source edits do not contaminate the measurement. Logs: `/tmp/relay10-popover-baseline/`.
+
 
 ## Final table
 
