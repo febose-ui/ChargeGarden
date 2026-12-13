@@ -1,6 +1,16 @@
 #!/bin/bash
 set -uo pipefail
 cd "$(dirname "$0")/.."
+# The 26-mode byte-identical render proof is strict but expensive (measured 17.3 min when
+# cold/loaded in relay10), so the fast standard gate keeps it opt-in. CI or a release-style
+# verification can request it explicitly without weakening either proof.
+RENDER_DETERMINISM="${GATE_RENDER_DETERMINISM:-0}"
+for arg in "$@"; do
+  case "$arg" in
+    --render-determinism) RENDER_DETERMINISM=1 ;;
+    *) echo "usage: scripts/gate-all.sh [--render-determinism]" >&2; exit 2 ;;
+  esac
+done
 mkdir -p build/gate-all
 RESULTS=build/gate-all/results.tsv
 : > "$RESULTS"
@@ -66,5 +76,8 @@ run_step backend scripts/build-backend.sh
 run_step website npm run check
 run_step bench scripts/bench-headless.sh
 run_step build-app scripts/build-app.sh
+if [ "$RENDER_DETERMINISM" = "1" ]; then
+  run_step render-determinism scripts/check-render-determinism.sh build/render-determinism
+fi
 printf '\n'
 print_table
