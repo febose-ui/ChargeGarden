@@ -92,6 +92,7 @@ import AppKit
         do { try swarmStateFormatCompatibilityChecks() } catch { expect(false, "state format compatibility threw: \(error)") }
         do { try swarmStateHistoricalMigrationChecks() } catch { expect(false, "state historical migration threw: \(error)") }
         swarmChartHonestyPropertyChecks()
+        swarmNumberHonestyPropertyChecks()
         swarmChartAccessibilityDescriptorChecks()
         swarmChartKeyboardInspectionChecks()
         await swarmAppIntentBehaviourChecks()
