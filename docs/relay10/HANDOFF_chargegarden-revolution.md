@@ -1,11 +1,11 @@
 # ChargeGarden relay10 revolution handoff — 13 Dec 2026
 
-- Worktree: `/Users/ops/.t3/worktrees/ChargeGarden/relay10-chargegarden-re-2155cf57e9269328` (continuation worktree; the interrupted session began in `relay10-chargegarden-re-29b3c7ff8a486b36`)
-- Branch: `relay10/chargegarden-revolution-dec13-r2` (same commit line as `relay10/chargegarden-revolution-dec13` at continuation start)
+- Worktree: `/Users/ops/.t3/worktrees/ChargeGarden/relay10-chargegarden-re-980ca0403880ac2b` (r3 continuation worktree; earlier sessions used `relay10-chargegarden-re-2155cf57e9269328` and `relay10-chargegarden-re-29b3c7ff8a486b36`)
+- Branch: `relay10/chargegarden-revolution-dec13-r3` (created from r2 tip `a91ff27`; the r1/r2 continuations remain ancestors)
 - Base commit: `7fa4f1d29d45d26279d521d6c04e76c74eea77d8` (`docs(popover-ax5): record default render comparison caveat`, chain tip inherited from relay9 popover-ax5)
 - Start time: 2026-12-13 09:48 WET
 - Host load at start: `9:48  up 1 day, 21:13, 2 users, load averages: 2.64 4.68 4.52`
-- Carry-over disposition: the interrupted session initially found none, but `rev-r1.patch` appeared when it was cut off. This continuation applied that patch with `git apply --3way`; no matching untracked archive exists. Validation evidence is in RC-R1-1 below, after which the patch is moved to `applied/`.
+- Carry-over disposition: r2 applied `rev-r1.patch`; this r3 session applied `rev-r2.patch` with `git apply --3way`, validated it with 2,389,297/2,389,297 headless checks plus production compile and a popover scanner smoke render, committed it as `7e6cfc1`, and moved the patch to `carry/chargegarden/applied/`. No carry patch remains pending.
 - Relay-chain audit: every `relay9/chargegarden-*` branch older than the base contributes zero commits missing from `HEAD`; no merge was needed. Empty non-`-seq` stubs remain ignored.
 - `scripts/check-native.sh` will not be run because it opens windows and remains the owner's step. No sudo, privileged-helper installation/update, SMC write, charging/calibration/discharge change, real-window interaction, full-screen capture, installed-app replacement, force-push, PR operation, or port-5173 use is permitted or planned.
 
