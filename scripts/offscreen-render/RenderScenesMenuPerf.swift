@@ -113,6 +113,19 @@ extension RenderContext {
         func pump(_ slice: TimeInterval = 0.05) {
             RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(slice))
         }
+        // A timer closure runs directly on the run loop, but the refresh it creates is a
+        // MainActor task. This measurement function is itself on the MainActor; if it immediately
+        // re-enters a blocking run-loop turn, the queued task can never start. Yield after every
+        // pump until timer tasks and refresh state have had a chance to drain. In the real app the
+        // NSApplication event loop performs this interleaving naturally.
+        func drainMainActorWork() async {
+            let deadline = Date().addingTimeInterval(1)
+            while Date() < deadline {
+                let tasksSettled = idleModel.timerFireProbe.taskCount() >= idleModel.timerFireProbe.count()
+                if tasksSettled && !idleModel.refreshing && idleModel.inFlightRead == nil { return }
+                await Task.yield()
+            }
+        }
         let warmupDeadline = Date().addingTimeInterval(5)
         while counter.count() == 0 && Date() < warmupDeadline {
             pump()
@@ -135,8 +148,10 @@ extension RenderContext {
         while Date().timeIntervalSince(startDate) < seconds {
             // Block in the run loop rather than spin it. The loop itself is only the host for the
             // production timer; frequent artificial pumping would be measured as model idle CPU.
+            // Each return is followed by a MainActor yield so timer-created work can actually run.
             let remaining = seconds - Date().timeIntervalSince(startDate)
             pump(min(5, max(0.05, remaining)))
+            await drainMainActorWork()
         }
         let elapsed = Date().timeIntervalSince(startDate)
         let endSample = IdleProcessSample.read()
@@ -156,6 +171,14 @@ extension RenderContext {
         print("idleperf helper writes attempted: \(writeDelta.count) \(writeDelta)")
         print("idleperf timer: valid=\(idleModel.timer?.isValid == true) interval=\(idleModel.timer?.timeInterval ?? -1) fireDateDelta=\(idleModel.timer?.fireDate.timeIntervalSince(startTimerFireDate ?? startDate) ?? -999) refreshing=\(idleModel.refreshing) inFlight=\(idleModel.inFlightRead != nil) visible=\(idleModel.visibleUI) pollInterval=\(idleModel.pollInterval) fires=\(idleModel.timerFireProbe.count()) probeTasks=\(idleModel.timerFireProbe.taskCount()) taskStarts=\(idleModel.timerTaskStarts) refreshEntries=\(idleModel.refreshEntries) readoutEntries=\(idleModel.readoutEntries)")
         idleModel.timer?.invalidate()
+        // Long runs are expected to cross at least one hidden 60 s polling boundary (including
+        // tolerance because the timer was created before the measurement window). A fire without
+        // a started task or provider read means the host starved the refresh path again; that is
+        // invalid performance evidence and must fail rather than produce a reassuring near-zero.
+        if seconds >= 100 && (idleModel.timerFireProbe.count() == 0 || idleModel.timerFireProbe.taskCount() == 0 || readDelta == 0) {
+            print("idleperf ERROR: timer cadence did not execute the refresh path")
+            exit(1)
+        }
         exit(0)
     }
 }
