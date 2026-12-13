@@ -220,11 +220,13 @@ extension RenderContext {
         model.selectedTab = "charge"
         model.settingsSearchTarget = SettingsSearchTarget(id: "calibration", page: "charge")
         await write(ReferenceAppView(model: model), size: CGSize(width: 1000, height: 900), dark: false,
-                    to: out.appendingPathComponent("light-searchjump-calibration.png"))
+                    to: out.appendingPathComponent("light-searchjump-calibration.png"),
+                    ready: { model.settingsSearchTarget == nil }, readyDescription: "calibration search target consumed")
         model.selectedTab = "general"
         model.settingsSearchTarget = SettingsSearchTarget(id: "notifications", page: "general")
         await write(ReferenceAppView(model: model), size: CGSize(width: 1000, height: 900), dark: false,
-                    to: out.appendingPathComponent("light-searchjump-notifications.png"))
+                    to: out.appendingPathComponent("light-searchjump-notifications.png"),
+                    ready: { model.settingsSearchTarget == nil }, readyDescription: "notifications search target consumed")
         print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
         exit(0)
     

@@ -93,16 +93,40 @@ import AppKit
         }
     }
 
-    @MainActor func write<V: View>(_ view: V, size: CGSize, dark: Bool, to url: URL) async {
+    @MainActor func write<V: View>(_ view: V, size: CGSize, dark: Bool, to url: URL,
+                                   ready: @MainActor () -> Bool = { true }, readyDescription: String? = nil) async {
         let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
         host.frame = CGRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: size.width, height: size.height), styleMask: [.borderless], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.contentView = host; window.orderBack(nil)
         host.layoutSubtreeIfNeeded()
-        // Enter animations (the health gauge fill spring, response 0.45 s) must fully settle
-        // before the capture, or the frame catches a load-dependent mid-animation position.
-        try? await Task.sleep(nanoseconds: 1_500_000_000)
+
+        func pump(_ slice: TimeInterval = 0.02) {
+            RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(slice))
+        }
+        // This executable has no application event loop of its own. A bare Task.sleep only suspends
+        // the capture function; it does not reliably drain DispatchQueue.main work, animation
+        // timers or deferred AppKit layout. Pump the run loop, then yield the MainActor so work
+        // created by those sources can start. The readiness half is condition-based (used by the
+        // settings-search scroll evidence); the timed half lets animations finish after that state
+        // is reached, while the same pumping prevents load from deciding when they start.
+        let readinessDeadline = Date().addingTimeInterval(2)
+        while !ready() && Date() < readinessDeadline {
+            pump()
+            await Task.yield()
+            host.layoutSubtreeIfNeeded()
+        }
+        if !ready() {
+            print("render ERROR: readiness condition did not settle: \(readyDescription ?? "unspecified capture")")
+            window.orderOut(nil)
+            exit(1)
+        }
+        let settleDeadline = Date().addingTimeInterval(1.5)
+        while Date() < settleDeadline {
+            pump(0.05)
+            await Task.yield()
+        }
         host.layoutSubtreeIfNeeded()
         if let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height), bitsPerSample: 8, samplesPerPixel: 4,
                                       hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) {
