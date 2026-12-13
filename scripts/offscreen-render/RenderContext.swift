@@ -133,7 +133,7 @@ import AppKit
         // created by those sources can start. The readiness half is condition-based (used by the
         // settings-search scroll evidence); the timed half lets animations finish after that state
         // is reached, while the same pumping prevents load from deciding when they start.
-        let readinessDeadline = Date().addingTimeInterval(2)
+        let readinessDeadline = Date().addingTimeInterval(10)
         while !ready(host) && Date() < readinessDeadline {
             pump()
             await Task.yield()
@@ -164,7 +164,9 @@ import AppKit
         // delayed sidebar geometry starts moving. The same bytes must therefore remain stable for
         // the same 1.5 s worst-case window the renderer previously used blindly. The improvement
         // is not a shorter per-image floor: animation now extends the wait until it genuinely ends,
-        // while concurrent proof passes halve the wall cost without hiding that evidence.
+        // while concurrent proof passes halve the wall cost without hiding that evidence. The
+        // deadline only bounds a capture that never reaches stability; scheduler delay before the
+        // first stable pixel is not evidence of animation and must not fail a loaded proof host.
         guard var canonical = capture() else {
             print("render ERROR: bitmap capture unavailable")
             window.orderOut(nil)
@@ -173,7 +175,7 @@ import AppKit
         var canonicalSince = Date()
         var stable = false
         let requiredStableDuration: TimeInterval = 1.5
-        let stabilityDeadline = Date().addingTimeInterval(4)
+        let stabilityDeadline = Date().addingTimeInterval(12)
         while Date() < stabilityDeadline {
             pump(0.03)
             await Task.yield()
