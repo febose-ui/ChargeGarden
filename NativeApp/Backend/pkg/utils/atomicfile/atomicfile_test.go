@@ -45,3 +45,42 @@ func TestWriteFileIsAtomicDurableAndConcurrentSafe(t *testing.T) {
 		t.Fatalf("temporary files remain: %v", matches)
 	}
 }
+
+func TestWriteFileReplacesExistingContentAndMode(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteFile(path, []byte("new"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(body) != "new" {
+		t.Fatalf("content = %q, want new", body)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o640 {
+		t.Fatalf("mode = %o, want 640", got)
+	}
+}
+
+func TestWriteFileMissingDestinationDirectoryFailsWithoutTemporaries(t *testing.T) {
+	root := t.TempDir()
+	missing := filepath.Join(root, "missing", "state.json")
+	if err := WriteFile(missing, []byte("data"), 0o600); err == nil {
+		t.Fatal("expected missing-directory error")
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("missing-directory write left artifacts: %v", entries)
+	}
+}
