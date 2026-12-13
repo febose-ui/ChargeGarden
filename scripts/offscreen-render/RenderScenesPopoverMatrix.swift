@@ -152,7 +152,7 @@ extension RenderContext {
     /// The root is hosted in an unordered borderless window object; lazy scroll content is then
     /// materialised in an identical-width tall host. Control identifiers are assigned only after
     /// deterministic geometric sorting, so the scanner does not encode Dictionary iteration noise.
-    @MainActor private func scanHostedSurface<Content: View>(rootView: Content, size: CGSize, cell: String, texts: [LayoutScanTextMeasurement]) -> LayoutScanReport {
+    @MainActor private func scanHostedSurface<Content: View>(rootView: Content, size: CGSize, cell: String, texts: [LayoutScanTextMeasurement], ready: @MainActor (NSView) -> Bool = { _ in true }) -> LayoutScanReport {
         func seedKey(_ seed: ScanControlSeed) -> String {
             [seed.scrollID ?? "root", seed.className, String(seed.rect.x), String(seed.rect.y), String(seed.rect.width), String(seed.rect.height)].joined(separator: "|")
         }
@@ -184,6 +184,12 @@ extension RenderContext {
         host.frame = CGRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = host
+        let readinessDeadline = Date().addingTimeInterval(10)
+        while !ready(host) && Date() < readinessDeadline { settle(host) }
+        guard ready(host) else {
+            print("surface scan ERROR: readiness condition did not settle for \(cell)")
+            exit(1)
+        }
         settle(host)
 
         let scrollObjects = collectScrolls(host: host)
@@ -205,6 +211,12 @@ extension RenderContext {
             tallHost.frame = CGRect(origin: .zero, size: tallSize)
             let tallWindow = NSWindow(contentRect: CGRect(origin: .zero, size: tallSize), styleMask: [.borderless], backing: .buffered, defer: false)
             tallWindow.contentView = tallHost
+            let tallDeadline = Date().addingTimeInterval(10)
+            while !ready(tallHost) && Date() < tallDeadline { settle(tallHost) }
+            guard ready(tallHost) else {
+                print("surface scan ERROR: tall-host readiness condition did not settle for \(cell)")
+                exit(1)
+            }
             settle(tallHost)
             let tallScrollObjects = collectScrolls(host: tallHost)
             var tallHarvested: [String: ScanControlSeed] = [:]
@@ -265,7 +277,8 @@ extension RenderContext {
         model.selectedTab = tab
         let size = CGSize(width: 1000, height: 810)
         return scanHostedSurface(rootView: ReferenceAppView(model: model).dynamicTypeSize(typeSize), size: size, cell: cell,
-                                 texts: referencePrimaryTextMeasurements(typeSize: typeSize))
+                                 texts: referencePrimaryTextMeasurements(typeSize: typeSize),
+                                 ready: { host in referenceSearchFieldReady(host, typeSize: typeSize) })
     }
 
     @MainActor private func scanOnboarding(step: Int, typeSize: DynamicTypeSize, cell: String) -> LayoutScanReport {
