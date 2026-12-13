@@ -12,7 +12,8 @@ extension RenderContext {
                 for page in ["dashboard", "insights", "general", "charge", "sleep"] {
                     model.selectedTab = page
                     await write(ReferenceAppView(model: model).dynamicTypeSize(size), size: CGSize(width: 920, height: page == "dashboard" ? 1100 : 900), dark: dark,
-                                to: out.appendingPathComponent("\(theme)-\(page)-920\(suffix).png"))
+                                to: out.appendingPathComponent("\(theme)-\(page)-920\(suffix).png"),
+                                ready: { host in referenceSearchFieldReady(host, typeSize: size) }, readyDescription: "settings search field reached \(size) metrics")
                 }
                 for width in [CGFloat(328), 408] {
                     await write(Snapshots.Themed(theme: theme, accent: model.accentColor) { PowerFlowBar(model: model, tracksVisibility: false).padding(8) }.dynamicTypeSize(size),
@@ -54,7 +55,8 @@ extension RenderContext {
                     for page in pages {
                         model.selectedTab = page
                         await write(ReferenceAppView(model: model).dynamicTypeSize(size), size: CGSize(width: 920, height: height), dark: dark,
-                                    to: out.appendingPathComponent("\(theme)-audit-\(page)\(langSuffix)\(suffix).png"))
+                                    to: out.appendingPathComponent("\(theme)-audit-\(page)\(langSuffix)\(suffix).png"),
+                                    ready: { host in referenceSearchFieldReady(host, typeSize: size) }, readyDescription: "settings search field reached \(size) metrics")
                     }
                     model.state.preferences.popoverWidgets = defaultWidgets
                     await write(PopoverRoot(model: model).dynamicTypeSize(size), size: PopoverLayout.preferredSize, dark: dark,
@@ -146,7 +148,8 @@ extension RenderContext {
         for page in ["dashboard", "appearance", "schedule", "shortcuts", "help", "features", "magsafe", "popover", "general", "charge", "sleep", "energy", "menubar"] {
             model.selectedTab = page
             await write(ReferenceAppView(model: model).dynamicTypeSize(.accessibility5), size: CGSize(width: 1000, height: 1800), dark: false,
-                        to: out.appendingPathComponent("\(page)-a11y.png"))
+                        to: out.appendingPathComponent("\(page)-a11y.png"),
+                        ready: { host in referenceSearchFieldReady(host, typeSize: .accessibility5) }, readyDescription: "settings search field reached accessibility-5 metrics")
         }
         CopyText.setPreference("system")
         print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
@@ -161,7 +164,8 @@ extension RenderContext {
             model.selectedTab = "menubar"
             for (sizeSuffix, size) in [("", DynamicTypeSize.large), ("-a11y", DynamicTypeSize.accessibility1)] {
                 await write(ReferenceAppView(model: model).dynamicTypeSize(size), size: CGSize(width: 1000, height: 1500), dark: theme == "dark",
-                            to: out.appendingPathComponent("\(theme)-menubar\(sizeSuffix).png"))
+                            to: out.appendingPathComponent("\(theme)-menubar\(sizeSuffix).png"),
+                            ready: { host in referenceSearchFieldReady(host, typeSize: size) }, readyDescription: "settings search field reached \(size) metrics")
             }
         }
         print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
@@ -223,12 +227,12 @@ extension RenderContext {
         model.settingsSearchTarget = SettingsSearchTarget(id: "calibration", page: "charge")
         await write(ReferenceAppView(model: model), size: CGSize(width: 1000, height: 900), dark: false,
                     to: out.appendingPathComponent("light-searchjump-calibration.png"),
-                    ready: { model.settingsSearchTarget == nil }, readyDescription: "calibration search target consumed")
+                    ready: { _ in model.settingsSearchTarget == nil }, readyDescription: "calibration search target consumed")
         model.selectedTab = "general"
         model.settingsSearchTarget = SettingsSearchTarget(id: "notifications", page: "general")
         await write(ReferenceAppView(model: model), size: CGSize(width: 1000, height: 900), dark: false,
                     to: out.appendingPathComponent("light-searchjump-notifications.png"),
-                    ready: { model.settingsSearchTarget == nil }, readyDescription: "notifications search target consumed")
+                    ready: { _ in model.settingsSearchTarget == nil }, readyDescription: "notifications search target consumed")
         print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
         exit(0)
     

@@ -93,8 +93,30 @@ import AppKit
         }
     }
 
+    /// The sidebar's native search field is the last control to reach its final Dynamic Type
+    /// metrics. Pixels can sit on a false plateau while that deferred platform measurement is
+    /// still queued, so reference-window captures wait for the measured final size class instead
+    /// of trusting time alone. The 200x24/260x34 expectations are also what the hosted scanner
+    /// measures for the production surface at large/accessibility-5 type.
+    func referenceSearchFieldReady(_ host: NSView, typeSize: DynamicTypeSize) -> Bool {
+        let minimumWidth: CGFloat = typeSize.isAccessibilitySize ? 250 : 190
+        let minimumHeight: CGFloat = typeSize == .accessibility5 ? 30 : typeSize.isAccessibilitySize ? 25 : 20
+        var ready = false
+        func walk(_ view: NSView) {
+            if ready { return }
+            let name = String(describing: type(of: view))
+            if name.contains("PlatformTextFieldAdaptor") {
+                ready = view.frame.width >= minimumWidth && view.frame.height >= minimumHeight
+                return
+            }
+            for child in view.subviews { walk(child) }
+        }
+        walk(host)
+        return ready
+    }
+
     @MainActor func write<V: View>(_ view: V, size: CGSize, dark: Bool, to url: URL,
-                                   ready: @MainActor () -> Bool = { true }, readyDescription: String? = nil) async {
+                                   ready: @MainActor (NSView) -> Bool = { _ in true }, readyDescription: String? = nil) async {
         let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
         host.frame = CGRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: size.width, height: size.height), styleMask: [.borderless], backing: .buffered, defer: false)
@@ -112,12 +134,12 @@ import AppKit
         // settings-search scroll evidence); the timed half lets animations finish after that state
         // is reached, while the same pumping prevents load from deciding when they start.
         let readinessDeadline = Date().addingTimeInterval(2)
-        while !ready() && Date() < readinessDeadline {
+        while !ready(host) && Date() < readinessDeadline {
             pump()
             await Task.yield()
             host.layoutSubtreeIfNeeded()
         }
-        if !ready() {
+        if !ready(host) {
             print("render ERROR: readiness condition did not settle: \(readyDescription ?? "unspecified capture")")
             window.orderOut(nil)
             exit(1)
@@ -137,12 +159,12 @@ import AppKit
             return (rep, Data(bytes: planes, count: rep.bytesPerRow * rep.pixelsHigh))
         }
         // Layout and text input geometry can settle through more than one deferred AppKit turn.
-        // A single matching pair can still be a false plateau before a delayed control pass (the
-        // schedule editor proved that), so the same bytes must remain stable for half a second —
-        // longer than the app's short gentle/tab motion presets and with margin for one deferred
-        // turn. Running animation keeps changing the pixels and therefore extends the wait until
-        // it actually finishes (or fails loudly at the deadline). This preserves the evidence
-        // strength of a fixed worst-case sleep without charging it to trees that settle sooner.
+        // A single matching pair can still be a false plateau before a deferred control pass (the
+        // schedule editor proved that), and under a loaded host even half a second can end before
+        // delayed sidebar geometry starts moving. The same bytes must therefore remain stable for
+        // the same 1.5 s worst-case window the renderer previously used blindly. The improvement
+        // is not a shorter per-image floor: animation now extends the wait until it genuinely ends,
+        // while concurrent proof passes halve the wall cost without hiding that evidence.
         guard var canonical = capture() else {
             print("render ERROR: bitmap capture unavailable")
             window.orderOut(nil)
@@ -150,8 +172,8 @@ import AppKit
         }
         var canonicalSince = Date()
         var stable = false
-        let requiredStableDuration: TimeInterval = 0.5
-        let stabilityDeadline = Date().addingTimeInterval(2.5)
+        let requiredStableDuration: TimeInterval = 1.5
+        let stabilityDeadline = Date().addingTimeInterval(4)
         while Date() < stabilityDeadline {
             pump(0.03)
             await Task.yield()

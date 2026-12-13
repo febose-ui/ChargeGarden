@@ -39,12 +39,18 @@ struct PageHeader<Accessory: View>: View {
             HStack(alignment: .center, spacing: DS.Space.m) {
                 label
                 Spacer(minLength: DS.Space.m)
-                accessory().dsFont(size: DS.Font.pageSubtitleSize)
+                // Measure the whole accessory cluster at its intrinsic size. Leaving a tuple of
+                // controls unconstrained lets ViewThatFits race the first large-text measurement
+                // and occasionally choose a frame before the controls materialise.
+                HStack(spacing: DS.Space.m) { accessory() }
+                    .dsFont(size: DS.Font.pageSubtitleSize)
+                    .fixedSize()
             }
             VStack(alignment: .leading, spacing: DS.Space.s) {
                 label
-                accessory()
+                HStack(spacing: DS.Space.m) { accessory() }
                     .dsFont(size: DS.Font.pageSubtitleSize)
+                    .fixedSize()
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }

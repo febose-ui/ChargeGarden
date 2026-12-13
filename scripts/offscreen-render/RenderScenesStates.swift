@@ -50,7 +50,8 @@ extension RenderContext {
                 for (suffix, size) in [("", DynamicTypeSize.large), ("-a11y5", DynamicTypeSize.accessibility5)] {
                     model.selectedTab = "dashboard"
                     await write(ReferenceAppView(model: model).dynamicTypeSize(size), size: CGSize(width: 920, height: 1100), dark: dark,
-                                to: out.appendingPathComponent("\(theme)-addmenu\(langSuffix)\(suffix).png"))
+                                to: out.appendingPathComponent("\(theme)-addmenu\(langSuffix)\(suffix).png"),
+                                ready: { host in referenceSearchFieldReady(host, typeSize: size) }, readyDescription: "settings search field reached \(size) metrics")
                 }
             }
         }
@@ -212,7 +213,8 @@ extension RenderContext {
                 await write(ReferenceAppView(model: model), size: CGSize(width: 1000, height: 1500), dark: theme == "dark",
                             to: out.appendingPathComponent("\(theme)-insights-dailydata\(langSuffix).png"))
                 await write(ReferenceAppView(model: model).dynamicTypeSize(.accessibility5), size: CGSize(width: 1000, height: 1900), dark: theme == "dark",
-                            to: out.appendingPathComponent("\(theme)-insights-dailydata-a11y\(langSuffix).png"))
+                            to: out.appendingPathComponent("\(theme)-insights-dailydata-a11y\(langSuffix).png"),
+                            ready: { host in referenceSearchFieldReady(host, typeSize: .accessibility5) }, readyDescription: "settings search field reached accessibility-5 metrics")
             }
         }
         CopyText.setPreference("system")
