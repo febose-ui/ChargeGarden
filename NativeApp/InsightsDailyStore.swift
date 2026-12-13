@@ -291,6 +291,14 @@ struct DailyStat: Codable, Equatable, Identifiable {
             Self.log.error("Could not save daily battery history: \(error.localizedDescription, privacy: .private)")
         }
     }
+    #if SELF_TEST
+    /// Deterministic renderer/harness seam for replacing the in-memory fixture without touching
+    /// the user's real multi-year record. Compiled out of production.
+    func replaceEntriesForChecks(_ rows: [DailyStat]) {
+        entries = rows
+        pendingSave = false
+    }
+    #endif
     static func dayKey(_ date: Date) -> String { DailyStat.dayFormatter.string(from: date) }
     static func date(fromDayKey key: String) -> Date? { DailyStat.date(fromDayKey: key) }
 }

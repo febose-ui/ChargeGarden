@@ -97,6 +97,52 @@ struct UIAccessibilityModeSheet: View {
     }
 }
 
+
+/// One offscreen contact sheet for every chart surface: dashboard-width telemetry cards,
+/// popover-width compact telemetry cards, and the Insights long-term capacity chart. The
+/// section labels are renderer evidence labels, not product copy.
+struct ChartAuditSheet: View {
+    @ObservedObject var model: BatteryModel
+    var typeSize: DynamicTypeSize
+    var endTime: Date
+    private let kinds = ["levelGraph", "powerGraph", "temperatureGraph", "healthGraph", "cyclesGraph"]
+    var body: some View {
+        HStack(alignment: .top, spacing: 18) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Dashboard graph widgets").font(.headline)
+                ForEach(kinds, id: \.self) { kind in
+                    TelemetryGraph(model: model, history: model.telemetry, kind: kind, endTime: endTime)
+                        .frame(width: 408, alignment: .leading)
+                }
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Popover graph widgets").font(.headline)
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(kinds, id: \.self) { kind in
+                        TelemetryGraph(model: model, history: model.telemetry, kind: kind, endTime: endTime)
+                            .frame(width: 320, alignment: .leading)
+                    }
+                }
+                .environment(\.cardDensity, .compact)
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Insights capacity chart").font(.headline)
+                CareCard(title: AppText.Insights.batteryHealthTrend, symbol: "chart.line.uptrend.xyaxis") {
+                    let segments = InsightsMath.dailyCapacitySegments(model.dailyStats.entries)
+                    let samples = segments.flatMap { $0 }
+                    TelemetryChart(segments: segments, title: AppText.Insights.maxCapacityMah, color: model.accentColor,
+                                   yDomain: TelemetryChart.paddedValueDomain(samples.map(\.value), includesZero: false),
+                                   summaryValueText: { DisplayFormat.milliampHours(Int($0.rounded())) },
+                                   typeSize: typeSize).equatable()
+                }
+                .frame(width: 430, alignment: .leading)
+            }
+        }
+        .padding(20)
+        .dynamicTypeSize(typeSize)
+    }
+}
+
 /// Deterministic stand-in for the IOReport sampler: offscreen renders must not read the host's
 /// live silicon power counters, or the power-flow strip changes between identical runs.
 final class FixtureSoCSampler: SoCPowerSampler, @unchecked Sendable {
