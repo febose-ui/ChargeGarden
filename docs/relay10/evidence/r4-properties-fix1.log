@@ -1,0 +1,43 @@
+/Users/ops/.t3/worktrees/ChargeGarden/relay10-chargegarden-re-f091a70f916e9257/NativeApp/ChecksSwarmSettings.swift:213:17: warning: variable 'setLimit' was never mutated; consider changing to 'let' constant
+211 |     do {
+212 |         try await withModel(model) {
+213 |             var setLimit = SetChargeLimitIntent()
+    |                 `- warning: variable 'setLimit' was never mutated; consider changing to 'let' constant
+214 |             setLimit.percentage = 65
+215 |             _ = try await setLimit.perform()
+
+/Users/ops/.t3/worktrees/ChargeGarden/relay10-chargegarden-re-f091a70f916e9257/NativeApp/ChecksSwarmSettings.swift:231:17: warning: variable 'led' was never mutated; consider changing to 'let' constant
+229 |     do {
+230 |         try await withModel(missingModel) {
+231 |             var led = SetMagSafeLEDIntent()
+    |                 `- warning: variable 'led' was never mutated; consider changing to 'let' constant
+232 |             led.mode = .green
+233 |             _ = try await led.perform()
+
+/Users/ops/.t3/worktrees/ChargeGarden/relay10-chargegarden-re-f091a70f916e9257/NativeApp/ChecksSwarmSettings.swift:243:17: warning: variable 'care' was never mutated; consider changing to 'let' constant
+241 |     do {
+242 |         try await withModel(noBatteryModel) {
+243 |             var care = BatteryCareIntent()
+    |                 `- warning: variable 'care' was never mutated; consider changing to 'let' constant
+244 |             care.action = .topUp
+245 |             care.target = 80
+
+/Users/ops/.t3/worktrees/ChargeGarden/relay10-chargegarden-re-f091a70f916e9257/NativeApp/ChecksSwarmSettings.swift:260:17: warning: variable 'low' was never mutated; consider changing to 'let' constant
+258 |     do {
+259 |         try await withModel(unsupportedModel) {
+260 |             var low = SetLowPowerModeIntent()
+    |                 `- warning: variable 'low' was never mutated; consider changing to 'let' constant
+261 |             low.policy = .always
+262 |             _ = try await low.perform()
+
+/Users/ops/.t3/worktrees/ChargeGarden/relay10-chargegarden-re-f091a70f916e9257/NativeApp/ChecksSwarmSettings.swift:268:17: warning: variable 'high' was never mutated; consider changing to 'let' constant
+266 |     do {
+267 |         try await withModel(unsupportedModel) {
+268 |             var high = SetHighPowerModeIntent()
+    |                 `- warning: variable 'high' was never mutated; consider changing to 'let' constant
+269 |             high.policy = .battery
+270 |             _ = try await high.perform()
+Accent tint (worst surface, raw → tint): green light 1.51→4.63; green dark 6.26→6.26; blue light 1.57→4.68; blue dark 6.00→6.00; orange light 1.99→4.68; orange dark 4.73→4.73; purple light 3.24→4.67; purple dark 2.91→4.58
+Contrast minimums: dark accent status text on card 4.54; dark bar or progress fill on card 3.03; dark flow node idle text 5.98; dark flow node title 4.52; dark prominent pill / chip bottom 6.29; dark prominent pill / chip top 4.50; dark section label on card 4.57; dark section label on window 7.09; dark stat tile detail 4.50; dark stat tile label 4.50; dark symbol tile bottom 4.54; dark symbol tile top 3.00; dark tinted pill text 4.50; light accent status text on card 4.51; light bar or progress fill on card 3.01; light flow node idle text 4.65; light flow node title 4.53; light prominent pill / chip bottom 6.29; light prominent pill / chip top 4.50; light section label on card 4.75; light section label on window 4.85; light stat tile detail 4.50; light stat tile label 4.50; light symbol tile bottom 4.54; light symbol tile top 3.00; light tinted pill text 4.50
+FAIL: R4 property: derivations are independent of sample order and exact duplicates — first failure: seed 10748443 clock jumps: order or exact duplicates changed a derived number
+1 of 2389328 harness check(s) failed.

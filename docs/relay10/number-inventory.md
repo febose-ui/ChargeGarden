@@ -33,3 +33,21 @@ This inventory is the R4 starting audit. “Measured” means the value came fro
 The inventory exposed one remaining user-visible honesty defect before property expansion: measured time estimates were only upper-bounded indirectly by their operands. A very small measured charge/discharge power could produce an implausibly large duration. R4 therefore adds a documented 24-hour presentation cap with explicit “more than 24 hours” copy instead of pretending precision, plus deterministic property evidence for boundedness and monotonicity.
 
 Existing implementation facts that R4 keeps rather than redoes: history rows are chronology-normalised before retention; exposure/session math ignores long recording gaps; measured availability flags distinguish real zero cycles from missing cycle fields; capacity trend refuses positive/flat slopes as decline evidence; health ratios are clamped to 0…100; calendar day keys avoid fixed-duration DST errors; and CSV blanks represent missing operands.
+
+## R4 closure amendments (13 Dec 2026)
+
+- Explicitly unavailable positive battery watts are no longer evidence of a plug state, charging session, or measured charge rate. Availability is checked before sign inference.
+- Persisted/corrupt measured values are revalidated at the derivation boundary: health must be finite and 0…100, capacity/design positive within hardware bounds, cycles bounded nonnegative, telemetry percent finite and 0…100, and watts finite within hardware bounds. Invalid values are unavailable and export blank rather than becoming NaN, negative precision, or invented trend evidence.
+- Gregorian day-key differences use exact civil-date ordinal arithmetic. This preserves the existing DST-correct calendar-day semantics while making year-long trend scans linear and cheap enough for the 6,000-history property gate.
+- Capacity/cycle trend copy now carries its actual evidence (`measuredDays` and calendar `spanDays`) instead of the vague word “recent”. The charge-plan copy names its three-hour measured-rate window. Exposure copy says it is measured from recorded hours in the last day.
+- The order-independence property covers distinct timestamps plus exact duplicate rows. Two different rows claiming exactly the same instant are genuinely conflicting evidence; production keeps its documented stable-arrival resolution rather than pretending either ordering is objectively true. The synthetic clock-jump generator therefore keeps backward/forward jumps but gives independent rows distinct instants.
+
+### R4.5 changed insight copy table
+
+| English source | Portuguese translation |
+|---|---|
+| Measured from {hours} of readings in the last day. Time at high charge — not cycle count — is what ages a battery; the sailing band and a lower limit keep this number down. | Medido a partir de {hours} de leituras no último dia. O tempo com carga elevada — e não o número de ciclos — é o que envelhece uma bateria; o intervalo de oscilação e um limite mais baixo mantêm este número reduzido. |
+| Measured decline: {rate} mAh/day, based on {measured} spanning {span}. At that rate the battery reaches 80% of design around {date}. This is a projection, not a guarantee — wear is not linear. | Declínio medido: {rate} mAh/dia, com base em {measured} ao longo de {span}. A esse ritmo, a bateria atinge 80% da capacidade de projecto por volta de {date}. É uma projeção, não uma garantia — o desgaste não é linear. |
+| Cycles: {cycles} (measured rate {rate}/day, based on {measured} spanning {span}) — the next 100-cycle milestone lands around {date}. | Ciclos: {cycles} (taxa medida de {rate}/dia, com base em {measured} ao longo de {span}) — o próximo marco de 100 ciclos chega por volta de {date}. |
+| Your measured charging rate over the last {window} is {rate}/hour. Charging {needed} takes about {hours} — start a one-shot Top Up at {start}. | A sua taxa de carga medida nas últimas {window} é de {rate}/hora. O carregamento de {needed} demora cerca de {hours} — inicie uma carga completa única em {start}. |
+| {count} day / {count} days | {count} dia / {count} dias |
