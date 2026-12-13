@@ -1,7 +1,6 @@
 # Claims
 | Agent | Files | Since |
 |---|---|---|
-| Devin relay9-charts | NativeApp/WidgetsCharts*.swift, ChartInspection.swift, ChecksChart*.swift, ChecksInspection.swift, ChecksSwarmCharts*.swift, chart bench entries | 2026-12-13 05:11 |
 
 - relay4 note (2026-12-09 08:39): the previous relay1b and relay3 claim rows were stale session leftovers; relay3 is completed and pushed per its handoff, so relay4 is taking over the board for this worktree only.
 

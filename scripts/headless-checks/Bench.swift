@@ -126,7 +126,7 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
         measure("boundedBreakPoints, 8640 alternating", iterations: 20) {
             _ = TelemetryGraph.boundedBreakPoints(window: alternatingWindow, value: health)
         }
-        let gapOffsets = Set(TelemetryGraph.gapStartIndices(in: gappyWindow).map { $0 - gappyWindow.startIndex })
+        let gapOffsets = TelemetryGraph.gapStartIndices(in: gappyWindow).map { $0 - gappyWindow.startIndex }
         measure("boundedBreakPoints, 8640 gap-heavy + offsets", iterations: 20) {
             _ = TelemetryGraph.boundedBreakPoints(window: gappyWindow, value: health, gapOffsets: gapOffsets)
         }

@@ -92,3 +92,31 @@ extreme-spike: y=Battery Level (%); series=[108]; empty=false; summary=Battery L
 
 - Visual sweep of the after contact sheet: all five telemetry kinds render at dashboard and compact widths in English/Portuguese, light/dark and default/accessibility5 type; gap holes remain holes, narrow spikes remain visible, Health/Cycles do not zero-fill unreported stretches, the two-year capacity chart keeps unmeasured-day breaks, and focused inspection renders show the ring, exact marker, localized readout and labelled controls. No new visual defect was found in this sweep.
 - Final sparse-scan medians of 3 valid runs (run loads about `8.55-10.59`; all three printed **53/53 measurements within budgets**): `boundedBreakPoints` 1440 realistic **0.0203 ms** / 8640 alternating **0.0860 ms** / gap-heavy+offsets **0.0942 ms**; `points(in:)` 8640 alternating **0.1140 ms** / gap-heavy **0.1252 ms**; two-year hourly level/power/health **1.0357/1.2324/1.1455 ms**; descriptor data **0.0737 ms**; AX conversion **0.5194 ms**. Baseline two-year level/power were **0.3420/0.3776 ms**, so they remain costlier than the pre-honesty sampler but now inside inherited 3x budgets; the smaller hostile windows are faster than before while preserving every honesty property. The first invocation after each optimized recompile intermittently exits 133 before output on this shared host; the three valid medians above are complete cached-binary runs and are the measurements used.
+
+## Final gate and lane result
+
+Final correction: gap offsets now preserve their already-sorted window order instead of being passed through an unordered `Set`; this fixed the honesty regression exposed by seed matrix and removed the redundant O(g log g) sorts. `/tmp/swarm-charts-logs/nosort-check.log`: **2,389,258 checks, 0 failures**, production compile passed. Final chartaudit renders after the sampler rewrite remained SHA-256-identical to the committed after images. Final sparse medians after removing the redundant sorts improved two-year hourly level/power/health to **0.4281/0.6311/0.5056 ms** in the direct verification run.
+
+`gate-all.sh` final committed-tree run `/tmp/swarm-charts-logs/final-gate6.log`, exit 0:
+
+| Step | Result | Counts |
+|---|---|---|
+| headless | PASS | 2,389,258 harness checks; production compile passed |
+| backend | PASS | 242 passing test results, 0 failing; 9 passing package results, 0 failing |
+| website | PASS | 28 content/localisation/accessibility + 6 asset + 8 HTTP checks; page weights 64,290/66,166 bytes |
+| bench | PASS | 53 benchmark measurements within 53 budgets |
+| build-app | PASS | app bundle built |
+
+| Item | Before | After | Commit |
+|---|---|---|---|
+| P0 baseline/map/renders | no lane evidence | baseline map, 36 before images, 51/51 benches | cebee4f |
+| P1 honesty | gaps/extremes defects | 5,000 seeds x properties x 2 masters green | 05ba515 |
+| P2 descriptors | summary only | localized AX descriptors, pure checks, budgets | 2619ed9 |
+| P3 keyboard | arrows/Escape only | Home/End, focus ring, announcements, 24 pt targets, renders | 2619ed9 |
+| P4 cost | two-year budgets exceeded | sparse one-scan sampler; 53/53 budgets | 7ee06fb plus final sort fix |
+| P5 split | 442/317 line files | 353+58+47 and 254+71; renders hash-identical | 2619ed9 |
+| P6 gate | not run | full gate PASS table above | final docs commit |
+
+Notes for the integrator: no backend Go behavior changed; the helper binary was restored after gate regeneration. Cross-lane commits are limited to the previously committed deterministic renderer seam (`cebee4f`). `scripts/check-native.sh` was **not run**; it opens windows and remains the owner's step. Intermittent first-run exit 133 and load-sensitive benchmark failures were retried with evidence; final gate exit 0 is authoritative. AGENTS.md/FEATURES.md counts were reconciled to 2,389,258.
+
+STATUS: DONE

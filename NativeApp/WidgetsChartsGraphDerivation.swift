@@ -98,7 +98,7 @@ extension TelemetryGraph {
             for index in gapStarts { flagged[index - window.startIndex].breakBefore = true }
             return flagged
         }
-        let gapOffsets = Set(gapStarts.map { $0 - window.startIndex })
+        let gapOffsets = gapStarts.map { $0 - window.startIndex }
         return Self.boundedBreakPoints(window: window, value: measurement, gapOffsets: gapOffsets)
     }
     /// Level history thinned to the budget without bridging a recording gap. When both raw sides
@@ -137,7 +137,7 @@ extension TelemetryGraph {
             if withGapEdges.count <= Self.chartPointBudget { keepOffsets = withGapEdges }
         }
         let orderedOffsets = keepOffsets.sorted()
-        let orderedGaps = gapStarts.map { $0 - base }.sorted()
+        let orderedGaps = gapStarts.map { $0 - base }
         var nextKeep = 0, nextGap = 0
         var out: [TelemetryPoint] = []
         out.reserveCapacity(min(window.count, Self.chartPointBudget + 1))
@@ -172,7 +172,7 @@ extension TelemetryGraph {
     /// a raw recording gap keeps both endpoints so the break stays exact. The marker is a real
     /// history point, so no line bridges an unknown gap; the newest measured sample and the
     /// newest window sample are always retained, and a real zero remains a measured value.
-    static func boundedBreakPoints(window: ArraySlice<TelemetryPoint>, value: @escaping (TelemetryPoint) -> Double?, gapOffsets: Set<Int> = []) -> [TelemetryPoint] {
+    static func boundedBreakPoints(window: ArraySlice<TelemetryPoint>, value: @escaping (TelemetryPoint) -> Double?, gapOffsets: [Int] = []) -> [TelemetryPoint] {
         guard window.count > Self.chartPointBudget else { return Array(window) }
         let base = window.startIndex
         // One measured-value scan computes bucket extrema, the newest measured offset and the
@@ -208,7 +208,7 @@ extension TelemetryGraph {
         // The peak sampler already keeps both raw endpoints. Add the newest measured sample as its
         // own contract: an absent newest endpoint must not hide the latest real measurement.
         if let latestMeasured { offsets.insert(latestMeasured) }
-        let gapStarts = gapOffsets.map { $0 + base }.sorted()
+        let gapStarts = gapOffsets.map { $0 + base }
         return Self.sampledWithGaps(window: window, sampleOffsets: offsets, gapStarts: gapStarts, missingOffsets: missing)
     }
 
