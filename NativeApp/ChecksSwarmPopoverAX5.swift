@@ -51,6 +51,18 @@ import Foundation
     expect(PopoverLayout.size(on: CGSize(width: 1440, height: 700), typeSize: .xLarge).height == 320,
            "popover ax5 sizing: non-accessibility large text sizes do not grow the popover shell")
 
+    let platformAndStrip = LayoutScanReport(cell: "platform", root: root, controls: [
+        LayoutScanControl(id: "native", className: "AppKitPlatformViewHost<PlatformViewRepresentableAdaptor<SystemSlider>>", rect: LayoutScanRect(x: 20, y: 20, width: 296, height: 14), scrollID: nil, enabled: true),
+        control("strip", LayoutScanRect(x: 0, y: 308, width: 344, height: 12)),
+    ], scrollViews: [], texts: [])
+    expect(LayoutScanEvaluator.violations(for: platformAndStrip).isEmpty,
+           "popover ax5 scanner: platform-standard native hosts and redundant full-width strip are not misclassified as compact custom targets")
+
+    expect(PopoverLayout.scaledControlRowHeight(for: .xSmall) == 24,
+           "popover ax5 hit targets: extra-small text never shrinks circular header controls below 24 pt")
+    expect(PopoverLayout.scaledControlRowHeight(for: .large) == 28,
+           "popover ax5 hit targets: default circular header control size remains exactly 28 pt")
+
     let renderer = rendererSource()
     expect(renderer.contains("popover-matrix") && renderer.contains("LayoutScanEvaluator.violations"),
            "popover ax5 scanner: offscreen renderer has a popover matrix mode wired to the evaluator")

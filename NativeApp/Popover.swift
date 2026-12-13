@@ -30,7 +30,7 @@ enum PopoverLayout {
     /// default size this is exactly `controlRowHeight`; at accessibility sizes both the hit target
     /// and visible circle grow instead of leaving a small fixed control beside enlarged text.
     static func scaledControlRowHeight(for typeSize: DynamicTypeSize) -> CGFloat {
-        controlRowHeight * DS.Font.typeScale(typeSize)
+        max(24, controlRowHeight * DS.Font.typeScale(typeSize))
     }
 
     /// Largest popover height used at accessibility text sizes. The cap is deliberately finite:
