@@ -33,7 +33,7 @@ Inherited gate reference at the base: headless 2,389,285 checks / 0 failures plu
 
 | Phase | Status | Verification/evidence |
 |---|---|---|
-| R0 truth, handoff and baseline | in progress | gate medians measured; popover/perf repeats still running under extreme external load |
+| R0 truth, handoff and baseline | done | baseline gate table, popover matrix repetitions, perf/idle baseline artifacts, backend reproducibility defect resolved and inventory complete |
 | R1 finish popover-ax5 and deterministic renders | in progress | first every-mode screen: 24/26 modes byte-identical (569 files/run); controls/searchjump visual timing and popover scanner ID order isolated; popover-ax5 P2-P4 pending |
 | R2 no silent failures | done | 2,389,297/2,389,297 headless checks + production compile; commit `58c1852` |
 | R3 backend trust | done | 416/0 test results, vet/race/benchmarks green, six 120 s fuzz windows green, coverage 51.9% with per-package rationale, ratchet 51.5%, reproducible helper SHA-256 recorded |
@@ -110,6 +110,11 @@ Inherited gate reference at the base: headless 2,389,285 checks / 0 failures plu
 - Root cause: the hosted harness bug was MainActor starvation, not a missing product executor. `renderIdlePerf` is itself MainActor and immediately re-entered a blocking `RunLoop` turn after every pump; the timer closure ran inside that turn, but its `Task { @MainActor … }` could not start because the harness never yielded the actor. The production app uses the normal SwiftUI/NSApplication event loop (`NativeApp/App.swift`), which interleaves main-run-loop sources and MainActor continuations instead of occupying the actor in a measurement loop, so the product does not have this harness-specific starvation bug.
 - After: the harness now yields and drains queued MainActor work after each run-loop pump, and long measurements fail rather than report near-zero cost if a timer fire produces no task or provider read. Validation `/tmp/relay10-chargegarden-r0/idle-fixed.log`: 67.010 s, `fires=1 probeTasks=1 taskStarts=1 refreshEntries=2 readoutEntries=2`, one provider read. Long validation `/tmp/relay10-chargegarden-r0/idle-validate125.log` at 14:49–14:51 WET (load 2.18 5.10 5.21 → 1.86 3.95 4.72): exit 0, 125.009 s, 2 provider reads (57.60/hour), 4 helper requests (`/config=1,/garden=2,/telemetry?power=0=1`), 0 writes, CPU 0.0111 s (0.0089%), resident memory 27→27 MiB (delta 48 KiB), `fires=2 probeTasks=2 taskStarts=2 refreshEntries=3 readoutEntries=3`.
 - Commit: this item's harness change is committed with this handoff update; final R8 evidence still requires quiet median-of-3 measurements.
+
+### RC-R0-9 — baseline closure
+
+- R0 is closed as a truthful baseline rather than as final performance acceptance. The three baseline gate runs and marginal cold-benchmark failure are preserved in the gate log; the popover matrix baseline repeated green three times (603.690/127.346/150.899 s, median 150.899 s, 2,880 cells and 0 violations each) before the strict-scanner repeat also passed; contaminated perf runs are explicitly labelled orientation data; the 125 s idle cadence/CPU/memory baseline is validated; the helper reproducibility drift was root-caused in R3 as a stale committed artifact and replaced by two byte-identical builds with SHA-256 `847be86775c6c28b4042f4135d2120ed9e705919d224f7abd13f995286c84568`.
+- Open measurements deliberately carry forward to their owning phases: R8 needs quiet median-of-3 performance/energy runs after UI changes settle, and R11 needs final full gates. Those are acceptance measurements, not missing R0 baseline reconstruction.
 
 ### RC-R3-1 — backend trust gate and client/utility contracts
 
