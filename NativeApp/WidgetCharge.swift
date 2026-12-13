@@ -32,7 +32,7 @@ struct ChargeWidget: View {
     @State var commandError: String?
     @State var confirmingDischarge = false
     @State var dischargeTarget = 0
-    @FocusState private var targetFocused: Bool
+    @State private var targetFocused = false
     @Environment(\.accessibilityReduceMotionEffective) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorScheme) private var colorScheme
@@ -230,21 +230,21 @@ struct ChargeWidget: View {
     private var targetControls: some View {
         HStack(spacing: 6) {
             HStack(spacing: DS.Space.xxs) {
-                TextField(AppText.WidgetCharge.target, text: Binding(
-                    get: { targetText },
-                    set: {
-                        enteredLimit = $0
-                        commandError = nil
-                    }
-                ))
-                .textFieldStyle(.plain)
-                .monospacedDigit()
-                .multilineTextAlignment(.trailing)
-                .dsFont(size: DS.Font.pageSubtitleSize)
+                ChargeTargetTextField(
+                    placeholder: AppText.WidgetCharge.target,
+                    text: Binding(
+                        get: { targetText },
+                        set: {
+                            enteredLimit = $0
+                            commandError = nil
+                        }
+                    ),
+                    typeScale: DS.Font.typeScale(dynamicTypeSize),
+                    accessibilityLabel: AppText.WidgetCharge.chargeLimitPercentage,
+                    focused: $targetFocused,
+                    onSubmit: applyTypedLimit
+                )
                 .frame(width: ChargeTargetFieldLayout.width(text: targetText, typeScale: DS.Font.typeScale(dynamicTypeSize)), height: ChargeTargetFieldLayout.height(typeScale: DS.Font.typeScale(dynamicTypeSize)))
-                .accessibilityLabel(AppText.WidgetCharge.chargeLimitPercentage)
-                .focused($targetFocused)
-                .onSubmit(applyTypedLimit)
                 Text("%")
                     .dsFont(size: DS.Font.pageSubtitleSize)
                     .foregroundStyle(.secondary)

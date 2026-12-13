@@ -193,6 +193,9 @@ func popoverLayoutProperties() {
     let targetAXHeight = ChargeTargetFieldLayout.height(typeScale: 1.65)
     expect(targetHeight >= 22 && targetHeight <= 24, "target field: explicit default editing height preserves compact row density")
     expect(targetSmallHeight < targetHeight && targetAXHeight > targetHeight + 8, "target field: explicit height follows measured font metrics across Dynamic Type")
+    let widgetCharge = (try? String(contentsOf: URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("NativeApp/WidgetCharge.swift"), encoding: .utf8)) ?? ""
+    expect(widgetCharge.contains("ChargeTargetTextField(") && widgetCharge.contains("typeScale: DS.Font.typeScale(dynamicTypeSize)"),
+           "target field: the AppKit-backed field receives one exact measured font and cannot retain stale SwiftUI platform intrinsic metrics")
 }
 
 /// Extracts balanced `.padding(...)` argument lists from one source line. A plain regex cannot
