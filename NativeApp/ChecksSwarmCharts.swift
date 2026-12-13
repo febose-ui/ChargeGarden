@@ -212,4 +212,56 @@ import SwiftUI
         }
     }
 }
+
+/// Keyboard inspection contract for the focused telemetry chart. The key handler itself is pure;
+/// source checks pin the real focus ring, key registration, labels, hit targets and announcement post.
+@MainActor func swarmChartKeyboardInspectionChecks() {
+    let base = Date(timeIntervalSinceReferenceDate: 760_000_000)
+    let points = (0..<6).map {
+        TelemetryPoint(time: base.addingTimeInterval(Double($0) * 60), percent: Double(40 + $0), temperature: 30,
+                       batteryWatts: -8, systemWatts: 9, health: 90, cycles: 100 + $0, plugged: false)
+    }[...]
+    var selection: ChartInspectionSelection?
+    var result = ChartInspection.handle(.previous, selection: selection, metric: "levelGraph", window: points)
+    expect(result.handled && result.selection?.time == points[points.endIndex - 1].time,
+           "chart keyboard: Left starts inspection at the newest raw sample")
+    selection = result.selection
+    result = ChartInspection.handle(.previous, selection: selection, metric: "levelGraph", window: points)
+    expect(result.handled && result.selection?.time == points[points.endIndex - 2].time,
+           "chart keyboard: Left steps to the previous raw sample")
+    result = ChartInspection.handle(.next, selection: result.selection, metric: "levelGraph", window: points)
+    expect(result.handled && result.selection?.time == points[points.endIndex - 1].time,
+           "chart keyboard: Right steps to the next raw sample")
+    result = ChartInspection.handle(.next, selection: result.selection, metric: "levelGraph", window: points)
+    expect(result.handled && result.selection?.time == points[points.endIndex - 1].time,
+           "chart keyboard: Right at the newest boundary is consumed without wrapping")
+    result = ChartInspection.handle(.first, selection: result.selection, metric: "levelGraph", window: points)
+    expect(result.handled && result.selection?.time == points[points.startIndex].time,
+           "chart keyboard: Home jumps to the oldest raw sample")
+    result = ChartInspection.handle(.last, selection: result.selection, metric: "levelGraph", window: points)
+    expect(result.handled && result.selection?.time == points[points.endIndex - 1].time,
+           "chart keyboard: End jumps to the newest raw sample")
+    result = ChartInspection.handle(.escape, selection: result.selection, metric: "levelGraph", window: points)
+    expect(result.handled && result.selection == nil, "chart keyboard: Escape leaves active inspection")
+    result = ChartInspection.handle(.escape, selection: nil, metric: "levelGraph", window: points)
+    expect(!result.handled, "chart keyboard: inactive Escape remains available to the enclosing surface")
+
+    let graphSource = (try? String(contentsOfFile: "NativeApp/WidgetsChartsGraph.swift", encoding: .utf8)) ?? ""
+    expect(graphSource.contains(".home, .end, .escape") && graphSource.contains("press.key == .home"),
+           "chart keyboard: the focused chart registers Home and End")
+    expect(graphSource.contains(".overlay") && graphSource.contains("chartFocused ?") && graphSource.contains("lineWidth: 2"),
+           "chart keyboard: the focused chart has a visible focus ring")
+    expect(graphSource.contains("StatusBarAccessibility.postAnnouncement") && graphSource.contains("announceInspection"),
+           "chart keyboard: selection changes post a VoiceOver announcement in the real app")
+    let barSource = (try? String(contentsOfFile: "NativeApp/WidgetsChartsInspection.swift", encoding: .utf8)) ?? ""
+    expect(barSource.contains("accessibilityLabel(AppText.WidgetsChartsInspection.previousSample)") &&
+           barSource.contains("accessibilityLabel(AppText.WidgetsChartsInspection.nextSample)") &&
+           barSource.contains("accessibilityLabel(AppText.WidgetsChartsInspection.stopInspectingSamples)"),
+           "chart keyboard: every icon-only inspection control has an accessible label")
+    expect(!barSource.contains("frame(width: 14, height: 14)") && barSource.contains("frame(width: 24, height: 24)"),
+           "chart keyboard: inspection hit targets are at least the 24 pt control minimum")
+    expect(barSource.contains("accessibilityAdjustableAction"),
+           "chart keyboard: VoiceOver adjustable inspection steps samples without relying on pointer input")
+}
+
 #endif

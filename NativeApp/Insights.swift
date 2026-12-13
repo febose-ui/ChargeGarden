@@ -107,7 +107,7 @@ struct InsightsPage: View {
                 TelemetryChart(segments: segments, title: AppText.Insights.maxCapacityMah, color: model.accentColor,
                                yDomain: TelemetryChart.paddedValueDomain(samples.map(\.value), includesZero: false),
                                summaryValueText: { DisplayFormat.milliampHours(Int($0.rounded())) },
-                               typeSize: dynamicTypeSize).equatable()
+                               typeSize: dynamicTypeSize, accessibilityUnit: "mAh").equatable()
             } else if entries.isEmpty {
                 EmptyState(symbol: "chart.line.uptrend.xyaxis", message: AppText.Insights.recordingOneRowPerDay, hint: AppText.Insights.theTrendStartsAfterAFewDays)
             } else {

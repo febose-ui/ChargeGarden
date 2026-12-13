@@ -28,12 +28,12 @@ struct ChartInspectionBar: View {
         // Arrow keys and Escape are handled by the focused chart (TelemetryGraph), not by
         // window-wide shortcuts here, so they only ever act on the chart the user is focused on.
         HStack(spacing: 6) {
-            Button(action: onPrevious) { Image(systemName: "chevron.left").frame(width: 14, height: 14) }
+            Button(action: onPrevious) { Image(systemName: "chevron.left").frame(width: 24, height: 24) }
                 .buttonStyle(.borderless)
                 .disabled(!canPrevious)
                 .help(AppText.WidgetsChartsInspection.previousSampleLeftArrowWhileTheChart)
                 .accessibilityLabel(AppText.WidgetsChartsInspection.previousSample)
-            Button(action: onNext) { Image(systemName: "chevron.right").frame(width: 14, height: 14) }
+            Button(action: onNext) { Image(systemName: "chevron.right").frame(width: 24, height: 24) }
                 .buttonStyle(.borderless)
                 .disabled(!canNext)
                 .help(AppText.WidgetsChartsInspection.nextSampleRightArrowWhileTheChart)
@@ -60,7 +60,7 @@ struct ChartInspectionBar: View {
                 }
             }
             Spacer(minLength: 4)
-            Button(action: onEnd) { Image(systemName: "xmark.circle.fill").frame(width: 14, height: 14) }
+            Button(action: onEnd) { Image(systemName: "xmark.circle.fill").frame(width: 24, height: 24) }
                 .buttonStyle(.borderless)
                 .help(AppText.WidgetsChartsInspection.stopInspectingEscapeWhileTheChartIs)
                 .accessibilityLabel(AppText.WidgetsChartsInspection.stopInspectingSamples)

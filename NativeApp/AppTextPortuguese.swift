@@ -685,6 +685,7 @@ enum PortugueseCopy {
         "Trend: rising from {first} to {last}.": "Tendência: a subir de {first} para {last}.",
         "Trend: falling from {first} to {last}.": "Tendência: a descer de {first} para {last}.",
         "Trend: roughly steady around {value}.": "Tendência: aproximadamente estável em torno de {value}.",
+        "Latest: {value} at {time}.": "Mais recente: {value} em {time}.",
         "Time": "Tempo",
         "Time today": "Hora hoje",
         "Tints the menu bar icon yellow while Low Power Mode is active.": "O ícone da barra de menus fica amarelo enquanto o Modo de baixo consumo está ativo.",

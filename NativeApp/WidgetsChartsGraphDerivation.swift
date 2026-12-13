@@ -117,8 +117,37 @@ extension TelemetryGraph {
     /// recording gap are kept when they fit and otherwise the first kept sample after the gap is
     /// flagged so the chart still stops instead of inventing readings.
     static func sampledWithGaps(window: ArraySlice<TelemetryPoint>, sampleOffsets: Set<Int>, gapStarts: [Int],
-                                value: ((TelemetryPoint) -> Double?)? = nil) -> [TelemetryPoint] {
+                                value: ((TelemetryPoint) -> Double?)? = nil, missingOffsets: [Bool]? = nil) -> [TelemetryPoint] {
         let base = window.startIndex
+        // Contiguous legitimate windows need neither the exact-gap-edge copies nor dense membership
+        // arrays. Walk the small sorted keep list once while scanning for missing measurements.
+        if gapStarts.isEmpty {
+            let orderedOffsets = sampleOffsets.union([window.count - 1]).sorted()
+            var nextKeep = 0
+            var out: [TelemetryPoint] = []
+            out.reserveCapacity(min(window.count, chartPointBudget + 1))
+            var breakBeforeNextKeptValue = false
+            for offset in 0..<window.count {
+                let point = window[base + offset]
+                if let missingOffsets {
+                    if missingOffsets[offset] { breakBeforeNextKeptValue = true }
+                } else if let value, value(point) == nil {
+                    breakBeforeNextKeptValue = true
+                }
+                let keepOffset = nextKeep < orderedOffsets.count && orderedOffsets[nextKeep] == offset
+                if keepOffset { nextKeep += 1 }
+                guard keepOffset else { continue }
+                var kept = point
+                if breakBeforeNextKeptValue && !out.isEmpty { kept.breakBefore = true }
+                breakBeforeNextKeptValue = false
+                if let last = out.last, last.time == kept.time {
+                    if kept.breakBefore { out[out.count - 1].breakBefore = true }
+                    continue
+                }
+                out.append(kept)
+            }
+            return out
+        }
         var wanted = [Bool](repeating: false, count: window.count)
         var wantedCount = 0
         func want(_ offset: Int, into flags: inout [Bool], count: inout Int) {
@@ -147,7 +176,11 @@ extension TelemetryGraph {
         for offset in 0..<window.count {
             if isGapStart[offset] { breakBeforeNextKeptValue = true }
             let point = window[base + offset]
-            if let value, value(point) == nil { breakBeforeNextKeptValue = true }
+            if let missingOffsets {
+                if missingOffsets[offset] { breakBeforeNextKeptValue = true }
+            } else if let value, value(point) == nil {
+                breakBeforeNextKeptValue = true
+            }
             guard keep[offset] else { continue }
             var kept = point
             if breakBeforeNextKeptValue && !out.isEmpty { kept.breakBefore = true }
@@ -169,14 +202,41 @@ extension TelemetryGraph {
     static func boundedBreakPoints(window: ArraySlice<TelemetryPoint>, value: @escaping (TelemetryPoint) -> Double?, gapOffsets: Set<Int> = []) -> [TelemetryPoint] {
         guard window.count > Self.chartPointBudget else { return Array(window) }
         let base = window.startIndex
-        var offsets = Self.peakPreservingOffsets(window: window, value: value)
+        // One measured-value scan computes bucket extrema, the newest measured offset and the
+        // absence bitmap together. The earlier composition repeated that closure in three scans;
+        // on two-year fixtures the extra dictionary/closure traffic cost more than the drawing it
+        // was meant to prepare. Dense arrays are bounded to the bucket count and avoid hashing.
+        let budget = Self.chartPointBudget
+        let bucketTarget = max(1, (budget - 4) / 2)
+        let width = max(1, (window.count + bucketTarget - 1) / bucketTarget)
+        let firstBucket = base / width
+        let bucketCount = (base + window.count - 1) / width - firstBucket + 1
+        var minOffsets = [Int](repeating: -1, count: bucketCount)
+        var maxOffsets = [Int](repeating: -1, count: bucketCount)
+        var minValues = [Double](repeating: .infinity, count: bucketCount)
+        var maxValues = [Double](repeating: -.infinity, count: bucketCount)
+        var missing = [Bool](repeating: false, count: window.count)
+        var latestMeasured: Int?
+        for offset in 0..<window.count {
+            guard let measurement = value(window[base + offset]), measurement.isFinite else {
+                missing[offset] = true
+                continue
+            }
+            latestMeasured = offset
+            let bucket = (base + offset) / width - firstBucket
+            if measurement < minValues[bucket] { minValues[bucket] = measurement; minOffsets[bucket] = offset }
+            if measurement > maxValues[bucket] { maxValues[bucket] = measurement; maxOffsets[bucket] = offset }
+        }
+        var offsets = Set<Int>([0, window.count - 1])
+        for bucket in 0..<bucketCount {
+            if minOffsets[bucket] >= 0 { offsets.insert(minOffsets[bucket]) }
+            if maxOffsets[bucket] >= 0 { offsets.insert(maxOffsets[bucket]) }
+        }
         // The peak sampler already keeps both raw endpoints. Add the newest measured sample as its
         // own contract: an absent newest endpoint must not hide the latest real measurement.
-        if let latestMeasured = (0..<window.count).last(where: { value(window[base + $0]) != nil }) {
-            offsets.insert(latestMeasured)
-        }
+        if let latestMeasured { offsets.insert(latestMeasured) }
         let gapStarts = gapOffsets.map { $0 + base }.sorted()
-        return Self.sampledWithGaps(window: window, sampleOffsets: offsets, gapStarts: gapStarts, value: value)
+        return Self.sampledWithGaps(window: window, sampleOffsets: offsets, gapStarts: gapStarts, missingOffsets: missing)
     }
 
 }

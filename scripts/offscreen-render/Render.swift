@@ -109,6 +109,7 @@ import AppKit
         if only == ["menubar"] { await context.renderMenuBar() }
         if only == ["chartpeak"] { await context.renderChartPeak() }
         if only == ["chartaudit"] { await context.renderChartAudit() }
+        if only == ["chartinspect"] { await context.renderChartInspection() }
         if only == ["emptycharts"] { await context.renderEmptyCharts() }
         if only == ["menucatalog"] { await context.renderMenuCatalog() }
         if only == ["perf"] { await context.renderPerf() }

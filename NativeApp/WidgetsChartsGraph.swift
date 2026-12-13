@@ -155,56 +155,6 @@ struct TelemetryGraph: View, Equatable {
         let gapStarts = Self.breaksAtRecordingGaps(kind) ? Self.gapStartIndices(in: window) : []
         return TelemetryGraphWindow(points: window, gapStarts: gapStarts)
     }
-    /// The committed selection revalidated against one raw window. Split out so a window or
-    /// metric transition can be checked without a hosted view: a different metric, or a window
-    /// that no longer contains the exact sample, deactivates inspection.
-    static func activeSelection(_ selection: ChartInspectionSelection?, kind: String,
-                                window: ArraySlice<TelemetryPoint>) -> ChartInspectionSelection? {
-        guard let selection, selection.metric == kind,
-              ChartInspection.sampleIndex(in: window, at: selection.time, occurrence: selection.occurrence) != nil else { return nil }
-        return selection
-    }
-    /// Readout for one exact target. A sample that omitted the metric keeps its own timestamp and
-    /// says so; no earlier measured value is substituted. A known no-sample gap carries no value.
-    /// `occurrence` selects among samples stored at the same time; a pointer target uses 0.
-    static func inspectionReadout(kind: String, target: ChartInspectionTarget,
-                                  window: ArraySlice<TelemetryPoint>, occurrence: Int = 0,
-                                  value: (TelemetryPoint) -> Double?) -> ChartInspectionReadout? {
-        switch target {
-        case .none:
-            return nil
-        case .gap(let start, let end):
-            return ChartInspectionReadout(time: nil, ordinal: nil, count: window.count,
-                                          content: .gap(start: start, end: end))
-        case .beyondSamples(let edge, let after):
-            return ChartInspectionReadout(time: nil, ordinal: nil, count: window.count,
-                                          content: .noNearbySample(edge: edge, after: after))
-        case .sample(let time):
-            guard let index = ChartInspection.sampleIndex(in: window, at: time, occurrence: occurrence) else { return nil }
-            let point = window[index]
-            let content: ChartInspectionReadout.Content = value(point).map { .measured($0) }
-                ?? .notReported(field: ChartInspection.fieldName(kind))
-            let second = ChartInspection.sameSecond(of: index, in: window)
-            return ChartInspectionReadout(time: time, ordinal: index - window.startIndex + 1,
-                                          count: window.count, content: content,
-                                          sameSecondPosition: second.position, sameSecondCount: second.count)
-        }
-    }
-    static func inspectionMarker(target: ChartInspectionTarget, window: ArraySlice<TelemetryPoint>, occurrence: Int = 0,
-                                 value: (TelemetryPoint) -> Double?) -> ChartInspectionMarker? {
-        guard case .sample(let time) = target,
-              let index = ChartInspection.sampleIndex(in: window, at: time, occurrence: occurrence) else { return nil }
-        return ChartInspectionMarker(time: time, value: value(window[index]))
-    }
-    /// The no-sample interval to shade: a recording gap between its two real samples, or the
-    /// open stretch before the oldest / after the newest sample. A sample target shades nothing.
-    static func inspectionSpan(target: ChartInspectionTarget) -> ChartInspectionSpan? {
-        switch target {
-        case .gap(let start, let end): return ChartInspectionSpan(start: start, end: end)
-        case .beyondSamples(let edge, let after): return after ? ChartInspectionSpan(start: edge, end: nil) : ChartInspectionSpan(start: nil, end: edge)
-        case .sample, .none: return nil
-        }
-    }
     var activeInspection: ChartInspectionSelection? {
         Self.activeSelection(inspection, kind: kind, window: selectedWindow.points)
     }
@@ -219,11 +169,20 @@ struct TelemetryGraph: View, Equatable {
         return Self.inspectionMarker(target: .sample(time: activeInspection.time),
                                      window: selectedWindow.points, occurrence: activeInspection.occurrence, value: value)
     }
+    /// VoiceOver announcement for a keyboard/inspect-button selection change. Headless checks have
+    /// no NSApplication, so this posts only in the real app and remains a no-op there.
+    func announceInspection(_ selection: ChartInspectionSelection?) {
+        guard let selection, let readout = Self.inspectionReadout(kind: kind, target: .sample(time: selection.time),
+                                                                  window: selectedWindow.points, occurrence: selection.occurrence, value: value),
+              let app = NSApp else { return }
+        StatusBarAccessibility.postAnnouncement(inspectionAccessibilityText(readout), element: app)
+    }
     func beginInspection() {
         let window = selectedWindow.points
         guard !window.isEmpty else { return }
         inspection = ChartInspection.selection(at: window.endIndex - 1, in: window, metric: kind)
         pointerTarget = nil
+        announceInspection(inspection)
     }
     func endInspection() {
         inspection = nil
@@ -236,7 +195,10 @@ struct TelemetryGraph: View, Equatable {
     func handleInspectionKey(_ key: ChartInspectionKey) -> Bool {
         let result = ChartInspection.handle(key, selection: inspection, metric: kind, window: selectedWindow.points)
         if result.selection != inspection { inspection = result.selection }
-        if result.handled { pointerTarget = nil }
+        if result.handled {
+            pointerTarget = nil
+            if key != .escape { announceInspection(result.selection) }
+        }
         return result.handled
     }
     /// The one battery-only estimate shown under the power graph. It uses the same snapshot and
@@ -265,45 +227,6 @@ struct TelemetryGraph: View, Equatable {
     static let samplingGapInterval: TimeInterval = TelemetryHistory.storedSampleSpacing * 3
     /// Absolute history indices whose raw predecessor is more than `samplingGapInterval` earlier.
     /// Computed on the unthinned window so smooth history stays smooth after the stride.
-    struct DerivedKey: Hashable {
-        let historyID: ObjectIdentifier
-        let revision: Int
-        let kind: String
-        let lower: TimeInterval
-        let upper: TimeInterval
-        let copyLanguage: String
-        let temperatureFahrenheit: Bool
-    }
-    struct DerivedSeries {
-        let window: TelemetryGraphWindow
-        let points: [TelemetryPoint]
-        let note: TelemetryChartNote?
-    }
-    /// Bounded memo of derived window/sample/note triples. Without it every republish re-scans
-    /// and re-samples the whole raw window once for the chart and once for the note; a cache hit
-    /// costs one dictionary lookup. Capped at 16 entries (five chart kinds times a few windows).
-    static let derivedLock = NSLock()
-    static var derivedCache: [DerivedKey: DerivedSeries] = [:]
-    static var derivedOrder: [DerivedKey] = []
-    static func cachedDerived(key: DerivedKey, compute: () -> DerivedSeries) -> DerivedSeries {
-        derivedLock.lock()
-        defer { derivedLock.unlock() }
-        if let hit = derivedCache[key] { return hit }
-        let value = compute()
-        derivedCache[key] = value
-        derivedOrder.append(key)
-        if derivedOrder.count > 16 {
-            let drop = derivedOrder.removeFirst()
-            derivedCache.removeValue(forKey: drop)
-        }
-        return value
-    }
-    /// Test hook: checks clear the cache explicitly when they need a completely empty memo.
-    static func clearDerivedCache() {
-        derivedLock.lock()
-        derivedCache = [:]; derivedOrder = []
-        derivedLock.unlock()
-    }
     var body: some View {
         let domain = selectedDomain
         let key = DerivedKey(historyID: ObjectIdentifier(history), revision: history.contentRevision,
@@ -368,7 +291,7 @@ struct TelemetryGraph: View, Equatable {
                                        pointerTarget = time.map { ChartInspection.target(in: window.points, at: $0) }
                                    }, summaryValueText: { self.valueText($0) },
                                       axisTickText: kind == "cyclesGraph" ? nil : { self.valueText($0) }, lineDash: Self.lineDash(kind),
-                                      typeSize: dynamicTypeSize).equatable()
+                                      typeSize: dynamicTypeSize, accessibilityUnit: unit).equatable()
                 }
                 if let readout {
                     ChartInspectionBar(valueText: inspectionValueText(readout), detailText: inspectionDetailText(readout),
@@ -383,8 +306,15 @@ struct TelemetryGraph: View, Equatable {
             }
             .focusable(!window.points.isEmpty)
             .focused($chartFocused)
-            .onKeyPress(keys: [.leftArrow, .rightArrow, .escape]) { press in
-                let key: ChartInspectionKey = press.key == .escape ? .escape : press.key == .leftArrow ? .previous : .next
+            .overlay {
+                RoundedRectangle(cornerRadius: DS.Radius.inset, style: .continuous)
+                    .stroke(chartFocused ? Self.hue(kind).opacity(0.85) : .clear, lineWidth: 2)
+                    .padding(-DS.Space.xs)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            .onKeyPress(keys: [.leftArrow, .rightArrow, .home, .end, .escape]) { press in
+                let key: ChartInspectionKey = press.key == .escape ? .escape : press.key == .leftArrow ? .previous : press.key == .rightArrow ? .next : press.key == .home ? .first : .last
                 return handleInspectionKey(key) ? .handled : .ignored
             }
             .accessibilityHint(window.points.isEmpty ? "" : AppText.WidgetsChartsGraph.leftAndRightArrowStepThroughRecorded)

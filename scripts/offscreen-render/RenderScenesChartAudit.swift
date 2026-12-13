@@ -70,3 +70,43 @@ extension RenderContext {
         exit(0)
     }
 }
+
+extension RenderContext {
+    @MainActor func renderChartInspection() async {
+        // Focused-inspection evidence. The exact raw sample is injected through the production
+        // selection model; the surrounding ring uses the same hue/shape as the chart's keyboard
+        // focus ring so the static capture records the focused state without driving input.
+        let index = max(0, model.telemetry.points.count - 2)
+        let selection = model.telemetry.points.indices.contains(index) ?
+            ChartInspectionSelection(metric: "levelGraph", time: model.telemetry.points[index].time) : nil
+        for theme in ["light", "dark"] {
+            model.state.preferences.theme = theme
+            let dark = theme == "dark"
+            for (suffix, lang) in [("", "english"), ("-pt", "portuguese")] {
+                CopyText.setPreference(lang)
+                model.state.preferences.copyLanguage = lang
+                await write(Snapshots.Themed(theme: theme, accent: model.accentColor) {
+                    ZStack(alignment: .top) {
+                        DS.windowBackground(dark: dark)
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Focused keyboard sample inspection").font(.headline)
+                            TelemetryGraph(model: model, history: model.telemetry, kind: "levelGraph", endTime: now, inspection: selection)
+                                .frame(width: 408, alignment: .leading)
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: DS.Radius.inset, style: .continuous)
+                                        .stroke(TelemetryGraph.hue("levelGraph").opacity(0.85), lineWidth: 2)
+                                        .padding(-DS.Space.xs)
+                                        .allowsHitTesting(false)
+                                }
+                        }
+                        .padding(20)
+                    }
+                }, size: CGSize(width: 470, height: 230), dark: dark,
+                            to: out.appendingPathComponent("\(theme)-chartinspect\(suffix).png"))
+            }
+        }
+        CopyText.setPreference("system")
+        print("helper writes attempted: \(helper.writes.count) \(helper.writes)")
+        exit(0)
+    }
+}

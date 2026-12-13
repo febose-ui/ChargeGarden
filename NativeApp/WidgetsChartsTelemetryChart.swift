@@ -54,23 +54,25 @@ struct TelemetryChart: View, Equatable {
     /// Metric-owned stroke rhythm. Colour remains the accent, but the series is still
     /// distinguishable in greyscale and colour-blind vision.
     var lineDash: [CGFloat] = []
+    /// Unit used by the accessible chart descriptor's value axis. Empty falls back to the title.
+    var accessibilityUnit: String = ""
     init(samples: [ChartSample], title: String, color: Color, band: ClosedRange<Double>? = nil,
          domain: ClosedRange<Date>? = nil, yDomain: ClosedRange<Double>? = nil, plotsIsolatedPoints: Bool = false,
          inspected: ChartInspectionMarker? = nil, inspectedSpan: ChartInspectionSpan? = nil,
          interactive: Bool = false, onPointerTime: ((Date?) -> Void)? = nil,
          summaryValueText: @escaping (Double) -> String = { DisplayFormat.decimal($0, digits: 1) },
-         axisTickText: ((Double) -> String)? = nil, lineDash: [CGFloat] = [], typeSize: DynamicTypeSize = .large) {
+         axisTickText: ((Double) -> String)? = nil, lineDash: [CGFloat] = [], typeSize: DynamicTypeSize = .large, accessibilityUnit: String = "") {
         self.init(segments: [samples], title: title, color: color, band: band, domain: domain, yDomain: yDomain,
                   plotsIsolatedPoints: plotsIsolatedPoints, inspected: inspected, inspectedSpan: inspectedSpan,
                   interactive: interactive, onPointerTime: onPointerTime, summaryValueText: summaryValueText, axisTickText: axisTickText, lineDash: lineDash,
-                  typeSize: typeSize)
+                  typeSize: typeSize, accessibilityUnit: accessibilityUnit)
     }
     init(segments: [[ChartSample]], title: String, color: Color, band: ClosedRange<Double>? = nil,
          domain: ClosedRange<Date>? = nil, yDomain: ClosedRange<Double>? = nil, plotsIsolatedPoints: Bool = false,
          inspected: ChartInspectionMarker? = nil, inspectedSpan: ChartInspectionSpan? = nil,
          interactive: Bool = false, onPointerTime: ((Date?) -> Void)? = nil,
          summaryValueText: @escaping (Double) -> String = { DisplayFormat.decimal($0, digits: 1) },
-         axisTickText: ((Double) -> String)? = nil, lineDash: [CGFloat] = [], typeSize: DynamicTypeSize = .large) {
+         axisTickText: ((Double) -> String)? = nil, lineDash: [CGFloat] = [], typeSize: DynamicTypeSize = .large, accessibilityUnit: String = "") {
         self.segments = segments; self.title = title; self.color = color; self.band = band
         self.typeSize = typeSize
         self.domain = domain; self.yDomain = yDomain; self.plotsIsolatedPoints = plotsIsolatedPoints
@@ -79,13 +81,14 @@ struct TelemetryChart: View, Equatable {
         self.summaryValueText = summaryValueText
         self.axisTickText = axisTickText
         self.lineDash = lineDash
+        self.accessibilityUnit = accessibilityUnit
     }
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.segments == rhs.segments && lhs.title == rhs.title && lhs.color == rhs.color &&
         lhs.band == rhs.band && lhs.domain == rhs.domain && lhs.yDomain == rhs.yDomain &&
         lhs.plotsIsolatedPoints == rhs.plotsIsolatedPoints &&
         lhs.inspected == rhs.inspected && lhs.inspectedSpan == rhs.inspectedSpan &&
-        lhs.interactive == rhs.interactive && lhs.lineDash == rhs.lineDash && lhs.typeSize == rhs.typeSize
+        lhs.interactive == rhs.interactive && lhs.lineDash == rhs.lineDash && lhs.typeSize == rhs.typeSize && lhs.accessibilityUnit == rhs.accessibilityUnit
     }
     /// Bounds of a shaded span. An open side reaches the fixed domain edge when there is one,
     /// otherwise the outermost plotted sample; with neither, only the known bound is drawn.
@@ -201,58 +204,6 @@ struct TelemetryChart: View, Equatable {
             content
         }
     }
-    /// A compact spoken summary of the plotted data. It reports measured ranges and gaps without
-    /// inventing values for missing samples; exact values remain available through sample inspection.
-    static func accessibilitySummary(segments: [[ChartSample]], title: String,
-                                     valueText: (Double) -> String = { DisplayFormat.decimal($0, digits: 1) }) -> String {
-        let samples = segments.flatMap { $0 }
-        guard !samples.isEmpty else { return title + AppText.WidgetsChartsTelemetryChart.noMeasuredSamples }
-        let values = samples.map(\.value)
-        let first = samples.map(\.time).min()!, last = samples.map(\.time).max()!
-        let range = AppText.WidgetsChartsTelemetryChart.timeRange(first: first, last: last)
-        let minimum = values.min()!, maximum = values.max()!
-        let runs = segments.count == 1 ? AppText.WidgetsChartsTelemetryChart.oneContinuousRun : AppText.WidgetsChartsTelemetryChart.separatedRuns(segments.count)
-        let sentence = AppText.WidgetsChartsTelemetryChart.accessibilitySentence(title: title, sampleCount: samples.count, range: range, minimum: valueText(minimum), maximum: valueText(maximum), runs: runs)
-        guard let trend = accessibilityTrend(samples: samples, valueText: valueText) else { return sentence }
-        return sentence + " " + trend
-    }
-
-    /// A concise overall direction for VoiceOver. Endpoints are factual and understandable, while
-    /// the five-percent-of-spread deadband keeps ordinary sampling noise from becoming a false
-    /// rising/falling claim. One instant (however many samples) has no direction.
-    static func accessibilityTrend(samples: [ChartSample], valueText: (Double) -> String) -> String? {
-        let ordered = samples.sorted { $0.time < $1.time }
-        guard let first = ordered.first, let last = ordered.last, last.time > first.time else { return nil }
-        let values = ordered.map(\.value)
-        guard let low = values.min(), let high = values.max() else { return nil }
-        let delta = last.value - first.value
-        let tolerance = max((high - low) * 0.05, 0.000001)
-        if delta > tolerance {
-            return AppText.WidgetsChartsTelemetryChart.trendRising(first: valueText(first.value), last: valueText(last.value))
-        }
-        if delta < -tolerance {
-            return AppText.WidgetsChartsTelemetryChart.trendFalling(first: valueText(first.value), last: valueText(last.value))
-        }
-        let mean = values.reduce(0, +) / Double(values.count)
-        return AppText.WidgetsChartsTelemetryChart.trendSteady(value: valueText(mean))
-    }
-    /// Hours spanned by the chart's x window, used to pick hour-vs-day tick labels.
-    var xSpanHours: Double {
-        let times = segments.flatMap { $0 }.map(\.time)
-        let lower = domain?.lowerBound ?? times.min() ?? Date()
-        let upper = domain?.upperBound ?? times.max() ?? lower
-        return max(0, upper.timeIntervalSince(lower) / 3600)
-    }
-    /// X tick format in the copy language — Swift Charts' automatic labels otherwise follow the
-    /// system locale, printing English dates inside a Portuguese UI. Short windows read as clock
-    /// times, medium windows as day+month, long histories as month+year.
-    static func xAxisFormat(spanHours: Double) -> Date.FormatStyle {
-        let base: Date.FormatStyle
-        if spanHours <= 48 { base = .dateTime.hour().minute() }
-        else if spanHours <= 24 * 120 { base = .dateTime.day().month(.abbreviated) }
-        else { base = .dateTime.month(.abbreviated).year() }
-        return base.locale(CopyText.locale)
-    }
     private func styled<Content: View>(_ content: Content) -> some View {
         // The plot grows with the text: at accessibility sizes the scaled axis labels would
         // otherwise consume almost the whole 95 pt chart (relay7 R7-43).
@@ -282,6 +233,10 @@ struct TelemetryChart: View, Equatable {
         }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Self.accessibilitySummary(segments: segments, title: title, valueText: summaryValueText))
+            .accessibilityChartDescriptor(TelemetryChartAccessibilityDescriptor(
+                data: ChartAccessibilityDescriptorBuilder.data(title: title, unit: accessibilityUnit, segments: segments,
+                                                               domain: domain, yDomain: yDomain, valueText: summaryValueText),
+                valueText: summaryValueText))
     }
     var body: some View {
         Group {
@@ -295,16 +250,5 @@ struct TelemetryChart: View, Equatable {
                 styled(pointerOverlay(chart))
             }
         }
-    }
-
-    /// A padded data range for metrics whose zero baseline hides the trend (capacity, cycles,
-    /// temperature). Around a constant run the padding keeps a finite, non-empty axis.
-    static func paddedValueDomain(_ values: [Double], includesZero: Bool) -> ClosedRange<Double>? {
-        let finite = values.filter { $0.isFinite }
-        guard let low = finite.min(), let high = finite.max() else { return nil }
-        let pad = high == low ? max(0.5, abs(high) * 0.02) : (high - low) * 0.10
-        let lower = includesZero ? min(0, low - pad) : low - pad
-        let upper = high + pad
-        return lower < upper ? lower...upper : nil
     }
 }

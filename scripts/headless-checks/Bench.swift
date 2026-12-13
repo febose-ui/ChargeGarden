@@ -384,6 +384,20 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
             _ = TelemetryGraph.cachedDerived(key: key) { dummy }
         }
 
+        let descriptorBase = Date(timeIntervalSinceReferenceDate: 700_000_000)
+        let descriptorSamples = (0..<730).map { index in
+            ChartSample(time: descriptorBase.addingTimeInterval(Double(index) * 86_400), value: 4_650 - Double(index) / 5 + sin(Double(index) / 23) * 8)
+        }
+        measure("chart accessibility descriptor data, 730 daily", iterations: 200) {
+            benchConsume(ChartAccessibilityDescriptorBuilder.data(title: "Maximum capacity", unit: "mAh", segments: [descriptorSamples],
+                                                                  domain: nil, yDomain: nil, valueText: { DisplayFormat.milliampHours(Int($0.rounded())) }))
+        }
+        measure("chart accessibility AX conversion, 240 thinned", iterations: 100) {
+            let data = ChartAccessibilityDescriptorBuilder.data(title: "Maximum capacity", unit: "mAh", segments: [descriptorSamples],
+                                                                domain: nil, yDomain: nil, valueText: { DisplayFormat.milliampHours(Int($0.rounded())) })
+            benchConsume(TelemetryChartAccessibilityDescriptor(data: data, valueText: { DisplayFormat.milliampHours(Int($0.rounded())) }).makeChartDescriptor())
+        }
+
         // Visible-idle helper IPC: how often each endpoint is hit across six background refresh
         // ticks while the UI is on screen. The stub answers with minimal valid payloads so the
         // refresh completes its full helper path.
@@ -459,6 +473,8 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
             "points(in:), two-year hourly healthGraph": 4.6300,
             "TelemetryGraph derived series, 8640 uncached": 6.8612,
             "TelemetryGraph derived series, 8640 cache hit": 0.0051,
+            "chart accessibility descriptor data, 730 daily": 0.2541,
+            "chart accessibility AX conversion, 240 thinned": 1.7430,
         ]
         var budgetFailures = 0
         var missingBudgets: [String] = []

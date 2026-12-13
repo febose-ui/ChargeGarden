@@ -7,6 +7,10 @@ import AppKit
 // Run through scripts/check-headless.sh.
 @main struct Harness {
     @MainActor static func main() async {
+        if ProcessInfo.processInfo.environment["CHART_DESCRIPTOR_DUMP"] == "1" {
+            swarmChartAccessibilityDescriptorDump()
+            exit(0)
+        }
         await readoutCrossSurfaceRegression()
         chartInspectionHistoryRegression()
         dailyHistoryLostWriteRegression()
@@ -87,6 +91,8 @@ import AppKit
         do { try swarmStateFormatCompatibilityChecks() } catch { expect(false, "state format compatibility threw: \(error)") }
         do { try swarmStateHistoricalMigrationChecks() } catch { expect(false, "state historical migration threw: \(error)") }
         swarmChartHonestyPropertyChecks()
+        swarmChartAccessibilityDescriptorChecks()
+        swarmChartKeyboardInspectionChecks()
         await swarmAppIntentBehaviourChecks()
         swarmSettingsDestructiveConfirmationChecks()
         swarmSettingsSearchCoverageChecks()
