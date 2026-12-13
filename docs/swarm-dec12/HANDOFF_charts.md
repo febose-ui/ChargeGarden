@@ -33,3 +33,15 @@ No other production chart surfaces were found in the popover, dashboard or Insig
 - Added a renderer-only `chartaudit` mode that renders all five telemetry graphs at dashboard width and compact popover width plus the two-year Insights capacity chart in one contact sheet. The deterministic fixture uses the largest legitimate telemetry UI window (24 h at one-minute cadence) with exact narrow extrema, two raw recording gaps and omitted health/cycle fields; the Insights fixture uses 730 days with unmeasured capacity days. Every render is produced in English and Portuguese, light and dark, default and accessibility5 type.
 - This required a `SELF_TEST`-only in-memory replacement seam on `DailyStatsStore`; it is compiled out of production and never touches the user's real multi-year record.
 - Renderer evidence is being copied under `docs/snapshots/overnight-dec12/charts-before/`; hashes are recorded in `SHA256SUMS` there. Each renderer run printed `helper writes attempted: 0 []`.
+
+
+### P0-3 — post-renderer verification
+
+- `scripts/check-headless.sh` after the renderer seam: exit 0, **1,116,881 checks, 0 failures**, production compile typecheck passed. Log `/tmp/swarm-charts-logs/p0-postrender-headless.log`; start load `3.59 6.00 6.12`, end load `3.81 5.73 6.01`.
+
+### P1-1 — hostile-history properties found three real defect classes
+
+- Added `swarmChartHonestyPropertyChecks` with 5,000 generated series per property for each of two master seeds (`0xC4A70001`, `0xC4A70002`). Series include recording gaps, restarts/backwards clock jumps, duplicate and out-of-order timestamps, missing fields, NaN/non-finite values and finite impossible values; every failing assertion prints its seed.
+- Failing-first run `/tmp/swarm-charts-logs/p1-honesty-first.log`: **29,432 of 1,326,360 checks failed**. Classes and minimal first seeds: power/temperature lines crossed raw recording gaps from seed **3299278849** (9,561 + 9,552 failures); health/cycles bucket/global extrema were dropped from seed **8608150387** (3,000 + 2,999); health/cycles exact real endpoints were not preserved from the same seed (2,163 + 2,157). No other harness check failed.
+- Fix: non-finite measurements are now absence rather than plottable values; every chart kind treats raw recording gaps as breaks; the bounded sampler is one O(n) peak/end/latest-measured sampler that keeps exact gap edges when they fit and otherwise flags the first kept sample after a gap; missing measured values also prevent a line from being continued through unknown stretches.
+- Green run `/tmp/swarm-charts-logs/p1-honesty-after-fix3.log`: exit 0, **2,389,224 checks, 0 failures**, production compile typecheck passed; start load `10.28 6.38 6.08`, end load `14.29 11.04 8.09`. The count increase of 1,272,343 over baseline is the new two-master-seed property matrix (the exact count varies only because empty tiny fixtures skip the non-vacuous localized gap assertion).

@@ -22,7 +22,8 @@ import Combine
     expect(segments.count == 2 && segments[0].last?.time == raw[9].time && segments[1].first?.time == raw[10].time,
            "level gap: the line ends at the last sample before the gap and restarts after it (\(segments.map(\.count)))")
     expect(TelemetryGraph.breaksAtRecordingGaps("levelGraph") && !TelemetryGraph.breaksOnMissing("levelGraph"), "level gap: Level splits at gaps only")
-    expect(TelemetryGraph.plotSegments(kind: "temperatureGraph", points: flagged, value: value).count == 1, "level gap: other auto-scaled charts are unchanged")
+    expect(TelemetryGraph.plotSegments(kind: "temperatureGraph", points: flagged, value: value).count == 2,
+           "level gap: temperature also stops at a recording gap instead of interpolating it")
     let note = TelemetryGraph.chartNote(kind: "levelGraph", window: TelemetryGraphWindow(points: window, gapStarts: gaps), value: value)
     expect(note?.text == "Chart gaps: 1 gap with no recorded samples.", "level gap: the existing gap note is shown (\(note?.text ?? "nil"))")
     expect(TelemetryGraph.chartNote(kind: "levelGraph", window: TelemetryGraphWindow(points: raw[0..<10], gapStarts: []), value: value) == nil,

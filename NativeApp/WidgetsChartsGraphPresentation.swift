@@ -35,7 +35,7 @@ func value(_ p: TelemetryPoint) -> Double? {
     /// Charts whose line stops at a recording gap (no samples at all) instead of drawing a
     /// straight line through readings that were never taken. Level always has a value, so it
     /// splits only at recording gaps; Health and Cycles also split where a value is missing.
-    static func breaksAtRecordingGaps(_ kind: String) -> Bool { breaksOnMissing(kind) || kind == "levelGraph" }
+    static func breaksAtRecordingGaps(_ kind: String) -> Bool { true }
     /// Split health/cycle history at absence so the chart shows a real gap. No point is invented
     /// for the missing sample and no line is drawn across it; measured points on either side stay.
     static func plotSegments(kind: String, points: [TelemetryPoint], value: (TelemetryPoint) -> Double?) -> [[ChartSample]] {
@@ -48,7 +48,11 @@ func value(_ p: TelemetryPoint) -> Double? {
             var current: [ChartSample] = []
             for point in points {
                 if point.breakBefore, !current.isEmpty { segments.append(current); current = [] }
-                if let value = value(point) { current.append(ChartSample(time: point.time, value: value)) }
+                if let value = value(point) {
+                    current.append(ChartSample(time: point.time, value: value))
+                } else if !current.isEmpty {
+                    segments.append(current); current = []
+                }
             }
             if !current.isEmpty { segments.append(current) }
             return segments
