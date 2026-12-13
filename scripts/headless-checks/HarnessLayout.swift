@@ -181,9 +181,18 @@ func popoverLayoutProperties() {
     expect(!BatteryBarLayout.inlineTextFits(typeScale: DS.Font.typeScale(.accessibility1), compact: true), "battery bar: redundant compact text steps out at accessibility sizes")
     expect(BatteryBarLayout.inlineTextFits(typeScale: DS.Font.typeScale(.accessibility2), compact: false), "battery bar: regular text still fits at accessibility2")
     expect(!BatteryBarLayout.inlineTextFits(typeScale: DS.Font.typeScale(.accessibility3), compact: false), "battery bar: regular text steps out before accessibility3 clips it")
-    expect(ChargeTargetFieldLayout.width(text: "80", typeScale: 1) == 26, "target field: two-digit compact width unchanged")
-    expect(ChargeTargetFieldLayout.width(text: "100", typeScale: 1) == 34, "target field: three-digit 100% does not clip")
-    expect(ChargeTargetFieldLayout.width(text: "100", typeScale: 2) == 68, "target field: three-digit width scales with Dynamic Type")
+    let target80 = ChargeTargetFieldLayout.width(text: "80", typeScale: 1)
+    let target100 = ChargeTargetFieldLayout.width(text: "100", typeScale: 1)
+    let target100Scaled = ChargeTargetFieldLayout.width(text: "100", typeScale: 2)
+    expect(target80 >= 30 && target80 < 40, "target field: two digits receive measured glyph width plus editing slack")
+    expect(target100 > target80, "target field: three-digit 100% is wider than two digits")
+    expect(target100Scaled > target100 + 15, "target field: measured digits scale with Dynamic Type while editing slack stays constant")
+    expect(ChargeTargetFieldLayout.width(text: "", typeScale: 1) == target80, "target field: empty editing state keeps two-digit room")
+    let targetHeight = ChargeTargetFieldLayout.height(typeScale: 1)
+    let targetSmallHeight = ChargeTargetFieldLayout.height(typeScale: 0.88)
+    let targetAXHeight = ChargeTargetFieldLayout.height(typeScale: 1.65)
+    expect(targetHeight >= 22 && targetHeight <= 24, "target field: explicit default editing height preserves compact row density")
+    expect(targetSmallHeight < targetHeight && targetAXHeight > targetHeight + 8, "target field: explicit height follows measured font metrics across Dynamic Type")
 }
 
 /// Extracts balanced `.padding(...)` argument lists from one source line. A plain regex cannot

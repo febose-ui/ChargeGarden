@@ -2,13 +2,24 @@ import SwiftUI
 import Charts
 import AppKit
 
-/// Width of the numeric target field. Three-digit targets need more room than the ordinary
-/// two-digit 80–99 values, especially once Dynamic Type scales the monospaced digits.
+/// Width of the numeric target field. Measure the actual monospaced digits rather than using a
+/// tight character count: an editable text field also needs interior cursor/scroll room, and a
+/// too-tight width makes AppKit clip the same value differently while Dynamic Type geometry settles.
 enum ChargeTargetFieldLayout {
+    static let editingSlack: CGFloat = 14
+    static let editingVerticalSlack: CGFloat = 6
+    static func font(typeScale: CGFloat) -> NSFont {
+        NSFont.monospacedDigitSystemFont(ofSize: DS.Font.pageSubtitleSize * typeScale, weight: .regular)
+    }
     static func width(text: String, typeScale: CGFloat) -> CGFloat {
-        let digits = text.filter(\.isNumber).count
-        let base: CGFloat = digits >= 3 ? 34 : 26
-        return base * typeScale
+        let digits = max(2, text.filter(\.isNumber).count)
+        let sample = String(repeating: "8", count: digits)
+        let advance = (sample as NSString).size(withAttributes: [.font: font(typeScale: typeScale)]).width
+        return ceil(advance) + editingSlack
+    }
+    static func height(typeScale: CGFloat) -> CGFloat {
+        let metrics = font(typeScale: typeScale)
+        return ceil(metrics.ascender - metrics.descender) + editingVerticalSlack
     }
 }
 
@@ -230,7 +241,7 @@ struct ChargeWidget: View {
                 .monospacedDigit()
                 .multilineTextAlignment(.trailing)
                 .dsFont(size: DS.Font.pageSubtitleSize)
-                .frame(width: ChargeTargetFieldLayout.width(text: targetText, typeScale: DS.Font.typeScale(dynamicTypeSize)))
+                .frame(width: ChargeTargetFieldLayout.width(text: targetText, typeScale: DS.Font.typeScale(dynamicTypeSize)), height: ChargeTargetFieldLayout.height(typeScale: DS.Font.typeScale(dynamicTypeSize)))
                 .accessibilityLabel(AppText.WidgetCharge.chargeLimitPercentage)
                 .focused($targetFocused)
                 .onSubmit(applyTypedLimit)

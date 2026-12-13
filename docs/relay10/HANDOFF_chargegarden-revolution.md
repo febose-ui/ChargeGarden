@@ -1,11 +1,11 @@
 # ChargeGarden relay10 revolution handoff — 13 Dec 2026
 
-- Worktree: `/Users/ops/.t3/worktrees/ChargeGarden/relay10-chargegarden-re-980ca0403880ac2b` (r3 continuation worktree; earlier sessions used `relay10-chargegarden-re-2155cf57e9269328` and `relay10-chargegarden-re-29b3c7ff8a486b36`)
-- Branch: `relay10/chargegarden-revolution-dec13-r3` (created from r2 tip `a91ff27`; the r1/r2 continuations remain ancestors)
+- Worktree: `/Users/ops/.t3/worktrees/ChargeGarden/relay10-chargegarden-re-6296f352691003d3` (r4 continuation worktree; earlier sessions used `relay10-chargegarden-re-980ca0403880ac2b`, `relay10-chargegarden-re-2155cf57e9269328` and `relay10-chargegarden-re-29b3c7ff8a486b36`)
+- Branch: `relay10/chargegarden-revolution-dec13-r4` (created from r3 tip `0b36eb4`; the r1/r2/r3 continuations remain ancestors)
 - Base commit: `7fa4f1d29d45d26279d521d6c04e76c74eea77d8` (`docs(popover-ax5): record default render comparison caveat`, chain tip inherited from relay9 popover-ax5)
 - Start time: 2026-12-13 09:48 WET
 - Host load at start: `9:48  up 1 day, 21:13, 2 users, load averages: 2.64 4.68 4.52`
-- Carry-over disposition: r2 applied `rev-r1.patch`; this r3 session applied `rev-r2.patch` with `git apply --3way`, validated it with 2,389,297/2,389,297 headless checks plus production compile and a popover scanner smoke render, committed it as `7e6cfc1`, and moved the patch to `carry/chargegarden/applied/`. No carry patch remains pending.
+- Carry-over disposition: r2 applied `rev-r1.patch`; this r3 session applied `rev-r2.patch` with `git apply --3way`, validated it with 2,389,297/2,389,297 headless checks plus production compile and a popover scanner smoke render, committed it as `7e6cfc1`, and moved the patch to `carry/chargegarden/applied/`. In this r4 session `rev-r3.patch` was applied with `git apply --3way`, validated with 2,389,300/2,389,300 headless checks plus production compile (`/tmp/relay10-r4-carry-headless.log`), committed here, and then moved to `carry/chargegarden/applied/`. No carry patch remains pending.
 - Relay-chain audit: every `relay9/chargegarden-*` branch older than the base contributes zero commits missing from `HEAD`; no merge was needed. Empty non-`-seq` stubs remain ignored.
 - `scripts/check-native.sh` will not be run because it opens windows and remains the owner's step. No sudo, privileged-helper installation/update, SMC write, charging/calibration/discharge change, real-window interaction, full-screen capture, installed-app replacement, force-push, PR operation, or port-5173 use is permitted or planned.
 
@@ -36,7 +36,7 @@ Inherited gate reference at the base: headless 2,389,285 checks / 0 failures plu
 | R0 truth, handoff and baseline | in progress | gate medians measured; popover/perf repeats still running under extreme external load |
 | R1 finish popover-ax5 and deterministic renders | in progress | first every-mode screen: 24/26 modes byte-identical (569 files/run); controls/searchjump visual timing and popover scanner ID order isolated; popover-ax5 P2-P4 pending |
 | R2 no silent failures | done | 2,389,297/2,389,297 headless checks + production compile; commit `58c1852` |
-| R3 backend trust | in progress | vet/race/fuzz/benchmark gate green; coverage ratchet 42.5%; deeper daemon/GUI/hardware-edge coverage still open |
+| R3 backend trust | done | 416/0 test results, vet/race/benchmarks green, six 120 s fuzz windows green, coverage 51.9% with per-package rationale, ratchet 51.5%, reproducible helper SHA-256 recorded |
 | R4 correct and honest numbers | todo | pending |
 | R5 native-reading localisation | todo | pending |
 | R6 design revolution | todo | pending |
@@ -130,6 +130,12 @@ R3.5 adds table-driven daemon API validation evidence across scalar shape, numer
 - Before: status text was untested, daemon-unavailable and permission failures shared the generic exit path, malformed reader responses and SSE framing had little coverage, privileged install/uninstall had no fake-filesystem proof, and the committed helper binary differed from the current source build.
 - After: CLI tests pin status text/JSON shape, power-command/flag endpoint wiring, typed diagnostics and stable sysexits-style mappings (69 daemon unavailable, 77 permission denied). Client tests reject malformed/zero-shaped responses and parse multi-line SSE frames with prompt cancellation. `pkg/utils/daemon` now has narrow filesystem/launchctl seams and fake-filesystem install/uninstall tests; no real LaunchDaemon or `launchctl` is touched. `docs/relay10/backend-coverage-rationale.md` records the required per-package 70%-or-reason disposition.
 - Evidence: `build/r3/build-after-install-seams.log` exit 0 at 15:56 WET, load `4.81 6.49 9.14 → 43.28 16.53 12.72`: **416 passing test results, 0 failing, 14 passing package results**, total coverage **51.9%**; client **80.3%**, config **82.0%**, utils/daemon **86.4%**, daemon **50.3% with written reason**, GUI **13.4% with written reason**, SMC **37.7% with written reason**, atomicfile **63.6% with written reason**, cmd/batt **52.9% with written reason**. Two consecutive same-source builds produced SHA-256 `847be86775c6c28b4042f4135d2120ed9e705919d224f7abd13f995286c84568`; the prior binary drift was a stale committed artifact, not nondeterministic output. The regenerated binary is committed with this source change and the ratchet is raised to **51.5%**.
+
+### RC-R1-6 — UI accessibility capture root-cause narrowing
+
+- Before: the first complete 26-mode proof had exactly one failing mode. Twenty-five modes were byte-identical; `uiaccessibility` differed in two broad accessibility contact sheets and one Dynamic Type popover sheet. Search-jump, scanner-order and all other prior modes were green.
+- Diagnosis: the broad contact-sheet differences were downstream few-point layout shifts caused by capturing before deferred geometry had settled. Requiring two consecutive byte-identical pixel captures after another pumped run-loop turn removed them. The popover failure was different: the numeric target field had magic widths with insufficient editing slack, producing clipped/overlapping `80` digits; measured monospaced-digit width fixed the clipping. Explicit measured font height then reduced the remaining failure to one dark tile, where bright-glyph row analysis shows vertically offset duplicate digit rasterization inside the artificial twelve-popover sheet. This is being treated as a capture/identity defect to eliminate, not as noise to tolerate.
+- Evidence: first full proof `/tmp/relay10-chargegarden-r1-determinism-final.log`, 569 files/run, exit 1 solely for `uiaccessibility`; focused logs `/tmp/relay10-uia-stability.log`, `/tmp/relay10-uia-width.log`, `/tmp/relay10-uia-height.log`. Headless validation after the measured-field change: **2,389,298/2,389,298 checks plus production compile typecheck** in `/tmp/relay10-headless-target-width.log`; r4 validation of the carried width/height/capture-stability state: **2,389,300/2,389,300 checks plus production compile typecheck** in `/tmp/relay10-r4-carry-headless.log`.
 
 ## Gate log
 

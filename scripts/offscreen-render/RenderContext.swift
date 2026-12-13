@@ -128,10 +128,41 @@ import AppKit
             await Task.yield()
         }
         host.layoutSubtreeIfNeeded()
-        if let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height), bitsPerSample: 8, samplesPerPixel: 4,
-                                      hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) {
+        func capture() -> (rep: NSBitmapImageRep, bytes: Data)? {
+            guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height), bitsPerSample: 8, samplesPerPixel: 4,
+                                             hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+                  let planes = rep.bitmapData else { return nil }
             host.cacheDisplay(in: host.bounds, to: rep)
-            try? rep.representation(using: .png, properties: [:])?.write(to: url)
+            return (rep, Data(bytes: planes, count: rep.bytesPerRow * rep.pixelsHigh))
+        }
+        // Layout and text input geometry can settle through more than one deferred AppKit turn.
+        // A fixed sleep cannot prove that state, so require two consecutive pixel captures to be
+        // byte-identical after another pumped run-loop turn. Continuous animation would make this
+        // fail loudly; the renderer's copied sources pin those inputs, so a stable pair is evidence
+        // that the hosted tree rather than luck produced the artifact.
+        guard var previous = capture() else {
+            print("render ERROR: bitmap capture unavailable")
+            window.orderOut(nil)
+            exit(1)
+        }
+        var stable = false
+        let stabilityDeadline = Date().addingTimeInterval(2)
+        while Date() < stabilityDeadline {
+            pump(0.05)
+            await Task.yield()
+            host.layoutSubtreeIfNeeded()
+            guard let current = capture() else { continue }
+            if current.bytes == previous.bytes {
+                try? current.rep.representation(using: .png, properties: [:])?.write(to: url)
+                stable = true
+                break
+            }
+            previous = current
+        }
+        if !stable {
+            print("render ERROR: capture did not reach pixel stability")
+            window.orderOut(nil)
+            exit(1)
         }
         window.orderOut(nil)
     }

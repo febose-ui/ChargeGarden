@@ -99,6 +99,7 @@ struct PopoverDynamicTypeSheet: View {
                                 Text(uiTypeSizeLabel(sizes[index])).font(.caption2).foregroundStyle(.secondary)
                                 PopoverRoot(model: model)
                                     .dynamicTypeSize(sizes[index])
+                                    .id(sizes[index])
                                     .overlay(Rectangle().stroke(Color.secondary.opacity(0.25), lineWidth: 0.5))
                             }
                         }
