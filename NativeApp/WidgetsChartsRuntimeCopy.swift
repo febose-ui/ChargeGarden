@@ -11,6 +11,7 @@ enum BatteryRuntimeEstimateCopy {
         // A corrupt battery reading can produce a finite but enormous estimate; converting it
         // to Int would trap. Such a value is not a usable duration, so show the honest dash.
         guard hours.isFinite, hours >= 0, hours * 60 < Double(Int.max) else { return "—" }
+        if hours * 60 > Double(BatteryTimeCalculation.presentationCapMinutes) { return CopyText.tr("more than 24 hours") }
         let totalMinutes = Int((hours * 60).rounded())
         return DisplayFormat.compactDuration(minutes: totalMinutes)
     }

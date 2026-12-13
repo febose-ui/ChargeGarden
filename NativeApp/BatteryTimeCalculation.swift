@@ -13,11 +13,20 @@ enum BatteryTimeCalculation {
     }
     struct Estimate: Equatable {
         var kind: Kind
+        /// Minutes after the honesty presentation cap. The raw quotient is not presented when it
+        /// exceeds one day because instantaneous power cannot support multi-day precision.
         var minutes: Int
         /// Instantaneous or thinly sampled power is necessarily rough; every surface carries the
         /// same confidence bit instead of presenting spike-driven precision.
         var lowConfidence = false
+        /// True when the measured quotient exceeded `presentationCapMinutes` and was capped.
+        var cappedAtPresentationLimit = false
     }
+
+    /// Measured power is too noisy for multi-day countdown precision. Cap presentation at one
+    /// day and say “more than 24 hours” instead of turning a tiny measured rate into weeks of
+    /// false certainty. Twenty-four hours is also the app's existing scheduling/time horizon.
+    static let presentationCapMinutes = 24 * 60
 
     /// Smoothed measured rates over the user's existing estimate window. Consumption uses the
     /// shared MeasuredConsumption rule (SystemLoad first, signed discharge second); charge rate
@@ -87,19 +96,22 @@ enum BatteryTimeCalculation {
         let chargeRate = smoothedCharge ?? measuredWatts
         if charging, percent < target, chargeRate > 0.5 {
             let hours = capacityWh * (target - percent) / 100 / chargeRate
-            if let minutes = roundedMinutes(hours) { return Estimate(kind: .chargingToLimit, minutes: minutes, lowConfidence: lowConfidence) }
+            if let minutes = roundedMinutes(hours) {
+                return Estimate(kind: .chargingToLimit, minutes: minutes.minutes, lowConfidence: lowConfidence, cappedAtPresentationLimit: minutes.capped)
+            }
         }
 
         guard let consumption = smoothedConsumption ?? snapshot.consumptionWatts, consumption.isFinite, consumption > MeasuredConsumption.minimumWatts else { return nil }
         let hours = capacityWh * percent / 100 / consumption
         guard let minutes = roundedMinutes(hours) else { return nil }
         let onBattery = (snapshot.sourceKnown && !snapshot.plugged) || measuredWatts < -0.5
-        return Estimate(kind: onBattery ? .runtimeOnBattery : .runtimeIfUnplugged, minutes: minutes, lowConfidence: lowConfidence)
+        return Estimate(kind: onBattery ? .runtimeOnBattery : .runtimeIfUnplugged, minutes: minutes.minutes, lowConfidence: lowConfidence, cappedAtPresentationLimit: minutes.capped)
     }
 
-    private static func roundedMinutes(_ hours: Double) -> Int? {
+    private static func roundedMinutes(_ hours: Double) -> (minutes: Int, capped: Bool)? {
         guard hours.isFinite, hours > 0, hours * 60 < Double(Int.max) else { return nil }
-        return max(1, Int((hours * 60).rounded()))
+        let exact = max(1, Int((hours * 60).rounded()))
+        return (min(exact, presentationCapMinutes), exact > presentationCapMinutes)
     }
 }
 
@@ -133,8 +145,8 @@ enum BatteryTimeCalculationCopy {
     }
 
     static func liveText(_ estimate: BatteryTimeCalculation.Estimate, targetLimit: Int) -> String {
-        let duration = DisplayFormat.compactDuration(minutes: estimate.minutes)
-        let value = estimate.lowConfidence ? CopyText.format("roughly {duration}", values: ["duration": duration]) : duration
+        let duration = durationText(estimate)
+        let value = estimate.lowConfidence && !estimate.cappedAtPresentationLimit ? CopyText.format("roughly {duration}", values: ["duration": duration]) : duration
         switch estimate.kind {
         case .chargingToLimit:
             return CopyText.format("Time to {target} limit: {duration}", values: [
@@ -147,16 +159,25 @@ enum BatteryTimeCalculationCopy {
             return CopyText.format("Time Remaining: {duration}", values: ["duration": value])
         }
     }
+    /// Full-surface duration text. The cap is explicit copy, not silent clamping.
+    static func durationText(_ estimate: BatteryTimeCalculation.Estimate) -> String {
+        estimate.cappedAtPresentationLimit ? CopyText.tr("more than 24 hours") : DisplayFormat.compactDuration(minutes: estimate.minutes)
+    }
+
+    /// Compact value used by tiles and the menu bar. `>24h` carries the same bound where a
+    /// sentence cannot fit; chart/specification copy spells it out in the active copy language.
+    static func compactDurationText(_ estimate: BatteryTimeCalculation.Estimate) -> String {
+        guard !estimate.cappedAtPresentationLimit else { return ">24h" }
+        if estimate.minutes >= 60 {
+            return String(DisplayFormat.compactDuration(minutes: estimate.minutes).replacingOccurrences(of: "h" + DisplayFormat.unitSpace, with: "h").dropLast())
+        }
+        return DisplayFormat.decimal(Double(estimate.minutes), digits: 0) + "m"
+    }
+
     /// Compact menu-bar form of the same measured estimate. The arrow is direction, `~` is the
     /// shared low-confidence marker; no separate macOS estimate is interleaved on this surface.
     static func menuText(_ estimate: BatteryTimeCalculation.Estimate) -> String {
         let arrow = estimate.kind == .chargingToLimit ? "↑" : "↓"
-        let compact: String
-        if estimate.minutes >= 60 {
-            compact = String(DisplayFormat.compactDuration(minutes: estimate.minutes).replacingOccurrences(of: "h" + DisplayFormat.unitSpace, with: "h").dropLast())
-        } else {
-            compact = DisplayFormat.decimal(Double(estimate.minutes), digits: 0) + "m"
-        }
-        return (estimate.lowConfidence ? "~" : "") + arrow + compact
+        return (estimate.lowConfidence && !estimate.cappedAtPresentationLimit ? "~" : "") + arrow + compactDurationText(estimate)
     }
 }

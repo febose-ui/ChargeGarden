@@ -59,7 +59,7 @@ struct DashboardStats: View {
             }
         }()
         let shownTime = estimateUsable ? calculatedTime : nil
-        let timeValue = shownTime.map { DisplayFormat.compactDuration(minutes: $0.minutes) } ?? (pluggedIn ? AppText.WidgetCharge.onPower : "—")
+        let timeValue = shownTime.map { BatteryTimeCalculationCopy.compactDurationText($0) } ?? (pluggedIn ? AppText.WidgetCharge.onPower : "—")
         let calculatedTimeDetail: String? = calculatedTime.map { estimate in
             let direction: String
             switch estimate.kind {

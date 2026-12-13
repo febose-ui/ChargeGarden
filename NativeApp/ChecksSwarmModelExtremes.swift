@@ -88,5 +88,27 @@ import Foundation
                    "battery extremes: zero power at \(percent)% produces no made-up estimate")
         }
     }
+
+    // R4 red evidence: a tiny but real measured consumption rate must not become a precise
+    // multi-week runtime. Presentation is capped at one day and says so in full and compact copy.
+    do {
+        var snapshot = BatterySnapshot()
+        snapshot.available = true
+        snapshot.percent = 80
+        snapshot.capacity = 5_000
+        snapshot.voltage = 12
+        snapshot.sourceKnown = true
+        snapshot.plugged = false
+        snapshot.chargingKnown = true
+        snapshot.charging = false
+        snapshot.systemWatts = 0.101
+        let estimate = BatteryTimeCalculation.estimate(snapshot: snapshot, targetLimit: 80)
+        expect(estimate != nil && estimate!.minutes <= 1_440,
+               "R4 numbers: measured runtime is capped at 24 hours rather than pretending multi-day precision")
+        expect(estimate.map { BatteryTimeCalculationCopy.liveText($0, targetLimit: 80).contains("more than 24 hours") } == true,
+               "R4 numbers: capped measured runtime says more than 24 hours")
+        expect(estimate.map { BatteryTimeCalculationCopy.menuText($0).contains(">24h") } == true,
+               "R4 numbers: capped measured runtime compact copy cannot show an absurd exact duration")
+    }
 }
 #endif

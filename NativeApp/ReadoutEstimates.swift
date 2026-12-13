@@ -88,7 +88,19 @@ struct BatterySystemTimeEstimateReadout: Equatable {
 }
 
 enum BatterySystemTimeEstimateCopy {
-    static func duration(_ minutes: Int) -> String { DisplayFormat.compactDuration(minutes: minutes) }
+    static func duration(_ minutes: Int) -> String {
+        minutes > BatteryTimeCalculation.presentationCapMinutes ? CopyText.tr("more than 24 hours") : DisplayFormat.compactDuration(minutes: minutes)
+    }
+    static func compactDuration(_ minutes: Int) -> String {
+        if minutes > BatteryTimeCalculation.presentationCapMinutes { return ">24h" }
+        if minutes >= 60 {
+            // `2h05` is a familiar compact duration shape: keep aligned minutes, drop only the
+            // trailing unit letter. Under an hour the minute unit is needed because there is no
+            // leading hour to establish the shape.
+            return String(duration(minutes).replacingOccurrences(of: "h" + DisplayFormat.unitSpace, with: "h").dropLast())
+        }
+        return DisplayFormat.decimal(Double(minutes), digits: 0) + "m"
+    }
     static func directionName(_ estimate: BatterySystemTimeEstimate) -> String {
         switch estimate.direction {
         case .toFull: return CopyText.tr("time to full")
@@ -110,15 +122,7 @@ enum BatterySystemTimeEstimateCopy {
     /// the direction visible without a sentence; the full direction remains in the tooltip and in
     /// the graph/specification copy.
     static func menuText(_ estimate: BatterySystemTimeEstimate) -> String {
-        let value: String
-        if estimate.minutes >= 60 {
-            // `2h05` is a familiar compact duration shape: keep aligned minutes, drop only the
-            // trailing unit letter. Under an hour the minute unit is needed because there is no
-            // leading hour to establish the shape.
-            value = String(duration(estimate.minutes).replacingOccurrences(of: "h" + DisplayFormat.unitSpace, with: "h").dropLast())
-        } else {
-            value = DisplayFormat.decimal(Double(estimate.minutes), digits: 0) + "m"
-        }
+        let value = compactDuration(estimate.minutes)
         switch estimate.direction {
         case .toFull: return "↑" + value
         case .toEmpty: return "↓" + value

@@ -74,6 +74,7 @@ enum PortugueseCopy {
         "Average level": "Nível médio",
         "Average · 1 h": "Média · 1 h",
         "Average · 15 m": "Média · 15 m",
+        "more than 24 hours": "mais de 24 horas",
         "Back": "Voltar",
         "Back Up Settings…": "Criar cópia de segurança das definições…",
         "Background Dashboard Updates": "Atualizações do painel em segundo plano",
