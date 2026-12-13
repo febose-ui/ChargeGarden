@@ -247,6 +247,10 @@ enum MenuBarLayout {
 
     static let horizontalPadding: CGFloat = 12
     static let imageTitleGap: CGFloat = 4
+    /// Widest combined readout ChargeGarden will publish. Beyond this the menu bar becomes greedy;
+    /// overflow is degraded by removing whole trailing metrics in the user's priority order, never
+    /// by letting AppKit slice through a number or unit.
+    static let maximumWidth: CGFloat = 360
 
     /// Conservative width of one shared status item. AppKit owns the final cell metrics, but this
     /// uses the real attributed title and image width; the fixed padding/gap are deliberately
@@ -254,6 +258,17 @@ enum MenuBarLayout {
     static func width(iconWidth: CGFloat, values: [(key: String, value: String)], menuSpacing: Double, hiddenIcons: [String], color: NSColor = .labelColor) -> CGFloat {
         let titleWidth = attributedTitle(values: values, menuSpacing: menuSpacing, hiddenIcons: hiddenIcons, color: color, tintKey: "width").size().width
         return horizontalPadding + iconWidth + (iconWidth > 0 && titleWidth > 0 ? imageTitleGap : 0) + titleWidth
+    }
+
+    /// Values that fit the combined-item width cap. The list order is the user's priority order,
+    /// so degradation removes the trailing (lowest-priority) metric first and preserves every
+    /// surviving metric as a complete value.
+    static func fittedValues(iconWidth: CGFloat, values: [(key: String, value: String)], menuSpacing: Double, hiddenIcons: [String], maxWidth: CGFloat = maximumWidth, color: NSColor = .labelColor) -> [(key: String, value: String)] {
+        var fitted = values
+        while fitted.count > 1, width(iconWidth: iconWidth, values: fitted, menuSpacing: menuSpacing, hiddenIcons: hiddenIcons, color: color) > maxWidth {
+            fitted.removeLast()
+        }
+        return fitted
     }
 }
 

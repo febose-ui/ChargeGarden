@@ -189,7 +189,8 @@ import os
             // button's accessible label carries the same honest state instead of "dash percent".
             button.setAccessibilityLabel(description)
         }
-        let values = layout.main.map { ($0, model.metric($0, battery: battery)) }.filter { !$0.1.isEmpty }
+        let allValues = layout.main.map { ($0, model.metric($0, battery: battery)) }.filter { !$0.1.isEmpty }
+        let values = MenuBarLayout.fittedValues(iconWidth: button.image?.size.width ?? 18, values: allValues, menuSpacing: preferences.menuSpacing, hiddenIcons: preferences.hiddenItemIcons)
         let tintedText = preferences.iconStyle != "colored" && tint != nil
         let color: NSColor = preferences.iconStyle == "colored" ? (darkMenuBar ? .white : .labelColor) : (tint ?? (darkMenuBar ? .white : .labelColor))
         let colorKey = "\(darkMenuBar)|\(tintedText)"

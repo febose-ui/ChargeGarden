@@ -137,4 +137,17 @@ final class FakeUptime: @unchecked Sendable {
     expect(percent <= 75, "menu width: percentage fits the narrow 160 pt strip (\(percent))")
     expect(time <= 115, "menu width: time remaining fits the narrow 160 pt strip (\(time))")
     expect(compact <= 160, "menu width: the text-only three-value compact variant fits the narrow strip (\(compact))")
+
+    let crowded: [(key: String, value: String)] = [
+        ("percentage", "100%"), ("remaining", "↓10h59"), ("power", "+99.9\u{00A0}W"),
+        ("temperature", "99.9\u{00A0}°C"), ("health", "100%"), ("voltage", "99.9\u{00A0}V")
+    ]
+    let fitted = MenuBarLayout.fittedValues(iconWidth: 18, values: crowded, menuSpacing: 20, hiddenIcons: [])
+    expect(MenuBarLayout.width(iconWidth: 18, values: fitted, menuSpacing: 20, hiddenIcons: []) <= MenuBarLayout.maximumWidth,
+           "menu width: crowding is capped at the documented maximum instead of truncating a number")
+    expect(fitted.count < crowded.count && fitted.first?.key == "percentage" && zip(fitted, crowded).allSatisfy { pair in pair.0.key == pair.1.key },
+           "menu width: crowding drops trailing lowest-priority whole metrics in user order")
+    let alreadyFits: [(key: String, value: String)] = [("percentage", "72%"), ("remaining", "↓2h05")]
+    expect(MenuBarLayout.fittedValues(iconWidth: 18, values: alreadyFits, menuSpacing: 5, hiddenIcons: []).map { $0.key } == alreadyFits.map { $0.key },
+           "menu width: values that already fit are not dropped")
 }

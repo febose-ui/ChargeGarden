@@ -143,6 +143,12 @@ R3.5 adds table-driven daemon API validation evidence across scalar shape, numer
 - After: the charge-target editing control is a deliberately small `NSViewRepresentable` (`NativeApp/ChargeTargetTextField.swift`) that applies `ChargeTargetFieldLayout.font(typeScale:)` directly to its `NSTextField`, keeps the exact measured width/height as the outer frame, and preserves editing, submit, focus, disabled and accessibility behavior. This removes the SwiftUI platform-adaptor/intrinsic-size ordering from the render path rather than weakening readiness or excluding the mode.
 - Evidence: `/tmp/relay10-r1-customfield-headless.log` — exit 0, **2,389,301/2,389,301 headless checks plus production compile typecheck**. `/tmp/relay10-r1-uia-custom/result.txt` — `arc=0 brc=0 diff=0`; both focused uiaccessibility renders wrote all 18 PNGs byte-identically. Visual crop `/tmp/relay10-uia-crops/custom-target-default.png` confirms the `80 %` value remains centered and legible. The full 26-mode proof is still pending and remains the R1 acceptance gate.
 
+### RC-R1-8 — combined menu-bar readout degrades whole metrics
+
+- Before: the combined menu-bar readout appended every selected metric without a content-width ceiling; with enough metrics, large Dynamic Type-like units, wide spacing or a notch/crowded menu bar, AppKit could clip the tail and slice through a number or unit.
+- After: `MenuBarLayout.fittedValues` enforces a documented 360 pt maximum for the combined item and removes trailing metrics in the user's priority order until the measured attributed content fits. Surviving metrics are complete whole values. Separate metric items are unchanged because they already have independent cells.
+- Evidence: failing-first harness expectations were added before the implementation; `/tmp/relay10-r1-menuwidth-headless.log` — exit 0, **2,389,304/2,389,304 headless checks plus production compile typecheck**. The settings/reference-surface scanner and render evidence remain open popover-ax5 P2-P4 items.
+
 ## Gate log
 
 ### R0 baseline gates — 13 Dec 2026
