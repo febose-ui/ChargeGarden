@@ -99,9 +99,17 @@ enum LayoutScanEvaluator {
                 if !scroll.document.contains(rect, tolerance: tolerance) {
                     fail("control-outside-scroll-content", "\(control.id) frame \(rect) is outside scroll document \(scroll.document)")
                 }
-                let verticallyReachable = scroll.document.height <= scroll.viewport.height + tolerance || scroll.document.height > scroll.viewport.height + tolerance
-                if !verticallyReachable {
-                    fail("control-scroll-unreachable", "\(control.id) cannot be reached: viewport \(scroll.viewport), document \(scroll.document)")
+                // `visibleDocument` is in document coordinates. Vertical overflow is reachable
+                // because the popover scrolls vertically, but horizontal overflow is clipped: the
+                // SwiftUI `ScrollView` used here has no horizontal axis. When the document fits its
+                // viewport vertically, a control outside the currently visible document is clipped
+                // rather than merely lower down in scrollable content.
+                let visible = scroll.visibleDocument
+                let verticallyScrollable = scroll.document.height > visible.height + tolerance
+                let verticallyVisible = rect.y >= visible.y - tolerance && rect.maxY <= visible.maxY + tolerance
+                let horizontallyVisible = rect.x >= visible.x - tolerance && rect.maxX <= visible.maxX + tolerance
+                if !(horizontallyVisible && (verticallyScrollable || verticallyVisible)) {
+                    fail("control-scroll-unreachable", "\(control.id) cannot be reached: control \(rect), visible document \(visible), document \(scroll.document)")
                 }
             } else if !report.root.contains(rect, tolerance: tolerance) {
                 fail("control-outside-surface", "\(control.id) frame \(rect) extends outside surface \(report.root)")

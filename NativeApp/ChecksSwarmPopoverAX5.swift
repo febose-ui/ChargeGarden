@@ -39,6 +39,24 @@ import Foundation
     expect(rules.contains("primary-text-truncated"), "popover ax5 scanner: flags primary text that cannot fit")
     expect(!rules.contains("secondary"), "popover ax5 scanner: secondary text measurements do not use the primary-label rule")
 
+    let unscrollableScroll = LayoutScanScrollView(id: "fixed", viewport: LayoutScanRect(x: 0, y: 0, width: 344, height: 200),
+                                                  document: LayoutScanRect(x: 0, y: 0, width: 344, height: 180),
+                                                  visibleDocument: LayoutScanRect(x: 0, y: 0, width: 344, height: 180))
+    let verticallyClipped = LayoutScanReport(cell: "vertical-clip", root: root, controls: [
+        control("clipped-bottom", LayoutScanRect(x: 20, y: 170, width: 90, height: 30), scrollID: "fixed"),
+    ], scrollViews: [unscrollableScroll], texts: [])
+    expect(LayoutScanEvaluator.violations(for: verticallyClipped).contains { $0.rule == "control-scroll-unreachable" },
+           "popover ax5 scanner: flags a control clipped vertically when its document cannot scroll")
+
+    let wideScroll = LayoutScanScrollView(id: "wide", viewport: LayoutScanRect(x: 0, y: 0, width: 344, height: 200),
+                                          document: LayoutScanRect(x: 0, y: 0, width: 520, height: 600),
+                                          visibleDocument: LayoutScanRect(x: 0, y: 0, width: 344, height: 200))
+    let horizontallyClipped = LayoutScanReport(cell: "horizontal-clip", root: root, controls: [
+        control("clipped-right", LayoutScanRect(x: 390, y: 500, width: 90, height: 30), scrollID: "wide"),
+    ], scrollViews: [wideScroll], texts: [])
+    expect(LayoutScanEvaluator.violations(for: horizontallyClipped).contains { $0.rule == "control-scroll-unreachable" },
+           "popover ax5 scanner: flags horizontal overflow in a vertically scrolling popover")
+
     let display700 = CGSize(width: 1440, height: 700)
     expect(PopoverLayout.size(on: display700) == CGSize(width: 344, height: 320),
            "popover ax5 sizing: default Dynamic Type keeps the inherited 344x320 contract")
