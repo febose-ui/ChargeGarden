@@ -132,13 +132,29 @@ extension AppText.Insights {
         CopyText.format("At or above {limit}", values: ["limit": DisplayFormat.percent(limit.rounded())])
     }
     static func recordedExposure(hours: Double) -> String {
-        CopyText.format("From {hours} of recorded readings. Time at high charge — not cycle count — is what ages a battery; the sailing band and a lower limit keep this number down.", values: ["hours": DisplayFormat.hours(hours)])
+        CopyText.format("Measured from {hours} of readings in the last day. Time at high charge — not cycle count — is what ages a battery; the sailing band and a lower limit keep this number down.", values: ["hours": DisplayFormat.hours(hours)])
     }
-    static func capacityDecline(mAhPerDay: Double, date: Date) -> String {
-        CopyText.format("Recent decline: {rate} mAh/day. At that rate the battery reaches 80% of design around {date}. A trend from your recent rates, not a guarantee — wear is not linear.", values: ["rate": DisplayFormat.decimal(mAhPerDay, digits: 0), "date": DisplayFormat.abbreviatedDate(date)])
+    static func dayCount(_ count: Int) -> String {
+        let value = DisplayFormat.decimal(Double(count), digits: 0)
+        let template = count == 1 ? CopyText.tr("{count} day") : CopyText.tr("{count} days")
+        return CopyText.format(template, values: ["count": value])
     }
-    static func cyclesMilestone(latestCycles: Int, ratePerDay: Double, date: Date) -> String {
-        CopyText.format("Cycles: {cycles} (rate {rate}/day) — the next 100-cycle milestone lands around {date}.", values: ["cycles": DisplayFormat.decimal(Double(latestCycles), digits: 0, grouped: true), "rate": DisplayFormat.decimal(ratePerDay, digits: 2), "date": DisplayFormat.abbreviatedDate(date)])
+    static func capacityDecline(mAhPerDay: Double, date: Date, measuredDays: Int, spanDays: Int) -> String {
+        CopyText.format("Measured decline: {rate} mAh/day, based on {measured} spanning {span}. At that rate the battery reaches 80% of design around {date}. This is a projection, not a guarantee — wear is not linear.", values: [
+            "rate": DisplayFormat.decimal(mAhPerDay, digits: 0),
+            "measured": measuredDays == 1 ? CopyText.format(CopyText.tr("{measured} measured day"), values: ["measured": DisplayFormat.decimal(1, digits: 0)]) : CopyText.format(CopyText.tr("{measured} measured days"), values: ["measured": DisplayFormat.decimal(Double(measuredDays), digits: 0)]),
+            "span": dayCount(spanDays),
+            "date": DisplayFormat.abbreviatedDate(date)
+        ])
+    }
+    static func cyclesMilestone(latestCycles: Int, ratePerDay: Double, date: Date, measuredDays: Int, spanDays: Int) -> String {
+        CopyText.format("Cycles: {cycles} (measured rate {rate}/day, based on {measured} spanning {span}) — the next 100-cycle milestone lands around {date}.", values: [
+            "cycles": DisplayFormat.decimal(Double(latestCycles), digits: 0, grouped: true),
+            "rate": DisplayFormat.decimal(ratePerDay, digits: 2),
+            "measured": measuredDays == 1 ? CopyText.format(CopyText.tr("{measured} measured day"), values: ["measured": DisplayFormat.decimal(1, digits: 0)]) : CopyText.format(CopyText.tr("{measured} measured days"), values: ["measured": DisplayFormat.decimal(Double(measuredDays), digits: 0)]),
+            "span": dayCount(spanDays),
+            "date": DisplayFormat.abbreviatedDate(date)
+        ])
     }
     static func partialReadingDays(count: Int, latestDay: String) -> String {
         let template = count == 1
@@ -152,8 +168,14 @@ extension AppText.Insights {
         let healthText = health.map { " (" + DisplayFormat.percent($0) + ")" } ?? ""
         return CopyText.format("Latest measured: {value}{health} on {day}.", values: ["value": value, "health": healthText, "day": day])
     }
-    static func chargePlanSummary(rate: Double, neededPercent: Double, hoursNeeded: Double, start: Date) -> String {
-        CopyText.format("Your recent charging rate is {rate}/hour. Charging {needed} takes about {hours} — start a one-shot Top Up at {start}.", values: ["rate": DisplayFormat.percent(rate), "needed": DisplayFormat.percent(neededPercent), "hours": DisplayFormat.hours(hoursNeeded), "start": DisplayFormat.abbreviatedDateTime(start)])
+    static func chargePlanSummary(rate: Double, neededPercent: Double, hoursNeeded: Double, start: Date, windowMinutes: Int) -> String {
+        CopyText.format("Your measured charging rate over the last {window} is {rate}/hour. Charging {needed} takes about {hours} — start a one-shot Top Up at {start}.", values: [
+            "window": DisplayFormat.spokenDuration(minutes: windowMinutes),
+            "rate": DisplayFormat.percent(rate),
+            "needed": DisplayFormat.percent(neededPercent),
+            "hours": DisplayFormat.hours(hoursNeeded),
+            "start": DisplayFormat.abbreviatedDateTime(start)
+        ])
     }
     static func topUpReturnsLimit(_ limit: Double) -> String {
         CopyText.format("The Top Up holds 100% until you unplug, then your {limit} limit returns. The estimate needs the Mac to stay plugged in from the start time.", values: ["limit": DisplayFormat.percent(limit.rounded())])

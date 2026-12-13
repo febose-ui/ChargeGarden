@@ -145,7 +145,7 @@ struct InsightsPage: View {
             }
             let capacity = InsightsMath.capacityTrend(entries, now: model.now())
             if let date = capacity.dateAt80Percent {
-                Text(AppText.Insights.capacityDecline(mAhPerDay: capacity.mAhPerDay, date: date)).dsFont(style: .caption).foregroundStyle(.secondary)
+                Text(AppText.Insights.capacityDecline(mAhPerDay: capacity.mAhPerDay, date: date, measuredDays: capacity.measuredDays, spanDays: capacity.spanDays)).dsFont(style: .caption).foregroundStyle(.secondary)
             } else if let reason = capacity.reason {
                 if let progress = Self.collecting(reason) {
                     CollectingProgress(label: AppText.Insights.capacityTrend, done: progress.done, total: progress.total, color: Hue.health)
@@ -157,7 +157,7 @@ struct InsightsPage: View {
             let cycles = InsightsMath.cycleTrend(entries, now: model.now())
             let latestCycles = entries.last(where: { $0.measuredCycles != nil })?.measuredCycles
             if let date = cycles.dateNextHundred {
-                Text(AppText.Insights.cyclesMilestone(latestCycles: latestCycles ?? 0, ratePerDay: cycles.cyclesPerDay, date: date)).dsFont(style: .caption).foregroundStyle(.secondary)
+                Text(AppText.Insights.cyclesMilestone(latestCycles: latestCycles ?? 0, ratePerDay: cycles.cyclesPerDay, date: date, measuredDays: cycles.measuredDays, spanDays: cycles.spanDays)).dsFont(style: .caption).foregroundStyle(.secondary)
             } else if let reason = cycles.reason {
                 let liveCycles = model.battery.cycleCountReported ? DisplayFormat.decimal(Double(model.battery.cycles), digits: 0, grouped: true) : AppText.Insights.notRecordedYet
                 let shownCycles = latestCycles.map { DisplayFormat.decimal(Double($0), digits: 0, grouped: true) } ?? liveCycles
@@ -234,7 +234,7 @@ struct InsightsPage: View {
             } else if rate == nil {
                 EmptyState(symbol: "alarm", message: AppText.Insights.noMeasuredChargingRateYet, hint: AppText.Insights.plugInAndChargeForAWhile)
             } else if let rate, let plan {
-                Text(AppText.Insights.chargePlanSummary(rate: rate, neededPercent: 100 - Double(model.battery.percent), hoursNeeded: plan.hoursNeeded, start: plan.start))
+                Text(AppText.Insights.chargePlanSummary(rate: rate, neededPercent: 100 - Double(model.battery.percent), hoursNeeded: plan.hoursNeeded, start: plan.start, windowMinutes: 180))
                     .dsFont(style: .caption).foregroundStyle(.secondary)
                 if !plan.meetsDeadline { Text(AppText.Insights.startingNowStillMissesThatTimeThe).dsFont(style: .caption).readableForeground(.orange) }
                 Button(AppText.Insights.scheduleOneShotTopUp) {

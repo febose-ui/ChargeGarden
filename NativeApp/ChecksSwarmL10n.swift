@@ -104,6 +104,29 @@ import Foundation
     expect(DisplayFormat.percent(80, locale: pt) == "80%", "l10n formatting: Foundation pt-PT percent format is preserved")
     expect(DisplayFormat.compactDuration(minutes: 125, locale: pt) == "2h\(nbsp)05m", "l10n formatting: compact duration components do not break across lines")
 
+    CopyText.setPreference("english")
+    let englishCapacity = AppText.Insights.capacityDecline(mAhPerDay: 2, date: Date(timeIntervalSince1970: 1_800_000_000), measuredDays: 21, spanDays: 30)
+    let englishCycles = AppText.Insights.cyclesMilestone(latestCycles: 600, ratePerDay: 0.5, date: Date(timeIntervalSince1970: 1_800_000_000), measuredDays: 14, spanDays: 20)
+    let englishPlan = AppText.Insights.chargePlanSummary(rate: 40, neededPercent: 30, hoursNeeded: 0.75, start: Date(timeIntervalSince1970: 1_800_000_000), windowMinutes: 180)
+    expect(englishCapacity.contains("based on 21 measured days spanning 30 days") && englishCapacity.contains("projection, not a guarantee"),
+           "l10n insight honesty: English capacity copy names measured evidence, window and uncertainty — \(englishCapacity)")
+    expect(englishCycles.contains("measured rate") && englishCycles.contains("14 measured days spanning 20 days"),
+           "l10n insight honesty: English cycle copy names measured evidence and window — \(englishCycles)")
+    expect(englishPlan.contains("over the last 3 hours") && englishPlan.contains("about"),
+           "l10n insight honesty: English charge plan names its window and approximation — \(englishPlan)")
+    expect(AppText.Insights.dayCount(1) == "1 day" && AppText.Insights.dayCount(2) == "2 days",
+           "l10n insight honesty: English calendar-day plural rules")
+
+    CopyText.setPreference("portuguese")
+    let portugueseCapacity = AppText.Insights.capacityDecline(mAhPerDay: 2, date: Date(timeIntervalSince1970: 1_800_000_000), measuredDays: 21, spanDays: 30)
+    let portuguesePlan = AppText.Insights.chargePlanSummary(rate: 40, neededPercent: 30, hoursNeeded: 0.75, start: Date(timeIntervalSince1970: 1_800_000_000), windowMinutes: 180)
+    expect(portugueseCapacity.contains("com base em 21 dias medidos ao longo de 30 dias") && portugueseCapacity.contains("projeção"),
+           "l10n insight honesty: Portuguese capacity copy names measured evidence, window and uncertainty — \(portugueseCapacity)")
+    expect(portuguesePlan.contains("nas últimas 3 horas") && portuguesePlan.contains("cerca de"),
+           "l10n insight honesty: Portuguese charge plan names its window and approximation — \(portuguesePlan)")
+    expect(AppText.Insights.dayCount(1) == "1 dia" && AppText.Insights.dayCount(2) == "2 dias",
+           "l10n insight honesty: Portuguese calendar-day plural rules")
+
     CopyText.setPreference("portuguese")
     expect(AppText.ReferenceLayout.maximumTemperature(35, fahrenheit: false) == "Temperatura máxima: 35\(nbsp)°C",
            "l10n dynamic formatting: maximum temperature uses the formatter in Celsius — \(AppText.ReferenceLayout.maximumTemperature(35, fahrenheit: false))")
