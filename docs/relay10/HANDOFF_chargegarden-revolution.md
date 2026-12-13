@@ -57,6 +57,12 @@ Inherited gate reference at the base: headless 2,389,285 checks / 0 failures plu
 - After: carry patch validated for the failing `uiaccessibility` mode; broader every-mode determinism remains an R1 acceptance item.
 
 
+### RC-R2-1 — production `try?` inventory
+
+- Before: raw substring counting reported 51 production `try?` occurrences in the continuation audit, but that count included type names such as `SettingsSearchEntry?`.
+- After: lexical word-boundary scan measures exactly **49 production occurrences**, 0 production `try!` and 2 production `@unchecked Sendable`; classification table committed at `docs/relay10/try-inventory.md` with 33 harmless and 16 occurrences requiring work.
+- Evidence/log: the scan command and per-site table are recorded in the inventory itself; fixes remain open and are not marked done here.
+
 ## Gate log
 
 ### R0 baseline gates — 13 Dec 2026
