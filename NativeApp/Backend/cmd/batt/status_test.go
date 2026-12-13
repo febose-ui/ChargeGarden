@@ -3,10 +3,12 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +20,8 @@ import (
 	"github.com/charlie0129/batt/pkg/powerinfo"
 	"github.com/charlie0129/batt/pkg/utils/ptr"
 )
+
+var errTestCommand = errors.New("ordinary failure")
 
 func statusFixture(limit int) (*statusData, *config.File) {
 	raw := &config.RawFileConfig{
@@ -222,5 +226,94 @@ func TestPrintStatusJSONOmitsUnsupportedOptionalFields(t *testing.T) {
 	}
 	if decoded["configuration"].(map[string]any)["lowerLimitPercent"] != float64(100) {
 		t.Errorf("disabled limit should report lower=upper: %s", out.String())
+	}
+}
+
+func TestStatusTextShapeAgainstFakeDaemon(t *testing.T) {
+	startFakeBattDaemon(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/compatibility":
+			_, _ = w.Write([]byte(`{"chargingControl":true,"chargeControlMode":"legacy","sleepHooks":true,"magSafeLED":true,"adapterControl":true,"calibration":true}`))
+		case "/plugged-in":
+			_, _ = w.Write([]byte("true"))
+		case "/current-charge":
+			_, _ = w.Write([]byte("70"))
+		case "/battery-info":
+			_, _ = w.Write([]byte(`{"State":1,"DesignCapacity":5000,"MaxCapacity":4200,"ChargeRate":24000,"DesignVoltage":12}`))
+		case "/config":
+			_, _ = w.Write([]byte(`{"limit":80,"lowerLimitDelta":5,"preventIdleSleep":true,"disableChargingPreSleep":false,"preventSystemSleep":true,"allowNonRootAccess":false,"controlMagSafeLED":"always-off"}`))
+		case "/charging":
+			_, _ = w.Write([]byte("true"))
+		case "/adapter":
+			_, _ = w.Write([]byte("true"))
+		case "/telemetry":
+			_, _ = w.Write([]byte(`{"calibration":{"phase":"DischargeToThreshold","startedAt":"2026-12-13T12:00:00Z","message":"discharging","scheduledAt":"2026-12-20T12:00:00Z"}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	cmd := NewStatusCommand()
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	if err := cmd.RunE(cmd, nil); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	for _, want := range []string{
+		"Charging status:",
+		"Allow charging:",
+		"Use power adapter:",
+		"Battery status:",
+		"Current charge: 70%",
+		"Time to limit (80%): ~12 minutes",
+		"State: charging",
+		"Full capacity: 4200 mAh / 5000 mAh (84%)",
+		"Charge rate: +24.0 W",
+		"Voltage: 12.00 V",
+		"Battery configuration:",
+		"Upper limit: 80%",
+		"Lower limit: 75%",
+		"Control MagSafe LED:",
+		"always off",
+		"Hardware compatibility:",
+		"Calibration status:",
+		"Phase: DischargeToThreshold",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("status text missing %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "timeToLimitMinutes") {
+		t.Errorf("text output leaked JSON field name:\n%s", text)
+	}
+}
+
+func TestCommandErrorDiagnosticsAndExitMapping(t *testing.T) {
+	for _, row := range []struct {
+		name     string
+		err      error
+		wantCode int
+		wantText []string
+	}{
+		{"daemon unavailable", client.ErrDaemonNotRunning, 69, []string{"batt daemon is not running", "Have you installed it?"}},
+		{"socket permission", client.ErrPermissionDenied, 77, []string{"Permission Denied", "sudo", "allow-non-root-access"}},
+		{"ordinary failure", errTestCommand, 1, nil},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			if got := exitCodeForError(row.err); got != row.wantCode {
+				t.Fatalf("exitCodeForError() = %d, want %d", got, row.wantCode)
+			}
+			var stderr bytes.Buffer
+			handleCmdError(row.err, &stderr)
+			for _, want := range row.wantText {
+				if !strings.Contains(stderr.String(), want) {
+					t.Errorf("diagnostic missing %q: %q", want, stderr.String())
+				}
+			}
+			if row.wantText == nil && stderr.Len() != 0 {
+				t.Errorf("ordinary failure should not print daemon-specific advice: %q", stderr.String())
+			}
+		})
 	}
 }

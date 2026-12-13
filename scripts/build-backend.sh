@@ -6,7 +6,7 @@ TASK_GO="${CHARGEGARDEN_GO:-go}"
 HELPER_RELEASE="$(cat ../Resources/chargegarden-helper-version.txt)"
 "$TASK_GO" version
 export CGO_CFLAGS='-mmacosx-version-min=15.0' CGO_LDFLAGS='-mmacosx-version-min=15.0 -Wl,-no_warn_duplicate_libraries' MACOSX_DEPLOYMENT_TARGET=15.0
-# The test+coverage suite, vet, race detector, four fuzz smoke windows and allocation
+# The test+coverage suite, vet, race detector, six fuzz smoke windows and allocation
 # benchmarks are independent jobs writing separate logs, so they run concurrently and the
 # wall-clock is the longest of them instead of their sum. The 3 s fuzz windows and 100x
 # benchmark iterations are unchanged — evidence, not weakened gates.
@@ -46,7 +46,7 @@ if not match:
 coverage = float(match.group(1))
 # R3 ratchet: never drop below the measured contract-test baseline. Raise this only after
 # intentionally adding durable coverage; do not lower it to make a regression pass.
-minimum = 42.5
+minimum = 51.5
 print(f"backend coverage: {coverage:.1f}% of statements (ratchet >= {minimum:.1f}%)")
 if coverage < minimum:
     raise SystemExit(f"backend coverage {coverage:.1f}% is below ratchet {minimum:.1f}%")

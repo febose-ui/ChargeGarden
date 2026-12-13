@@ -154,3 +154,29 @@ func TestSendRejectsOversizedResponse(t *testing.T) {
 		t.Fatalf("oversized response error = %v, want typed unexpected_response", err)
 	}
 }
+
+func TestSubscribeEventsParsesFramesAndStopsAfterCancellation(t *testing.T) {
+	client := &Client{httpClient: &http.Client{Transport: roundTripFunc(func(_ *http.Request) (*http.Response, error) {
+		body := ": comment\nretry: 1000\nevent: calibration.phase\ndata: {\"from\":\"Idle\",\"to\":\"ChargeToFull\",\"message\":\"charging\",\"ts\":123}\n\nevent: calibration.action\ndata: {\"action\":\"Start\",\ndata: \"ts\":124}\n\n"
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
+	})}}
+	ctx, cancel := context.WithCancel(context.Background())
+	events := client.SubscribeEvents(ctx)
+	first := <-events
+	if first.Name != "calibration.phase" || string(first.Data) != `{"from":"Idle","to":"ChargeToFull","message":"charging","ts":123}` {
+		t.Fatalf("first event = %#v", first)
+	}
+	second := <-events
+	if second.Name != "calibration.action" || string(second.Data) != "{\"action\":\"Start\",\n\"ts\":124}" {
+		t.Fatalf("second multi-line event = %#v", second)
+	}
+	cancel()
+	select {
+	case _, open := <-events:
+		if open {
+			t.Fatal("event channel remained open")
+		}
+	case <-time.After(1500 * time.Millisecond):
+		t.Fatal("event subscriber did not stop after cancellation")
+	}
+}

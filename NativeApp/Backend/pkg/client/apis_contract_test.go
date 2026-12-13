@@ -244,3 +244,53 @@ func TestScheduleReadersAndMutationValidateResponses(t *testing.T) {
 		t.Fatal("malformed schedule response accepted")
 	}
 }
+
+func TestMalformedReaderResponsesAreErrorsNotZeroValues(t *testing.T) {
+	for _, row := range []struct {
+		name string
+		body string
+		call func(*Client) error
+	}{
+		{"current charge text", "soon", func(c *Client) error { _, err := c.GetCurrentCharge(); return err }},
+		{"current charge object", `{"percent":70}`, func(c *Client) error { _, err := c.GetCurrentCharge(); return err }},
+		{"battery malformed json", `{"State":`, func(c *Client) error { _, err := c.GetBatteryInfo(); return err }},
+		{"battery wrong types", `{"State":"charging"}`, func(c *Client) error { _, err := c.GetBatteryInfo(); return err }},
+		{"capability malformed json", `{"chargingControl":`, func(c *Client) error { _, err := c.GetCompatibility(); return err }},
+		{"capability wrong type", `{"chargingControl":"yes"}`, func(c *Client) error { _, err := c.GetCompatibility(); return err }},
+		{"config malformed json", `{"limit":`, func(c *Client) error { _, err := c.GetConfig(); return err }},
+		{"version malformed json", `"unterminated`, func(c *Client) error { _, err := c.GetVersion(); return err }},
+		{"power telemetry malformed json", `{"Calculations":`, func(c *Client) error { _, err := c.GetPowerTelemetry(); return err }},
+		{"unified telemetry malformed json", `{"power":`, func(c *Client) error { _, err := c.GetTelemetry(true, true); return err }},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			client, requests := contractClient(t, row.body)
+			if err := row.call(client); err == nil {
+				t.Fatalf("malformed response %q was accepted", row.body)
+			}
+			if len(*requests) != 1 {
+				t.Fatalf("requests = %#v, want exactly one", *requests)
+			}
+		})
+	}
+}
+
+func TestGetTelemetryQueryContract(t *testing.T) {
+	for _, row := range []struct {
+		name               string
+		power, calibration bool
+		wantQuery          string
+	}{
+		{"both included", true, true, ""},
+		{"power excluded", false, true, "power=0"},
+		{"calibration excluded", true, false, "calibration=0"},
+		{"both excluded", false, false, "power=0&calibration=0"},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			client, requests := contractClient(t, `{}`)
+			if _, err := client.GetTelemetry(row.power, row.calibration); err != nil {
+				t.Fatal(err)
+			}
+			requireSingleRequest(t, *requests, http.MethodGet, "/telemetry"+map[bool]string{true: "?" + row.wantQuery, false: ""}[row.wantQuery != ""], "")
+		})
+	}
+}
