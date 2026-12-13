@@ -84,6 +84,9 @@ extension BatteryModel {
 
     @discardableResult
     func refreshBatteryReadout(background: Bool = true, allowReuse: Bool = true) async -> BatterySnapshot {
+#if SELF_TEST
+        readoutEntries += 1
+#endif
         var readsStarted = 0
         var lastReading = readout.snapshot
         while true {

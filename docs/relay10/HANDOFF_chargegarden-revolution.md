@@ -34,7 +34,7 @@ Inherited gate reference at the base: headless 2,389,285 checks / 0 failures plu
 | Phase | Status | Verification/evidence |
 |---|---|---|
 | R0 truth, handoff and baseline | in progress | gate medians measured; popover/perf repeats still running under extreme external load |
-| R1 finish popover-ax5 and deterministic renders | in progress | carry-over uiaccessibility repeat is byte-identical; every-mode gate running; popover-ax5 P2-P4 pending |
+| R1 finish popover-ax5 and deterministic renders | in progress | first every-mode screen: 24/26 modes byte-identical (569 files/run); controls/searchjump visual timing and popover scanner ID order isolated; popover-ax5 P2-P4 pending |
 | R2 no silent failures | done | 2,389,297/2,389,297 headless checks + production compile; commit `58c1852` |
 | R3 backend trust | in progress | vet/race/fuzz/benchmark gate green; coverage ratchet 42.5%; deeper daemon/GUI/hardware-edge coverage still open |
 | R4 correct and honest numbers | todo | pending |
@@ -86,6 +86,17 @@ Inherited gate reference at the base: headless 2,389,285 checks / 0 failures plu
 - Before: the first `idleperf` probe measured a write caused by an inaccurate fake-helper steady state and conflated warm-up with the measurement window.
 - After: the fake `/garden` fixture now matches the real daemon's external-display/log-level contract; endpoint counts and write attempts are separated into warm-up versus measurement, writes include payload keys, and the run loop is hosted without artificial 10 ms spinning. An 8 s compile/probe exited 0 with 0 warm-up writes, 0 measurement writes, 0 measurement helper requests and 0.0203% CPU over 8.001 s. A full 125 s probe is running separately; short-window zero read counts are expected because hidden production polling is once per minute.
 - Evidence/log: `/tmp/relay10-chargegarden-r0/idlevalidate.log`; harness committed as `86f2eda R0.5 Add hosted idle performance measurement`. The every-mode artifact gate is committed as `fa7b5ff R1.6 Add every-mode render determinism gate` and its first full run is `/tmp/relay10-chargegarden-r1-determinism.log` (completion pending).
+
+### RC-R0-4 — idle timer execution isolated
+
+- The first full idle measurements were not valid performance evidence: across 85–125 hidden seconds the production timer advanced but no battery/provider/helper measurement work ran. Instrumented evidence `/tmp/relay10-chargegarden-r0/idleinstrumented.log`: `fires=1 taskStarts=0 refreshEntries=1 readoutEntries=1` (the single refresh/readout entries are warm-up), so the repeating timer fired once while its MainActor refresh either never started or found weak `self` already nil.
+- A second probe is running with a non-optional task-start counter to distinguish task-scheduling failure from harness object-lifetime loss. Do not cite near-zero CPU/memory as product idle performance until this is resolved and the timer cadence is shown.
+
+### RC-R1-3 — first every-mode determinism screen
+
+- Screening evidence: `/tmp/relay10-chargegarden-r1-determinism.log`, exit 1 after rendering every artifact mode twice. **24/26 modes passed; 569 artifact files per run**. Passing modes included audit (148 files), states (64), docs (69), uiaccessibility (18) and default (34).
+- This was a screening pass, not final proof: renderer diagnostics were edited mid-run, so a clean rerun is still required after sources stabilize.
+- Isolated failures: (1) `controls/dark-controls-charge-a11y5.png` has the `80%` TextField digits shifted/clipped vertically in one capture; (2) `searchjump/light-searchjump-notifications.png` differs by scroll position, consistent with asynchronous search-scroll consumption timing; (3) `popover-matrix` PNGs match but manifest evidence IDs differ solely in `cN` prefixes. Root cause for (3) identified: scanner IDs were assigned during unspecified Swift Dictionary enumeration order before sorting. A deterministic-order fix is now in the working tree.
 
 ### RC-R3-1 — backend trust gate and client/utility contracts
 

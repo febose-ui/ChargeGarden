@@ -126,6 +126,7 @@ extension RenderContext {
         }
 
         let startDate = Date()
+        let startTimerFireDate = idleModel.timer?.fireDate
         let startSample = IdleProcessSample.read()
         let startReads = counter.count()
         let startHits = countingBackend.totalHits
@@ -153,6 +154,7 @@ extension RenderContext {
         print(String(format: "idleperf cpu: %.4f s over %.3f s (%.4f%%)", cpuDelta, elapsed, cpuDelta * 100 / elapsed))
         print("idleperf resident memory: \(startSample.residentBytes / 1_048_576) MiB -> \(endSample.residentBytes / 1_048_576) MiB (delta \(memoryDelta / 1024) KiB)")
         print("idleperf helper writes attempted: \(writeDelta.count) \(writeDelta)")
+        print("idleperf timer: valid=\(idleModel.timer?.isValid == true) interval=\(idleModel.timer?.timeInterval ?? -1) fireDateDelta=\(idleModel.timer?.fireDate.timeIntervalSince(startTimerFireDate ?? startDate) ?? -999) refreshing=\(idleModel.refreshing) inFlight=\(idleModel.inFlightRead != nil) visible=\(idleModel.visibleUI) pollInterval=\(idleModel.pollInterval) fires=\(idleModel.timerFireProbe.count()) probeTasks=\(idleModel.timerFireProbe.taskCount()) taskStarts=\(idleModel.timerTaskStarts) refreshEntries=\(idleModel.refreshEntries) readoutEntries=\(idleModel.readoutEntries)")
         idleModel.timer?.invalidate()
         exit(0)
     }

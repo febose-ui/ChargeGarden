@@ -33,7 +33,19 @@ extension BatteryModel {
         let interval = pollInterval
         if let timer, timer.isValid, timer.timeInterval == interval { return }
         timer?.invalidate()
+#if SELF_TEST
+        let probe = timerFireProbe
+        let next = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            probe.increment()
+            Task { @MainActor in
+                probe.taskStarted()
+                self?.timerTaskStarts += 1
+                await self?.refresh(background: true)
+            }
+        }
+#else
         let next = Timer(timeInterval: interval, repeats: true) { [weak self] _ in Task { @MainActor in await self?.refresh(background: true) } }
+#endif
         // Generous tolerance lets macOS coalesce wakeups with other work.
         next.tolerance = visibleUI ? min(1, interval * 0.1) : interval * 0.3
         RunLoop.main.add(next, forMode: .common)
@@ -107,6 +119,9 @@ extension BatteryModel {
     /// screen these publish only battery changes the menu bar can show, because every published
     /// change re-lays out the (hidden but alive) dashboard window and its charts.
     func refresh(background: Bool = false) async {
+#if SELF_TEST
+        refreshEntries += 1
+#endif
         let visible = uiVisible
         if visible != visibleUI { visibleUI = visible; visibilityRevision += 1; telemetry.publishesChanges = visible; restartTimer() }
         if visible { telemetry.visiblePublishInterval = TelemetryHistory.visiblePublishInterval(pollInterval: pollInterval) }

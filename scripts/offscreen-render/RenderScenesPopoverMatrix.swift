@@ -251,7 +251,14 @@ extension RenderContext {
             for (key, seed) in normalHarvested { merged[key] = seed }
         }
 
-        let controls = merged.values.enumerated().map { index, seed in
+        // Dictionary enumeration order is deliberately unspecified. Assign evidence identifiers only
+        // after imposing the scanner's geometric order; otherwise identical layouts receive different
+        // `cN` prefixes in each process and the byte-identical artifact gate reports scanner noise.
+        let orderedSeeds = merged.values.sorted {
+            ($0.scrollID ?? "", $0.rect.y, $0.rect.x, $0.rect.width, $0.rect.height, $0.className) <
+            ($1.scrollID ?? "", $1.rect.y, $1.rect.x, $1.rect.width, $1.rect.height, $1.className)
+        }
+        let controls = orderedSeeds.enumerated().map { index, seed in
             LayoutScanControl(id: "c\(index)-\(seed.className)", className: seed.className, rect: seed.rect, scrollID: seed.scrollID, enabled: seed.enabled)
         }.sorted { ($0.scrollID ?? "", $0.rect.y, $0.rect.x, $0.id) < ($1.scrollID ?? "", $1.rect.y, $1.rect.x, $1.id) }
         window.orderOut(nil)

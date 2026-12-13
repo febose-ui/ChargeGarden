@@ -51,6 +51,21 @@ enum HelperConnectionMessage: Equatable {
     var lastReusableRead: (uptime: TimeInterval, snapshot: BatterySnapshot)?
     var inFlightRead: BatteryReadFlight?
 #if SELF_TEST
+    /// Thread-safe probe for renderer evidence: the timer closure itself is not actor-isolated,
+    /// so a plain MainActor integer cannot distinguish "timer fired" from "task never started".
+    final class TimerFireProbe: @unchecked Sendable {
+        private let lock = NSLock()
+        private var fires = 0
+        private var tasks = 0
+        func increment() { lock.lock(); fires += 1; lock.unlock() }
+        func taskStarted() { lock.lock(); tasks += 1; lock.unlock() }
+        func count() -> Int { lock.lock(); defer { lock.unlock() }; return fires }
+        func taskCount() -> Int { lock.lock(); defer { lock.unlock() }; return tasks }
+    }
+    let timerFireProbe = TimerFireProbe()
+    var timerTaskStarts = 0
+    var refreshEntries = 0
+    var readoutEntries = 0
     /// Counts UI-originated retry requests before the pending-read guard, so the hosted-control
     /// check can prove a disabled control swallowed a second click instead of merely coalescing it.
     var manualRetryRequests = 0
