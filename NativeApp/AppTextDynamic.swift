@@ -6,17 +6,17 @@ import SwiftUI
 /// dates and durations through DisplayFormat instead of embedding one locale's conventions.
 extension AppText.AppSurface {
     static func blockedLink(action: String) -> String {
-        "Blocked a link asking to \(action). No battery settings were changed."
+        CopyText.format("Blocked a link asking to {action}. No battery settings were changed.", values: ["action": action])
     }
     static func linkConfirmation(description: String) -> String {
-        "An app or web page asked ChargeGarden to \(description). Only allow this if you trust the source."
+        CopyText.format("An app or web page asked ChargeGarden to {description}. Only allow this if you trust the source.", values: ["description": description])
     }
 }
 
 extension AppText {
     enum EnhancementsBatteryBar {
         static func limit(_ limit: Double) -> String {
-            "Limit \(DisplayFormat.percent(limit.rounded()))"
+            CopyText.format("Limit {limit}", values: ["limit": DisplayFormat.percent(limit.rounded())])
         }
         static func sailingRange(lower: Double, limit: Double) -> String {
             "\(DisplayFormat.decimal(lower.rounded(), digits: 0))–\(DisplayFormat.percent(limit.rounded()))"
@@ -25,256 +25,321 @@ extension AppText {
 }
 
 extension AppText.EnhancementsHealth {
-    static let capacityLabel = "capacity"
-    static let chargeCyclesNotReported = "Charge cycles not reported"
+    static var capacityLabel: String { CopyText.tr("capacity") }
+    static var chargeCyclesNotReported: String { CopyText.tr("Charge cycles not reported") }
     static func chargeCycles(_ cycles: Int) -> String {
-        "\(DisplayFormat.decimal(Double(cycles), digits: 0, grouped: true)) charge cycles"
+        let value = DisplayFormat.decimal(Double(cycles), digits: 0, grouped: true)
+        let template = cycles == 1 ? CopyText.tr("{cycles} charge cycle") : CopyText.tr("{cycles} charge cycles")
+        return CopyText.format(template, values: ["cycles": value])
     }
     static func macOSCondition(_ condition: String) -> String {
-        "macOS condition: \(condition)"
+        CopyText.format("macOS condition: {condition}", values: ["condition": MetricFormatting.conditionText(condition, reported: true)])
     }
     static func fullCharge(_ date: Date) -> String {
-        "Full charge \(date.formatted(.dateTime.month(.abbreviated).day().hour().minute()))"
+        CopyText.format("Full charge {date}", values: ["date": date.formatted(.dateTime.month(.abbreviated).day().hour().minute().locale(CopyText.locale))])
     }
     static func accessibility(health: Int, grade: String, cycles: Int, cyclesReported: Bool) -> String {
-        let cycleText = cyclesReported ? ", \(chargeCycles(cycles))" : ", charge cycles not reported"
-        return "Battery health \(DisplayFormat.decimal(Double(health), digits: 0)) percent, \(grade)" + cycleText
+        if cyclesReported {
+            let value = DisplayFormat.decimal(Double(cycles), digits: 0, grouped: true)
+            let template = cycles == 1 ? CopyText.tr("Battery health {health} percent, {grade}, {cycles} charge cycle") : CopyText.tr("Battery health {health} percent, {grade}, {cycles} charge cycles")
+            return CopyText.format(template, values: ["health": DisplayFormat.decimal(Double(health), digits: 0), "grade": grade, "cycles": value])
+        }
+        return CopyText.format("Battery health {health} percent, {grade}, charge cycles not reported", values: ["health": DisplayFormat.decimal(Double(health), digits: 0), "grade": grade])
     }
 }
 
 extension AppText.EnhancementsPresets {
-    static let enableBelow80First = "Enable charge limits below 80% in Charge Control first."
+    static var enableBelow80First: String { CopyText.tr("Enable charge limits below 80% in Charge Control first.") }
     static func setChargeLimit(target: Int) -> String {
-        "Set the charge limit to \(DisplayFormat.percent(Double(target)))"
+        CopyText.format("Set the charge limit to {target}", values: ["target": DisplayFormat.percent(Double(target))])
     }
 }
 
 extension AppText.Guidance {
     static func macOSLimitingTitle(limit: Int) -> String {
-        "macOS is limiting charging to \(DisplayFormat.percent(Double(limit)))"
+        CopyText.format("macOS is limiting charging to {limit}", values: ["limit": DisplayFormat.percent(Double(limit))])
     }
     static func macOSLimitingDetail(source: String, limit: Int) -> String {
-        "\(source) can stop charging at \(DisplayFormat.percent(Double(limit))), but ChargeGarden's helper controls charging directly and may override it — live testing showed Top Up charging past the cap. For predictable Top Up and Calibration, set macOS's Charge Limit to 100% and turn off Optimized Battery Charging in System Settings → Battery."
+        CopyText.format("{source} can stop charging at {limit}, but ChargeGarden's helper controls charging directly and may override it — live testing showed Top Up charging past the cap. For predictable Top Up and Calibration, set macOS's Charge Limit to 100% and turn off Optimized Battery Charging in System Settings → Battery.", values: ["source": source, "limit": DisplayFormat.percent(Double(limit))])
     }
     static func automaticDischargeFollow(limit: Int) -> String {
-        "Automatic Discharge will bring the battery back down to \(DisplayFormat.percent(Double(limit)))."
+        CopyText.format("Automatic Discharge will bring the battery back down to {limit}.", values: ["limit": DisplayFormat.percent(Double(limit))])
     }
     static func pausedFollow(limit: Int) -> String {
-        "Charging stays paused until the battery falls below \(DisplayFormat.percent(Double(limit))). Use Discharge to get there sooner."
+        CopyText.format("Charging stays paused until the battery falls below {limit}. Use Discharge to get there sooner.", values: ["limit": DisplayFormat.percent(Double(limit))])
     }
-    static let chargedAboveTitle = "Your Mac charged above the limit"
+    static var chargedAboveTitle: String { CopyText.tr("Your Mac charged above the limit") }
     static func chargedAboveDetail(percent: Int, limit: Int, follow: String) -> String {
-        "When ChargeGarden opened, the battery was at \(DisplayFormat.percent(Double(percent))), above your \(DisplayFormat.percent(Double(limit))) limit. This can happen while the Mac is shut down, before the helper was set up or during macOS calibration, and isn't necessarily a problem. ChargeGarden can't pause charging while your Mac is powered off. " + follow
+        CopyText.format("When ChargeGarden opened, the battery was at {percent}, above your {limit} limit. This can happen while the Mac is shut down, before the helper was set up or during macOS calibration, and isn't necessarily a problem. ChargeGarden can't pause charging while your Mac is powered off. {follow}", values: ["percent": DisplayFormat.percent(Double(percent)), "limit": DisplayFormat.percent(Double(limit)), "follow": follow])
     }
     static func settingsReset(target: Int) -> String {
-        "Settings reset to defaults. Your \(DisplayFormat.percent(Double(target))) limit, schedules and the helper's battery-care settings were kept."
+        CopyText.format("Settings reset to defaults. Your {target} limit, schedules and the helper's battery-care settings were kept.", values: ["target": DisplayFormat.percent(Double(target))])
     }
     static func setupChargeLimit(target: Int) -> String {
-        "Charge limit: \(DisplayFormat.percent(Double(target)))"
+        CopyText.format("Charge limit: {target}", values: ["target": DisplayFormat.percent(Double(target))])
     }
     static func setupSailingRange(lower: Int, upper: Int) -> String {
-        "Sailing range: \(DisplayFormat.decimal(Double(lower), digits: 0))–\(DisplayFormat.percent(Double(upper)))"
+        CopyText.format("Sailing range: {lower}–{upper}", values: ["lower": DisplayFormat.decimal(Double(lower), digits: 0), "upper": DisplayFormat.percent(Double(upper))])
     }
     static func setupSavedLimit(target: Int) -> String {
-        "Saved \(DisplayFormat.percent(Double(target))) as your limit. It's applied when the helper is installed; set sailing and heat protection in Charge Control afterwards."
+        CopyText.format("Saved {target} as your limit. It's applied when the helper is installed; set sailing and heat protection in Charge Control afterwards.", values: ["target": DisplayFormat.percent(Double(target))])
     }
     static func chargeLimitSet(target: Int) -> String {
-        "Charge limit set to \(DisplayFormat.percent(Double(target)))"
+        CopyText.format("Charge limit set to {target}", values: ["target": DisplayFormat.percent(Double(target))])
     }
     static func sailingRangeSet(lower: Int, upper: Int) -> String {
-        "Sailing range set to \(DisplayFormat.decimal(Double(lower), digits: 0))–\(DisplayFormat.percent(Double(upper)))"
+        CopyText.format("Sailing range set to {lower}–{upper}", values: ["lower": DisplayFormat.decimal(Double(lower), digits: 0), "upper": DisplayFormat.percent(Double(upper))])
     }
-    static let sailingOff = "Sailing off"
+    static var sailingOff: String { CopyText.tr("Sailing off") }
     static func limitNotAppliedTitle(limit: Int) -> String {
-        "Your \(DisplayFormat.percent(Double(limit))) limit isn't being applied"
+        CopyText.format("Your {limit} charge limit is paused", values: ["limit": DisplayFormat.percent(Double(limit))])
     }
     static func missingHelperToolTip(limit: Int, action: String) -> String {
-        "\(limitNotAppliedTitle(limit: limit)): the charging helper isn't connected. Open ChargeGarden and choose \(action)"
+        CopyText.format("{title}: the charging helper isn't connected. Open ChargeGarden and choose {action}", values: ["title": limitNotAppliedTitle(limit: limit), "action": action])
     }
     static func dischargeTo(limit: Int) -> String {
-        "Discharge to \(DisplayFormat.percent(Double(limit)))"
+        CopyText.format("Discharge to {limit}", values: ["limit": DisplayFormat.percent(Double(limit))])
     }
     static func macOSLimitingInline(limit: Int, source: String) -> String {
-        "macOS is limiting charging to \(DisplayFormat.percent(Double(limit))) (\(source))."
+        CopyText.format("macOS is limiting charging to {limit} ({source}).", values: ["limit": DisplayFormat.percent(Double(limit)), "source": source])
     }
     static func macOSOverrideExplanation(currentLimit: Int, policyLimit: Int) -> String {
-        "That doesn't affect your current \(DisplayFormat.percent(Double(currentLimit))) limit. ChargeGarden's helper can override this cap, so Top Up or Calibration may charge past \(DisplayFormat.percent(Double(policyLimit))) — set macOS's Charge Limit to 100% for predictable behaviour."
+        CopyText.format("That doesn't affect your current {current} limit. ChargeGarden's helper can override this cap, so Top Up or Calibration may charge past {policy} — set macOS's Charge Limit to 100% for predictable behaviour.", values: ["current": DisplayFormat.percent(Double(currentLimit)), "policy": DisplayFormat.percent(Double(policyLimit))])
     }
 }
 
 extension AppText.Insights {
+    static func daysWindow(_ days: Int) -> String {
+        CopyText.format("{days} days", values: ["days": DisplayFormat.decimal(Double(days), digits: 0)])
+    }
+    static func capacityWindowDelta(mAh: Double, percent: Double) -> String {
+        CopyText.format("{mAh} · {percent}", values: [
+            "mAh": DisplayFormat.milliampHoursDelta(mAh),
+            "percent": DisplayFormat.percent(percent, digits: 1, signed: true)
+        ])
+    }
+    static func measuredDaysConfidence(_ measured: Int, confidence: String) -> String {
+        let value = DisplayFormat.decimal(Double(measured), digits: 0)
+        let template = measured == 1 ? CopyText.tr("{measured} measured day · {confidence}") : CopyText.tr("{measured} measured days · {confidence}")
+        return CopyText.format(template, values: ["measured": value, "confidence": confidence])
+    }
+    static func measuredDays(_ measured: Int) -> String {
+        let value = DisplayFormat.decimal(Double(measured), digits: 0)
+        let template = measured == 1 ? CopyText.tr("{measured} measured day") : CopyText.tr("{measured} measured days")
+        return CopyText.format(template, values: ["measured": value])
+    }
     static func atOrAboveLimit(_ limit: Double) -> String {
-        "At or above \(DisplayFormat.percent(limit.rounded()))"
+        CopyText.format("At or above {limit}", values: ["limit": DisplayFormat.percent(limit.rounded())])
     }
     static func recordedExposure(hours: Double) -> String {
-        "From \(DisplayFormat.hours(hours)) of recorded readings. Time at high charge — not cycle count — is what ages a battery; the sailing band and a lower limit keep this number down."
+        CopyText.format("Measured from {hours} of readings in the last day. Time at high charge — not cycle count — is what ages a battery; the sailing band and a lower limit keep this number down.", values: ["hours": DisplayFormat.hours(hours)])
     }
-    static func capacityDecline(mAhPerDay: Double, date: Date) -> String {
-        "Recent decline: \(DisplayFormat.decimal(mAhPerDay, digits: 0)) mAh/day. At that rate the battery reaches 80% of design around \(DisplayFormat.abbreviatedDate(date)). A trend from your recent rates, not a guarantee — wear is not linear."
+    static func dayCount(_ count: Int) -> String {
+        let value = DisplayFormat.decimal(Double(count), digits: 0)
+        let template = count == 1 ? CopyText.tr("{count} day") : CopyText.tr("{count} days")
+        return CopyText.format(template, values: ["count": value])
     }
-    static func cyclesMilestone(latestCycles: Int, ratePerDay: Double, date: Date) -> String {
-        "Cycles: \(DisplayFormat.decimal(Double(latestCycles), digits: 0, grouped: true)) (rate \(DisplayFormat.decimal(ratePerDay, digits: 2))/day) — the next 100-cycle milestone lands around \(DisplayFormat.abbreviatedDate(date))."
+    static func capacityDecline(mAhPerDay: Double, date: Date, measuredDays: Int, spanDays: Int) -> String {
+        CopyText.format("Measured decline: {rate} mAh/day, based on {measured} spanning {span}. At that rate the battery reaches 80% of design around {date}. This is a projection, not a guarantee — wear is not linear.", values: [
+            "rate": DisplayFormat.decimal(mAhPerDay, digits: 0),
+            "measured": measuredDays == 1 ? CopyText.format(CopyText.tr("{measured} measured day"), values: ["measured": DisplayFormat.decimal(1, digits: 0)]) : CopyText.format(CopyText.tr("{measured} measured days"), values: ["measured": DisplayFormat.decimal(Double(measuredDays), digits: 0)]),
+            "span": dayCount(spanDays),
+            "date": DisplayFormat.abbreviatedDate(date)
+        ])
+    }
+    static func cyclesMilestone(latestCycles: Int, ratePerDay: Double, date: Date, measuredDays: Int, spanDays: Int) -> String {
+        CopyText.format("Cycles: {cycles} (measured rate {rate}/day, based on {measured} spanning {span}) — the next 100-cycle milestone lands around {date}.", values: [
+            "cycles": DisplayFormat.decimal(Double(latestCycles), digits: 0, grouped: true),
+            "rate": DisplayFormat.decimal(ratePerDay, digits: 2),
+            "measured": measuredDays == 1 ? CopyText.format(CopyText.tr("{measured} measured day"), values: ["measured": DisplayFormat.decimal(1, digits: 0)]) : CopyText.format(CopyText.tr("{measured} measured days"), values: ["measured": DisplayFormat.decimal(Double(measuredDays), digits: 0)]),
+            "span": dayCount(spanDays),
+            "date": DisplayFormat.abbreviatedDate(date)
+        ])
     }
     static func partialReadingDays(count: Int, latestDay: String) -> String {
-        let unit = count == 1 ? "day" : "days"
-        return "\(DisplayFormat.decimal(Double(count), digits: 0, grouped: true)) \(unit) have partial readings; missing fields stay blank and are never charted as zero. Latest partial day: \(latestDay)."
+        let template = count == 1
+            ? CopyText.tr("{count} day has partial readings; missing fields stay blank and are never charted as zero. Latest partial day: {latest}.")
+            : CopyText.tr("{count} days have partial readings; missing fields stay blank and are never charted as zero. Latest partial day: {latest}.")
+        return CopyText.format(template, values: ["count": DisplayFormat.decimal(Double(count), digits: 0, grouped: true), "latest": latestDay])
     }
-    static let capacityUnavailable = "capacity unavailable"
+    static var capacityUnavailable: String { CopyText.tr("capacity unavailable") }
     static func capacityDetail(capacity: Int?, health: Double?, day: String) -> String {
         let value = capacity.map { DisplayFormat.milliampHours($0) } ?? capacityUnavailable
-        let healthText = health.map { " (\(DisplayFormat.percent($0)))" } ?? ""
-        return "Latest measured: \(value)\(healthText) on \(day)."
+        let healthText = health.map { " (" + DisplayFormat.percent($0) + ")" } ?? ""
+        return CopyText.format("Latest measured: {value}{health} on {day}.", values: ["value": value, "health": healthText, "day": day])
     }
-    static func chargePlanSummary(rate: Double, neededPercent: Double, hoursNeeded: Double, start: Date) -> String {
-        "Your recent charging rate is \(DisplayFormat.decimal(rate, digits: 0))%/hour. Charging \(DisplayFormat.decimal(neededPercent, digits: 0))% takes about \(DisplayFormat.hours(hoursNeeded)) — start a one-shot Top Up at \(DisplayFormat.abbreviatedDateTime(start))."
+    static func chargePlanSummary(rate: Double, neededPercent: Double, hoursNeeded: Double, start: Date, windowMinutes: Int) -> String {
+        CopyText.format("Your measured charging rate over the last {window} is {rate}/hour. Charging {needed} takes about {hours} — start a one-shot Top Up at {start}.", values: [
+            "window": DisplayFormat.spokenDuration(minutes: windowMinutes),
+            "rate": DisplayFormat.percent(rate),
+            "needed": DisplayFormat.percent(neededPercent),
+            "hours": DisplayFormat.hours(hoursNeeded),
+            "start": DisplayFormat.abbreviatedDateTime(start)
+        ])
     }
     static func topUpReturnsLimit(_ limit: Double) -> String {
-        "The Top Up holds 100% until you unplug, then your \(DisplayFormat.percent(limit.rounded())) limit returns. The estimate needs the Mac to stay plugged in from the start time."
+        CopyText.format("The Top Up holds 100% until you unplug, then your {limit} limit returns. The estimate needs the Mac to stay plugged in from the start time.", values: ["limit": DisplayFormat.percent(limit.rounded())])
     }
-    static let now = "now"
+    static var now: String { CopyText.tr("now") }
     static func exposureAccessibility(plugged: String, high: String, battery: String) -> String {
-        "Plugged in \(plugged), of which \(high) at or above the limit; on battery \(battery)"
+        CopyText.format("Plugged in {plugged}, of which {high} at or above the limit; on battery {battery}", values: ["plugged": plugged, "high": high, "battery": battery])
     }
 }
 
 extension AppText.LayoutPrimitives {
+    static var hourUnit: String { CopyText.tr("hour") }
+    static var hoursUnit: String { CopyText.tr("hours") }
     static func daysShown(shown: Int, total: Int) -> String {
-        "\(DisplayFormat.decimal(Double(shown), digits: 0, grouped: true)) of \(DisplayFormat.decimal(Double(total), digits: 0, grouped: true)) days"
+        CopyText.format("{shown} of {total} days", values: ["shown": DisplayFormat.decimal(Double(shown), digits: 0, grouped: true), "total": DisplayFormat.decimal(Double(total), digits: 0, grouped: true)])
     }
     static func daysCollected(shown: Int, total: Int) -> String {
-        daysShown(shown: shown, total: total) + " collected"
+        CopyText.format("{days} collected", values: ["days": daysShown(shown: shown, total: total)])
     }
 }
 
 extension AppText.Popover {
     static func statusAccessibility(title: String, explanation: String) -> String {
-        "Status. \(title). \(explanation)"
+        CopyText.format("Status. {title}. {explanation}", values: ["title": title, "explanation": explanation])
     }
 }
 
 extension AppText.ReferenceLayout {
     static func sailingLevel(_ percent: Int) -> String {
-        "Sailing Level: \(DisplayFormat.percent(Double(percent)))"
+        CopyText.format("Sailing Level: {percent}", values: ["percent": DisplayFormat.percent(Double(percent))])
     }
-    static func maximumTemperature(_ celsius: Double) -> String {
-        "Maximum Temperature: \(DisplayFormat.decimal(celsius.rounded(), digits: 0)) °C"
+    static func maximumTemperature(_ celsius: Double, fahrenheit: Bool) -> String {
+        CopyText.format("Maximum Temperature: {temperature}", values: ["temperature": DisplayFormat.temperature(celsius.rounded(), fahrenheit: fahrenheit, digits: 0)])
     }
     static func reEnableSleep(at percent: Int) -> String {
-        "Re-enable Sleep at \(DisplayFormat.percent(Double(percent)))"
+        CopyText.format("Re-enable Sleep at {percent}", values: ["percent": DisplayFormat.percent(Double(percent))])
     }
     static func removeMetric(_ title: String) -> String {
-        "Remove \(title)"
+        CopyText.format("Remove {title}", values: ["title": title])
     }
-    static let macOSSpacesSeparateItems = "macOS spaces separate items itself."
+    static var macOSSpacesSeparateItems: String { CopyText.tr("macOS spaces separate items itself.") }
     static func menuSpacingGap(points: Int) -> String {
-        "Gap between items: \(DisplayFormat.decimal(Double(points), digits: 0)) pt (needs at least two items)"
+        CopyText.format("Gap between items: {points} pt (needs at least two items)", values: ["points": DisplayFormat.decimal(Double(points), digits: 0)])
     }
     static func menuUpdateInterval(seconds: Int) -> String {
-        "Values refresh every \(DisplayFormat.decimal(Double(seconds), digits: 0)) s (5–10 s recommended). State changes update the menu bar immediately."
+        CopyText.format("Values refresh every {seconds} s (5–10 s recommended). State changes update the menu bar immediately.", values: ["seconds": DisplayFormat.decimal(Double(seconds), digits: 0)])
     }
 }
 
 extension AppText.SettingsViews {
     static func deleteTask(_ name: String) -> String {
-        "Delete \(name)"
+        CopyText.format("Delete {name}", values: ["name": name])
     }
     static func targetPercent(_ target: Int) -> String {
-        "Target: \(DisplayFormat.percent(Double(target)))"
+        CopyText.format("Target: {target}", values: ["target": DisplayFormat.percent(Double(target))])
     }
 }
 
 extension AppText.StatusBarController {
-    static let topUp = "Top Up"
-    static let dashboard = "Dashboard"
-    static let quit = "Quit"
+    static var topUp: String { CopyText.tr("Top Up") }
+    static var dashboard: String { CopyText.tr("Dashboard") }
+    static var quit: String { CopyText.tr("Quit") }
     static func turnLowPowerMode(active: Bool) -> String {
-        "Turn Low Power Mode \(active ? "Off" : "On")"
+        CopyText.tr(active ? "Turn Low Power Mode Off" : "Turn Low Power Mode On")
     }
 }
 
 extension AppText.PowerFlow {
     static func spokenValue(_ spoken: String, active: Bool) -> String {
-        active ? spoken : spoken + ", idle"
+        active ? spoken : CopyText.format("{value}, idle", values: ["value": spoken])
     }
 }
 
 extension AppText.WidgetCharge {
     static func sailingRange(lower: Int, upper: Int) -> String {
-        "Sailing \(DisplayFormat.decimal(Double(lower), digits: 0))–\(DisplayFormat.percent(Double(upper)))"
+        CopyText.format("Sailing {lower}–{upper}", values: ["lower": DisplayFormat.decimal(Double(lower), digits: 0), "upper": DisplayFormat.percent(Double(upper))])
     }
     static func percentAccessibility(_ value: Int) -> String {
-        "\(DisplayFormat.decimal(Double(value), digits: 0)) percent"
+        CopyText.format("{percent} percent", values: ["percent": DisplayFormat.decimal(Double(value), digits: 0)])
     }
     static func dischargeConfirmation(target: Int) -> String {
-        "Discharge to \(DisplayFormat.percent(Double(target)))?"
+        CopyText.format("Discharge to {target}?", values: ["target": DisplayFormat.percent(Double(target))])
     }
     static func wholeNumberRange(lower: Int, upper: Int) -> String {
-        "Enter a whole number from \(DisplayFormat.decimal(Double(lower), digits: 0)) to \(DisplayFormat.decimal(Double(upper), digits: 0))."
+        CopyText.format("Enter a whole number from {lower} to {upper}.", values: ["lower": DisplayFormat.decimal(Double(lower), digits: 0), "upper": DisplayFormat.decimal(Double(upper), digits: 0)])
     }
     static func limitReturnsAfterUnplug(target: Int) -> String {
-        "Your \(DisplayFormat.percent(Double(target))) limit returns when you unplug."
+        CopyText.format("Your {target} limit returns when you unplug.", values: ["target": DisplayFormat.percent(Double(target))])
     }
     static func heatLimit(_ temperature: String) -> String {
-        "Heat limit \(temperature)"
+        CopyText.format("Heat limit {temperature}", values: ["temperature": temperature])
     }
-    static let limit = "Limit"
-    static let notEnforced = "Not enforced"
+    static var limit: String { CopyText.tr("Limit") }
+    static var notEnforced: String { CopyText.tr("Not enforced") }
     static func sailsFrom(_ lower: Int) -> String {
-        "Sails from \(DisplayFormat.percent(Double(lower)))"
+        CopyText.format("Sails from {lower}", values: ["lower": DisplayFormat.percent(Double(lower))])
     }
-    static let chargingStopsHere = "Charging stops here"
-    static let health = "Health"
-    static func cyclesDetail(_ cycles: String) -> String {
-        "\(cycles) cycles"
+    static var chargingStopsHere: String { CopyText.tr("Charging stops here") }
+    static var health: String { CopyText.tr("Health") }
+    static func cyclesDetail(_ cycles: Int) -> String {
+        let value = DisplayFormat.decimal(Double(cycles), digits: 0, grouped: true)
+        let template = cycles == 1 ? CopyText.tr("{cycles} cycle") : CopyText.tr("{cycles} cycles")
+        return CopyText.format(template, values: ["cycles": value])
     }
-    static let macPower = "Mac power"
+    static var macPower: String { CopyText.tr("Mac power") }
     static func adapterDetail(_ power: String) -> String {
-        "Adapter \(power)"
+        CopyText.format("Adapter {power}", values: ["power": power])
     }
 }
 
 extension AppText.WidgetEnergy {
     static func rowAccessibility(name: String, impactLabel: String) -> String {
-        "\(name), \(impactLabel) energy impact"
+        CopyText.format("{name}, {impact} energy impact", values: ["name": name, "impact": impactLabel])
     }
     static func processName(pid: Int32) -> String {
-        "Process \(DisplayFormat.decimal(Double(pid), digits: 0))"
+        CopyText.format("Process {pid}", values: ["pid": DisplayFormat.decimal(Double(pid), digits: 0)])
     }
 }
 
 extension AppText.WidgetManualSleep {
     static func sleepReturns(at percent: Int, unplug: Bool) -> String {
-        "Sleep comes back at \(DisplayFormat.percent(Double(percent)))" + (unplug ? " or when you unplug." : ".")
+        CopyText.format(unplug ? "Sleep comes back at {percent} or when you unplug." : "Sleep comes back at {percent}.", values: ["percent": DisplayFormat.percent(Double(percent))])
     }
     static func customDuration(minutes: Int) -> String {
-        "\(DisplayFormat.decimal(Double(minutes / 60), digits: 0)) h \(DisplayFormat.decimal(Double(minutes % 60), digits: 0)) min"
+        DisplayFormat.abbreviatedDuration(minutes: minutes)
     }
     static func timeLeft(until: Date) -> Text {
-        Text("\(Text(until, style: .timer)) left")
+        Text("\(Text(until, style: .timer)) \(CopyText.tr("left"))")
     }
 }
 
 extension AppText.WidgetsChartsTelemetryChart {
-    static let oneContinuousRun = "one continuous run"
+    static var oneContinuousRun: String { CopyText.tr("one continuous run") }
     static func separatedRuns(_ count: Int) -> String {
-        "\(DisplayFormat.decimal(Double(count), digits: 0, grouped: true)) separated runs"
+        CopyText.format("{count} separated runs", values: ["count": DisplayFormat.decimal(Double(count), digits: 0, grouped: true)])
     }
     static func timeRange(first: Date, last: Date) -> String {
-        DisplayFormat.shortenedTime(first) + " to " + DisplayFormat.shortenedTime(last)
+        CopyText.format("{first} to {last}", values: ["first": DisplayFormat.shortenedTime(first), "last": DisplayFormat.shortenedTime(last)])
+    }
+    static func trendRising(first: String, last: String) -> String {
+        CopyText.format("Trend: rising from {first} to {last}.", values: ["first": first, "last": last])
+    }
+    static func trendFalling(first: String, last: String) -> String {
+        CopyText.format("Trend: falling from {first} to {last}.", values: ["first": first, "last": last])
+    }
+    static func trendSteady(value: String) -> String {
+        CopyText.format("Trend: roughly steady around {value}.", values: ["value": value])
     }
     static func accessibilitySentence(title: String, sampleCount: Int, range: String, minimum: String, maximum: String, runs: String) -> String {
-        title + ": \(DisplayFormat.decimal(Double(sampleCount), digits: 0, grouped: true)) measured samples from \(range). Values range from \(minimum) to \(maximum), in \(runs)."
+        let template = sampleCount == 1
+            ? CopyText.tr("{title}: {count} measured sample from {range}. Values range from {minimum} to {maximum}, in {runs}.")
+            : CopyText.tr("{title}: {count} measured samples from {range}. Values range from {minimum} to {maximum}, in {runs}.")
+        return CopyText.format(template, values: ["title": title, "count": DisplayFormat.decimal(Double(sampleCount), digits: 0, grouped: true), "range": range, "minimum": minimum, "maximum": maximum, "runs": runs])
     }
 }
 
 extension AppText.WidgetsCore {
     static func moveUp(_ title: String) -> String {
-        "Move \(title) up"
+        CopyText.format("Move {title} up", values: ["title": title])
     }
     static func moveDown(_ title: String) -> String {
-        "Move \(title) down"
+        CopyText.format("Move {title} down", values: ["title": title])
     }
     static func remove(_ title: String) -> String {
-        "Remove \(title)"
+        CopyText.format("Remove {title}", values: ["title": title])
     }
 }

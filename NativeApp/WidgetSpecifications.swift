@@ -2,37 +2,58 @@ import SwiftUI
 import Charts
 import AppKit
 
-struct SpecificationsWidget: View {
-    @ObservedObject var model: BatteryModel
+struct SpecificationsWidget: View, Equatable {
+    /// Immutable presentation snapshot. These cards show slow-moving hardware facts, so observing
+    /// the whole BatteryModel made every battery watt/percent tick rebuild three dashboard cards.
+    /// The exact rendered strings are the equality inputs: a real adapter/health/capacity change
+    /// still invalidates the card, while unrelated live power movement does not.
     var type: String
-    var healthReadout: BatteryHealthReadout { model.healthReadout }
-    var fields: [(String, String)] {
+    private let cardTitle: String
+    private let rows: [(String, String)]
+    private let note: String?
+
+    init(model: BatteryModel, type: String) {
+        self.type = type
+        cardTitle = type == "health" ? AppText.WidgetSpecifications.batteryHealth : type == "adapter" ? AppText.WidgetSpecifications.powerAdapterSpecs : AppText.WidgetSpecifications.batterySpecs
+        rows = Self.rows(model: model, type: type)
+        note = Self.note(model: model, type: type)
+    }
+
+    private static func rows(model: BatteryModel, type: String) -> [(String, String)] {
         switch type {
-        case "health": return healthReadout.fields
+        case "health": return model.healthReadout.fields
         case "adapter":
             // While unplugged the live adapter readings are not measurements — don't show 0.00 A /
             // 0 W as if they were. Keep cached identity, mark live values as unavailable.
             let available = model.battery.available
             let plugged = available && model.battery.plugged
-            return [(AppText.WidgetSpecifications.name, model.battery.adapterName), (AppText.WidgetSpecifications.manufacturer, model.battery.adapterManufacturer), (AppText.WidgetSpecifications.adapterFirmware, model.battery.adapterFirmware ?? AppText.WidgetSpecifications.unavailable),
+            return [(AppText.WidgetSpecifications.name, model.battery.adapterName ?? AppText.WidgetSpecifications.unavailable), (AppText.WidgetSpecifications.manufacturer, model.battery.adapterManufacturer), (AppText.WidgetSpecifications.adapterFirmware, model.battery.adapterFirmware ?? AppText.WidgetSpecifications.unavailable),
                     (AppText.WidgetSpecifications.current, plugged ? model.metric("adapterCurrent") : "—"), (AppText.WidgetSpecifications.voltage, plugged ? model.metric("adapterVoltage") : "—"), (AppText.WidgetSpecifications.power, plugged ? model.metric("adapterPower") : "—"),
                     (AppText.WidgetSpecifications.ratedPower, model.battery.adapterMaxWatts > 0 ? DisplayFormat.watts(model.battery.adapterMaxWatts, digits: 0) : "—")]
         default: return model.state.preferences.specificationFields.map { key in (MenuMetric.catalog.first(where: { $0.id == key })?.title ?? key.capitalized, model.metric(key)) }
         }
     }
-    var healthNote: String? { type == "health" ? healthReadout.note : nil }
-    var adapterNote: String? {
+
+    private static func note(model: BatteryModel, type: String) -> String? {
+        if type == "health" { return model.healthReadout.note }
         guard type == "adapter" else { return nil }
         if !model.battery.available { return AppText.WidgetSpecifications.powerSourceNotYetReadAdapterReadings }
         if model.readoutAttemptFailed { return AppText.WidgetSpecifications.lastKnownAdapterReadingsTheLatestRefresh }
         if !model.battery.plugged { return AppText.WidgetSpecifications.unpluggedConnectAChargerToSeeLive }
         return nil
     }
-    var cardNote: String? { healthNote ?? adapterNote }
+
+    private static func rowsEqual(_ lhs: [(String, String)], _ rhs: [(String, String)]) -> Bool {
+        lhs.count == rhs.count && zip(lhs, rhs).allSatisfy { $0.0 == $1.0 && $0.1 == $1.1 }
+    }
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.type == rhs.type && lhs.cardTitle == rhs.cardTitle && rowsEqual(lhs.rows, rhs.rows) && lhs.note == rhs.note
+    }
+
     var body: some View {
-        CareCard(title: type == "health" ? AppText.WidgetSpecifications.batteryHealth : type == "adapter" ? AppText.WidgetSpecifications.powerAdapterSpecs : AppText.WidgetSpecifications.batterySpecs, symbol: type == "health" ? "heart" : type == "adapter" ? "powerplug" : "bolt") {
-            SpecRows(rows: fields)
-            if let note = cardNote { Text(note).font(.caption2).foregroundStyle(.secondary) }
+        CareCard(title: cardTitle, symbol: type == "health" ? "heart" : type == "adapter" ? "powerplug" : "bolt") {
+            SpecRows(rows: rows)
+            if let note { Text(note).dsFont(style: .caption2).foregroundStyle(.secondary) }
         }
     }
 }

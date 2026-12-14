@@ -6,8 +6,10 @@ import ServiceManagement
 // Model.swift; these computed values only interpret that state for views and commands.
 
 extension BatteryModel {
-    /// macOS Low Power Mode is available (every Apple silicon MacBook on macOS 12+).
-    var lowPowerSupported: Bool { powerModes["lowSupported"] as? Bool ?? true }
+    /// Low Power Mode support is affirmative helper evidence. Missing/older-helper data is
+    /// unknown, not permission to present the control as available.
+    var lowPowerSupported: Bool { powerModes["lowSupported"] as? Bool == true }
+    var lowPowerSupportKnown: Bool { powerModes["lowSupported"] as? Bool != nil }
     /// ChargeGarden (through its helper) is currently keeping the Mac awake.
     var sleepPreventedByChargeGarden: Bool {
         (careValues["manualSleep"] as? Bool ?? false) || (care?.ownsAdapter == true && care?.keepAwakeDuringDischarge == true) || calibrationActive
@@ -19,7 +21,7 @@ extension BatteryModel {
     }
     var directControl: Bool { ready && capabilities.chargeControlMode == "legacy" }
     var canChangeChargeModes: Bool {
-        ready && gardenReady && !busy && !calibrationActive && careValues["systemOverride"] as? Bool != true
+        ready && gardenReady && !batteryHardwareMissing && !busy && !calibrationActive && careValues["systemOverride"] as? Bool != true
     }
     var canSetChargeLimit: Bool { canChangeChargeModes && capabilities.chargingControl }
     var chargeLimitRange: ClosedRange<Int> { (state.preferences.allowBelow80 ? 20 : 80)...100 }
@@ -38,6 +40,7 @@ extension BatteryModel {
                             limit: currentLimit, sailingDelta: config["lowerLimitDelta"] as? Int ?? 0,
                             topUp: care?.topUp == true, heatHeld: care?.heatHeld == true, paused: care?.paused == true,
                             discharging: care?.ownsAdapter == true, calibrating: calibrationActive, helperAvailable: ready && gardenReady,
+                            batteryMissing: batteryHardwareMissing, chargeControlSupported: !chargeControlUnsupported,
                             available: battery.available, sourceKnown: battery.sourceKnown, chargingKnown: battery.chargingKnown,
                             systemWatts: battery.systemWatts, adapterCapacityWatts: battery.adapterMaxWatts > 0 ? battery.adapterMaxWatts : nil)
     }
@@ -51,14 +54,21 @@ extension BatteryModel {
     }
     var statusExplanation: String { statusReadout.explanation }
     private var modeStatusTitle: String? {
-        if calibrationActive { return "Calibration · " + calibrationPhaseTitle }
-        if let care, !care.status.isEmpty, (care.topUp || care.paused || care.heatHeld || care.ownsAdapter) { return care.status }
+        if calibrationReadFailed { return AppText.WidgetCalibration.stateUnavailable }
+        if calibrationActive { return AppText.ActionCopy.calibrationPrefix + " · " + calibrationPhaseTitle }
+        if let care, !care.status.isEmpty, (care.topUp || care.paused || care.heatHeld || care.ownsAdapter) {
+            return AppText.ActionCopy.careStatus(care.status)
+        }
         return nil
     }
     var statusTitle: String { statusReadout.title }
     /// Whether the charge limit is actually applied. Only the connected helper applies it; an
     /// older helper that answers still does. Presentation only: never feeds a charge decision.
-    var limitEnforcement: LimitEnforcement { ready ? .enforced : helperUnreachable ? .notEnforced : .connecting }
+    var chargeControlUnsupported: Bool { capabilities.chargeControlMode == "unsupported" && !capabilities.chargingControl }
+    var limitEnforcement: LimitEnforcement {
+        if ready && chargeControlUnsupported { return .unsupported }
+        return ready ? .enforced : helperUnreachable ? .notEnforced : .connecting
+    }
     var statusAccessibilityTitle: String { statusReadout.accessibilityTitle }
     var statusIsPowerSource: Bool { statusReadout.isPowerSource }
     var temperatureText: String { temperatureText(battery.temperature) }
@@ -66,18 +76,17 @@ extension BatteryModel {
 }
 
 extension BatteryModel {
-    var calibrationActive: Bool { let phase = calibration["phase"] as? String ?? "Idle"; return phase != "Idle" }
+    /// Unknown calibration state is treated as active for charge-control safety: the app must not
+    /// start a conflicting mode while the helper may still be running a calibration. The card and
+    /// status line use `calibrationReadFailed` to describe that conservativeness honestly.
+    var calibrationActive: Bool { calibrationReadFailed || (calibration["phase"] as? String ?? "Idle") != "Idle" }
+    /// The helper's phase identifier, read once so views do not compare raw protocol strings.
+    var calibrationPhase: String { calibration["phase"] as? String ?? "Idle" }
+    /// The daemon sets the Error phase when a calibration could not finish; the card explains it
+    /// and offers only the controls the helper allows (relay7 R7-7).
+    var calibrationStopped: Bool { calibrationPhase == "Error" }
 
     var calibrationPhaseTitle: String {
-        switch calibration["phase"] as? String ?? "Idle" {
-        case "InitialChargeToFull": return "Charging until full"
-        case "DischargeToThreshold": return "Discharging to threshold"
-        case "ChargeToFull": return "Recharging until full"
-        case "HoldAfterFull": return "Holding full charge"
-        case "DischargeAfterHold": return "Returning to charge limit"
-        case "RestoreAndFinish": return "Restoring your settings"
-        case "Error": return "Needs attention"
-        default: return "Idle"
-        }
+        calibrationReadFailed ? AppText.WidgetCalibration.stateUnavailable : AppText.ActionCopy.calibrationPhase(calibration["phase"] as? String ?? "Idle")
     }
 }

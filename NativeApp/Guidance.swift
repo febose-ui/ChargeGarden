@@ -59,7 +59,7 @@ struct MacOSChargePolicy: Equatable {
 extension BatteryModel {
     /// Shown before the administrator prompt when installing or updating the helper, so the password
     /// request is explained rather than surprising. Helper v4 is the version bundled with this build.
-    static let helperV4Explanation = AppText.Guidance.thisInstallsTheLatestHelperV4It
+    static var helperV4Explanation: String { AppText.Guidance.thisInstallsTheLatestHelperV4It }
 }
 
 struct AppNotice: Identifiable, Equatable {
@@ -134,10 +134,17 @@ extension BatteryModel {
         fresh.showOnboardingAfterReset = state.preferences.showOnboardingAfterReset
         fresh.onboardingCompleted = !state.preferences.showOnboardingAfterReset
         updated.preferences = fresh
+        updated.preservation.unknownPreferenceFields = [:]
+        updated.preservation.incompatiblePreferenceFields = [:]
+        updated.preservation.incompatiblePreferencesContainer = nil
+        if var containers = updated.preservation.unknownRootFields[StateStore.preservedContainerRootKey] as? [String: Any] {
+            containers.removeValue(forKey: "preferences")
+            updated.preservation.unknownRootFields[StateStore.preservedContainerRootKey] = containers.isEmpty ? nil : containers
+        }
         do {
             try replaceSettings(updated, backupExtension: "before-reset")
             message = AppText.Guidance.settingsReset(target: fresh.target)
-        } catch { message = AppText.Guidance.settingsWereNotReset + error.localizedDescription }
+        } catch { message = AppText.Guidance.settingsWereNotReset + AppText.ActionCopy.settingsSaveFailure(error) }
     }
 }
 
@@ -147,11 +154,11 @@ extension BatteryModel {
 /// replaces the popover's widget list, which stays fully editable afterwards.
 struct PopoverPreset: Identifiable {
     let id: String, title: String, detail: String, widgets: [String]
-    static let all: [Self] = [
+    static var all: [Self] { [
         .init(id: "minimalist", title: AppText.Guidance.minimalist, detail: AppText.Guidance.statusPowerFlowAndTheEssentialBattery, widgets: ["status", "flow", "specs"]),
         .init(id: "health", title: AppText.Guidance.healthFocused, detail: AppText.Guidance.statusPowerFlowHighUsageAppsThe, widgets: ["status", "flow", "activity", "healthGraph", "specs"]),
         .init(id: "power", title: AppText.Guidance.powerUser, detail: AppText.Guidance.statusPowerFlowHighUsageAppsPower, widgets: ["status", "flow", "activity", "powerMode", "levelGraph", "specs", "powerGraph"])
-    ]
+    ] }
     static func find(_ id: String) -> Self { all.first { $0.id == id } ?? all[0] }
 }
 
@@ -163,11 +170,11 @@ struct SetupPlan: Equatable {
     var sailing: Int
     var heatProtection = true
     var popoverPreset: String
-    static let usages: [(id: String, title: String, detail: String)] = [
+    static var usages: [(id: String, title: String, detail: String)] { [
         ("home", AppText.Guidance.mostlyHome, AppText.Guidance.pluggedInAtADeskMostOf),
         ("mixed", AppText.Guidance.aBitOfBoth, AppText.Guidance.someDaysAtADeskSomeDays),
         ("go", AppText.Guidance.onTheGo, AppText.Guidance.oftenUnpluggedForLongStretches)
-    ]
+    ] }
     static func recommend(usage: String, popoverPreset: String) -> SetupPlan {
         switch usage {
         case "home": return .init(usage: usage, target: 60, sailing: 5, popoverPreset: popoverPreset)
@@ -199,7 +206,7 @@ extension BatteryModel {
         // the range it actually created, not the width — "Sailing range set to 5%" read like
         // a limit of 5%.
         let appliedSailing = min(plan.sailing, max(0, plan.target - 20))
-        do { _ = try await backend.cli(["lower-limit-delta", String(appliedSailing)]); results.append(appliedSailing > 0 ? AppText.Guidance.sailingRangeSet(lower: plan.target - appliedSailing, upper: plan.target) : AppText.Guidance.sailingOff) }
+        do { _ = try await backend.rawRequest("/lower-limit-delta", method: DaemonHTTPMethod.put, body: Data(String(appliedSailing).utf8)); results.append(appliedSailing > 0 ? AppText.Guidance.sailingRangeSet(lower: plan.target - appliedSailing, upper: plan.target) : AppText.Guidance.sailingOff) }
         catch { results.append(AppText.Guidance.sailingRangeNotChanged + error.localizedDescription) }
         if plan.heatProtection {
             if directControl {
@@ -214,202 +221,3 @@ extension BatteryModel {
 }
 
 // MARK: - Views
-
-enum LimitEnforcement: Equatable { case enforced, connecting, notEnforced }
-
-/// What every surface says when the helper cannot apply the limit, so the dashboard, the
-/// popover and the menu bar use the same words and the same one next step.
-enum LimitEnforcementCopy {
-    static func title(limit: Int) -> String { AppText.Guidance.limitNotAppliedTitle(limit: limit) }
-    static let detail = AppText.Guidance.theChargingHelperIsnTInstalledOr
-    static let action = AppText.Guidance.installHelper
-    static let menuDescription = AppText.Guidance.limitNotEnforcedChargingHelperNotConnected
-    static func menuToolTip(limit: Int) -> String { AppText.Guidance.missingHelperToolTip(limit: limit, action: action) }
-}
-
-/// The one banner shown while the limit is not enforced, with its one next step. The install
-/// itself is the existing confirmed flow; macOS asks for the password, never this view.
-struct HelperMissingBanner: View {
-    @ObservedObject var model: BatteryModel
-    var compact = false
-    @State private var confirming = false
-    var body: some View {
-        if model.limitEnforcement == .notEnforced {
-            VStack(alignment: .leading, spacing: compact ? 6 : DS.Space.s) {
-                HStack(alignment: .top, spacing: DS.Space.s) {
-                    SymbolTile(symbol: "exclamationmark.triangle.fill", size: compact ? 20 : 24, color: Hue.heat)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(LimitEnforcementCopy.title(limit: model.currentLimit))
-                            .font(compact ? DS.Font.compactCardTitle : DS.Font.cardTitle)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(LimitEnforcementCopy.detail)
-                            .font(.caption).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                Button { confirming = true } label: { Label(LimitEnforcementCopy.action, systemImage: "arrow.down.circle") }
-                    .buttonStyle(PillButtonStyle(color: Hue.heat, prominent: true))
-                    .controlSize(compact ? .small : .regular)
-                    .disabled(model.busy || !model.battery.available)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(compact ? DS.Space.m : DS.Space.l)
-            .cardSurface(hue: Hue.heat)
-            .accessibilityElement(children: .contain)
-            .alert(AppText.Guidance.installOrUpdateChargingHelper, isPresented: $confirming) {
-                Button(AppText.Common.cancel, role: .cancel) {}
-                Button(AppText.Common.installUpdate) { Task { await model.install() } }
-            } message: { Text(BatteryModel.helperV4Explanation) }
-        }
-    }
-}
-
-struct NoticeBanners: View {
-    @ObservedObject var model: BatteryModel
-    @Environment(\.accessibilityReduceMotion) private var reduce
-    var body: some View {
-        ForEach(model.notices) { notice in
-            VStack(alignment: .leading, spacing: 8) {
-                // banners slide in when a conflict appears and fade when it clears
-                HStack(alignment: .top) {
-                    Label(notice.title, systemImage: notice.kind == .reconnectCable ? "cable.connector" : notice.kind == .macOSLimit ? "apple.logo" : "exclamationmark.triangle.fill").font(.headline).foregroundStyle(.orange)
-                    Spacer()
-                    if notice.kind == .overLimit { Button { model.dismissNotice(notice) } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).help(AppText.Guidance.dismiss).accessibilityLabel(AppText.Guidance.dismissNotification) }
-                }
-                Text(notice.text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                HStack {
-                    if notice.kind == .macOSLimit { Button(AppText.Common.openBatterySettings) { model.openBatterySettings() } }
-                    if notice.kind == .overLimit && model.care?.automaticDischarge != true && model.capabilities.adapterControl && model.battery.physicalAdapter {
-                        Button(AppText.Guidance.dischargeTo(limit: model.currentLimit)) { Task { model.launchNotice = nil; await model.run(.init(action: .discharge, target: model.currentLimit)) } }.disabled(!model.gardenReady || model.busy)
-                    }
-                }
-            }
-            .padding(DS.Inset.callout).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: DS.Radius.card))
-            .transition(reduce ? AnyTransition.opacity : Motion.Transition.banner)
-            .animation(reduce ? nil : Motion.banner, value: model.notices.map(\.id))
-        }
-    }
-}
-struct MacOSPolicyStatus: View {
-    @ObservedObject var model: BatteryModel
-    @Environment(\.colorScheme) private var colorScheme
-    var body: some View {
-        if let policy = model.macOSPolicy {
-            Label(AppText.Guidance.macOSLimitingInline(limit: policy.limit, source: policy.source), systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(model.macOSLimitConflict == nil ? Color.secondary : Color.orange)
-            if model.macOSLimitConflict == nil { Text(AppText.Guidance.macOSOverrideExplanation(currentLimit: model.currentLimit, policyLimit: policy.limit)).font(.caption).foregroundStyle(.secondary) }
-        } else {
-            // Small coloured status text on a card: the raw accent is a light fill colour that
-            // falls well below readable contrast on light cards, so this goes through the same
-            // contrast-checked ink path as every tinted pill.
-            Label(AppText.Guidance.macOSIsnTLimitingChargingRightNow, systemImage: "checkmark.circle").font(.caption)
-                .foregroundStyle(Contrast.ink(model.accentColor, on: Contrast.card(dark: colorScheme == .dark), dark: colorScheme == .dark).color)
-        }
-        Text(AppText.Guidance.macOSRecordsOptimizedBatteryChargingOnlyWhile).font(.caption).foregroundStyle(.secondary)
-        Button(AppText.Common.openBatterySettings) { model.openBatterySettings() }
-    }
-}
-
-struct OnboardingView: View {
-    @ObservedObject var model: BatteryModel
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var step = 0
-    @State private var usage = "mixed"
-    @State private var preset = "minimalist"
-    @State private var results: [String] = []
-    @State private var applying = false
-    private let last = 5
-    var plan: SetupPlan { .recommend(usage: usage, popoverPreset: preset) }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack { ForEach(0...last, id: \.self) { i in Capsule().fill(i <= step ? model.accentColor : Color.primary.opacity(0.12)).frame(height: 4) } }
-                .animation(reduceMotion ? nil : Motion.gentle, value: step)
-            Group {
-                switch step {
-                case 0:
-                    Label(AppText.Guidance.welcomeToChargegarden, systemImage: "leaf.fill").font(.largeTitle.bold()).foregroundStyle(model.accentColor)
-                    Text(AppText.Guidance.chargegardenKeepsYourBatteryAtAHealthy)
-                    VStack(alignment: .leading, spacing: 10) {
-                        AnimatedBatteryBar(
-                            percent: model.battery.available ? model.battery.percent : 80,
-                            limit: 80,
-                            sailingLower: 75,
-                            mode: .holding,
-                            color: model.accentColor,
-                            animate: !reduceMotion,
-                            height: 22,
-                            compact: false
-                        )
-                        HStack(spacing: DS.Space.s) {
-                            SymbolTile(symbol: "battery.75percent", size: 20, color: Hue.charge)
-                            Text(AppText.Guidance.holdACustomChargeLimitWithSailing).font(.caption).foregroundStyle(.secondary)
-                        }
-                        HStack(spacing: DS.Space.s) {
-                            SymbolTile(symbol: "calendar.badge.clock", size: 20, color: Hue.automation)
-                            Text(AppText.Guidance.automateLimitsCalibrationAndLowPowerMode).font(.caption).foregroundStyle(.secondary)
-                        }
-                        HStack(spacing: DS.Space.s) {
-                            SymbolTile(symbol: "bolt.horizontal", size: 20, color: Hue.power)
-                            Text(AppText.Guidance.keepSleepMagsafeLedAndLivePower).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(DS.Inset.callout)
-                    .background(Color.accentColor.opacity(0.06), in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).stroke(Color.primary.opacity(0.08), lineWidth: 1))
-                case 1:
-                    Text(AppText.Guidance.firstThingsFirstInstallTheHelper).font(.title2.bold())
-                    Text(AppText.Guidance.toControlChargingChargegardenNeedsASmall)
-                    Text(BatteryModel.helperV4Explanation).font(.caption).foregroundStyle(.secondary)
-                    Text(AppText.Guidance.youCanRemoveTheHelperAtAny).font(.caption).foregroundStyle(.secondary)
-                    if model.gardenReady { Label(AppText.Guidance.helperInstalledAndConnected, systemImage: "checkmark.circle.fill").foregroundStyle(model.accentColor) }
-                    else { Button(model.ready ? AppText.Guidance.updateHelper : AppText.Guidance.installHelper) { Task { await model.install() } }.disabled(model.busy || !model.battery.available).buttonStyle(.borderedProminent) }
-                case 2:
-                    Text(AppText.Guidance.macOSChargingSettings).font(.title2.bold())
-                    Text(AppText.Guidance.macOSHasItsOwnChargeLimitAnd)
-                    MacOSPolicyStatus(model: model)
-                case 3:
-                    Text(AppText.Guidance.quickSetupSurvey).font(.title2.bold())
-                    Text(AppText.Guidance.howOftenDoYouUseYourMac)
-                    choices(SetupPlan.usages.map { ($0.id, $0.title, $0.detail) }, selection: $usage)
-                case 4:
-                    Text(AppText.Guidance.chooseYourPreferredPopoverStyle).font(.title2.bold())
-                    Text(AppText.Guidance.thisIsWhatOpensWhenYouClick).font(.caption).foregroundStyle(.secondary)
-                    choices(PopoverPreset.all.map { ($0.id, $0.title, $0.detail) }, selection: $preset)
-                default:
-                    Text(results.isEmpty ? AppText.Guidance.chargegardenWillBeSetUpWithThese : AppText.Guidance.chargegardenIsNowSetUp).font(.title2.bold())
-                    ForEach(results.isEmpty ? plan.summary : results, id: \.self) { Label($0, systemImage: results.isEmpty ? "circle.fill" : "checkmark").font(.callout) }
-                    if results.isEmpty { Text(AppText.Guidance.youCanChangeAnyOfTheseLater).font(.caption).foregroundStyle(.secondary) }
-                }
-            }.frame(maxWidth: .infinity, alignment: .leading)
-                .id(step)
-                .transition(Motion.Transition.page)
-            Spacer(minLength: 0)
-            HStack {
-                if results.isEmpty { Button(AppText.Guidance.skipSetup) { finish() } }
-                Spacer()
-                if step > 0 && results.isEmpty { Button(AppText.Common.back) { Motion.run(reduceMotion) { step -= 1 } } }
-                if step < last { Button(step == 0 ? AppText.Guidance.getStarted : step == 2 ? AppText.Guidance.startSurvey : AppText.Guidance.continueSetup) { Motion.run(reduceMotion) { step += 1 } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction) }
-                else if results.isEmpty { Button(AppText.Guidance.applySettings) { applying = true; Task { results = await model.applySetup(plan); applying = false } }.buttonStyle(.borderedProminent).disabled(applying || model.busy) }
-                else { Button(AppText.Common.done) { finish() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction) }
-                if applying { ProgressView().controlSize(.small) }
-            }
-        }.padding(DS.Layout.onboardingPadding).frame(width: 560, height: 470)
-    }
-    func choices(_ items: [(String, String, String)], selection: Binding<String>) -> some View {
-        VStack(spacing: 8) {
-            ForEach(items, id: \.0) { item in
-                Button { selection.wrappedValue = item.0 } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) { Text(item.1).font(.headline); Text(item.2).font(.caption).foregroundStyle(.secondary) }
-                        Spacer()
-                        Image(systemName: selection.wrappedValue == item.0 ? "checkmark.circle.fill" : "circle").foregroundStyle(model.accentColor).accessibilityHidden(true)
-                    }.padding(DS.Space.m).contentShape(Rectangle())
-                    .background(selection.wrappedValue == item.0 ? model.accentColor.opacity(0.12) : Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: DS.Radius.picker))
-                    .animation(reduceMotion ? nil : Motion.gentle, value: selection.wrappedValue)
-                }.buttonStyle(SpringButtonStyle())
-            }
-        }
-    }
-    func finish() { model.customize { $0.onboardingCompleted = true }; dismiss() }
-}

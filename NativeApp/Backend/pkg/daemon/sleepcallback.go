@@ -150,14 +150,18 @@ func systemWillPowerOnCallback() {
 func systemHasPoweredOnCallback() {
 	// System has finished waking up...
 	logrus.Debugln("received kIOMessageSystemHasPoweredOn notification, system has finished waking up")
-	if capabilities.ChargeControlMode != compatibility.ChargeControlLegacy {
-		return
-	}
+	// Wake recovery is not legacy-SMC-specific. Garden sleep state, LED state and
+	// the calibration scheduler exist in firmware charge-control mode too; returning
+	// here used to leave gardenSleeping set forever and skip missed-schedule catch-up.
 	lastWakeTime.Store(time.Now().UnixNano())
 	gardenAfterWake()
 
 	if scheduler != nil {
 		scheduler.HandleWakeUp()
+	}
+
+	if capabilities.ChargeControlMode != compatibility.ChargeControlLegacy {
+		return
 	}
 
 	if conf.UpperLimit() < 100 {

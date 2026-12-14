@@ -15,7 +15,7 @@ extension BatteryModel {
         // even when the installed binary is an older helper. Uninstall targets the hardcoded daemon
         // plist and resets charging regardless of which copy of the CLI invokes it.
         guard let helper = Bundle.main.path(forResource: "batt", ofType: nil) else {
-            message = "The bundled helper is missing. Rebuild the app."
+            message = AppText.ActionCopy.bundledHelperMissing
             return
         }
         let plist = "/Library/LaunchDaemons/cc.chlc.batt.plist"
@@ -26,7 +26,7 @@ extension BatteryModel {
             let object = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any]
             let arguments = object?["ProgramArguments"] as? [String] ?? []
             guard arguments.first == installed else {
-                message = "The installed charging helper belongs to another app. It was left untouched; remove it from that app before using ChargeGarden's removal."
+                message = AppText.ActionCopy.foreignHelperRemoval
                 return
             }
         }
@@ -48,10 +48,10 @@ extension BatteryModel {
             gardenReady = false
             helperCurrent = false
             clearHelperReadings()
-            message = "Charging helper removed. Charging is back under macOS control; reinstall the helper to manage your limit again."
-            Notifier.post("Charging Helper Removed", "ChargeGarden no longer controls charging. Reinstall the helper to manage your charge limit again.", id: "helper-removed")
+            message = AppText.ActionCopy.helperRemoved
+            Notifier.post(AppText.ActionCopy.helperRemovedTitle, AppText.ActionCopy.helperRemovedNotification, id: "helper-removed")
         } else {
-            message = "The helper could not be removed: " + String(result.output.suffix(900))
+            message = AppText.ActionCopy.helperCouldNotBeRemoved(String(result.output.suffix(900)))
         }
     }
 }

@@ -53,11 +53,31 @@ struct DailyStat: Codable, Equatable, Identifiable {
     }
 
     func isMeasured(_ field: Measurement) -> Bool { measured.contains(field) }
-    var measuredHealth: Double? { isMeasured(.health) ? health : nil }
-    var measuredCapacity: Int? { isMeasured(.capacity) ? capacity : nil }
-    var measuredCycles: Int? { isMeasured(.cycles) ? cycles : nil }
-    var measuredDesignCapacity: Int? { isMeasured(.designCapacity) ? designCapacity : nil }
-    var isPartial: Bool { measured.count < Measurement.allCases.count }
+    /// A measurement flag says the row was written as measured, but a persisted/corrupt value
+    /// still has to satisfy the same bounds as the parser that would have produced it. Values
+    /// outside those bounds are unavailable evidence, never precise negative or impossible data.
+    var measuredHealth: Double? {
+        isMeasured(.health) && health.isFinite && (0...100).contains(health) ? health : nil
+    }
+    var measuredCapacity: Int? {
+        isMeasured(.capacity) && (1...30_000).contains(capacity) ? capacity : nil
+    }
+    var measuredCycles: Int? {
+        isMeasured(.cycles) && (0...10_000).contains(cycles) ? cycles : nil
+    }
+    var measuredDesignCapacity: Int? {
+        isMeasured(.designCapacity) && (1...30_000).contains(designCapacity) ? designCapacity : nil
+    }
+    func hasValidMeasurement(_ field: Measurement) -> Bool {
+        switch field {
+        case .health: return measuredHealth != nil
+        case .capacity: return measuredCapacity != nil
+        case .cycles: return measuredCycles != nil
+        case .designCapacity: return measuredDesignCapacity != nil
+        }
+    }
+    var validMeasurements: [Measurement] { Measurement.allCases.filter(hasValidMeasurement) }
+    var isPartial: Bool { validMeasurements.count < Measurement.allCases.count }
 
     mutating func markMeasured(_ field: Measurement) {
         guard !measured.contains(field) else { return }
@@ -115,27 +135,73 @@ struct DailyStat: Codable, Equatable, Identifiable {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         return formatter
     }()
-    static func date(fromDayKey key: String) -> Date? { dayFormatter.date(from: key) }
+    /// Strict machine-day-key parsing in the caller's calendar. Day keys are calendar dates,
+    /// not instants tied to one timezone offset; interpreting them in the active calendar keeps
+    /// DST and travel/timezone changes from shifting trend arithmetic by an hour.
+    static func date(fromDayKey key: String, calendar: Calendar = CopyCalendar.current) -> Date? {
+        let parts = key.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
+              let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]) else { return nil }
+        return calendar.date(from: DateComponents(year: year, month: month, day: day))
+    }
+    /// The UI form of the machine day key. CSV export and trend math keep the stable key.
+    static func displayDay(_ key: String, locale: Locale = CopyText.locale) -> String {
+        guard let date = date(fromDayKey: key) else { return key }
+        return DisplayFormat.abbreviatedDate(date, locale: locale)
+    }
+    /// Strict ordinal for a valid proleptic-Gregorian key. Civil-date subtraction is exact
+    /// integer arithmetic: DST rules change instants, never the number of calendar dates between
+    /// two `yyyy-MM-dd` keys. This keeps year-long trend scans linear in cost as well as correct.
+    private static func gregorianOrdinal(_ key: String) -> Int? {
+        let parts = key.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
+              let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]),
+              (1...12).contains(month) else { return nil }
+        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+        let monthDays = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]
+        guard (1...monthDays).contains(day) else { return nil }
+        let a = (14 - month) / 12
+        let adjustedYear = year + 4800 - a
+        let adjustedMonth = month + 12 * a - 3
+        return day + (153 * adjustedMonth + 2) / 5 + 365 * adjustedYear + adjustedYear / 4 - adjustedYear / 100 + adjustedYear / 400 - 32045
+    }
     /// Calendar-day distance, so a trend slope is per real day even when partial days are skipped.
-    static func dayOffset(_ key: String, from first: String) -> Int? {
-        guard let keyDate = date(fromDayKey: key), let firstDate = date(fromDayKey: first) else { return nil }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone.current
+    static func dayOffset(_ key: String, from first: String, calendar: Calendar = CopyCalendar.current) -> Int? {
+        if calendar.identifier == .gregorian, let end = gregorianOrdinal(key), let start = gregorianOrdinal(first) {
+            return end - start
+        }
+        guard let keyDate = date(fromDayKey: key, calendar: calendar), let firstDate = date(fromDayKey: first, calendar: calendar) else { return nil }
         return calendar.dateComponents([.day], from: firstDate, to: keyDate).day
     }
 }
 
 @MainActor final class DailyStatsStore: ObservableObject {
     @Published private(set) var entries: [DailyStat] = []
+    /// True when an existing history file could not be read at all. Corrupt-but-readable files use
+    /// the quarantine/recovery path instead; this bit means “unknown existing history”, not empty.
+    @Published private(set) var loadFailed = false
     private let url: URL
     private var pendingSave = false
     private var lastSaveAttempt = Date.distantPast
     private static let log = Logger(subsystem: "local.chargegarden.app", category: "daily-history")
     init(url: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ChargeGarden/daily-stats.json")) {
         self.url = url
-        if let data = try? Data(contentsOf: url) {
-            entries = Self.loadRows(from: data)
+        do {
+            let data = try Data(contentsOf: url)
+            let recovery = Self.recoveredRows(from: data)
+            if recovery.damaged { _ = PersistenceRecovery.quarantine(file: url, data: data) }
+            entries = recovery.rows
+        } catch {
+            if !Self.isMissingFile(error) {
+                loadFailed = true
+                Self.log.error("Could not read daily battery history: \(error.localizedDescription, privacy: .private)")
+            }
         }
+    }
+    private nonisolated static func isMissingFile(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        return (nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileReadNoSuchFileError)
+            || (nsError.domain == NSPOSIXErrorDomain && nsError.code == Int(ENOENT))
     }
     /// Decodes the persisted record with the same philosophy as the telemetry history: a
     /// truncated tail is repaired at the last complete row boundary; a row whose values carry
@@ -144,13 +210,22 @@ struct DailyStat: Codable, Equatable, Identifiable {
     /// This record is the multi-year health history, so no valid row is sacrificed to a
     /// neighbour's damage.
     nonisolated static func loadRows(from data: Data) -> [DailyStat] {
+        recoveredRows(from: data).rows
+    }
+    /// Load rows and report whether any repair/per-row salvage was needed. A strict decode of
+    /// the original bytes is clean; every other path means the source file must be quarantined
+    /// before normal operation can replace it.
+    nonisolated static func recoveredRows(from data: Data) -> (rows: [DailyStat], damaged: Bool) {
         let decoder = JSONDecoder()
-        for candidate in [data, TelemetryHistory.repairedTail(data)].compactMap({ $0 }) {
-            if let rows = try? decoder.decode([DailyStat].self, from: candidate) { return merged(rows) }
-            let salvaged = salvagedRows(from: candidate)
-            if !salvaged.isEmpty { return merged(salvaged) }
+        if let rows = try? decoder.decode([DailyStat].self, from: data) { return (merged(rows), false) }
+        for candidate in [TelemetryHistory.repairedTail(data)].compactMap({ $0 }) {
+            if let rows = try? decoder.decode([DailyStat].self, from: candidate) { return (merged(rows), true) }
         }
-        return []
+        for candidate in [data, TelemetryHistory.repairedTail(data)].compactMap({ $0 }) {
+            let salvaged = salvagedRows(from: candidate)
+            if !salvaged.isEmpty { return (merged(salvaged), true) }
+        }
+        return ([], true)
     }
     /// Per-row recovery through exact JSON object boundaries: the array syntax must be intact,
     /// and each row is decoded strictly on its own.
@@ -254,8 +329,8 @@ struct DailyStat: Codable, Equatable, Identifiable {
     /// Latest real measurement for a field, preferring the last day before `key`; a later day is
     /// used only when the clock moved backwards and no earlier measurement exists.
     private func latestMeasured(_ field: DailyStat.Measurement, before key: String) -> DailyStat? {
-        entries.last { $0.day < key && $0.isMeasured(field) }
-            ?? entries.first { $0.day > key && $0.isMeasured(field) }
+        entries.last { $0.day < key && $0.hasValidMeasurement(field) }
+            ?? entries.first { $0.day > key && $0.hasValidMeasurement(field) }
     }
     func flush(now: Date = Date()) {
         guard pendingSave else { return }
@@ -269,6 +344,14 @@ struct DailyStat: Codable, Equatable, Identifiable {
             Self.log.error("Could not save daily battery history: \(error.localizedDescription, privacy: .private)")
         }
     }
+    #if SELF_TEST
+    /// Deterministic renderer/harness seam for replacing the in-memory fixture without touching
+    /// the user's real multi-year record. Compiled out of production.
+    func replaceEntriesForChecks(_ rows: [DailyStat]) {
+        entries = rows
+        pendingSave = false
+    }
+    #endif
     static func dayKey(_ date: Date) -> String { DailyStat.dayFormatter.string(from: date) }
     static func date(fromDayKey key: String) -> Date? { DailyStat.date(fromDayKey: key) }
 }

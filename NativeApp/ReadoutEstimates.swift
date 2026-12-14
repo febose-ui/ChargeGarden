@@ -47,17 +47,15 @@ struct BatterySystemTimeEstimateReadout: Equatable {
     var text: String {
         switch freshness {
         case .unavailable:
-            return "Time estimate unavailable — no successful battery reading yet"
+            return CopyText.tr("Time estimate unavailable — no successful battery reading yet")
         case .waiting(let kind):
-            return "Time estimate paused " + kind.afterText + " — waiting for a fresh battery reading"
+            return CopyText.format("Time estimate paused {event} — waiting for a fresh battery reading", values: ["event": kind.afterText])
         case .lastKnown(let date, let attemptFailed):
             guard let estimate else {
-                return attemptFailed ? "Time estimate unavailable — latest refresh failed"
-                                     : "Time estimate unavailable — battery reading is out of date"
+                return attemptFailed ? CopyText.tr("Time estimate unavailable — latest refresh failed")
+                                     : CopyText.tr("Time estimate unavailable — battery reading is out of date")
             }
-            return "Last known " + BatterySystemTimeEstimateCopy.directionName(estimate) + ": "
-                + BatterySystemTimeEstimateCopy.duration(estimate.minutes)
-                + " · " + date.formatted(date: .omitted, time: .standard)
+            return CopyText.format("Last known {direction}: {duration} · {time}", values: ["direction": BatterySystemTimeEstimateCopy.directionName(estimate), "duration": BatterySystemTimeEstimateCopy.duration(estimate.minutes), "time": DisplayFormat.time(date)])
         case .live:
             if let estimate { return BatterySystemTimeEstimateCopy.liveText(estimate, pluggedIn: sourceKnown && plugged) }
             return unavailableConditionText
@@ -75,44 +73,59 @@ struct BatterySystemTimeEstimateReadout: Equatable {
     /// presenting a zero, a sentinel, or the other direction's value as if it applied here.
     private var unavailableConditionText: String {
         if chargingKnown && charging {
-            if sourceKnown && !plugged { return "Time estimate unavailable — charging and power-source readings disagree" }
-            return "Time to full unavailable — macOS did not report one"
+            if sourceKnown && !plugged { return CopyText.tr("Time estimate unavailable — charging and power-source readings disagree") }
+            return CopyText.tr("Time to full unavailable — macOS did not report one")
         }
-        if sourceKnown && !plugged { return "Time estimate unavailable — macOS did not report one" }
+        if sourceKnown && !plugged { return CopyText.tr("Time estimate unavailable — macOS did not report one") }
         if sourceKnown && plugged {
-            if !chargingKnown { return "Plugged in, charging status not reported — no time estimate" }
-            return signedDischarge ? "Time to empty unavailable — macOS did not report one" : "Plugged in, not charging — no time estimate"
+            if !chargingKnown { return CopyText.tr("Plugged in, charging status not reported — no time estimate") }
+            return signedDischarge ? CopyText.tr("Time to empty unavailable — macOS did not report one") : CopyText.tr("Plugged in, not charging — no time estimate")
         }
-        if signedDischarge { return "Time to empty unavailable — macOS did not report one" }
-        if chargingKnown { return "Power source not reported — no time estimate" }
-        return "Power source and charging status not reported — no time estimate"
+        if signedDischarge { return CopyText.tr("Time to empty unavailable — macOS did not report one") }
+        if chargingKnown { return CopyText.tr("Power source not reported — no time estimate") }
+        return CopyText.tr("Power source and charging status not reported — no time estimate")
     }
 }
 
 enum BatterySystemTimeEstimateCopy {
-    static func duration(_ minutes: Int) -> String { DisplayFormat.compactDuration(minutes: minutes) }
+    static func duration(_ minutes: Int) -> String {
+        minutes > BatteryTimeCalculation.presentationCapMinutes ? CopyText.tr("more than 24 hours") : DisplayFormat.compactDuration(minutes: minutes)
+    }
+    static func compactDuration(_ minutes: Int) -> String {
+        if minutes > BatteryTimeCalculation.presentationCapMinutes { return ">24h" }
+        if minutes >= 60 {
+            // `2h05` is a familiar compact duration shape: keep aligned minutes, drop only the
+            // trailing unit letter. Under an hour the minute unit is needed because there is no
+            // leading hour to establish the shape.
+            return String(duration(minutes).replacingOccurrences(of: "h" + DisplayFormat.unitSpace, with: "h").dropLast())
+        }
+        return DisplayFormat.decimal(Double(minutes), digits: 0) + "m"
+    }
     static func directionName(_ estimate: BatterySystemTimeEstimate) -> String {
         switch estimate.direction {
-        case .toFull: return "time to full"
-        case .toEmpty: return estimate.basis == .signedDischarge ? "time to empty" : "time remaining"
+        case .toFull: return CopyText.tr("time to full")
+        case .toEmpty: return estimate.basis == .signedDischarge ? CopyText.tr("time to empty") : CopyText.tr("time remaining")
         }
     }
     static func liveText(_ estimate: BatterySystemTimeEstimate, pluggedIn: Bool = false) -> String {
         let value = duration(estimate.minutes)
         switch estimate.direction {
-        case .toFull: return "Time to Full: " + value
+        case .toFull: return CopyText.format("Time to Full: {duration}", values: ["duration": value])
         case .toEmpty:
             if estimate.basis == .signedDischarge {
-                return "Time to Empty: " + value + (pluggedIn ? " (discharging while plugged in)" : "")
+                return CopyText.format("Time to Empty: {duration}{pluggedNote}", values: ["duration": value, "pluggedNote": pluggedIn ? CopyText.tr(" (discharging while plugged in)") : ""])
             }
-            return "Time Remaining: " + value
+            return CopyText.format("Time Remaining: {duration}", values: ["duration": value])
         }
     }
+    /// Menu-bar space is scarce, especially in the trailing strip beside a notch. The arrow keeps
+    /// the direction visible without a sentence; the full direction remains in the tooltip and in
+    /// the graph/specification copy.
     static func menuText(_ estimate: BatterySystemTimeEstimate) -> String {
-        let value = duration(estimate.minutes)
+        let value = compactDuration(estimate.minutes)
         switch estimate.direction {
-        case .toFull: return value + " to full"
-        case .toEmpty: return value + (estimate.basis == .signedDischarge ? " to empty" : " remaining")
+        case .toFull: return "↑" + value
+        case .toEmpty: return "↓" + value
         }
     }
 }

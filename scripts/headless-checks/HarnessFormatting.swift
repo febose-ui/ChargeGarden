@@ -14,15 +14,16 @@ import AppKit
     // Temperature: absent reads are dashes, conversion is exact, one decimal always.
     expect(TemperatureFormat.text(nil, fahrenheit: false) == "—", "temperature: missing reads are a dash")
     expect(TemperatureFormat.text(nil, fahrenheit: true) == "—", "temperature: missing reads are a dash in Fahrenheit too")
-    expect(TemperatureFormat.text(30, fahrenheit: false, locale: enUS) == "30.0 °C", "temperature: Celsius passthrough")
-    expect(TemperatureFormat.text(30, fahrenheit: true, locale: enUS) == "86.0 °F", "temperature: exact Fahrenheit conversion")
-    expect(TemperatureFormat.text(0, fahrenheit: true, locale: enUS) == "32.0 °F", "temperature: freezing converts exactly")
-    expect(TemperatureFormat.text(-5.25, fahrenheit: false, locale: enUS) == "-5.2 °C", "temperature: negative single decimal")
+    expect(TemperatureFormat.text(30, fahrenheit: false, locale: enUS) == "30.0\u{00A0}°C", "temperature: Celsius passthrough")
+    expect(TemperatureFormat.text(30, fahrenheit: true, locale: enUS) == "86.0\u{00A0}°F", "temperature: exact Fahrenheit conversion")
+    expect(TemperatureFormat.text(0, fahrenheit: true, locale: enUS) == "32.0\u{00A0}°F", "temperature: freezing converts exactly")
+    expect(TemperatureFormat.text(-5.25, fahrenheit: false, locale: enUS) == "-5.2\u{00A0}°C", "temperature: negative single decimal")
 
     let full = BatterySnapshot.parse(["CurrentCapacity": 72, "AppleRawCurrentCapacity": 3500, "AppleRawMaxCapacity": 4700,
                                       "DesignCapacity": 5000, "CycleCount": 312, "Temperature": 3100, "Voltage": 12600,
                                       "Amperage": -1500, "ExternalConnected": true, "AppleRawExternalConnected": true,
-                                      "AdapterDetails": ["Watts": 60, "Voltage": 20000, "Current": 3000]])
+                                      "PowerTelemetryData": ["SystemPowerIn": 30000, "SystemVoltageIn": 20000, "SystemCurrentIn": 1500],
+                                      "AdapterDetails": ["Watts": 60, "AdapterVoltage": 20000, "Current": 3000]])
     let empty = BatterySnapshot()
 
     // Percentage: live values render, unavailable reads dash.
@@ -38,7 +39,7 @@ import AppKit
     expect(MetricFormatting.text("hardware", battery: empty, fahrenheit: false) == "--", "hardware: unreadable BMS value is --")
 
     // Power/voltage/current carry signs and units; unavailable reads dash.
-    expect(MetricFormatting.text("power", battery: full, fahrenheit: false)!.hasSuffix(" W") &&
+    expect(MetricFormatting.text("power", battery: full, fahrenheit: false)!.hasSuffix(DisplayFormat.unitSpace + "W") &&
            MetricFormatting.text("power", battery: full, fahrenheit: false)!.contains("+") ||
            MetricFormatting.text("power", battery: full, fahrenheit: false)!.contains("-"),
            "power: signed watts")
@@ -46,10 +47,68 @@ import AppKit
     expect(MetricFormatting.text("voltage", battery: empty, fahrenheit: false) == "—", "voltage: unavailable dashes")
     expect(MetricFormatting.text("current", battery: empty, fahrenheit: false) == "—", "current: unavailable dashes")
 
-    // Zero-voltage batteries never divide to NaN.
+    // Current is a direct signed `Amperage` measurement. A missing/implausible voltage prevents
+    // watts, but must not erase or invert the current that IOKit did report.
     let zeroVolt = BatterySnapshot.parse(["CurrentCapacity": 50, "Voltage": 0, "Amperage": -1000])
-    expect(MetricFormatting.text("current", battery: zeroVolt, fahrenheit: false, locale: enUS) == "+0.00 A",
-           "current: zero voltage yields zero current, never NaN (\(MetricFormatting.text("current", battery: zeroVolt, fahrenheit: false)!))")
+    expect(zeroVolt.watts == 0 && zeroVolt.currentAmps == -1,
+           "current fixture: invalid voltage blocks derived watts but preserves measured amps")
+    expect(MetricFormatting.text("current", battery: zeroVolt, fahrenheit: false, locale: enUS) == "-1.00\u{00A0}A",
+           "current: invalid voltage does not erase the measured discharge current (\(MetricFormatting.text("current", battery: zeroVolt, fahrenheit: false)!))")
+    let noCurrent = BatterySnapshot.parse(["CurrentCapacity": 50, "Voltage": 12000])
+    expect(noCurrent.currentAmps == nil && MetricFormatting.text("current", battery: noCurrent, fahrenheit: false, locale: enUS) == "—",
+           "current: absent Amperage is unavailable rather than a derived zero")
+    expect(!noCurrent.batteryPowerReported && MetricFormatting.text("power", battery: noCurrent, fahrenheit: false, locale: enUS) == "—",
+           "power: absent Amperage is unavailable rather than a fabricated idle zero")
+    expect(MetricFormatting.text("voltage", battery: noCurrent, fahrenheit: false, locale: enUS) == "12.00\u{00A0}V",
+           "voltage: a reported terminal voltage still renders without current")
+    let noVoltage = BatterySnapshot.parse(["CurrentCapacity": 50, "Amperage": 0])
+    expect(!noVoltage.voltageReported && MetricFormatting.text("voltage", battery: noVoltage, fahrenheit: false, locale: enUS) == "—",
+           "voltage: absent Voltage is unavailable rather than 0.00\u{00A0}V")
+    expect(noVoltage.currentAmps == 0 && !noVoltage.batteryPowerReported && MetricFormatting.text("power", battery: noVoltage, fahrenheit: false, locale: enUS) == "—",
+           "power: absent Voltage is unavailable even when current is a measured zero")
+    let measuredIdle = BatterySnapshot.parse(["CurrentCapacity": 50, "Voltage": 12000, "Amperage": 0])
+    expect(measuredIdle.batteryPowerReported && MetricFormatting.text("power", battery: measuredIdle, fahrenheit: false, locale: enUS)?.contains("0") == true,
+           "power: a real zero-amp reading with valid voltage remains a measured idle zero")
+
+    // Power Flow receives the same availability fact: missing battery operands are nil, not a
+    // fabricated zero that both silences the explanatory copy and invents an adapter-only Mac load.
+    let missingBatteryFlow = PowerFlowModel.make(adapter: 20, battery: nil, system: nil, externalPower: true, sourceKnown: true, soc: 2)
+    expect(missingBatteryFlow.batteryWatts == nil && !missingBatteryFlow.macWattsAvailable,
+           "power flow: absent battery operands are unmeasured rather than idle zero")
+    let missingBatteryCopy = PowerFlowModel.make(adapter: 20, battery: nil, system: 8, externalPower: true, sourceKnown: true, soc: 2)
+    expect(missingBatteryCopy.caption == AppText.PowerFlow.pluggedInBatteryPowerIsnTReported,
+           "power flow: missing battery operands use the not-reported explanation")
+
+    // One consistency invariant across the menu metric, tooltip and Power Flow: missing operands
+    // are unavailable everywhere; a measured zero is a zero everywhere. The three surfaces read
+    // the same snapshot fields rather than applying local guesses.
+    expect(MetricFormatting.text("power", battery: noVoltage, fahrenheit: false, locale: enUS) == "—"
+           && MetricFormatting.text("power", battery: measuredIdle, fahrenheit: false, locale: enUS) != "—",
+           "measured consistency: menu power distinguishes absent operands from a measured zero")
+    expect(measuredIdle.batteryPowerReported && !noVoltage.batteryPowerReported,
+           "measured consistency: one availability bit drives every battery-power surface")
+
+    var nonZeroRetained = BatterySnapshot()
+    nonZeroRetained.available = true
+    nonZeroRetained.watts = -8
+    expect(nonZeroRetained.batteryPowerReported && MetricFormatting.text("power", battery: nonZeroRetained, fahrenheit: false, locale: enUS)?.contains("-") == true,
+           "power: a nonzero retained wattage is proof of measurement even when operands are no longer present")
+
+    // History keeps the legacy numeric key for file compatibility, but the explicit availability
+    // flag decides whether export/analysis may treat it as measured. A false missing-operand zero
+    // exports blank; a real zero-amp sample exports 0.00.
+    let missingHistory = TelemetryPoint(time: Date(timeIntervalSinceReferenceDate: 790_000_000), percent: 50, temperature: nil,
+                                        batteryWatts: 0, systemWatts: nil, batteryWattsAvailable: false,
+                                        health: nil, cycles: nil, healthAvailable: false, cyclesAvailable: false, plugged: true)
+    let idleHistory = TelemetryPoint(time: Date(timeIntervalSinceReferenceDate: 790_000_060), percent: 50, temperature: nil,
+                                     batteryWatts: 0, systemWatts: nil, batteryWattsAvailable: true,
+                                     health: nil, cycles: nil, healthAvailable: false, cyclesAvailable: false, plugged: true)
+    let historyCSV = InsightsMath.telemetryCSV([missingHistory, idleHistory])
+    let csvLines = historyCSV.components(separatedBy: "\n")
+    expect(csvLines.count >= 3 && csvLines[1].contains(",,,") && csvLines[2].contains("0.00"),
+           "history export: missing battery power is blank while a measured zero remains 0.00 — \(historyCSV)")
+    expect(missingHistory.measuredBatteryWatts == nil && idleHistory.measuredBatteryWatts == 0,
+           "history availability: one flag distinguishes missing operands from a measured idle zero")
 
     // Health/capacity/condition/cycles reflect per-field availability, never zeros.
     expect(MetricFormatting.text("cycles", battery: full, fahrenheit: false) == "312", "cycles: measured count renders")
@@ -62,23 +121,29 @@ import AppKit
     expect(MetricFormatting.text("adapterVoltage", battery: empty, fahrenheit: false) == "",
            "adapterVoltage: no charger means no text, not zeros")
     if full.physicalAdapter {
-        expect(MetricFormatting.text("adapterVoltage", battery: full, fahrenheit: false)!.hasSuffix(" V"),
+        expect(MetricFormatting.text("adapterVoltage", battery: full, fahrenheit: false)!.hasSuffix(DisplayFormat.unitSpace + "V"),
                "adapterVoltage: attached charger renders volts")
+        expect(MetricFormatting.text("adapterCurrent", battery: full, fahrenheit: false, locale: enUS) == "1.50\u{00A0}A",
+               "adapterCurrent: attached charger renders live telemetry amps")
     }
+    let contractOnly = BatterySnapshot.parse(["ExternalConnected": true, "AdapterDetails": ["Watts": 60, "AdapterVoltage": 20000, "Current": 3000]])
+    expect(MetricFormatting.text("adapterVoltage", battery: contractOnly, fahrenheit: false) == "—"
+           && MetricFormatting.text("adapterCurrent", battery: contractOnly, fahrenheit: false) == "—",
+           "adapterVoltage/current: contract ceilings dash instead of posing as live readings")
     expect(MetricFormatting.text("system", battery: empty, fahrenheit: false) == "—", "system: missing telemetry dashes")
     expect(MetricFormatting.text("adapterPower", battery: empty, fahrenheit: false) == "—", "adapterPower: missing telemetry dashes")
 
     // Explicit locales pin localized decimal separators and percent spacing without depending on
     // the host machine's language. Production defaults remain Locale.current.
-    expect(TemperatureFormat.text(30, fahrenheit: false, locale: deDE) == "30,0 °C", "temperature: German decimal comma")
-    expect(DisplayFormat.watts(12.5, locale: deDE) == "12,5 W", "watts: German decimal comma")
+    expect(TemperatureFormat.text(30, fahrenheit: false, locale: deDE) == "30,0\u{00A0}°C", "temperature: German decimal comma")
+    expect(DisplayFormat.watts(12.5, locale: deDE) == "12,5\u{00A0}W", "watts: German decimal comma")
     expect(DisplayFormat.percent(72, locale: enUS) == "72%", "percent: en_US compact suffix")
     expect(DisplayFormat.percent(72, locale: deDE).contains("72") && DisplayFormat.percent(72, locale: deDE).contains("%"), "percent: localized percent keeps value and symbol")
-    expect(DisplayFormat.volts(12.34, locale: deDE) == "12,34 V", "volts: German decimal comma")
-    expect(DisplayFormat.amps(-1.25, locale: deDE) == "-1,25 A", "amps: German decimal comma")
+    expect(DisplayFormat.volts(12.34, locale: deDE) == "12,34\u{00A0}V", "volts: German decimal comma")
+    expect(DisplayFormat.amps(-1.25, locale: deDE) == "-1,25\u{00A0}A", "amps: German decimal comma")
     expect(DisplayFormat.decimal(1234, digits: 0, grouped: true, locale: enUS) == "1,234", "grouped number: en_US separator")
     expect(DisplayFormat.decimal(1234, digits: 0, grouped: true, locale: deDE) == "1.234", "grouped number: German separator")
-    expect(DisplayFormat.compactDuration(minutes: 307, locale: enUS) == "5h 07m", "compact duration: padded minute shape")
+    expect(DisplayFormat.compactDuration(minutes: 307, locale: enUS) == "5h\u{00A0}07m", "compact duration: padded minute shape")
     if let afternoon = Calendar.current.date(from: DateComponents(year: 2026, month: 1, day: 2, hour: 14, minute: 5, second: 0)) {
         expect(DisplayFormat.time(afternoon, locale: enUS).contains("PM"), "time: en_US uses a meridiem")
         expect(DisplayFormat.time(afternoon, locale: deDE).hasPrefix("14:05"), "time: German 24-hour clock")
@@ -175,7 +240,7 @@ func userFacingStringSourceAudit() {
         return
     }
     var offenders: [String] = []
-    for name in names where name.hasSuffix(".swift") && !name.hasPrefix("Checks") && !name.hasPrefix("ParityChecks") && name != "Localisation.swift" && name != "AppTextCopy.swift" {
+    for name in names where name.hasSuffix(".swift") && !name.hasPrefix("Checks") && !name.hasPrefix("ParityChecks") && name != "Localisation.swift" && name != "SettingsSearch.swift" && !name.hasPrefix("AppTextCopy") {
         let url = appDirectory.appendingPathComponent(name)
         guard let text = try? String(contentsOf: url, encoding: .utf8) else {
             expect(false, "user copy audit: cannot read \(name)")

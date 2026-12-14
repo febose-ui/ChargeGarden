@@ -124,12 +124,13 @@ func (r *TimeSeriesRecorder) ClearRecords() {
 	r.LastMaintainLoopTimes = make([]time.Time, 0)
 }
 
-// GetRecords returns the records.
+// GetRecords returns a copy of the records. Returning the backing array lets
+// callers observe or corrupt later recorder mutations without holding mu.
 func (r *TimeSeriesRecorder) GetRecords() []time.Time {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	return r.LastMaintainLoopTimes
+	return append([]time.Time(nil), r.LastMaintainLoopTimes...)
 }
 
 // GetRecordsString returns the records in string format.

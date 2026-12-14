@@ -3,8 +3,8 @@ import AppKit
 
 /// Widgets and graphs the popover can show (spec: Popover Customization → Available widgets).
 enum PopoverCatalog {
-    static let widgets = AppText.Popover.widgets
-    static let graphs = AppText.Popover.graphs
+    static var widgets: [(id: String, title: String)] { AppText.Popover.widgets }
+    static var graphs: [(id: String, title: String)] { AppText.Popover.graphs }
     static let availableIDs = Set((widgets + graphs).map(\.id)).union(["calibration"])
     static func title(_ id: String) -> String { (widgets + graphs).first { $0.id == id }?.title ?? WidgetDefinition.all.first { $0.id == id }?.title ?? id }
     /// The popover list shown while calibration runs: the Calibration widget is added automatically.
@@ -26,9 +26,32 @@ enum PopoverLayout {
     /// squeezing or truncating them. At the default macOS size the compact row layout is unchanged.
     static func stacksControls(for typeSize: DynamicTypeSize) -> Bool { typeSize.isAccessibilitySize }
 
-    static func size(on visibleSize: CGSize) -> CGSize {
-        CGSize(width: min(preferredSize.width, max(1, visibleSize.width - 24)),
-               height: min(preferredSize.height, max(1, floor(visibleSize.height * 0.48))))
+    /// Circular header buttons follow the same manual Dynamic Type scale as their glyphs. At the
+    /// default size this is exactly `controlRowHeight`; at accessibility sizes both the hit target
+    /// and visible circle grow instead of leaving a small fixed control beside enlarged text.
+    static func scaledControlRowHeight(for typeSize: DynamicTypeSize) -> CGFloat {
+        max(24, controlRowHeight * DS.Font.typeScale(typeSize))
+    }
+
+    /// Largest popover height used at accessibility text sizes. The cap is deliberately finite:
+    /// scrolling remains part of the design for long widget lists, while ordinary compact content
+    /// no longer has to fit the same 320 pt box as the default text size.
+    static let accessibilityMaximumHeight: CGFloat = 560
+
+    /// The default-size contract is exact and unchanged: 344x320, capped at 48% of the visible
+    /// display height. Accessibility text sizes are allowed to grow proportionally with the app's
+    /// measured type scale, up to 72% of the display and `accessibilityMaximumHeight`. Width never
+    /// grows; narrow rows already reflow, and a wider popover would be a redesign rather than an
+    /// accessibility accommodation.
+    static func size(on visibleSize: CGSize, typeSize: DynamicTypeSize = .large) -> CGSize {
+        let width = min(preferredSize.width, max(1, visibleSize.width - 24))
+        guard typeSize.isAccessibilitySize else {
+            return CGSize(width: width, height: min(preferredSize.height, max(1, floor(visibleSize.height * 0.48))))
+        }
+        let proportionalHeight = preferredSize.height * DS.Font.typeScale(typeSize)
+        let desiredHeight = min(accessibilityMaximumHeight, proportionalHeight)
+        let displayCap = max(1, floor(visibleSize.height * 0.72))
+        return CGSize(width: width, height: min(desiredHeight, displayCap))
     }
 
     static func preferredEdge(isFlipped: Bool) -> NSRectEdge {
@@ -40,16 +63,37 @@ enum PopoverLayout {
 struct PopoverRoot: View {
     @ObservedObject var model: BatteryModel
     var size = PopoverLayout.preferredSize
-    var body: some View { PopoverView(model: model).frame(width: size.width, height: size.height) }
+    /// Real-popover-only display bounds. When present the root resolves its height from the actual
+    /// Dynamic Type environment; offscreen deterministic snapshots that pass only `size` remain fixed.
+    var visibleSize: CGSize? = nil
+    var preferredSizeChange: ((CGSize) -> Void)? = nil
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var resolvedSize: CGSize {
+        guard let visibleSize else { return size }
+        return PopoverLayout.size(on: visibleSize, typeSize: dynamicTypeSize)
+    }
+
+    var body: some View {
+        PopoverView(model: model)
+            .frame(width: resolvedSize.width, height: resolvedSize.height)
+            .copyLanguageEnvironment()
+            .onAppear { preferredSizeChange?(resolvedSize) }
+            .onChange(of: dynamicTypeSize) { _, _ in preferredSizeChange?(resolvedSize) }
+    }
 }
 
 /// The popover's always-visible header. Its percentage is the same shared readout the menu
 /// bar shows: before the first successful sample it is an explicit placeholder, not the
 /// zeroed default snapshot, while a real 0% still renders as "0%".
+enum PopoverHeaderActionFocus: Hashable { case edit, done }
+
 struct PopoverHeader: View {
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var model: BatteryModel
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotionEffective) private var reduce
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @FocusState private var headerActionFocus: PopoverHeaderActionFocus?
     private var editing: Bool { model.popoverEditing }
     var showMain: () -> Void
     var percentageText: String {
@@ -65,6 +109,7 @@ struct PopoverHeader: View {
         let headerSymbol = StatusIcon.symbol(for: model.liveState, powerSource: powerSource).base
         let watts = model.battery.watts
         let showPercentage = model.state.preferences.popoverShowPercentage
+        let controlSide = PopoverLayout.scaledControlRowHeight(for: dynamicTypeSize)
         HStack(alignment: .center, spacing: DS.Space.m) {
             Image(systemName: headerSymbol)
                 .font(DS.Font.cardHeadline)
@@ -83,7 +128,7 @@ struct PopoverHeader: View {
                             .monospacedDigit()
                             .lineLimit(1)
                             .fixedSize()
-                            .contentTransition(.numericText())
+                            .contentTransition(.numericTextUnlessReduced(reduce))
                             .accessibilityLabel(percentageAccessibility)
                     } else {
                         statusText
@@ -98,7 +143,7 @@ struct PopoverHeader: View {
                             .padding(.horizontal, DS.Inset.miniChipHorizontal)
                             .padding(.vertical, DS.Inset.miniChipVertical)
                             .background(Contrast.tinted(watts > 0 ? model.accentColor : .orange, alpha: Contrast.pillAlpha, context: nil, dark: colorScheme == .dark).color, in: Capsule())
-                            .contentTransition(.numericText())
+                            .contentTransition(.numericTextUnlessReduced(reduce))
                     }
                 }
                 if showPercentage {
@@ -110,22 +155,24 @@ struct PopoverHeader: View {
             if editing {
                 Button(AppText.Common.done) { Motion.run(reduce) { model.popoverEditing = false } }
                     .buttonStyle(PillButtonStyle(color: Hue.settings))
-                    .frame(minHeight: PopoverLayout.controlRowHeight)
+                    .frame(minHeight: controlSide)
+                    .focused($headerActionFocus, equals: .done)
             } else {
                 Button { Motion.run(reduce) { model.popoverEditing = true } } label: {
                     Image(systemName: "slider.horizontal.3")
                         .dsFont(size: DS.Font.popoverRowSize, weight: .semibold)
-                        .frame(width: PopoverLayout.controlRowHeight, height: PopoverLayout.controlRowHeight)
+                        .frame(width: controlSide, height: controlSide)
                         .background(Color.primary.opacity(0.08), in: Circle())
                         .overlay(Circle().stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
                 }
                 .buttonStyle(SpringButtonStyle())
                 .accessibilityLabel(AppText.Popover.edit)
                 .help(AppText.Popover.edit)
+                .focused($headerActionFocus, equals: .edit)
                 Button { showMain() } label: {
                     Image(systemName: "gearshape")
                         .dsFont(size: DS.Font.popoverRowSize, weight: .semibold)
-                        .frame(width: PopoverLayout.controlRowHeight, height: PopoverLayout.controlRowHeight)
+                        .frame(width: controlSide, height: controlSide)
                         .background(Color.primary.opacity(0.08), in: Circle())
                         .overlay(Circle().stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
                 }
@@ -137,6 +184,9 @@ struct PopoverHeader: View {
         .padding(.horizontal, PopoverLayout.horizontalPadding)
         .padding(.top, DS.Space.m)
         .padding(.bottom, DS.Space.s)
+        // Entering edit mode puts focus on the control that leaves it; leaving puts it back on
+        // the edit control, so replacing one button with the other never drops keyboard focus.
+        .onChange(of: editing) { _, _ in headerActionFocus = editing ? .done : .edit }
     }
     private var statusText: some View {
         let showPercentage = model.state.preferences.popoverShowPercentage
@@ -150,9 +200,10 @@ struct PopoverHeader: View {
 
 struct PopoverView: View {
     @ObservedObject var model: BatteryModel
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotionEffective) private var reduce
     @Environment(\.colorScheme) private var colorScheme
     @State private var holdProgress = false
+    @FocusState private var editHandleFocused: Bool
     var editing: Bool { model.popoverEditing }
     private var widgetOrder: [String] {
         WidgetOrder.visible(model.state.preferences.popoverWidgets, allowed: PopoverCatalog.availableIDs)
@@ -163,7 +214,7 @@ struct PopoverView: View {
         return model.readoutStatus(now: now) != .current || model.readoutAttemptFailed || model.readoutNeedsRetry(now: now)
     }
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: DS.Space.none) {
             PopoverHeader(model: model, showMain: showMain)
             Rectangle()
                 .fill(DS.hairline(dark: colorScheme == .dark))
@@ -181,9 +232,10 @@ struct PopoverView: View {
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: PopoverLayout.sectionSpacing) {
+                    NoBatteryBanner(model: model, compact: true)
                     HelperMissingBanner(model: model, compact: true)
                     NoticeBanners(model: model)
-                    ActiveModesStrip(model: model)
+                    ActiveModesStrip(model: model).equatable()
                     ChargeWidget(model: model, compact: true)
                     ForEach(list, id: \.self) { id in
                         VStack(alignment: .leading, spacing: DS.Space.xs) {
@@ -199,7 +251,10 @@ struct PopoverView: View {
                                     .transition(reduce ? .opacity : .move(edge: .top).combined(with: .opacity))
                             }
                             if editing && id == "powerMode" {
-                                Picker(AppText.Common.style, selection: model.preference(\.compactPowerMode)) { Text(AppText.Common.full).tag(false); Text(AppText.Common.compact).tag(true) }.pickerStyle(.segmented).font(.caption)
+                                ScaledChoiceChips(title: AppText.Common.style, selection: model.preference(\.compactPowerMode), options: [
+                                    (title: AppText.Common.full, value: false),
+                                    (title: AppText.Common.compact, value: true)
+                                ])
                                     .transition(reduce ? .opacity : .move(edge: .top).combined(with: .opacity))
                             }
                         }
@@ -219,216 +274,65 @@ struct PopoverView: View {
                 .animation(reduce ? nil : Motion.tab, value: editing)
                 .animation(reduce ? nil : Motion.tab, value: list)
             }
-            // Press and hold the bottom edge to enter edit mode.
-            ZStack {
-                Rectangle().fill(Color.primary.opacity(holdProgress ? 0.12 : 0.001))
-                Capsule()
-                    .fill(holdProgress ? model.accentColor : Color.secondary.opacity(0.35))
-                    .frame(width: holdProgress ? 60 : 36, height: 4)
-                    .animation(reduce ? nil : Motion.handle, value: holdProgress)
-            }
-            .frame(height: DS.Space.m).contentShape(Rectangle())
-            .onLongPressGesture(minimumDuration: 0.6, perform: { Motion.run(reduce) { model.popoverEditing = true } }, onPressingChanged: { holdProgress = $0 })
-            .help(AppText.Popover.holdToEdit)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(AppText.Popover.edit)
-            .accessibilityAction { Motion.run(reduce) { model.popoverEditing = true } }
+            // Press and hold the bottom edge to enter edit mode. While editing is already active
+            // the strip keeps the same visual footprint but is inert and outside the focus chain;
+            // otherwise it was a keyboard stop whose Space/Return action did nothing.
+            if !editing { editHandle } else { inactiveEditHandle }
         }
         .background(ThemedBackdrop())
         .preferredColorScheme(model.state.preferences.theme == "system" ? nil : model.state.preferences.theme == "light" ? .light : .dark)
-        .tint(model.accentColor)
+        .readableAccentTint(model.accentColor)
         .environment(\.cardAccent, model.accentColor)
+        .onKeyPress(keys: [.escape]) { _ in
+            guard editing else { return .ignored }
+            Motion.run(reduce) { model.popoverEditing = false }
+            return .handled
+        }
     }
+    private var editHandle: some View {
+        ZStack {
+            Rectangle().fill(Color.primary.opacity(holdProgress ? 0.12 : 0.001))
+            Capsule()
+                .fill(holdProgress ? model.accentColor : Color.secondary.opacity(0.35))
+                .frame(width: holdProgress ? 60 : 36, height: 4)
+                .animation(reduce ? nil : Motion.handle, value: holdProgress)
+        }
+        .frame(height: DS.Space.m).contentShape(Rectangle())
+        .onLongPressGesture(minimumDuration: 0.6, perform: { Motion.run(reduce) { model.popoverEditing = true } }, onPressingChanged: { holdProgress = $0 })
+        .overlay {
+            RoundedRectangle(cornerRadius: DS.Radius.chip, style: .continuous)
+                .strokeBorder(editHandleFocused ? model.accentColor : Color.clear, lineWidth: 1.5)
+                .padding(.horizontal, DS.Space.xs)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        .focusable()
+        .focused($editHandleFocused)
+        .onKeyPress(keys: [.space, .return]) { _ in
+            Motion.run(reduce) { model.popoverEditing = true }
+            return .handled
+        }
+        .help(AppText.Popover.holdToEdit)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(AppText.Popover.edit)
+        .accessibilityHint(AppText.Popover.holdToEdit)
+        .accessibilityAction { Motion.run(reduce) { model.popoverEditing = true } }
+    }
+
+    private var inactiveEditHandle: some View {
+        ZStack {
+            Rectangle().fill(Color.clear)
+            Capsule()
+                .fill(Color.secondary.opacity(0.35))
+                .frame(width: 36, height: 4)
+        }
+        .frame(height: DS.Space.m)
+        .accessibilityHidden(true)
+    }
+
     func showMain() { DashboardWindowController.shared.show(model: model) }
 }
 
-struct PopoverAddSection: View {
-    @ObservedObject var model: BatteryModel
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    var body: some View {
-        CareCard(title: AppText.Popover.addWidgets, symbol: "plus.square.on.square") {
-            VStack(alignment: .leading, spacing: DS.Space.m) {
-                PopoverEditorSection(title: AppText.Popover.widgetsSection) { chips(PopoverCatalog.widgets) }
-                PopoverEditorSection(title: AppText.Popover.graphsSection) { chips(PopoverCatalog.graphs) }
-                PopoverEditorSection(title: AppText.Popover.startFromStyle) {
-                    Picker(AppText.Popover.startFromStyle, selection: Binding(get: { "" }, set: { id in
-                        if let preset = PopoverPreset.all.first(where: { $0.id == id }) {
-                            model.customize { $0.popoverWidgets = preset.widgets }
-                        }
-                    })) {
-                        Text(AppText.Popover.choose).tag(""); ForEach(PopoverPreset.all) { Text($0.title).tag($0.id) }
-                    }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .accessibilityLabel(AppText.Popover.startFromAStyle)
-                }
-            }
-        }
-    }
-    func chips(_ items: [(id: String, title: String)]) -> some View {
-        let missing = items.filter { !model.state.preferences.popoverWidgets.contains($0.id) }
-        let columns = PopoverLayout.stacksControls(for: dynamicTypeSize)
-            ? [GridItem(.flexible(), alignment: .leading)]
-            : [GridItem(.adaptive(minimum: 136), alignment: .leading)]
-        return LazyVGrid(columns: columns, alignment: .leading, spacing: DS.Space.s) {
-            ForEach(missing, id: \.id) { item in
-                Button { model.customize { $0.popoverWidgets.append(item.id) } } label: {
-                    Label(item.title, systemImage: "plus")
-                        .dsFont(size: DS.Font.captionSize)
-                        .lineLimit(nil)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .controlSize(.small)
-            }
-            if missing.isEmpty { Text(AppText.Popover.allAdded).dsFont(size: DS.Font.captionSize).foregroundStyle(.secondary) }
-        }
-    }
-}
-
-/// One titled cluster inside the popover's add-section editor.
-private struct PopoverEditorSection<Content: View>: View {
-    var title: String
-    @ViewBuilder var content: () -> Content
-    var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.xs) {
-            Text(title)
-                .dsFont(size: DS.Font.captionSize, weight: .semibold)
-                .foregroundStyle(.secondary)
-                .accessibilityAddTraits(.isHeader)
-            content()
-        }
-    }
-}
-
-struct SpecificationRowsEditor: View {
-    @ObservedObject var model: BatteryModel
-    var body: some View {
-        DisclosureGroup(AppText.Popover.rowsShown) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading) {
-                ForEach(MenuMetric.catalog.filter { !["topUp", "heat", "sailing", "calibration"].contains($0.id) }) { item in
-                    Toggle(item.title, isOn: Binding(get: { model.state.preferences.specificationFields.contains(item.id) }, set: { value in model.customize { if value { $0.specificationFields.append(item.id) } else { $0.specificationFields.removeAll { $0 == item.id } } } })).toggleStyle(.checkbox)
-                }
-            }
-        }.dsFont(size: DS.Font.captionSize)
-    }
-}
-
-/// The shared readout-freshness line. The model invalidates visible SwiftUI through
-/// readoutRevision whenever a read starts or finishes, and while the shared flight is pending
-/// both this line and the menu tooltip describe the same "refreshing now" state.
-struct BatteryReadoutLine: View {
-    @ObservedObject var model: BatteryModel
-    var body: some View {
-        let now = model.now()
-        let status = model.readoutStatus(now: now)
-        let refreshing = model.readoutRefreshing
-        let failed = model.readoutAttemptFailed
-        let needsRetry = model.readoutNeedsRetry(now: now)
-        let line = model.readoutLine(now: now)
-        HStack(alignment: .firstTextBaseline, spacing: 7) {
-            Image(systemName: failed ? BatteryReadoutStatus.unavailable.symbol : status.symbol)
-                .dsFont(size: DS.Font.caption2Size)
-                .foregroundStyle(failed ? .red : color(status))
-                .accessibilityHidden(true)
-            Text(line)
-                .dsFont(size: DS.Font.caption2Size)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel(line)
-            Spacer(minLength: 4)
-            if needsRetry {
-                Button {
-                    _ = model.requestBatteryRetry()
-                } label: {
-                    Text(BatteryReadoutCopy.buttonTitle(refreshing: refreshing))
-                }
-                .controlSize(.small)
-                .fixedSize()
-                .disabled(refreshing)
-                .help(BatteryReadoutCopy.accessibilityHint(refreshing: refreshing))
-                .accessibilityLabel(BatteryReadoutCopy.accessibilityLabel(refreshing: refreshing))
-                .accessibilityHint(BatteryReadoutCopy.accessibilityHint(refreshing: refreshing))
-                .accessibilityValue(refreshing ? AppText.Popover.readInProgress : failed ? AppText.Popover.latestRefreshFailed : status.title)
-            }
-        }
-    }
-    private func color(_ status: BatteryReadoutStatus) -> Color {
-        switch status {
-        case .current: return .secondary
-        case .delayed: return .orange
-        case .unavailable: return .red
-        }
-    }
-}
-
-/// Plain-words description of what ChargeGarden is doing right now.
-struct StatusWidget: View {
-    @ObservedObject var model: BatteryModel
-    @Environment(\.accessibilityReduceMotion) private var reduce
-    @Environment(\.cardDensity) private var density
-    var body: some View {
-        if density == .compact { compactBody } else { regularBody }
-    }
-    /// The popover header already names the state, so the compact card leads with the reason.
-    private var compactBody: some View {
-        let status = model.statusReadout
-        let symbols = StatusIcon.symbol(for: model.liveState, powerSource: model.powerSourceReadout)
-        return HStack(alignment: .top, spacing: DS.Space.m) {
-            SymbolTile(symbol: symbols.base, size: 24, color: model.stateHue)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(status.title).dsFont(size: DS.Font.compactCardTitleSize, weight: .semibold)
-                Text(status.explanation).dsFont(size: DS.Font.captionSize).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(DS.Space.m)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cardSurface(hue: model.stateHue)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(AppText.Popover.statusAccessibility(title: status.title, explanation: status.explanation))
-    }
-    @ViewBuilder private var regularBody: some View {
-        let state = model.liveState
-        let powerSource = model.powerSourceReadout
-        let status = model.statusReadout
-        let symbols = StatusIcon.symbol(for: state, powerSource: powerSource)
-        let activePulse = model.uiVisible && !reduce && !powerSource.isNeutral && (state == .charging || model.care?.topUp == true || model.calibrationActive)
-        CareCard(title: AppText.Popover.status, symbol: "leaf") {
-            HStack(alignment: .top, spacing: 12) {
-                ZStack(alignment: .bottomTrailing) {
-                    ZStack {
-                        if activePulse && !ProcessInfo.processInfo.isLowPowerModeEnabled {
-                            TimelineView(.animation(minimumInterval: 1 / 12, paused: !activePulse)) { timeline in
-                                let t = timeline.date.timeIntervalSinceReferenceDate
-                                let wave = (t * 0.7).truncatingRemainder(dividingBy: 1)
-                                Circle()
-                                    .stroke(model.accentColor.opacity((1 - wave) * 0.55), lineWidth: 1.5)
-                                    .frame(width: 30 + CGFloat(wave) * 14, height: 30 + CGFloat(wave) * 14)
-                            }
-                            Circle()
-                                .fill(model.accentColor.opacity(0.14))
-                                .frame(width: 32, height: 32)
-                        }
-                        Image(systemName: symbols.base)
-                            .font(.title)
-                            .foregroundStyle(model.accentColor)
-                            .symbolEffect(.pulse, options: .repeating, isActive: activePulse)
-                    }
-                    if let badge = StatusIcon.badge(heat: model.care?.heatHeld == true, topUp: model.care?.topUp == true, calibrating: model.calibrationActive, freshness: model.readoutStatus(), attemptFailed: model.readoutAttemptFailed, hasSample: model.battery.available) ?? symbols.badge {
-                        Image(systemName: badge).font(.caption.bold()).padding(DS.Inset.badgeCompact).background(Circle().fill(.background))
-                    }
-                }.frame(width: 36)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(status.title).font(.headline)
-                    Text(status.explanation).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(AppText.Popover.statusAccessibility(title: status.title, explanation: status.explanation))
-    }
-}
 
 extension BatteryModel {
     @discardableResult

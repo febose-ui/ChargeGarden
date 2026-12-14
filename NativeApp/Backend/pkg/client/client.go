@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlie0129/batt/pkg/apierror"
 	"github.com/sirupsen/logrus"
 )
 
@@ -21,9 +22,21 @@ type Client struct {
 	httpClient *http.Client
 }
 
+// DefaultRequestTimeout bounds ordinary daemon API calls. The Unix socket is
+// local, so fifteen seconds already includes generous headroom for the slowest
+// legitimate endpoint (the energy sampler's six-second powermetrics window).
+// NewClientWithTimeout remains available for callers that explicitly need a
+// different policy.
+const DefaultRequestTimeout = 15 * time.Second
+
+// maxResponseBodyBytes bounds memory consumed by one ordinary API response.
+// Legitimate responses are small telemetry/config objects; even the energy
+// process list is far below this limit.
+const maxResponseBodyBytes = 4 * 1024 * 1024
+
 // NewClient is a constructor for creating a new Client
 func NewClient(socketPath string) *Client {
-	return NewClientWithTimeout(socketPath, 0)
+	return NewClientWithTimeout(socketPath, DefaultRequestTimeout)
 }
 
 // NewClientWithTimeout constructs a client with an optional whole-request
@@ -91,9 +104,12 @@ func (c *Client) Send(method string, path string, data string) (string, error) {
 		}
 	}()
 
-	b, err := io.ReadAll(resp.Body)
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBodyBytes+1))
 	if err != nil {
 		return "", fmt.Errorf("failed to read response body: %w", err)
+	}
+	if len(b) > maxResponseBodyBytes {
+		return "", apierror.NewDetail(apierror.CodeUnexpectedResponse, fmt.Sprintf("response body exceeds %d bytes", maxResponseBodyBytes))
 	}
 	body := string(b)
 
@@ -103,7 +119,10 @@ func (c *Client) Send(method string, path string, data string) (string, error) {
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return "", fmt.Errorf("got %d: %s", resp.StatusCode, body)
+		if typed, ok := apierror.Decode(b); ok {
+			return "", typed
+		}
+		return "", apierror.NewDetail(apierror.CodeUnexpectedResponse, fmt.Sprintf("status %d", resp.StatusCode))
 	}
 
 	return body, nil

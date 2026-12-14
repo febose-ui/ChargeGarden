@@ -5,7 +5,6 @@ import SwiftUI
 
 @MainActor final class FakeBackend: ChargingBackend {
     var calls: [String] = []
-    var failCLI = false
     var failTarget = false
     var onTarget: ((Int) -> Void)?
     var upper = 80
@@ -67,14 +66,29 @@ import SwiftUI
         default: return Data("{}".utf8)
         }
     }
-    func cli(_ arguments: [String]) async throws -> String {
-        calls.append(arguments.joined(separator: " "))
-        if failCLI { throw AutomationError.command("Injected CLI failure") }
-        if arguments.first == "limit", let value = Int(arguments.last!) { upper = value }
-        if arguments.first == "lower-limit-delta", let value = Int(arguments.last!) { lowerDelta = value }
-        let keys = ["prevent-idle-sleep": "preventIdleSleep", "prevent-system-sleep": "preventSystemSleep", "disable-charging-pre-sleep": "disableChargingPreSleep"]
-        if let key = keys[arguments.first ?? ""] { sleepSettings[key] = arguments.last == "enable" }
-        return "OK"
+    func rawRequest(_ endpoint: String, method: String, body: Data?) async throws -> Data {
+        let raw = body.map { String(decoding: $0, as: UTF8.self) } ?? ""
+        let label = endpoint.dropFirst() + (raw.isEmpty ? "" : " " + raw.trimmingCharacters(in: CharacterSet(charactersIn: "\"")))
+        calls.append(label)
+        switch endpoint {
+        case "/lower-limit-delta":
+            guard let value = Int(raw) else { throw AutomationError.daemon(.invalidJSON) }
+            if value < 0 || upper - value < 10 { throw AutomationError.daemon(.invalidLowerLimitDelta) }
+            lowerDelta = value
+        case "/prevent-idle-sleep":
+            sleepSettings["preventIdleSleep"] = raw == "true"
+        case "/prevent-system-sleep":
+            sleepSettings["preventSystemSleep"] = raw == "true"
+        case "/disable-charging-pre-sleep":
+            sleepSettings["disableChargingPreSleep"] = raw == "true"
+        case "/magsafe-led":
+            guard raw.contains("enabled") || raw.contains("disabled") || raw.contains("always-off") else { throw AutomationError.daemon(.invalidMagSafeMode) }
+        case "/calibration/start", "/calibration/pause", "/calibration/resume", "/calibration/cancel":
+            guard method == DaemonHTTPMethod.post else { throw AutomationError.daemon(.unexpectedResponse) }
+        default:
+            throw AutomationError.daemon(.unexpectedResponse)
+        }
+        return Data(#"{"ok":true}"#.utf8)
     }
 }
 

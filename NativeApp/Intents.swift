@@ -19,7 +19,7 @@ struct BatteryCareIntent: AppIntent {
         let model = BatteryModel.shared
         await model.refresh()
         try await model.perform(.init(action: CareAction(rawValue: action.rawValue)!, target: target))
-        model.log("Shortcut · " + action.rawValue, "Completed", success: true)
+        model.log(AppText.ActionCopy.shortcutHistoryTitle(CareAction(rawValue: action.rawValue)!.title), AppText.ActionCopy.completed, success: true)
         await model.refresh()
         return .result()
     }
@@ -46,7 +46,7 @@ struct ChargeGardenShortcuts: AppShortcutsProvider {
 @MainActor private func runBatteryShortcut(_ action: CareAction, target: Int = 80) async throws {
     let model = BatteryModel.shared
     await model.refresh(); try await model.perform(.init(action: action, target: target))
-    model.log("Shortcut · " + action.title, "Completed", success: true); await model.refresh()
+    model.log(AppText.ActionCopy.shortcutHistoryTitle(action.title), AppText.ActionCopy.completed, success: true); await model.refresh()
 }
 struct PauseChargingIntent: AppIntent {
     static var title: LocalizedStringResource = "Pause Charging"
@@ -70,7 +70,7 @@ struct StartDischargeIntent: AppIntent {
     @MainActor func perform() async throws -> some IntentResult {
         let model = BatteryModel.shared; await model.refresh()
         guard model.ready, let target = model.config["limit"] as? Int else { throw AutomationError.helperUnavailable }
-        guard model.battery.physicalAdapter && target < model.battery.percent else { throw AutomationError.command("Discharge requires a connected adapter and a charge limit below the current battery level.") }
+        guard model.battery.physicalAdapter && target < model.battery.percent else { throw AutomationError.command(CopyText.tr("Discharge requires a connected adapter and a charge limit below the current battery level.")) }
         try await model.perform(.init(action: .discharge, target: target)); await model.refresh(); return .result()
     }
 }
@@ -85,14 +85,14 @@ struct GetBatteryStateIntent: AppIntent {
 struct GetBatteryPercentageIntent: AppIntent {
     static var title: LocalizedStringResource = "Get Battery Percentage"
     @MainActor func perform() async throws -> some IntentResult & ReturnsValue<Int> {
-        let battery = BatterySnapshot.read(); guard battery.available else { throw AutomationError.command("No battery found.") }
+        let battery = BatterySnapshot.read(); guard battery.available else { throw AutomationError.command(AppText.ActionCopy.noBatteryFound) }
         return .result(value: battery.percent)
     }
 }
 struct GetBatteryTemperatureIntent: AppIntent {
     static var title: LocalizedStringResource = "Get Temperature"
     @MainActor func perform() async throws -> some IntentResult & ReturnsValue<Double> {
-        guard let temperature = BatterySnapshot.read().temperature else { throw AutomationError.command("Battery temperature is unavailable.") }
+        guard let temperature = BatterySnapshot.read().temperature else { throw AutomationError.command(CopyText.tr("Battery temperature is unavailable.")) }
         return .result(value: temperature)
     }
 }

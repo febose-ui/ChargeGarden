@@ -7,7 +7,7 @@ extension BatteryModel {
     var details: String {
         if let lastDetailsError { return lastDetailsError }
         guard let lastConfigData else { return "" }
-        return String(decoding: lastConfigData, as: UTF8.self) + (lastCareData.map { "\n\nCare policy:\n" + String(decoding: $0, as: UTF8.self) } ?? "")
+        return String(decoding: lastConfigData, as: UTF8.self) + (lastCareData.map { "\n\n" + CopyText.tr("Care policy:") + "\n" + String(decoding: $0, as: UTF8.self) } ?? "")
     }
 
     /// Drops every reading that came from the helper. Used when the socket dies or the helper is
@@ -19,11 +19,13 @@ extension BatteryModel {
         care = nil
         config = [:]
         calibration = [:]
+        calibrationReadFailed = false
         careValues = [:]
         powerModes = [:]
+        powerModesReadFailed = false
         lastConfigData = nil; lastCareData = nil; lastCalibrationData = nil; lastPowerData = nil
         lastHelperVersionCheckedFor = nil; lastHelperCurrent = false
-        lastVersionPoll = .distantPast; lastCalibrationPoll = .distantPast; lastBackgroundHelperPoll = .distantPast
+        lastVersionPoll = .distantPast; lastCalibrationPoll = .distantPast; lastBackgroundHelperPoll = .distantPast; lastConfigPoll = .distantPast
     }
 
     func restartTimer() {
@@ -31,7 +33,19 @@ extension BatteryModel {
         let interval = pollInterval
         if let timer, timer.isValid, timer.timeInterval == interval { return }
         timer?.invalidate()
+#if SELF_TEST
+        let probe = timerFireProbe
+        let next = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            probe.increment()
+            Task { @MainActor in
+                probe.taskStarted()
+                self?.timerTaskStarts += 1
+                await self?.refresh(background: true)
+            }
+        }
+#else
         let next = Timer(timeInterval: interval, repeats: true) { [weak self] _ in Task { @MainActor in await self?.refresh(background: true) } }
+#endif
         // Generous tolerance lets macOS coalesce wakeups with other work.
         next.tolerance = visibleUI ? min(1, interval * 0.1) : interval * 0.3
         RunLoop.main.add(next, forMode: .common)
@@ -96,8 +110,8 @@ extension BatteryModel {
         }
     }
 
-    func log(_ title: String, _ result: String, success: Bool) {
-        state.history.insert(TaskHistory(title: title, result: result, success: success), at: 0)
+    func log(_ title: String, _ result: String, success: Bool, titleOrigin: TaskHistoryTitleOrigin = .application) {
+        state.history.insert(TaskHistory(title: title, result: result, success: success, titleOrigin: titleOrigin), at: 0)
         state.history = Array(state.history.prefix(100)); persist()
     }
 
@@ -105,8 +119,12 @@ extension BatteryModel {
     /// screen these publish only battery changes the menu bar can show, because every published
     /// change re-lays out the (hidden but alive) dashboard window and its charts.
     func refresh(background: Bool = false) async {
+#if SELF_TEST
+        refreshEntries += 1
+#endif
         let visible = uiVisible
         if visible != visibleUI { visibleUI = visible; visibilityRevision += 1; telemetry.publishesChanges = visible; restartTimer() }
+        if visible { telemetry.visiblePublishInterval = TelemetryHistory.visiblePublishInterval(pollInterval: pollInterval) }
         let previousFingerprint = readout.snapshot.menuFingerprint
         let snapshot = await refreshBatteryReadout(background: background)
         let fingerprintChanged = readout.snapshot.menuFingerprint != previousFingerprint
@@ -129,8 +147,15 @@ extension BatteryModel {
         defer { refreshing = false }
         do {
             lastBackgroundHelperPoll = Date()
-            let data = try await backend.request("/config", payload: nil)
-            if data != lastConfigData { config = (try JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]; lastConfigData = data }
+            // Care configuration is almost static compared with the visible battery readout.
+            // User-initiated refreshes still fetch it immediately; background ticks reuse it for
+            // 30 s on screen (120 s hidden), avoiding a socket round-trip and JSON parse on every
+            // visible idle tick while still noticing CLI/external edits promptly.
+            if !background || lastConfigData == nil || Date().timeIntervalSince(lastConfigPoll) >= (visible ? 30 : 120) {
+                lastConfigPoll = Date()
+                let data = try await backend.request("/config", payload: nil)
+                if data != lastConfigData { config = (try JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]; lastConfigData = data }
+            }
             // Hardware capabilities do not change while the helper runs; re-read them rarely.
             if !ready || Date().timeIntervalSince(lastCompatibilityRead) >= 600 {
                 update(\.capabilities, try JSONDecoder().decode(Capabilities.self, from: await backend.request("/compatibility", payload: nil)))
@@ -151,10 +176,14 @@ extension BatteryModel {
                    let expectedHelperRelease, !expectedHelperRelease.isEmpty {
                     if !background || lastHelperVersionCheckedFor != careVersion || Date().timeIntervalSince(lastVersionPoll) >= 600 {
                         var current = false
-                        if let data = try? await backend.request("/version", payload: nil),
-                           let release = try? JSONDecoder().decode(String.self, from: data),
-                           release.range(of: #"^\d+\.\d+\.\d+-chargegarden\.\d+\.\d+$"#, options: .regularExpression) != nil {
-                            current = release.compare(expectedHelperRelease, options: .numeric) != .orderedAscending
+                        do {
+                            let data = try await backend.request("/version", payload: nil)
+                            let release = try JSONDecoder().decode(String.self, from: data)
+                            if release.range(of: #"^\d+\.\d+\.\d+-chargegarden\.\d+\.\d+$"#, options: .regularExpression) != nil {
+                                current = release.compare(expectedHelperRelease, options: .numeric) != .orderedAscending
+                            }
+                        } catch {
+                            AppLog.helper.error("Could not read helper version: \(error.localizedDescription, privacy: .private)")
                         }
                         lastHelperVersionCheckedFor = careVersion
                         lastHelperCurrent = current
@@ -178,14 +207,38 @@ extension BatteryModel {
             // Calibration progress is live only while a calibration runs; otherwise a CLI-started
             // calibration is discovered on a 20 s cadence on screen (120 s hidden) instead of
             // paying a socket round-trip on every single visible tick.
-            if calibrationActive || Date().timeIntervalSince(lastCalibrationPoll) >= (visible ? 20 : 120) {
+            // An unknown calibration state is conservative for control safety, but it is not evidence
+            // of an active calibration worth a socket request on every visible tick; keep it on the
+            // normal cadence until a successful read proves the phase is live.
+            if (calibrationActive && !calibrationReadFailed) || Date().timeIntervalSince(lastCalibrationPoll) >= (visible ? 20 : 120) {
                 lastCalibrationPoll = Date()
-                if let data = try? await backend.request("/telemetry?power=0", payload: nil), data != lastCalibrationData, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                    calibration = object["calibration"] as? [String: Any] ?? [:]; lastCalibrationData = data
+                do {
+                    let data = try await backend.request("/telemetry?power=0", payload: nil)
+                    if data != lastCalibrationData {
+                        do {
+                            guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw AutomationError.daemon(.invalidJSON) }
+                            calibration = object["calibration"] as? [String: Any] ?? [:]
+                            if calibrationReadFailed { calibrationReadFailed = false }
+                            lastCalibrationData = data
+                        } catch {
+                            if !calibration.isEmpty { calibration = [:] }
+                            if !calibrationReadFailed { calibrationReadFailed = true }
+                            lastCalibrationData = nil
+                            AppLog.helper.error("Could not decode calibration telemetry: \(error.localizedDescription, privacy: .private)")
+                        }
+                    }
+                } catch {
+                    if !calibration.isEmpty { calibration = [:] }
+                    if !calibrationReadFailed { calibrationReadFailed = true }
+                    lastCalibrationData = nil
+                    AppLog.helper.error("Could not read calibration telemetry: \(error.localizedDescription, privacy: .private)")
                 }
             }
-            if let error = care?.lastError, !error.isEmpty { update(\.message, "Helper: " + error) }
-            else if message == "Connecting to charging helper…" || message.hasPrefix("Install") || message.hasPrefix("Helper: ") || message.hasPrefix("Charging helper connected") { update(\.message, helperCurrent ? "Charging helper connected" : gardenReady ? "Charging helper connected · an update is available." : "Update the helper to enable the new battery-care features.") }
+            if let error = care?.lastError {
+                setHelperConnectionMessage(.helperError(error))
+            } else if helperMessageKind != .transient {
+                setHelperConnectionMessage(helperCurrent ? .connected : gardenReady ? .updateAvailable : .needsUpdate)
+            }
             if polling {
                 updateDisplayAssertion()
                 sleepExtras.synchronize(model: self)
@@ -199,7 +252,7 @@ extension BatteryModel {
             update(\.helperUnreachable, true)
             clearHelperReadings()
             lastCompatibilityRead = .distantPast
-            if message == "Connecting to charging helper…" || message.hasPrefix("Charging helper connected") || message.hasPrefix("Helper: ") { message = "Install or reconnect the charging helper to enable controls." }
+            if helperMessageKind != .transient { setHelperConnectionMessage(.installOrReconnect) }
             lastDetailsError = error.localizedDescription
         }
         // Energy modes and Low Power state change rarely (and NSProcessInfoPowerStateDidChange forces
@@ -211,8 +264,27 @@ extension BatteryModel {
         if Date().timeIntervalSince(lastActivityRead) >= (visible ? 20 : 300) {
             lastActivityRead = Date()
             if gardenReady {
-                if let powerData = try? await backend.request("/garden/power", payload: nil), powerData != lastPowerData {
-                    powerModes = (try? JSONSerialization.jsonObject(with: powerData)) as? [String: Any] ?? [:]; lastPowerData = powerData
+                do {
+                    let powerData = try await backend.request("/garden/power", payload: nil)
+                    if powerData != lastPowerData {
+                        do {
+                            guard let decoded = try JSONSerialization.jsonObject(with: powerData) as? [String: Any],
+                                  decoded["battery"] is String && decoded["adapter"] is String else { throw AutomationError.daemon(.invalidJSON) }
+                            powerModes = decoded
+                            if powerModesReadFailed { powerModesReadFailed = false }
+                            lastPowerData = powerData
+                        } catch {
+                            if !powerModes.isEmpty { powerModes = [:] }
+                            if !powerModesReadFailed { powerModesReadFailed = true }
+                            lastPowerData = nil
+                            AppLog.helper.error("Could not decode power modes: \(error.localizedDescription, privacy: .private)")
+                        }
+                    }
+                } catch {
+                    if !powerModes.isEmpty { powerModes = [:] }
+                    if !powerModesReadFailed { powerModesReadFailed = true }
+                    lastPowerData = nil
+                    AppLog.helper.error("Could not read power modes: \(error.localizedDescription, privacy: .private)")
                 }
                 if visible && onScreen["activity", default: 0] > 0 {
                     do {
@@ -223,7 +295,7 @@ extension BatteryModel {
                         var apps: [Int32: (name: String, regular: Bool)] = [:]
                         for app in NSWorkspace.shared.runningApplications { apps[app.processIdentifier] = (app.localizedName ?? "App", app.activationPolicy == .regular) }
                         update(\.energyApps, EnergyUsage.group(processes, previous: energyApps, responsible: EnergyUsage.responsiblePID, apps: apps)); update(\.energyError, "")
-                    } catch { update(\.energyApps, []); update(\.energyError, "Energy sampler unavailable: " + error.localizedDescription) }
+                    } catch { update(\.energyApps, []); update(\.energyError, AppText.WidgetEnergy.energySamplerUnavailableReason(error.localizedDescription)) }
                 }
             }
             if gardenReady, let batteryMode = powerModes["battery"] as? String, let adapterMode = powerModes["adapter"] as? String {

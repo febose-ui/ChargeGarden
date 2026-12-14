@@ -1,0 +1,10 @@
+Accent tint (worst surface, raw → tint): green light 1.51→4.63; green dark 6.26→6.26; blue light 1.57→4.68; blue dark 6.00→6.00; orange light 1.99→4.68; orange dark 4.73→4.73; purple light 3.24→4.67; purple dark 2.91→4.58
+Contrast minimums: dark accent status text on card 4.54; dark bar or progress fill on card 3.03; dark flow node idle text 5.98; dark flow node title 4.52; dark prominent pill / chip bottom 6.29; dark prominent pill / chip top 4.50; dark section label on card 4.57; dark section label on window 7.09; dark stat tile detail 4.50; dark stat tile label 4.50; dark symbol tile bottom 4.54; dark symbol tile top 3.00; dark tinted pill text 4.50; light accent status text on card 4.51; light bar or progress fill on card 3.01; light flow node idle text 4.65; light flow node title 4.53; light prominent pill / chip bottom 6.29; light prominent pill / chip top 4.50; light section label on card 4.75; light section label on window 4.85; light stat tile detail 4.50; light stat tile label 4.50; light symbol tile bottom 4.54; light symbol tile top 3.00; light tinted pill text 4.50
+FAIL: R4 numbers: unavailable positive watts cannot infer a plugged state
+FAIL: R4 numbers: unavailable positive watts cannot manufacture a measured charge rate
+FAIL: R4 numbers: unavailable positive watts cannot manufacture a charging session
+FAIL: R4 property: health stays within 0...100 and rising capacity is never invented decline — first failure: seed 10747906 corrupt values: health escaped 0...100 or rising capacity became decline evidence
+FAIL: R4 property: exposure never exceeds the window's wall-clock evidence — first failure: seed 10747906 corrupt values: exposure exceeded its wall-clock evidence or became non-finite
+FAIL: R4 property: C/F, W and Wh conversions are exact — first failure: seed 10747905 year-long daily store: C/F, W or Wh conversion was inexact
+FAIL: R4 property: derivations are independent of sample order and exact duplicates — first failure: seed 10747906 corrupt values: order or exact duplicates changed a derived number
+7 of 2389328 harness check(s) failed.

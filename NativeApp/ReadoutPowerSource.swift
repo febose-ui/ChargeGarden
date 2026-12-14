@@ -8,13 +8,14 @@ import SwiftUI
 /// not as a confirmed "holding" state.
 struct PowerSourceReadout: Equatable {
     enum State: String, Equatable {
-        case notRead, sourceUnknown, chargingUnknown, inconsistent, charging, holding, supplementing, onBattery
+        case notRead, noBattery, sourceUnknown, chargingUnknown, inconsistent, charging, holding, supplementing, onBattery
     }
     var state: State
     var lastKnown: Bool
 
     init(available: Bool, sourceKnown: Bool = true, charging: Bool, chargingKnown: Bool = true,
-         plugged: Bool, batteryWatts: Double = 0, lastKnown: Bool) {
+         plugged: Bool, batteryWatts: Double = 0, hardwareMissing: Bool = false, lastKnown: Bool) {
+        if hardwareMissing { self.state = .noBattery; self.lastKnown = false; return }
         guard available else { self.state = .notRead; self.lastKnown = false; return }
         if !sourceKnown { self.state = .sourceUnknown }
         else if !plugged { self.state = chargingKnown && charging ? .inconsistent : .onBattery }
@@ -29,33 +30,44 @@ struct PowerSourceReadout: Equatable {
     /// instead of borrowing an on-battery or holding glyph.
     var isNeutral: Bool {
         switch state {
-        case .notRead, .sourceUnknown, .chargingUnknown, .inconsistent: return true
+        case .notRead, .noBattery, .sourceUnknown, .chargingUnknown, .inconsistent: return true
         case .charging, .holding, .supplementing, .onBattery: return false
         }
     }
     var title: String {
         switch state {
-        case .notRead: return "Power source not yet read"
-        case .sourceUnknown: return "Power source not reported"
-        case .chargingUnknown: return "Plugged in · charging status not reported"
-        case .inconsistent: return "Power source and charging readings disagree"
-        case .charging: return "Charging"
-        case .holding: return "Holding charge"
-        case .supplementing: return "Plugged in · battery supplying power"
-        case .onBattery: return "On battery"
+        case .notRead: return CopyText.tr("Power source not yet read")
+        case .noBattery: return CopyText.tr("No battery found")
+        case .sourceUnknown: return CopyText.tr("Power source not reported")
+        case .chargingUnknown: return CopyText.tr("Plugged in · charging status not reported")
+        case .inconsistent: return CopyText.tr("Power source and charging readings disagree")
+        case .charging: return CopyText.tr("Charging")
+        case .holding: return CopyText.tr("Holding charge")
+        case .supplementing: return CopyText.tr("Plugged in · battery supplying power")
+        case .onBattery: return CopyText.tr("On battery")
         }
     }
-    var statusTitle: String { lastKnown ? "Last known: " + title : title }
+    var statusTitle: String {
+        lastKnown ? CopyText.format("Last known: {title}", values: ["title": title]) : title
+    }
     var accessibilityTitle: String {
         switch state {
-        case .notRead: return "Power source not yet read"
-        case .sourceUnknown: return lastKnown ? "Last known power source: not reported" : "Power source not reported"
-        case .chargingUnknown: return lastKnown ? "Last known power source: plugged in, charging status not reported" : "Plugged in · charging status not reported"
-        case .inconsistent: return lastKnown ? "Last known power source and charging readings disagree" : "Power source and charging readings disagree"
-        case .charging: return lastKnown ? "Last known power source: plugged in, charging" : "Plugged in · charging"
-        case .holding: return lastKnown ? "Last known power source: plugged in, holding charge" : "Plugged in · holding charge"
-        case .supplementing: return lastKnown ? "Last known power source: plugged in, battery supplying power" : "Plugged in · battery supplying power"
-        case .onBattery: return lastKnown ? "Last known power source: on battery" : "On battery"
+        case .notRead: return CopyText.tr("Power source not yet read")
+        case .noBattery: return CopyText.tr("No battery found")
+        case .sourceUnknown:
+            return lastKnown ? CopyText.tr("Last known power source: not reported") : CopyText.tr("Power source not reported")
+        case .chargingUnknown:
+            return lastKnown ? CopyText.tr("Last known power source: plugged in, charging status not reported") : CopyText.tr("Plugged in · charging status not reported")
+        case .inconsistent:
+            return lastKnown ? CopyText.tr("Last known power source and charging readings disagree") : CopyText.tr("Power source and charging readings disagree")
+        case .charging:
+            return lastKnown ? CopyText.tr("Last known power source: plugged in, charging") : CopyText.tr("Plugged in · charging")
+        case .holding:
+            return lastKnown ? CopyText.tr("Last known power source: plugged in, holding charge") : CopyText.tr("Plugged in · holding charge")
+        case .supplementing:
+            return lastKnown ? CopyText.tr("Last known power source: plugged in, battery supplying power") : CopyText.tr("Plugged in · battery supplying power")
+        case .onBattery:
+            return lastKnown ? CopyText.tr("Last known power source: on battery") : CopyText.tr("On battery")
         }
     }
 }
@@ -89,9 +101,9 @@ struct StatusReadout: Equatable {
             case .current, .unavailable:
                 return ""
             case .lastKnown(let event, let attemptFailed):
-                var clauses = ["Last known reading."]
-                if let event { clauses.append("Delayed \(event.kind.afterText); waiting for a fresh reading.") }
-                if attemptFailed { clauses.append("The latest refresh failed.") }
+                var clauses = [CopyText.tr("Last known reading.")]
+                if let event { clauses.append(CopyText.format("Delayed {event}; waiting for a fresh reading.", values: ["event": event.kind.afterText])) }
+                if attemptFailed { clauses.append(CopyText.tr("The latest refresh failed.")) }
                 return clauses.joined(separator: " ") + " "
             }
         }

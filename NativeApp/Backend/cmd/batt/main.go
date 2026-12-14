@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	_ "net/http/pprof"
 	"os"
@@ -96,14 +97,28 @@ func setupLogger() error {
 	return nil
 }
 
-func handleCmdError(err error) {
+func handleCmdError(err error, stderr io.Writer) {
 	if errors.Is(err, client.ErrDaemonNotRunning) {
-		fmt.Fprintln(os.Stderr, "\nError: batt daemon is not running")
-		fmt.Fprintln(os.Stderr, "Is the daemon running? Have you installed it?")
+		fmt.Fprintln(stderr, "\nError: batt daemon is not running")
+		fmt.Fprintln(stderr, "Is the daemon running? Have you installed it?")
 	} else if errors.Is(err, client.ErrPermissionDenied) {
-		fmt.Fprintln(os.Stderr, "\nError: Permission Denied")
-		fmt.Fprintln(os.Stderr, "  - Try running the command again with 'sudo'")
-		fmt.Fprintln(os.Stderr, "  - Or reinstall the daemon with the '--allow-non-root-access' flag to grant permissions to your user")
+		fmt.Fprintln(stderr, "\nError: Permission Denied")
+		fmt.Fprintln(stderr, "  - Try running the command again with 'sudo'")
+		fmt.Fprintln(stderr, "  - Or reinstall the daemon with the '--allow-non-root-access' flag to grant permissions to your user")
+	}
+}
+
+// exitCodeForError gives scripts a stable distinction between a wrong command,
+// an unavailable local daemon and insufficient socket permission while leaving
+// every other operational failure in the conventional generic-failure class.
+func exitCodeForError(err error) int {
+	switch {
+	case errors.Is(err, client.ErrDaemonNotRunning):
+		return 69 // sysexits EX_UNAVAILABLE
+	case errors.Is(err, client.ErrPermissionDenied):
+		return 77 // sysexits EX_NOPERM
+	default:
+		return 1
 	}
 }
 
@@ -132,8 +147,8 @@ func main() {
 
 	cmd := NewCommand()
 	if err := cmd.Execute(); err != nil {
-		handleCmdError(err)
-		os.Exit(1)
+		handleCmdError(err, os.Stderr)
+		os.Exit(exitCodeForError(err))
 	}
 }
 

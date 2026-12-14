@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/charlie0129/batt/pkg/apierror"
 	"github.com/charlie0129/batt/pkg/compatibility"
 	"github.com/charlie0129/batt/pkg/config"
 	"github.com/charlie0129/batt/pkg/powerinfo"
 	"github.com/gin-gonic/gin"
 	"github.com/peterneutron/powerkit-go/pkg/powerkit"
 	"github.com/sirupsen/logrus"
-	"io"
 	"math"
 	"net/http"
 	"time"
@@ -34,7 +34,7 @@ func setPreventSystemSleep(c *gin.Context) {
 
 	if !p {
 		if err := releaseChargeSleep(); err != nil {
-			c.JSON(503, "Could not release charging sleep assertion: "+err.Error())
+			writeAPIError(c, http.StatusServiceUnavailable, apierror.CodeSleepAssertionReleaseFailed, err)
 			return
 		}
 	}
@@ -57,21 +57,21 @@ func setAdapter(c *gin.Context) {
 
 	if calibrationOwnsChargeLimit() {
 		err := ErrCalibrationControlsAdapter
-		abortWithStatus(c, http.StatusBadRequest, err)
+		abortWithStatus(c, http.StatusBadRequest, apierror.CodeCalibrationControlsAdapter, err)
 		return
 	}
 
 	if d {
 		if err := smcEnableAdapter(); err != nil {
 			logrus.Errorf("enablePowerAdapter failed: %v", err)
-			abortWithStatus(c, http.StatusInternalServerError, err)
+			abortWithStatus(c, http.StatusInternalServerError, apierror.CodeAdapterWriteFailed, err)
 			return
 		}
 		logrus.Infof("enabled power adapter")
 	} else {
 		if err := smcDisableAdapter(); err != nil {
 			logrus.Errorf("disablePowerAdapter failed: %v", err)
-			abortWithStatus(c, http.StatusInternalServerError, err)
+			abortWithStatus(c, http.StatusInternalServerError, apierror.CodeAdapterWriteFailed, err)
 			return
 		}
 		logrus.Infof("disabled power adapter")
@@ -97,12 +97,12 @@ func setAdapterDisableFor(c *gin.Context) {
 
 	d, err := time.ParseDuration(raw)
 	if err != nil {
-		abortWithStatus(c, http.StatusBadRequest, err)
+		abortWithStatus(c, http.StatusBadRequest, apierror.CodeInvalidDuration, err)
 		return
 	}
 	if d <= 0 {
 		err := fmt.Errorf("duration must be positive, got %s", d)
-		badRequest(c, err)
+		badRequest(c, apierror.CodeInvalidDuration, err)
 		return
 	}
 
@@ -111,7 +111,7 @@ func setAdapterDisableFor(c *gin.Context) {
 
 	if calibrationOwnsChargeLimit() {
 		err := ErrCalibrationControlsAdapter
-		abortWithStatus(c, http.StatusBadRequest, err)
+		abortWithStatus(c, http.StatusBadRequest, apierror.CodeCalibrationControlsAdapter, err)
 		return
 	}
 
@@ -122,7 +122,7 @@ func setAdapterDisableFor(c *gin.Context) {
 	if err := conf.Save(); err != nil {
 		conf.ClearAdapterDisableTimer()
 		logrus.Errorf("saveConfig failed: %v", err)
-		abortWithStatus(c, http.StatusInternalServerError, err)
+		abortWithStatus(c, http.StatusInternalServerError, apierror.CodeConfigSaveFailed, err)
 		return
 	}
 	if err := smcDisableAdapter(); err != nil {
@@ -131,7 +131,7 @@ func setAdapterDisableFor(c *gin.Context) {
 			logrus.Errorf("failed to clear adapter disable timer after SMC error: %v", saveErr)
 		}
 		logrus.Errorf("disablePowerAdapter failed: %v", err)
-		abortWithStatus(c, http.StatusInternalServerError, err)
+		abortWithStatus(c, http.StatusInternalServerError, apierror.CodeAdapterWriteFailed, err)
 		return
 	}
 
@@ -146,7 +146,7 @@ func getAdapter(c *gin.Context) {
 	enabled, err := smcIsAdapterEnabled()
 	if err != nil {
 		logrus.Errorf("getAdapter failed: %v", err)
-		abortWithStatus(c, http.StatusInternalServerError, err)
+		abortWithStatus(c, http.StatusInternalServerError, apierror.CodeAdapterStateReadFailed, err)
 		return
 	}
 
@@ -156,13 +156,13 @@ func getAdapter(c *gin.Context) {
 func getCharging(c *gin.Context) {
 	if capabilities.ChargeControlMode != compatibility.ChargeControlLegacy {
 		err := fmt.Errorf("direct charging state is not available in %s charge-control mode", capabilities.ChargeControlMode)
-		abortWithStatus(c, http.StatusConflict, err)
+		abortWithStatus(c, http.StatusConflict, apierror.CodeChargingStateUnavailable, err)
 		return
 	}
 	charging, err := smcConn.IsChargingEnabled()
 	if err != nil {
 		logrus.Errorf("getCharging failed: %v", err)
-		abortWithStatus(c, http.StatusInternalServerError, err)
+		abortWithStatus(c, http.StatusInternalServerError, apierror.CodeChargingStateReadFailed, err)
 		return
 	}
 
@@ -177,7 +177,7 @@ func getBatteryInfo(c *gin.Context) {
 			err = errors.New("no IOKit data available")
 		}
 		logrus.Errorf("getBatteryInfo failed: %v", err)
-		abortWithStatus(c, http.StatusInternalServerError, err)
+		abortWithStatus(c, http.StatusInternalServerError, apierror.CodeBatteryInfoUnavailable, err)
 		return
 	}
 
@@ -218,13 +218,13 @@ func setLowerLimitDelta(c *gin.Context) {
 
 	if d < 0 {
 		err := fmt.Errorf("lower limit delta must be positive, got %d", d)
-		badRequest(c, err)
+		badRequest(c, apierror.CodeInvalidLowerLimitDelta, err)
 		return
 	}
 
 	if conf.UpperLimit()-d < 10 {
 		err := fmt.Errorf("lower limit delta must be less than limit - 10, got %d", d)
-		badRequest(c, err)
+		badRequest(c, apierror.CodeInvalidLowerLimitDelta, err)
 		return
 	}
 
@@ -248,18 +248,18 @@ func setControlMagSafeLED(c *gin.Context) {
 	if !smcConn.CheckMagSafeExistence() {
 		logrus.Errorf("setControlMagSafeLED called but there is no MasSafe LED on this device")
 		err := fmt.Errorf("there is no MasSafe on this device. You can only enable this setting on a compatible device, e.g. MacBook Pro 14-inch 2021")
-		abortWithStatus(c, http.StatusInternalServerError, err)
+		abortWithStatus(c, http.StatusConflict, apierror.CodeMagSafeUnavailable, err)
 		return
 	}
 
-	body, err := io.ReadAll(c.Request.Body)
+	body, err := readJSONBody(c)
 	if err != nil {
-		abortWithStatus(c, http.StatusBadRequest, err)
+		abortWithStatus(c, http.StatusBadRequest, apierror.CodeInvalidJSON, err)
 		return
 	}
 	mode, err := config.ParseControlMagSafeMode(bytes.TrimSpace(body))
 	if err != nil {
-		abortWithStatus(c, http.StatusBadRequest, err)
+		abortWithStatus(c, http.StatusBadRequest, apierror.CodeInvalidMagSafeMode, err)
 		return
 	}
 

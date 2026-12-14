@@ -10,8 +10,9 @@ enum InsightsMath {
     /// existed), otherwise inferred from charge power — 0 W stays unknown, never guessed.
     static func plugState(_ point: TelemetryPoint) -> Bool? {
         if let plugged = point.plugged { return plugged }
-        if point.batteryWatts > 1 { return true }
-        if point.batteryWatts < -1 { return false }
+        guard let watts = point.measuredBatteryWatts else { return nil }
+        if watts > 1 { return true }
+        if watts < -1 { return false }
         return nil
     }
 
@@ -33,14 +34,15 @@ enum InsightsMath {
     /// counted only up to `now`; the gap test still uses the raw span between samples.
     static func exposure(_ points: [TelemetryPoint], limit: Double, now: Date, gap: TimeInterval = 900) -> Exposure? {
         guard points.count > 1 else { return nil }
+        let ordered = TelemetryChronology.normalized(points)
         var result = Exposure(), levelWeight = 0.0, levelSum = 0.0
-        for pair in zip(points, points.dropFirst()) {
+        for pair in zip(ordered, ordered.dropFirst()) {
             let raw = pair.1.time.timeIntervalSince(pair.0.time)
             guard raw > 0, raw <= gap else { continue }
             let duration = min(raw, now.timeIntervalSince(pair.0.time))
-            guard duration > 0 else { continue }
-            levelSum += pair.0.percent * duration; levelWeight += duration
-            if pair.0.percent >= limit - 0.5 { result.hoursAtOrAboveLimit += duration }
+            guard duration > 0, let level = pair.0.measuredPercent else { continue }
+            levelSum += level * duration; levelWeight += duration
+            if level >= limit - 0.5 { result.hoursAtOrAboveLimit += duration }
             guard let state = plugState(pair.0) else { continue }
             if state { result.hoursPlugged += duration } else { result.hoursOnBattery += duration }
             result.recordedHours += duration
@@ -68,14 +70,17 @@ enum InsightsMath {
     /// asleep) closes a session at its last seen point, so no session absorbs unknown
     /// wall-clock as charging time. Samples after `now` (a clock jump) are ignored.
     static func sessions(_ points: [TelemetryPoint], limit: Int = 20, now: Date = .distantFuture) -> [ChargingSession] {
+        let ordered = TelemetryChronology.normalized(points)
         var found: [ChargingSession] = []
         var current: ChargingSession?
         var wattsSum = 0.0, wattsCount = 0
         var last: Bool?
         var lastTime: Date?
-        for point in points {
+        for point in ordered {
             guard point.time <= now else { break }
-            guard let state = plugState(point) else { continue }
+            // Session copy carries exact start/end percentages. A corrupt level cannot become
+            // NaN/negative precision there; the interval is absent evidence rather than zero.
+            guard let measuredPercent = point.measuredPercent, let state = plugState(point) else { continue }
             let gapped = lastTime.map { point.time.timeIntervalSince($0) > 900 } ?? false
             if gapped, var session = current {
                 session.end = lastTime
@@ -92,14 +97,14 @@ enum InsightsMath {
                     current = nil
                 }
                 if state {
-                    current = ChargingSession(start: point.time, end: nil, startPercent: point.percent, endPercent: nil, averageChargeWatts: nil)
+                    current = ChargingSession(start: point.time, end: nil, startPercent: measuredPercent, endPercent: nil, averageChargeWatts: nil)
                     wattsSum = 0; wattsCount = 0
                 }
             }
             if state {
-                if point.batteryWatts > 1 { wattsSum += point.batteryWatts; wattsCount += 1 }
+                if let watts = point.measuredBatteryWatts, watts > 1 { wattsSum += watts; wattsCount += 1 }
                 if var session = current {
-                    session.endPercent = point.percent
+                    session.endPercent = measuredPercent
                     current = session
                 }
             }
@@ -126,12 +131,27 @@ enum InsightsMath {
         return (count * sumXY - sumX * sumY) / denominator
     }
 
+    /// Why a trend can't project yet, typed so the view never parses copy: the Portuguese UI
+    /// otherwise matched a translated prefix against an English sentence and silently lost the
+    /// progress bar. Copy resolution lives in AppText.Insights.trendReason.
+    enum TrendReason: Equatable {
+        case collecting(done: Int, total: Int)
+        case notEnoughDistinctDays
+        case capacityNotDeclined
+        case designUnavailable
+        case alreadyBelow80
+        case noNewCycles
+    }
+
     struct CapacityTrend: Equatable {
         /// mAh lost per day at the recent rate; 0 when capacity has not declined yet.
         var mAhPerDay = 0.0
         var dateAt80Percent: Date?
         /// The honest state shown instead of a number when the record can't support one.
-        var reason: String?
+        var reason: TrendReason?
+        /// Evidence behind the projection, shown in copy rather than hidden behind "recent".
+        var measuredDays = 0
+        var spanDays = 0
     }
     /// Capacity decline projection. Needs three weeks of measured capacity days and an actual
     /// decline: a flat or rising fit is reported as such, never extrapolated to an invented date.
@@ -141,30 +161,106 @@ enum InsightsMath {
             guard let capacity = entry.measuredCapacity else { return nil }
             return (entry.day, Double(capacity), entry.measuredDesignCapacity)
         }.sorted { $0.key < $1.key }
-        guard measured.count >= 21 else { return CapacityTrend(mAhPerDay: 0, dateAt80Percent: nil, reason: "Collecting — \(measured.count) of 21 measured days.") }
-        guard let firstKey = measured.first?.key else { return CapacityTrend(reason: "Not enough distinct days yet.") }
+        let evidenceSpanDays: Int
+        if let first = measured.first, let last = measured.last {
+            evidenceSpanDays = max(0, DailyStat.dayOffset(last.key, from: first.key) ?? 0)
+        } else {
+            evidenceSpanDays = 0
+        }
+        guard measured.count >= 21 else {
+            return CapacityTrend(mAhPerDay: 0, dateAt80Percent: nil, reason: .collecting(done: measured.count, total: 21), measuredDays: measured.count, spanDays: evidenceSpanDays)
+        }
+        guard let firstKey = measured.first?.key else { return CapacityTrend(reason: .notEnoughDistinctDays, measuredDays: measured.count, spanDays: evidenceSpanDays) }
         let days = measured.compactMap { item -> (day: Double, value: Double)? in
             guard let offset = DailyStat.dayOffset(item.key, from: firstKey) else { return nil }
             return (Double(offset), item.value)
         }
-        guard let slope = fitSlope(days) else { return CapacityTrend(reason: "Not enough distinct days yet.") }
-        guard slope < 0 else { return CapacityTrend(mAhPerDay: 0, dateAt80Percent: nil, reason: "Capacity has not declined in the recorded window.") }
-        guard let latest = measured.last else { return CapacityTrend(reason: "Not enough distinct days yet.") }
+        guard let slope = fitSlope(days) else { return CapacityTrend(reason: .notEnoughDistinctDays, measuredDays: measured.count, spanDays: evidenceSpanDays) }
+        guard slope < 0 else { return CapacityTrend(mAhPerDay: 0, dateAt80Percent: nil, reason: .capacityNotDeclined, measuredDays: measured.count, spanDays: evidenceSpanDays) }
+        guard let latest = measured.last else { return CapacityTrend(reason: .notEnoughDistinctDays, measuredDays: measured.count, spanDays: evidenceSpanDays) }
         // Design capacity is a fixed battery property: use the latest measured value, even when
         // the latest capacity day itself could not report it.
-        guard let design = measured.last(where: { ($0.design ?? 0) > 0 })?.design else { return CapacityTrend(mAhPerDay: -slope, reason: "Design capacity is unavailable.") }
+        guard let design = measured.last(where: { ($0.design ?? 0) > 0 })?.design else { return CapacityTrend(mAhPerDay: -slope, reason: .designUnavailable, measuredDays: measured.count, spanDays: evidenceSpanDays) }
         let threshold = 0.8 * Double(design)
         let remaining = latest.value - threshold
-        guard remaining > 0 else { return CapacityTrend(mAhPerDay: -slope, dateAt80Percent: nil, reason: "Capacity is already below 80% of design.") }
+        guard remaining > 0 else { return CapacityTrend(mAhPerDay: -slope, dateAt80Percent: nil, reason: .alreadyBelow80, measuredDays: measured.count, spanDays: evidenceSpanDays) }
         let daysLeft = remaining / -slope
-        return CapacityTrend(mAhPerDay: -slope, dateAt80Percent: now.addingTimeInterval(daysLeft * 86400), reason: nil)
+        return CapacityTrend(mAhPerDay: -slope, dateAt80Percent: now.addingTimeInterval(daysLeft * 86400), reason: nil, measuredDays: measured.count, spanDays: evidenceSpanDays)
+    }
+
+
+    enum HealthTrendConfidence: String, Equatable {
+        case insufficient, low, medium, high
+    }
+
+    struct HealthWindowTrend: Equatable {
+        var windowDays: Int
+        var measuredDays: Int
+        var spanDays: Int
+        var deltaMilliampHours: Double?
+        var deltaPercentOfDesign: Double?
+        var confidence: HealthTrendConfidence
+    }
+
+    /// Robust end-to-end capacity change for a fixed window. A least-squares fit keeps ordinary
+    /// one-day measurement noise from becoming the headline, while a real step change still moves
+    /// the slope. Confidence describes coverage honestly rather than pretending that two sparse
+    /// points are a year-long trend.
+    static func healthWindowTrend(_ entries: [DailyStat], windowDays: Int, now: Date, calendar: Calendar = CopyCalendar.current) -> HealthWindowTrend {
+        let measured = entries.compactMap { entry -> (key: String, capacity: Double, design: Double)? in
+            guard let capacity = entry.measuredCapacity, let design = entry.measuredDesignCapacity, design > 0 else { return nil }
+            return (entry.day, Double(capacity), Double(design))
+        }.sorted { $0.key < $1.key }
+        guard let firstKey = measured.first?.key else {
+            return HealthWindowTrend(windowDays: windowDays, measuredDays: 0, spanDays: 0, deltaMilliampHours: nil, deltaPercentOfDesign: nil, confidence: .insufficient)
+        }
+        func dayKey(_ date: Date) -> String? {
+            let parts = calendar.dateComponents([.year, .month, .day], from: date)
+            guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
+            return String(format: "%04d-%02d-%02d", year, month, day)
+        }
+        guard let windowStart = calendar.date(byAdding: .day, value: -windowDays, to: now),
+              let windowStartKey = dayKey(windowStart), let nowKey = dayKey(now) else {
+            return HealthWindowTrend(windowDays: windowDays, measuredDays: 0, spanDays: 0, deltaMilliampHours: nil, deltaPercentOfDesign: nil, confidence: .insufficient)
+        }
+        // Windows are calendar-day windows. Multiplying by 86,400 seconds would drop the
+        // boundary row after a 25-hour autumn-back day and include too much after a 23-hour
+        // spring-forward day. Comparing strict yyyy-MM-dd keys also avoids reinterpreting old
+        // rows in whatever timezone the machine happens to use later.
+        let rows = measured.filter { item in
+            DailyStat.date(fromDayKey: item.key, calendar: calendar) != nil && item.key >= windowStartKey && item.key <= nowKey
+        }
+        guard rows.count >= 2, let first = rows.first, let last = rows.last,
+              let firstOffset = DailyStat.dayOffset(first.key, from: firstKey, calendar: calendar),
+              let span = DailyStat.dayOffset(last.key, from: first.key, calendar: calendar) else {
+            return HealthWindowTrend(windowDays: windowDays, measuredDays: rows.count, spanDays: 0, deltaMilliampHours: nil, deltaPercentOfDesign: nil, confidence: .insufficient)
+        }
+        let values = rows.compactMap { item -> (day: Double, value: Double)? in
+            guard let offset = DailyStat.dayOffset(item.key, from: first.key, calendar: calendar) else { return nil }
+            return (Double(offset), item.capacity)
+        }
+        let minimumSpan = min(max(7, windowDays / 5), 30)
+        guard span >= minimumSpan, let slope = fitSlope(values), slope.isFinite else {
+            return HealthWindowTrend(windowDays: windowDays, measuredDays: rows.count, spanDays: max(0, span), deltaMilliampHours: nil, deltaPercentOfDesign: nil, confidence: .insufficient)
+        }
+        let delta = slope * Double(span)
+        let design = rows.map(\.design).reduce(0, +) / Double(rows.count)
+        let coverage = Double(rows.count) / Double(windowDays)
+        let spanCoverage = Double(span) / Double(windowDays)
+        let confidence: HealthTrendConfidence = coverage >= 0.5 && spanCoverage >= 0.66 ? .high : coverage >= 0.2 && spanCoverage >= 0.33 ? .medium : .low
+        _ = firstOffset // keeps the first-key day-distance helper exercised without depending on row order
+        return HealthWindowTrend(windowDays: windowDays, measuredDays: rows.count, spanDays: span,
+                                 deltaMilliampHours: delta, deltaPercentOfDesign: delta / design * 100, confidence: confidence)
     }
 
     struct CycleTrend: Equatable {
         var cyclesPerDay = 0.0
         var dateNextHundred: Date?
         var dateAtThousand: Date?
-        var reason: String?
+        var reason: TrendReason?
+        /// Evidence behind the rate, shown in copy rather than hidden behind "recent".
+        var measuredDays = 0
+        var spanDays = 0
     }
     /// Cycle accumulation at the recent rate: the next 100-cycle milestone and 1000 cycles.
     /// Only days that actually reported CycleCount are counted, so a real 0-cycle day is data
@@ -174,9 +270,17 @@ enum InsightsMath {
             guard let cycles = entry.measuredCycles else { return nil }
             return (entry.day, cycles)
         }.sorted { $0.key < $1.key }
-        guard measured.count >= 14 else { return CycleTrend(reason: "Collecting — \(measured.count) of 14 measured days.") }
+        let evidenceSpanDays: Int
+        if let first = measured.first, let last = measured.last {
+            evidenceSpanDays = max(0, DailyStat.dayOffset(last.key, from: first.key) ?? (measured.count - 1))
+        } else {
+            evidenceSpanDays = 0
+        }
+        guard measured.count >= 14 else {
+            return CycleTrend(reason: .collecting(done: measured.count, total: 14), measuredDays: measured.count, spanDays: evidenceSpanDays)
+        }
         guard let first = measured.first, let last = measured.last, last.cycles > first.cycles else {
-            return CycleTrend(reason: "No new cycles in the recorded window.")
+            return CycleTrend(reason: .noNewCycles, measuredDays: measured.count, spanDays: evidenceSpanDays)
         }
         let span = max(1, Double(DailyStat.dayOffset(last.key, from: first.key) ?? (measured.count - 1)))
         let perDay = Double(last.cycles - first.cycles) / span
@@ -186,7 +290,7 @@ enum InsightsMath {
         return CycleTrend(cyclesPerDay: perDay,
                           dateNextHundred: now.addingTimeInterval(Double(nextHundred - last.cycles) / perDay * 86400),
                           dateAtThousand: last.cycles < 1000 ? now.addingTimeInterval(Double(1000 - last.cycles) / perDay * 86400) : nil,
-                          reason: nil)
+                          reason: nil, measuredDays: measured.count, spanDays: evidenceSpanDays)
     }
 
     /// Contiguous measured capacity runs for the daily chart. A partial day breaks the run
@@ -217,9 +321,12 @@ enum InsightsMath {
         // covers only ~50 minutes of a promised three-hour window. History is compacted, so
         // this scan stays a few hundred points. Rows after `now` (a clock jump) are outside
         // the window and must not raise the average, matching the runtime estimate.
-        let charging = points.filter { $0.time >= cutoff && $0.time <= now && $0.batteryWatts > 1 }
-        guard charging.count >= 6 else { return nil }
-        let averageWatts = charging.reduce(0.0) { $0 + $1.batteryWatts } / Double(charging.count)
+        let chargeWatts = TelemetryChronology.normalized(points).compactMap { point -> Double? in
+            guard point.time >= cutoff && point.time <= now, let watts = point.measuredBatteryWatts, watts > 1 else { return nil }
+            return watts
+        }
+        guard chargeWatts.count >= 6 else { return nil }
+        let averageWatts = chargeWatts.reduce(0.0, +) / Double(chargeWatts.count)
         // Full-cell energy is capacity(Ah) × voltage(V) watt-hours; percent per hour is
         // watts divided by that, times 100.
         return averageWatts / (Double(capacity) / 1000 * voltage) * 100
@@ -255,9 +362,17 @@ enum InsightsMath {
         var rows = ["time,percent,temperature_c,charge_watts,system_watts,plugged,health_percent,cycles"]
         for point in points {
             let plugged = point.plugged.map { $0 ? "1" : "0" } ?? ""
-            rows.append([formatter.string(from: point.time), String(format: "%.1f", locale: csvLocale, point.percent), point.temperature.map { String(format: "%.1f", locale: csvLocale, $0) } ?? "",
-                         String(format: "%.2f", locale: csvLocale, point.batteryWatts), point.systemWatts.map { String(format: "%.2f", locale: csvLocale, $0) } ?? "", plugged,
-                         point.health.map { String(format: "%.0f", locale: csvLocale, $0) } ?? "", point.cycles.map(String.init) ?? ""].joined(separator: ","))
+            let temperature = point.temperature.flatMap { $0.isFinite && (-20...100).contains($0) ? $0 : nil }
+            let health = point.health.flatMap { $0.isFinite && (0...100).contains($0) ? $0 : nil }
+            let cycles = point.cycles.flatMap { (0...10_000).contains($0) ? $0 : nil }
+            let percentText = point.measuredPercent.map { String(format: "%.1f", locale: csvLocale, $0) } ?? ""
+            let temperatureText = temperature.map { String(format: "%.1f", locale: csvLocale, $0) } ?? ""
+            let batteryWattsText = point.measuredBatteryWatts.map { String(format: "%.2f", locale: csvLocale, $0) } ?? ""
+            let systemWattsText = point.measuredSystemWatts.map { String(format: "%.2f", locale: csvLocale, $0) } ?? ""
+            let healthText = health.map { String(format: "%.0f", locale: csvLocale, $0) } ?? ""
+            let cyclesText = cycles.map(String.init) ?? ""
+            rows.append([formatter.string(from: point.time), percentText, temperatureText, batteryWattsText, systemWattsText,
+                         plugged, healthText, cyclesText].joined(separator: ","))
         }
         return rows.joined(separator: "\n") + "\n"
     }
@@ -271,7 +386,8 @@ enum InsightsMath {
             let capacity = entry.measuredCapacity.map(String.init) ?? ""
             let cycles = entry.measuredCycles.map(String.init) ?? ""
             let design = entry.measuredDesignCapacity.map(String.init) ?? ""
-            let measured = entry.measured.isEmpty ? "none" : entry.measured.map(csvFieldName).joined(separator: "+")
+            let validMeasured = entry.validMeasurements
+            let measured = validMeasured.isEmpty ? "none" : validMeasured.map(csvFieldName).joined(separator: "+")
             rows.append([entry.day, health, capacity, cycles, design, measured].joined(separator: ","))
         }
         return rows.joined(separator: "\n") + "\n"

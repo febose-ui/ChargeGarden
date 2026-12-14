@@ -154,6 +154,10 @@ import UserNotifications
 #if !SELF_TEST
 @main struct ChargeGardenApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+    /// Command titles are built from the copy table. Observing the model re-evaluates the app
+    /// menu after a live language switch instead of leaving "Settings…" in the launch language
+    /// until relaunch (relay7 R7-29).
+    @ObservedObject private var copyModel = BatteryModel.shared
     var body: some Scene {
         // An empty Settings scene is the only scene (the Dashboard is an on-demand NSWindow), but its
         // own "Settings…" item would open a blank window when the Dock icon is shown. Route ⌘, to

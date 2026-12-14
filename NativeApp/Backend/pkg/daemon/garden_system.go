@@ -39,7 +39,11 @@ static int gardenChargingOverride(void) {
 }
 */
 import "C"
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/charlie0129/batt/pkg/apierror"
+)
 
 func readPhysicalAdapter() (bool, error) {
 	value := int(C.gardenPhysicalAdapter())
@@ -70,7 +74,7 @@ func observeGardenSystemCalibration() {
 	if continuation == "continue" {
 		if err := startCalibration(10, 0); err != nil {
 			gardenMu.Lock()
-			garden.LastError = err.Error()
+			setGardenLastErrorLocked(apierror.CodeCalibrationStartFailed, err)
 			_ = saveGarden()
 			gardenMu.Unlock()
 		}

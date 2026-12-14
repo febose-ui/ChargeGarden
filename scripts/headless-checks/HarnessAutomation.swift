@@ -37,7 +37,10 @@ func automationURLRoundTrip() {
     var targeted = ScheduledTask(); targeted.action = .discharge; targeted.target = 55
     expect(targeted.actionSummary == "Discharge to · 55%", "the schedule action summary includes a needed target")
     expect(task.repeatSummary.contains("Weekly"), "weekly schedules name their repeat rule")
-    expect(task.repeatSummary.contains(Calendar.current.shortWeekdaySymbols[1]) && task.repeatSummary.contains(Calendar.current.shortWeekdaySymbols[5]), "weekly schedules list their selected weekdays")
+    expect(task.repeatSummary.contains(CopyCalendar.current.shortWeekdaySymbols[1]) && task.repeatSummary.contains(CopyCalendar.current.shortWeekdaySymbols[5]), "weekly schedules list their selected weekdays")
+    CopyText.setPreference("portuguese")
+    expect(task.repeatSummary == "Semanalmente · seg., sex.", "weekly schedules use the copy language's weekday names — \(task.repeatSummary)")
+    CopyText.setPreference("system")
     expect(task.catchUpSummary == "Catches up once", "catch-up is visible in the row model")
     expect(model.setScheduleEnabled(false, id: task.id), "the model can disable a schedule row")
     expect(model.schedule(id: task.id)?.enabled == false, "the disabled state is visible to the row")
@@ -145,19 +148,23 @@ func settingsMigration() throws {
     expect(secondSave == firstSave, "loading and saving again changes nothing (migration is idempotent)")
     let persisted = try JSONSerialization.jsonObject(with: secondSave) as? [String: Any]
     let persistedPreferences = persisted?["preferences"] as? [String: Any] ?? [:]
-    let removedKeys = ["menuPercentage", "menuHardware", "menuTemperature", "menuWatts", "showFlow", "showSpecs", "showActivity", "activityThreshold"]
-    expect(removedKeys.allSatisfy { persistedPreferences[$0] == nil }, "migration-only settings keys are not written back")
+    let legacyKeys = ["menuPercentage", "menuHardware", "showFlow", "popoverPreset"]
+    expect(legacyKeys.allSatisfy { persistedPreferences[$0] != nil }, "legacy settings keys are preserved for downgrade compatibility")
     expect(persistedPreferences["menuItems"] != nil && persistedPreferences["hiddenWidgets"] != nil, "current list-based settings round-trip after migration")
 
-    // Disposable backup/restore failure cases. A corrupt backup must fail before any replacement,
-    // and an unreadable live file must stop even an explicit-looking normal save from overwriting it.
+    // Disposable backup/restore failure cases. A corrupt backup is rejected as a readable document;
+    // recovery may replace it only after the exact original bytes are kept aside.
     let corruptURL = temp.appendingPathComponent("corrupt-backup.json")
     let corruptBytes = Data(#"{"preferences":{"target":75"#.utf8)
     try corruptBytes.write(to: corruptURL)
     let corruptStore = StateStore(url: corruptURL)
     expect((try? corruptStore.load()) == nil, "settings backup: corrupt backup is rejected")
-    expect((try? corruptStore.save(SavedState())) == nil, "settings backup: corrupt existing file is not overwritten")
-    expect((try? Data(contentsOf: corruptURL)) == corruptBytes, "settings backup: corrupt file bytes are preserved")
+    try corruptStore.save(SavedState())
+    let corruptSidecars = try FileManager.default.contentsOfDirectory(at: temp, includingPropertiesForKeys: nil)
+        .filter { $0.lastPathComponent.hasPrefix("corrupt-backup.json.corrupt-") }
+    expect(corruptSidecars.count == 1, "settings backup: corrupt existing file is kept aside before replacement")
+    expect(corruptSidecars.first.map { (try? Data(contentsOf: $0)) == corruptBytes } == true, "settings backup: corrupt file bytes are preserved byte-for-byte")
+    expect((try? corruptStore.load()) != nil, "settings backup: valid replacement is readable after keep-aside recovery")
     var restored = migrated
     restored.preferences.target = 85
     try StateStore(url: temp.appendingPathComponent("valid-backup.json")).save(restored, explicitlyReplacing: true)

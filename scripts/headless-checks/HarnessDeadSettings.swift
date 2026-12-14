@@ -8,7 +8,7 @@ import Foundation
     let fm = FileManager.default
     let root = URL(fileURLWithPath: #file).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     let native = root.appendingPathComponent("NativeApp")
-    guard let core = try? String(contentsOf: native.appendingPathComponent("Core.swift"), encoding: .utf8) else { expect(false, "dead settings audit: Core.swift readable"); return }
+    guard let core = try? String(contentsOf: native.appendingPathComponent("StateStore.swift"), encoding: .utf8) else { expect(false, "dead settings audit: StateStore.swift readable"); return }
     guard let prefsRange = core.range(of: "struct Preferences: Codable") else { expect(false, "dead settings audit: Preferences struct found"); return }
     let tail = core[prefsRange.upperBound...]
     guard let close = tail.range(of: "\n}") else { expect(false, "dead settings audit: Preferences struct end found"); return }
@@ -32,7 +32,7 @@ import Foundation
     for key in keys {
         var reads = 0
         for (file, text) in sources {
-            if file == "Core.swift" { continue } // declaration site, persistence plumbing and migration
+            if file == "StateStore.swift" { continue } // declaration site, persistence plumbing and migration
             for line in text.split(separator: "\n") {
                 let s = String(line)
                 // Any member access spelled .key counts — reads commonly go through a local

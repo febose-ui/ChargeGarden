@@ -11,6 +11,7 @@ try {
   const assets = path.join(fixture, 'assets');
   await mkdir(assets);
   await writeFile(path.join(fixture, 'index.html'), '<title>Fixture</title>');
+  await writeFile(path.join(fixture, 'pt.html'), '<title>Fixture PT</title>');
   await writeFile(path.join(fixture, 'private-fixture.txt'), 'Synthetic local file');
   await writeFile(path.join(assets, 'a1b2.svg'), '<svg/>');
   await symlink('../private-fixture.txt', path.join(assets, 'abcd.svg'));
@@ -22,6 +23,8 @@ try {
   const cases = [
     ['/', 200, 'text/html', '<title>Fixture</title>'],
     ['/index.html', 200, 'text/html', '<title>Fixture</title>'],
+    ['/pt', 200, 'text/html', '<title>Fixture PT</title>'],
+    ['/pt.html', 200, 'text/html', '<title>Fixture PT</title>'],
     ['/assets/a1b2.svg', 200, 'image/svg+xml', '<svg/>'],
     ['/assets/ffff.png', 404, null, 'Not found'],
     ['/private-fixture.txt', 404, null, 'Not found'],

@@ -70,19 +70,24 @@ func (c *AppleSMC) Close() error {
 
 // Read reads a value from SMC.
 func (c *AppleSMC) Read(key string) (gosmc.Value, error) {
-	logrus.WithFields(logrus.Fields{
-		"key": key,
-	}).Trace("Trying to read from SMC")
+	trace := logrus.IsLevelEnabled(logrus.TraceLevel)
+	if trace {
+		logrus.WithFields(logrus.Fields{
+			"key": key,
+		}).Trace("Trying to read from SMC")
+	}
 
 	v, err := c.conn.Read(key)
 	if err != nil {
 		return v, err
 	}
 
-	logrus.WithFields(logrus.Fields{
-		"key": key,
-		"val": v,
-	}).Trace("Load from SMC succeed")
+	if trace {
+		logrus.WithFields(logrus.Fields{
+			"key": key,
+			"val": v,
+		}).Trace("Load from SMC succeed")
+	}
 
 	return v, nil
 }
@@ -102,38 +107,48 @@ func (c *AppleSMC) HasKey(key string) bool {
 
 // Write writes a value to SMC.
 func (c *AppleSMC) Write(key string, value []byte) error {
-	logrus.WithFields(logrus.Fields{
-		"key": key,
-		"val": value,
-	}).Trace("Trying to write to SMC")
+	trace := logrus.IsLevelEnabled(logrus.TraceLevel)
+	if trace {
+		logrus.WithFields(logrus.Fields{
+			"key": key,
+			"val": value,
+		}).Trace("Trying to write to SMC")
+	}
 
 	err := c.conn.WriteBytes(key, value)
 	if err != nil {
 		return err
 	}
 
-	logrus.WithFields(logrus.Fields{
-		"key": key,
-		"val": value,
-	}).Trace("Write to SMC succeed")
+	if trace {
+		logrus.WithFields(logrus.Fields{
+			"key": key,
+			"val": value,
+		}).Trace("Write to SMC succeed")
+	}
 
 	return nil
 }
 
 // WriteUint32 writes a typed uint32 value to SMC.
 func (c *AppleSMC) WriteUint32(key string, value uint32) error {
-	logrus.WithFields(logrus.Fields{
-		"key": key,
-		"val": value,
-	}).Trace("Trying to write uint32 to SMC")
+	trace := logrus.IsLevelEnabled(logrus.TraceLevel)
+	if trace {
+		logrus.WithFields(logrus.Fields{
+			"key": key,
+			"val": value,
+		}).Trace("Trying to write uint32 to SMC")
+	}
 
 	if err := c.conn.WriteUint32(key, value); err != nil {
 		return err
 	}
 
-	logrus.WithFields(logrus.Fields{
-		"key": key,
-		"val": value,
-	}).Trace("Write uint32 to SMC succeeded")
+	if trace {
+		logrus.WithFields(logrus.Fields{
+			"key": key,
+			"val": value,
+		}).Trace("Write uint32 to SMC succeeded")
+	}
 	return nil
 }

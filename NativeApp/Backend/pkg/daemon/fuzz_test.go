@@ -27,3 +27,30 @@ func FuzzParseEnergyProcesses(f *testing.F) {
 		}
 	})
 }
+
+// FuzzDecodeJSONDocument exercises the shared strict IPC decoder with arbitrary bytes.
+// It must reject malformed/trailing/null input without panics; valid inputs must remain
+// exactly one JSON document.
+func FuzzDecodeJSONDocument(f *testing.F) {
+	for _, seed := range []string{
+		`{"heatEnabled":true,"target":80}`,
+		`{"heatEnabled":true,"unknown":true}`,
+		`80`, `"1h0m0s"`, `true`, `null`, `{}`, `{} {}`, `{"target":80} trailing`,
+	} {
+		f.Add([]byte(seed))
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		var object struct {
+			HeatEnabled bool `json:"heatEnabled"`
+			Target      int  `json:"target"`
+		}
+		objectErr := decodeJSONDocument(data, &object)
+		var scalar int
+		scalarErr := decodeJSONDocument(data, &scalar)
+		var text string
+		textErr := decodeJSONDocument(data, &text)
+		if objectErr == nil && scalarErr == nil && textErr == nil {
+			t.Fatalf("input decoded as object, integer and string simultaneously: %q", data)
+		}
+	})
+}

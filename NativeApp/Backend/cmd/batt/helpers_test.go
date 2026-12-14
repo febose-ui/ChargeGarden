@@ -30,6 +30,7 @@ func TestParseDuration(t *testing.T) {
 		{name: "unknown unit", input: "1y", wantErr: true},
 		{name: "fractional days unsupported", input: "1.5d", wantErr: true},
 		{name: "negative days unsupported", input: "-1d", wantErr: true},
+		{name: "negative standard duration unsupported", input: "-1s", wantErr: true},
 	}
 
 	for _, tt := range tests {

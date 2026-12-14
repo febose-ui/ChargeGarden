@@ -3,46 +3,6 @@ import AppKit
 
 // MARK: - Reusable animated level bar & battery
 
-/// Pure visual mode mapping for battery animations, separated for unit checks.
-enum BatteryVisualMode: Equatable {
-    case charging, holding, discharging
-
-    static func resolve(state: ChargePolicy.LiveState, topUp: Bool, calibrating: Bool) -> BatteryVisualMode {
-        if topUp || state == .charging || calibrating { return .charging }
-        if state == .holding { return .holding }
-        return .discharging
-    }
-
-    var cycleSeconds: Double {
-        switch self {
-        case .charging: return 2.2
-        case .holding: return 3.8
-        case .discharging: return 3.0
-        }
-    }
-}
-
-/// Adaptive animation pacing that keeps active motion fluid while cutting unnecessary GPU/CPU
-/// wakeups when holding/discharging or when macOS Low Power Mode is active.
-enum BatteryAnimationPacing {
-    static func interval(mode: BatteryVisualMode, lowPower: Bool, active: Bool) -> Double? {
-        guard active else { return nil }
-        if lowPower {
-            return mode == .charging ? (1.0 / 12.0) : nil
-        }
-        switch mode {
-        case .charging: return 1.0 / 24.0
-        case .discharging: return 1.0 / 12.0
-        case .holding: return 1.0 / 8.0
-        }
-    }
-
-    static func flowInterval(lowPower: Bool, active: Bool, anyFlow: Bool) -> Double? {
-        guard active && anyFlow else { return nil }
-        return lowPower ? (1.0 / 12.0) : (1.0 / 24.0)
-    }
-}
-
 /// Animatable Canvas wrapper so live level and target pin glide with spring inertia instead
 /// of jumping between discrete ticks inside `Canvas`.
 private struct AnimatedBatteryCanvas: View, Animatable {
@@ -52,6 +12,7 @@ private struct AnimatedBatteryCanvas: View, Animatable {
     var mode: BatteryVisualMode
     var activeColor: Color
     var liveAnimate: Bool
+    var increaseContrast: Bool
 
     var animatableData: AnimatablePair<Double, Double> {
         get { AnimatablePair(fillFraction, limitFraction) }
@@ -215,33 +176,10 @@ private struct AnimatedBatteryCanvas: View, Animatable {
 
                 // Crisp outer border (soft accent pulse while actively charging)
                 let borderPulse = (liveAnimate && mode == .charging) ? (0.35 + 0.25 * (0.5 + 0.5 * sin(t * 3.2))) : 0.24
-                let borderColor = (liveAnimate && mode == .charging) ? activeColor.opacity(borderPulse) : Color.primary.opacity(0.24)
+                let borderColor = (liveAnimate && mode == .charging) ? activeColor.opacity(DS.strokeOpacity(borderPulse, increaseContrast: increaseContrast)) : Color.primary.opacity(DS.strokeOpacity(0.24, increaseContrast: increaseContrast))
                 context.stroke(shellPath, with: .color(borderColor), lineWidth: 1)
             }
         }
-    }
-}
-
-enum BatteryBarLayout {
-    // The battery silhouette has its own sub-grid: these tiny insets position text inside a
-    // fixed-height pictogram, so they are component geometry rather than shared page spacing.
-    static let inlineHorizontalInset: CGFloat = 5
-    static let inlinePillFillThreshold = 0.12
-    static let inlineFilledHorizontalInset: CGFloat = 6
-    static let inlineEmptyHorizontalInset: CGFloat = 2
-    static let inlineVerticalInset: CGFloat = 1.5
-    static let badgeHorizontalInset: CGFloat = 5
-    static let badgeCompactHorizontalInset: CGFloat = 4
-    static let badgeVerticalInset: CGFloat = 1
-    /// Inline battery text is redundant with the surrounding readouts. Once accessibility text
-    /// would no longer fit inside the fixed-height bar, the bar stays graphical instead of clipping it.
-    static func inlineTextFits(typeScale: CGFloat, compact: Bool) -> Bool {
-        let base: CGFloat = compact ? 10 : 11
-        let height: CGFloat = compact ? 24 : 18
-        let fits = base * typeScale + 3 <= height
-        // In the compact popover the labels are redundant with the header and target field, so
-        // they leave at accessibility sizes even before their vertical fit becomes marginal.
-        return fits && (!compact || typeScale <= 1.2)
     }
 }
 
@@ -258,7 +196,7 @@ struct AnimatedBatteryBar: View {
     var compact: Bool = false
     var available = true
     var powerSourceKnown = true
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotionEffective) private var reduce
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private struct Key: Equatable { let percent: Int; let limit: Double; let lower: Double?; let mode: BatteryVisualMode }
@@ -271,7 +209,7 @@ struct AnimatedBatteryBar: View {
         let key = Key(percent: clamped, limit: limit, lower: sailingLower, mode: mode)
         let liveAnimate = animate && !reduce && available && powerSourceKnown
 
-        HStack(spacing: 2) {
+        HStack(spacing: DS.Space.xxs) {
             ZStack(alignment: .leading) {
                 AnimatedBatteryCanvas(
                     fillFraction: fillFraction,
@@ -279,13 +217,14 @@ struct AnimatedBatteryBar: View {
                     sailingLower: sailingLower,
                     mode: mode,
                     activeColor: activeColor,
-                    liveAnimate: liveAnimate
+                    liveAnimate: liveAnimate,
+                    increaseContrast: DS.increaseContrast
                 )
 
                 // Compact live percentage + icon badge inside the battery bar. At very large
                 // accessibility text sizes these redundant labels step out rather than clipping.
                 if BatteryBarLayout.inlineTextFits(typeScale: DS.Font.typeScale(dynamicTypeSize), compact: compact) {
-                    HStack(spacing: 4) {
+                    HStack(spacing: DS.Space.xs) {
                         HStack(spacing: 3.5) {
                             Image(systemName: available && powerSourceKnown ? (mode == .charging ? "bolt.fill" : mode == .holding ? "pause.fill" : "arrow.down.right") : "battery.50percent")
                                 .dsFont(size: compact ? DS.Font.batteryIconCompactSize : DS.Font.batteryIconSize, weight: .bold)
@@ -293,12 +232,12 @@ struct AnimatedBatteryBar: View {
                             Text(BatteryReadoutCopy.percentageText(percent: clamped, available: available))
                                 .dsFont(size: compact ? DS.Font.batteryValueCompactSize : DS.Font.batteryValueSize, weight: .semibold, design: .rounded)
                                 .monospacedDigit()
-                                .contentTransition(.numericText())
+                                .contentTransition(.numericTextUnlessReduced(reduce))
                         }
                         .foregroundStyle(fillFraction > BatteryBarLayout.inlinePillFillThreshold ? .white : .primary)
                         .padding(.horizontal, fillFraction > BatteryBarLayout.inlinePillFillThreshold ? BatteryBarLayout.inlineFilledHorizontalInset : BatteryBarLayout.inlineEmptyHorizontalInset)
                         .padding(.vertical, BatteryBarLayout.inlineVerticalInset)
-                        .background(fillFraction > BatteryBarLayout.inlinePillFillThreshold ? Color.black.opacity(0.36) : Color.clear, in: Capsule())
+                        .background(fillFraction > BatteryBarLayout.inlinePillFillThreshold ? Color.black.opacity(Contrast.scrimAlpha(on: Contrast.RGB(activeColor))) : Color.clear, in: Capsule())
                         .overlay(Capsule().stroke(fillFraction > BatteryBarLayout.inlinePillFillThreshold ? Color.white.opacity(0.20) : Color.clear, lineWidth: 0.5))
 
                         Spacer()
@@ -348,21 +287,27 @@ struct LevelBar: View {
     /// No successful reading exists yet. Draw a hatched placeholder instead of an empty fill,
     /// which would look like a real 0%; the target marker still shows the configured value.
     var unknown: Bool = false
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotionEffective) private var reduce
+    @Environment(\.colorScheme) private var colorScheme
     private struct Key: Equatable { let fraction: Double; let marker: Double?; let unknown: Bool }
     var body: some View {
         let fill = min(1, max(0, fraction))
+        // The fill is the value's visual encoding, so it must read against the card at 3:1.
+        // Raw accent hues fall to 1.5–2.6:1 on light cards (weakened further by the old 0.75
+        // alpha); the shared readable path deepens them only as far as needed, at full opacity.
+        let dark = colorScheme == .dark
+        let fillColor = Contrast.readable(Contrast.RGB(color), on: Contrast.card(dark: dark), minimum: Contrast.graphic, dark: dark).color
         GeometryReader { g in
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.primary.opacity(0.08)).frame(height: height)
                 if unknown {
                     UnknownBarFill(height: height)
                 } else {
-                    Capsule().fill(color.opacity(0.75))
+                    Capsule().fill(fillColor)
                         .frame(width: g.size.width * CGFloat(fill), height: height)
                 }
                 if let m = marker {
-                    Rectangle().fill(color).frame(width: 2, height: height + 6)
+                    Rectangle().fill(fillColor).frame(width: 2, height: height + 6)
                         .offset(x: g.size.width * CGFloat(min(1, max(0, m))) - 1)
                 }
             }

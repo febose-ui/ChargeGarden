@@ -11,10 +11,12 @@ extension BatteryModel {
     final class BatteryReadFlight {
         let generation: Int
         let startedAt: Date
+        let startedMonotonic: TimeInterval
         let task: Task<BatterySnapshot, Never>
-        init(generation: Int, startedAt: Date, reader: @escaping @Sendable () async -> BatterySnapshot) {
+        init(generation: Int, startedAt: Date, startedMonotonic: TimeInterval, reader: @escaping @Sendable () async -> BatterySnapshot) {
             self.generation = generation
             self.startedAt = startedAt
+            self.startedMonotonic = startedMonotonic
             self.task = Task.detached(priority: .utility) { await reader() }
         }
     }
@@ -50,7 +52,7 @@ extension BatteryModel {
     /// successful reading post-dates it, both menu bar and popover must describe the old values
     /// as delayed rather than treating them as a new power state.
     func noteReadoutEvent(_ kind: BatteryReadoutEvent.Kind, at time: Date? = nil) {
-        readout.note(kind, at: time ?? now())
+        readout.note(kind, at: time ?? now(), monotonic: monotonicNow())
         // A pre-transition successful read is never reusable after wake or a power-source change,
         // even when it is still inside the short duplicate-read window.
         lastReusableRead = nil
@@ -59,8 +61,8 @@ extension BatteryModel {
     }
 
     @discardableResult
-    func recordBatterySnapshot(_ reading: BatterySnapshot, at time: Date? = nil, generation: Int? = nil, background: Bool = true) -> BatterySnapshot {
-        readout.record(reading, at: time ?? now(), generation: generation)
+    func recordBatterySnapshot(_ reading: BatterySnapshot, at time: Date? = nil, generation: Int? = nil, background: Bool = true, monotonic: TimeInterval? = nil) -> BatterySnapshot {
+        readout.record(reading, at: time ?? now(), generation: generation, monotonic: monotonic ?? monotonicNow())
         let canonical = readout.snapshot
         if canonical != battery && (!background || uiVisible || canonical.menuFingerprint != battery.menuFingerprint) {
             battery = canonical
@@ -74,7 +76,7 @@ extension BatteryModel {
     /// duplicate automatic trigger. Failed and pre-transition reads deliberately clear the reusable
     /// value: they never masquerade as a fresh successful post-transition snapshot.
     func completeReadoutFlight(_ flight: BatteryReadFlight, reading: BatterySnapshot, background: Bool) {
-        recordBatterySnapshot(reading, at: flight.startedAt, generation: flight.generation, background: background)
+        recordBatterySnapshot(reading, at: flight.startedAt, generation: flight.generation, background: background, monotonic: flight.startedMonotonic)
         let postTransition = flight.generation >= readout.generation
         lastReusableRead = reading.available && postTransition ? (monotonicNow(), reading) : nil
         finishRead(flight)
@@ -82,6 +84,9 @@ extension BatteryModel {
 
     @discardableResult
     func refreshBatteryReadout(background: Bool = true, allowReuse: Bool = true) async -> BatterySnapshot {
+#if SELF_TEST
+        readoutEntries += 1
+#endif
         var readsStarted = 0
         var lastReading = readout.snapshot
         while true {
@@ -97,7 +102,7 @@ extension BatteryModel {
                 if age >= 0 && age <= Self.automaticReadoutReuseWindow { return reusable.snapshot }
             }
             guard readsStarted < 2 else { return lastReading }
-            let flight = BatteryReadFlight(generation: readout.generation, startedAt: now(), reader: batteryReader)
+            let flight = BatteryReadFlight(generation: readout.generation, startedAt: now(), startedMonotonic: monotonicNow(), reader: batteryReader)
             inFlightRead = flight
             readoutRefreshStateChanged()
             readsStarted += 1
@@ -131,7 +136,7 @@ extension BatteryModel {
     }
 
     func readoutStatus(now: Date? = nil) -> BatteryReadoutStatus {
-        readout.status(now: now ?? self.now(), expectedInterval: pollInterval)
+        readout.status(now: now ?? self.now(), expectedInterval: pollInterval, monotonicNow: monotonicNow())
     }
 
     /// The latest refresh outcome, independent of the retained sample's age.
@@ -139,12 +144,34 @@ extension BatteryModel {
 
     var readoutAttemptFailed: Bool { readout.lastAttemptFailed }
 
+    /// True only when the latest accepted battery-provider attempt affirmatively found no
+    /// smart-battery service. A failed/unavailable laptop reading does not set this.
+    var batteryHardwareMissing: Bool { readout.lastAttemptHardwareMissing }
+
     /// Presentation-only power source from the explicit availability/source/charging flags. It
     /// never feeds liveState, policy inputs or any action condition.
     var powerSourceReadout: PowerSourceReadout {
         PowerSourceReadout(available: battery.available, sourceKnown: battery.sourceKnown, charging: battery.charging,
                            chargingKnown: battery.chargingKnown, plugged: battery.plugged, batteryWatts: battery.watts,
+                           hardwareMissing: batteryHardwareMissing,
                            lastKnown: battery.available && readoutAttemptFailed)
+    }
+
+    /// The one measured time estimate used by the hero, charts and menu bar. The rate is smoothed
+    /// over the user's existing estimate window when enough telemetry exists; an instantaneous or
+    /// thinly sampled rate is still useful, but every surface carries the same low-confidence marker.
+    /// Missing power measurements return no estimate rather than falling back to a different oracle.
+    func measuredTimeEstimate(snapshot: BatterySnapshot? = nil, now: Date? = nil) -> BatteryTimeCalculation.Estimate? {
+        let clock = now ?? self.now()
+        let rates = telemetry.timeEstimateRates(windowMinutes: state.preferences.remainingAverageMinutes, now: clock)
+        // Fewer than three power-bearing samples cannot establish a trend. Current-only mode (0)
+        // is explicitly instantaneous, while an average window with too little support is the
+        // low-confidence state surfaced consistently by every estimate consumer.
+        let lowConfidence = state.preferences.remainingAverageMinutes > 0 && rates.powerSamples < 3
+        return BatteryTimeCalculation.estimate(snapshot: snapshot ?? battery, targetLimit: currentLimit,
+                                               consumptionWatts: rates.consumptionWatts,
+                                               chargeWatts: rates.chargeWatts,
+                                               lowConfidence: lowConfidence)
     }
 
     /// Presentation-only system time estimate from the shared readout. It never reads the battery,
@@ -159,12 +186,13 @@ extension BatteryModel {
     /// Both surfaces offer the read-only retry for a stale sample or a failed latest attempt.
     /// A failed attempt does not become current just because the retained sample is recent.
     func readoutNeedsRetry(now: Date? = nil) -> Bool {
-        readout.needsRetry(now: now ?? self.now(), expectedInterval: pollInterval)
+        !batteryHardwareMissing && readout.needsRetry(now: now ?? self.now(), expectedInterval: pollInterval, monotonicNow: monotonicNow())
     }
 
     /// One exact freshness sentence for every surface. The menu bar puts it in the tooltip;
     /// the popover displays it verbatim and offers the safe retry whenever the readout needs one.
     func readoutLine(now: Date? = nil) -> String {
+        if batteryHardwareMissing { return CopyText.tr("No battery found on this Mac · battery monitoring and charging controls are unavailable") }
         let now = now ?? self.now()
         return BatteryReadout.line(status: readoutStatus(now: now), lastSuccessfulAt: readout.lastSuccessfulAt, event: readout.eventAwaitingRefresh, refreshing: readoutRefreshing, attemptFailed: readout.lastAttemptFailed)
     }

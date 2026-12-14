@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"errors"
+	"github.com/charlie0129/batt/pkg/apierror"
 	"github.com/charlie0129/batt/pkg/powerinfo"
 	"github.com/charlie0129/batt/pkg/version"
 	"github.com/gin-gonic/gin"
@@ -15,7 +16,7 @@ func getCurrentCharge(c *gin.Context) {
 	charge, err := smcConn.GetBatteryCharge()
 	if err != nil {
 		logrus.Errorf("getCurrentCharge failed: %v", err)
-		abortWithStatus(c, http.StatusInternalServerError, err)
+		abortWithStatus(c, http.StatusInternalServerError, apierror.CodeBatteryChargeReadFailed, err)
 		return
 	}
 
@@ -26,7 +27,7 @@ func getPluggedIn(c *gin.Context) {
 	pluggedIn, err := smcConn.IsPluggedIn()
 	if err != nil {
 		logrus.Errorf("getCurrentCharge failed: %v", err)
-		abortWithStatus(c, http.StatusInternalServerError, err)
+		abortWithStatus(c, http.StatusInternalServerError, apierror.CodeAdapterStateReadFailed, err)
 		return
 	}
 
@@ -51,7 +52,7 @@ func getPowerTelemetry(c *gin.Context) {
 			err = errors.New("failed to fetch IOKit power data")
 		}
 		logrus.Errorf("getPowerTelemetry failed: %v", err)
-		_ = c.AbortWithError(http.StatusInternalServerError, err)
+		abortWithStatus(c, http.StatusInternalServerError, apierror.CodePowerTelemetryUnavailable, err)
 		return
 	}
 

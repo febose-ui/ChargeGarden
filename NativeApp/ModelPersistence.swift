@@ -5,7 +5,7 @@ import ServiceManagement
 // Split from Model.swift (relay3 item 3): settings persistence and preference application.
 extension BatteryModel {
     func persist() {
-        do { try store.save(state) } catch { message = "Settings were not saved: " + error.localizedDescription }
+        do { try store.save(state) } catch { message = AppText.ActionCopy.settingsSaveFailure(error) }
     }
 
     func customize(_ change: (inout Preferences) -> Void) {
@@ -39,6 +39,7 @@ extension BatteryModel {
     }
 
     func applyPreferences() {
+        CopyText.setPreference(state.preferences.copyLanguage)
         updateDisplayAssertion()
         restartTimer()
         sleepExtras.configure(model: self)

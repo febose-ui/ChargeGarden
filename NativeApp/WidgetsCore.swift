@@ -6,7 +6,11 @@ struct WidgetDefinition: Identifiable {
     let id: String
     let title: String
     let symbol: String
-    static let all: [Self] = [
+    /// Memoised per copy language like `NavSection.all` (relay5 R5-9): every chart resolved its
+    /// definition by rebuilding this whole localised catalogue, 0.57–0.81 ms per lookup.
+    private static let catalogue = CopyCatalogCache<[WidgetDefinition]>()
+    static var all: [Self] { catalogue.value { build() } }
+    private static func build() -> [Self] { [
         .init(id: "charge", title: AppText.WidgetsCore.chargeControl, symbol: "battery.75percent"),
         .init(id: "status", title: AppText.WidgetsCore.status, symbol: "leaf"),
         .init(id: "specs", title: AppText.WidgetsCore.specifications, symbol: "bolt"),
@@ -23,7 +27,7 @@ struct WidgetDefinition: Identifiable {
         .init(id: "activity", title: AppText.WidgetsCore.highUsageApps, symbol: "waveform.path.ecg"),
         .init(id: "calibration", title: AppText.WidgetsCore.calibrationMode, symbol: "slider.vertical.3"),
         .init(id: "sleep", title: AppText.WidgetsCore.sleepControl, symbol: "moon")
-    ]
+    ] }
 }
 
 
@@ -60,13 +64,15 @@ struct WidgetEditRow: View {
         let index = order.firstIndex(of: id)
         let previous = index.flatMap { $0 > 0 ? order[$0 - 1] : nil }
         let next = index.flatMap { $0 + 1 < order.count ? order[$0 + 1] : nil }
-        HStack(spacing: 8) {
+        HStack(spacing: DS.Space.s) {
             Image(systemName: "line.3.horizontal")
                 .padding(DS.Inset.badge)
                 .contentShape(Rectangle())
                 .draggable(id)
                 .help(AppText.WidgetsCore.dragToReorder)
-                .accessibilityLabel(AppText.WidgetsCore.dragToReorder)
+                // The grip itself is pointer-only; VoiceOver and keyboard users get explicit
+                // Move Up/Move Down buttons beside it, so exposing the grip would be a dead stop.
+                .accessibilityHidden(true)
             Text(title)
                 .dsFont(size: DS.Font.captionSize, weight: .medium)
                 .fixedSize(horizontal: false, vertical: true)
@@ -101,8 +107,8 @@ struct WidgetEditRow: View {
 
 struct WidgetDashboard: View {
     @ObservedObject var model: BatteryModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var editing = false
+    @Environment(\.accessibilityReduceMotionEffective) private var reduceMotion
+    private var editing: Bool { model.dashboardLayoutEditing }
     /// Charge control and status live in the hero card above the grid, so they aren't grid widgets.
     static let heroIDs: Set<String> = ["charge", "status"]
     private static let editable = WidgetDefinition.all.filter { $0.id != "calibration" && !heroIDs.contains($0.id) }
@@ -117,19 +123,20 @@ struct WidgetDashboard: View {
         let available = Self.editable.filter { !widgetOrder.contains($0.id) }
         VStack(alignment: .leading, spacing: DS.Space.l) {
             PageHeader(title: AppText.WidgetsCore.dashboard, subtitle: nil) {
-                Menu {
+                ScaledMenuButton(title: AppText.WidgetsCore.addWidget, symbol: "plus") {
                     ForEach(available) { item in
                         Button { show(item.id) } label: { Label(item.title, systemImage: item.symbol) }
                     }
-                } label: { Label(AppText.WidgetsCore.addWidget, systemImage: "plus") }
+                }
                 .disabled(available.isEmpty)
                 .fixedSize()
                 if editing {
                     Button(AppText.Common.done) { toggleEditing() }.buttonStyle(.borderedProminent)
                 } else {
-                    Button { toggleEditing() } label: { Label(AppText.WidgetsCore.editLayout, systemImage: "slider.horizontal.3") }
+                    Button { toggleEditing() } label: { Label(AppText.WidgetsCore.editLayout, systemImage: "slider.horizontal.3").dsFont(size: DS.Font.pageSubtitleSize) }
                 }
             }
+            NoBatteryBanner(model: model)
             HelperMissingBanner(model: model)
             NoticeBanners(model: model)
             if model.calibrationActive { CalibrationWidget(model: model) }
@@ -165,22 +172,22 @@ struct WidgetDashboard: View {
             .animation(reduceMotion ? nil : Motion.tab, value: shown)
         }
     }
-    private func toggleEditing() { Motion.run(reduceMotion) { editing.toggle() } }
+    private func toggleEditing() { Motion.run(reduceMotion) { model.dashboardLayoutEditing.toggle() } }
     func show(_ id: String) { Motion.run(reduceMotion) { model.customize { if !$0.widgetOrder.contains(id) { $0.widgetOrder.append(id) }; $0.hiddenWidgets.removeAll { $0 == id } } } }
     @ViewBuilder static func widget(_ id: String, model: BatteryModel) -> some View {
         switch id {
         case "charge": ChargeWidget(model: model)
         case "status": StatusWidget(model: model)
         case "flow": PowerFlowView(model: model)
-        case "specs": SpecificationsWidget(model: model, type: "specs")
-        case "health": SpecificationsWidget(model: model, type: "health")
-        case "healthGauge": BatteryHealthGauge(model: model)
-        case "adapter": SpecificationsWidget(model: model, type: "adapter")
-        case "powerMode": PowerModeWidget(model: model)
-        case "activity": EnergyWidget(model: model)
-        case "sleep": ManualSleepWidget(model: model)
+        case "specs": SpecificationsWidget(model: model, type: "specs").equatable()
+        case "health": SpecificationsWidget(model: model, type: "health").equatable()
+        case "healthGauge": BatteryHealthGauge(model: model).equatable()
+        case "adapter": SpecificationsWidget(model: model, type: "adapter").equatable()
+        case "powerMode": PowerModeWidget(model: model).equatable()
+        case "activity": EnergyWidget(model: model).equatable()
+        case "sleep": ManualSleepWidget(model: model).equatable()
         case "calibration": CalibrationWidget(model: model)
-        default: TelemetryGraph(model: model, history: model.telemetry, kind: id, endTime: TelemetryGraph.productionEndTime(model.now(), updateInterval: model.state.preferences.updateInterval))
+        default: TelemetryGraph(model: model, history: model.telemetry, kind: id, endTime: TelemetryGraph.productionEndTime(model.now(), updateInterval: model.state.preferences.updateInterval)).equatable()
         }
     }
 }

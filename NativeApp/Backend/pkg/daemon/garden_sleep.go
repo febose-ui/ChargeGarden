@@ -3,6 +3,8 @@ package daemon
 
 import (
 	"fmt"
+
+	"github.com/charlie0129/batt/pkg/apierror"
 	"os/exec"
 	"regexp"
 )
@@ -43,7 +45,7 @@ func shutdownGarden() {
 	gardenShuttingDown = true
 	garden.ManualSleep = false
 	if err := gardenDischargeSleep(false); err != nil {
-		garden.LastError = err.Error()
+		setGardenLastErrorLocked(apierror.CodeSleepControlWriteFailed, err)
 		_ = saveGarden()
 	}
 }

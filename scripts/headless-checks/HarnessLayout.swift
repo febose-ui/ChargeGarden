@@ -91,9 +91,16 @@ func splitBarProperties() {
     expect(empty == .init(plugged: 0, high: 0, gap: 0, battery: 0), "split bar: zero total draws nothing")
     let over = ExposureSplitBar.segments(plugged: 1, battery: 1, high: 5, width: 202)
     expect(over.plugged == 100 && over.high == 100 && over.battery == 100 && over.gap == 2, "split bar: above-limit time is capped at plugged time (\(over))")
-    expect(ExposureSplitBar.hours(.nan) == "—" && ExposureSplitBar.hours(-1) == "—" && ExposureSplitBar.hours(2.04, locale: Locale(identifier: "en_US")) == "2.0 h", "split bar: hours text")
+    expect(ExposureSplitBar.hours(.nan) == "—" && ExposureSplitBar.hours(-1) == "—" && ExposureSplitBar.hours(2.04, locale: Locale(identifier: "en_US")) == "2.0\u{00A0}h", "split bar: hours text")
     expect(ExposureSplitBar.percent(.nan) == "—" && ExposureSplitBar.percent(140) == "100%" && ExposureSplitBar.percent(-3) == "0%" && ExposureSplitBar.percent(74.4) == "74%", "split bar: percent text is 0–100")
-    expect(ExposureSplitBar.spoken(.infinity) == "not recorded" && ExposureSplitBar.spoken(1.25, locale: Locale(identifier: "en_US")) == "1.2 hours" || ExposureSplitBar.spoken(1.25, locale: Locale(identifier: "en_US")) == "1.3 hours", "split bar: spoken hours")
+    expect(ExposureSplitBar.spoken(.infinity) == "not recorded" && ExposureSplitBar.spoken(1.25, locale: Locale(identifier: "en_US")) == "1 hour, 15 minutes" && ExposureSplitBar.spoken(1.25, locale: Locale(identifier: "pt_PT")) == "1 hora e 15 minutos", "split bar: spoken hours")
+    CopyText.setPreference("portuguese")
+    expect(ExposureSplitBar.hours(2.04) == "2,0\u{00A0}h", "split bar: the visible hours text follows the copy locale — \(ExposureSplitBar.hours(2.04))")
+    expect(ExposureSplitBar.spoken(1.25) == "1 hora e 15 minutos", "split bar: the spoken time follows the copy language — \(ExposureSplitBar.spoken(1.25))")
+    CopyText.setPreference("english")
+    expect(ExposureSplitBar.hours(2.04) == "2.0\u{00A0}h", "split bar: English hours text unchanged")
+    expect(ExposureSplitBar.spoken(1.25) == "1 hour, 15 minutes", "split bar: English spoken time unchanged")
+    CopyText.setPreference("system")
 
     var rng = SplitMix64(state: 0x5_B1_7B)
     func value() -> Double {
@@ -125,12 +132,12 @@ func splitBarProperties() {
 }
 
 func collectingProgressProperties() {
-    expect(InsightsPage.collecting("Collecting — 0 of 21 measured days.")! == (0, 21), "progress: parses capacity reason")
-    expect(InsightsPage.collecting("Collecting — 13 of 14 measured days.")! == (13, 14), "progress: parses cycle reason")
-    expect(InsightsPage.collecting("Capacity has not declined in the recorded window.") == nil, "progress: other reasons stay sentences")
+    expect(InsightsPage.collecting(.collecting(done: 0, total: 21))! == (0, 21), "progress: capacity reason carries counts")
+    expect(InsightsPage.collecting(.collecting(done: 13, total: 14))! == (13, 14), "progress: cycle reason carries counts")
+    expect(InsightsPage.collecting(.capacityNotDeclined) == nil, "progress: other reasons stay sentences")
     // The reasons it parses are the real ones the trend maths produce.
-    expect(InsightsPage.collecting(InsightsMath.capacityTrend([], now: Date()).reason ?? "")! == (0, 21), "progress: capacity trend reason parses")
-    expect(InsightsPage.collecting(InsightsMath.cycleTrend([], now: Date()).reason ?? "")! == (0, 14), "progress: cycle trend reason parses")
+    expect(InsightsPage.collecting(InsightsMath.capacityTrend([], now: Date()).reason ?? .notEnoughDistinctDays)! == (0, 21), "progress: capacity trend reason carries counts")
+    expect(InsightsPage.collecting(InsightsMath.cycleTrend([], now: Date()).reason ?? .notEnoughDistinctDays)! == (0, 14), "progress: cycle trend reason carries counts")
     var rng = SplitMix64(state: 0xC0_11EC7)
     for trial in 0..<5000 {
         let done = rng.int(-50..<80), total = rng.int(-5..<40)
@@ -174,6 +181,21 @@ func popoverLayoutProperties() {
     expect(!BatteryBarLayout.inlineTextFits(typeScale: DS.Font.typeScale(.accessibility1), compact: true), "battery bar: redundant compact text steps out at accessibility sizes")
     expect(BatteryBarLayout.inlineTextFits(typeScale: DS.Font.typeScale(.accessibility2), compact: false), "battery bar: regular text still fits at accessibility2")
     expect(!BatteryBarLayout.inlineTextFits(typeScale: DS.Font.typeScale(.accessibility3), compact: false), "battery bar: regular text steps out before accessibility3 clips it")
+    let target80 = ChargeTargetFieldLayout.width(text: "80", typeScale: 1)
+    let target100 = ChargeTargetFieldLayout.width(text: "100", typeScale: 1)
+    let target100Scaled = ChargeTargetFieldLayout.width(text: "100", typeScale: 2)
+    expect(target80 >= 30 && target80 < 40, "target field: two digits receive measured glyph width plus editing slack")
+    expect(target100 > target80, "target field: three-digit 100% is wider than two digits")
+    expect(target100Scaled > target100 + 15, "target field: measured digits scale with Dynamic Type while editing slack stays constant")
+    expect(ChargeTargetFieldLayout.width(text: "", typeScale: 1) == target80, "target field: empty editing state keeps two-digit room")
+    let targetHeight = ChargeTargetFieldLayout.height(typeScale: 1)
+    let targetSmallHeight = ChargeTargetFieldLayout.height(typeScale: 0.88)
+    let targetAXHeight = ChargeTargetFieldLayout.height(typeScale: 1.65)
+    expect(targetHeight >= 22 && targetHeight <= 24, "target field: explicit default editing height preserves compact row density")
+    expect(targetSmallHeight < targetHeight && targetAXHeight > targetHeight + 8, "target field: explicit height follows measured font metrics across Dynamic Type")
+    let widgetCharge = (try? String(contentsOf: URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("NativeApp/WidgetCharge.swift"), encoding: .utf8)) ?? ""
+    expect(widgetCharge.contains("ChargeTargetTextField(") && widgetCharge.contains("typeScale: DS.Font.typeScale(dynamicTypeSize)"),
+           "target field: the AppKit-backed field receives one exact measured font and cannot retain stale SwiftUI platform intrinsic metrics")
 }
 
 /// Extracts balanced `.padding(...)` argument lists from one source line. A plain regex cannot
@@ -197,6 +219,21 @@ func paddingArguments(in source: String) -> [String] {
     return arguments
 }
 
+/// Extracts numeric stack spacing values from one source line. Constructor arguments in this
+/// codebase are single-line at the point where `spacing:` appears; geometric offsets and frame
+/// values are intentionally outside this audit.
+func stackSpacingValues(in source: String) -> [String] {
+    let pattern = #"\b(?:HStack|VStack|ZStack|LazyVStack|LazyHStack|Grid|GridRow)\([^\n)]*spacing:\s*([0-9]+(?:\.[0-9]+)?)"#
+    guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+    let range = NSRange(source.startIndex..<source.endIndex, in: source)
+    return regex.matches(in: source, range: range).compactMap {
+        guard let valueRange = Range($0.range(at: 1), in: source) else { return nil }
+        var value = String(source[valueRange])
+        if value.hasSuffix(".0") { value.removeLast(2) }
+        return value
+    }
+}
+
 /// Source-level guard for the design-token pass: view files should choose a semantic DS inset or
 /// layout measurement instead of reintroducing nearby magic numbers. Literal font sizes belong in
 /// the `DS.Font` token table in ChargeGarden.swift. Component geometry (frames, offsets, canvas
@@ -207,7 +244,12 @@ func designTokenSourceAudit() {
     let names = ((try? FileManager.default.contentsOfDirectory(atPath: appDirectory.path)) ?? []).sorted()
     expect(!names.isEmpty, "design token audit: NativeApp sources are readable")
     var paddingOffenders: [String] = []
+    var spacingOffenders: [String] = []
+    var radiusOffenders: [String] = []
     var fontOffenders: [String] = []
+    var semanticFontOffenders: [String] = []
+    var nonTokenSpacingCount = 0
+    let exactSpacingTokens: Set<String> = ["0", "2", "4", "8", "12", "16", "24", "32"]
     for name in names where name.hasSuffix(".swift") && !name.hasPrefix("Checks") && name != "ParityChecks.swift" {
         let url = appDirectory.appendingPathComponent(name)
         guard let text = try? String(contentsOf: url, encoding: .utf8) else {
@@ -220,13 +262,36 @@ func designTokenSourceAudit() {
             if padded {
                 paddingOffenders.append("\(name):\(index + 1)")
             }
-            if name != "ChargeGarden.swift", source.range(of: #"system\(size:\s*\d"#, options: .regularExpression) != nil {
+            for spacing in stackSpacingValues(in: source) {
+                if exactSpacingTokens.contains(spacing) {
+                    spacingOffenders.append("\(name):\(index + 1)")
+                } else {
+                    nonTokenSpacingCount += 1
+                }
+            }
+            if source.range(of: #"(?:RoundedRectangle\(cornerRadius|\.cornerRadius\(|continuousCornerRadius:)\s*[0-9]"#, options: .regularExpression) != nil {
+                radiusOffenders.append("\(name):\(index + 1)")
+            }
+            if name != "ChargeGarden.swift", source.range(of: #"(?:system|dsFont)\(size:\s*\d"#, options: .regularExpression) != nil {
                 fontOffenders.append("\(name):\(index + 1)")
+            }
+            // Semantic `.font(.style)` never scales with Dynamic Type on macOS (A8) — every
+            // user-visible style goes through `dsFont(style:)`, which scales manually.
+            if source.range(of: #"\.font\(\.(largeTitle|title2|title3|title|headline|body|callout|subheadline|footnote|caption2|caption)[).,]"#, options: .regularExpression) != nil {
+                semanticFontOffenders.append("\(name):\(index + 1)")
             }
         }
     }
     expect(paddingOffenders.isEmpty, "design token audit: numeric padding remains at \(paddingOffenders.prefix(20).joined(separator: ", "))")
+    expect(spacingOffenders.isEmpty, "design token audit: raw spacing values that exactly match tokens remain at \(spacingOffenders.prefix(20).joined(separator: ", "))")
+    expect(radiusOffenders.isEmpty, "design token audit: numeric corner radii remain at \(radiusOffenders.prefix(20).joined(separator: ", "))")
     expect(fontOffenders.isEmpty, "design token audit: literal font sizes remain at \(fontOffenders.prefix(20).joined(separator: ", "))")
+    expect(semanticFontOffenders.isEmpty, "design token audit: unscalable semantic fonts remain at \(semanticFontOffenders.prefix(20).joined(separator: ", "))")
+    // Relay4 migration left 51 component-specific non-scale values (for example 1/3/5/6/7/10/13/14/18/20).
+    // This is a ratchet, not an endorsement of new values: exact token matches are always errors above,
+    // and the non-scale inventory must not grow without a deliberate design-token decision.
+    // relay5 R5-6 removed two (charge-action HStack/VStack 6 → FlowLayout): 51 → 49.
+    expect(nonTokenSpacingCount == 49, "design token audit: non-scale stack spacing inventory is \(nonTokenSpacingCount), expected the audited 49")
 }
 
 

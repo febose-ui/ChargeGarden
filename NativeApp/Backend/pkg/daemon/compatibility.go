@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 
+	"github.com/charlie0129/batt/pkg/apierror"
 	"github.com/charlie0129/batt/pkg/calibration"
 	"github.com/charlie0129/batt/pkg/compatibility"
 	"github.com/charlie0129/batt/pkg/config"
@@ -112,7 +113,7 @@ func requireCapability(c *gin.Context, feature compatibility.Feature) bool {
 		return true
 	}
 	err := fmt.Errorf("%s is not supported on this Mac", feature)
-	abortWithStatus(c, http.StatusConflict, err)
+	abortWithStatus(c, http.StatusConflict, apierror.CodeCapabilityUnavailable, err)
 	return false
 }
 

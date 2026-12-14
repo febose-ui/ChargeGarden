@@ -16,25 +16,48 @@ struct BenchRNG: RandomNumberGenerator {
     mutating func double() -> Double { Double(next() >> 11) / Double(1 << 53) }
 }
 
+@inline(never)
+func benchConsume<T>(_ value: T) {}
+
+var benchMeasurements: [(name: String, milliseconds: Double)] = []
+
+func benchThreadNanoseconds() -> UInt64 {
+    var value = timespec()
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &value)
+    return UInt64(value.tv_sec) * 1_000_000_000 + UInt64(value.tv_nsec)
+}
+
+func benchUptimeNanoseconds() -> UInt64 {
+    var value = timespec()
+    clock_gettime(CLOCK_MONOTONIC_RAW, &value)
+    return UInt64(value.tv_sec) * 1_000_000_000 + UInt64(value.tv_nsec)
+}
+
 @discardableResult
 func measure(_ name: String, iterations: Int, _ body: () -> Void) -> Double {
     body() // warm up
-    let start = DispatchTime.now().uptimeNanoseconds
+    let start = benchThreadNanoseconds()
     for _ in 0..<iterations { body() }
-    let elapsed = Double(DispatchTime.now().uptimeNanoseconds - start)
+    let elapsed = Double(benchThreadNanoseconds() - start)
     let milliseconds = elapsed / Double(iterations) / 1_000_000
     print(String(format: "%-62@ %10.4f ms", name as NSString, milliseconds))
+    fflush(stdout)
+    benchMeasurements.append((name, milliseconds))
     return milliseconds
 }
 
 @discardableResult
 func measureAsync(_ name: String, iterations: Int, _ body: () async -> Void) async -> Double {
     await body() // warm up
-    let start = DispatchTime.now().uptimeNanoseconds
+    // Async continuations may resume on a different cooperative thread. Subtracting two
+    // thread-specific CPU clocks can therefore underflow and trap; use monotonic uptime here.
+    let start = benchUptimeNanoseconds()
     for _ in 0..<iterations { await body() }
-    let elapsed = Double(DispatchTime.now().uptimeNanoseconds - start)
+    let elapsed = Double(benchUptimeNanoseconds() - start)
     let milliseconds = elapsed / Double(iterations) / 1_000_000
     print(String(format: "%-62@ %10.4f ms", name as NSString, milliseconds))
+    fflush(stdout)
+    benchMeasurements.append((name, milliseconds))
     return milliseconds
 }
 
@@ -83,11 +106,17 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
             gappy.append(point(time, health: rng.int(0..<6) == 0 ? nil : 90, cycles: rng.int(0..<6) == 0 ? nil : 669, percent: rng.double() * 100))
         }
 
-        let menuValues: [(key: String, value: String)] = [("percentage", "72%"), ("power", "+12.5 W"), ("temperature", "29.7 °C")]
-        measure("MenuBarLayout textKey, three live values", iterations: 200_000) {
-            _ = MenuBarLayout.textKey(colorKey: "dark|plain", menuSpacing: 5, hiddenIcons: ["power"], values: menuValues)
+        // Copy lookup cost (relay5 R5-9): every visible string goes through CopyText, thousands
+        // per dashboard update, so the per-call price of resolving the language matters.
+        for language in ["system", "portuguese"] {
+            CopyText.setPreference(language)
+            measure("CopyText.tr, \(language)", iterations: 100_000) { _ = CopyText.tr("Battery Level") }
+            measure("CopyText.format one value, \(language)", iterations: 50_000) { _ = CopyText.format("Limit {limit}", values: ["limit": "80%"]) }
+            measure("DisplayFormat.percent, \(language)", iterations: 50_000) { _ = DisplayFormat.percent(80) }
+            measure("NavSection.section(for:), \(language)", iterations: 20_000) { _ = NavSection.section(for: "menubar") }
+            measure("WidgetDefinition lookup (TelemetryGraph.definition), \(language)", iterations: 5_000) { _ = WidgetDefinition.all.first { $0.id == "healthGraph" } }
         }
-
+        CopyText.setPreference("system")
         let realisticWindow = realistic[...]
         let alternatingWindow = alternating[...]
         let gappyWindow = gappy[...]
@@ -105,7 +134,7 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
         measure("boundedBreakPoints, 8640 alternating", iterations: 20) {
             _ = TelemetryGraph.boundedBreakPoints(window: alternatingWindow, value: health)
         }
-        let gapOffsets = Set(TelemetryGraph.gapStartIndices(in: gappyWindow).map { $0 - gappyWindow.startIndex })
+        let gapOffsets = TelemetryGraph.gapStartIndices(in: gappyWindow).map { $0 - gappyWindow.startIndex }
         measure("boundedBreakPoints, 8640 gap-heavy + offsets", iterations: 20) {
             _ = TelemetryGraph.boundedBreakPoints(window: gappyWindow, value: health, gapOffsets: gapOffsets)
         }
@@ -132,6 +161,29 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
         let encoder = JSONEncoder(), decoder = JSONDecoder()
         let dayData = try! encoder.encode(rawDay)
         print("one raw day encodes to \(dayData.count / 1024) KiB")
+        // Worst realistic writer cadence: one sample every second for a day. Production compaction
+        // keeps the last hour dense and the previous 23 hours at one minute, so both memory and the
+        // persisted JSON stay bounded even if the poll interval is misconfigured down to 1 s.
+        var denseSecondDay: [TelemetryPoint] = []
+        time = base
+        for index in 0..<86_400 {
+            time = time.addingTimeInterval(1)
+            denseSecondDay.append(point(time, health: index % 60 == 0 ? 90 : nil, cycles: index % 60 == 0 ? 669 : nil, percent: rng.double() * 100))
+        }
+        let denseData = try! encoder.encode(denseSecondDay)
+        let compactedSecondHistory = TelemetryHistory(file: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("bench-one-second-telemetry.json"))
+        compactedSecondHistory.points = denseSecondDay
+        compactedSecondHistory.compact(before: base.addingTimeInterval(86_400 - 3600), spacing: 60)
+        let compactedSecondData = try! encoder.encode(compactedSecondHistory.points)
+        print("one-second day: raw \(denseSecondDay.count) points/\(denseData.count / 1024) KiB JSON; compacted \(compactedSecondHistory.points.count) points/\(compactedSecondData.count / 1024) KiB JSON; array stride \(MemoryLayout<TelemetryPoint>.stride * compactedSecondHistory.points.count / 1024) KiB")
+        if compactedSecondHistory.points.count > 5_100 || compactedSecondData.count > 800 * 1024 || MemoryLayout<TelemetryPoint>.stride * compactedSecondHistory.points.count > 500 * 1024 {
+            print("BENCH FAIL: one-second telemetry compaction exceeds the memory/disk bound")
+            exit(1)
+        }
+        measure("TelemetryHistory.compact, 86400 one-second day", iterations: 10) {
+            compactedSecondHistory.points = denseSecondDay
+            compactedSecondHistory.compact(before: base.addingTimeInterval(86_400 - 3600), spacing: 60)
+        }
         measure("JSON decode, 8640 points", iterations: 10) {
             _ = try! decoder.decode([TelemetryPoint].self, from: dayData)
         }
@@ -157,6 +209,28 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
         let model = BatteryModel(store: StateStore(url: stateURL), startPolling: false, dailyStats: DailyStatsStore(url: statsURL))
         model.state.preferences.graphMinutes = 1440
         let graph = TelemetryGraph(model: model, history: history, kind: "healthGraph", endTime: base.addingTimeInterval(86_400))
+        let menuValues: [(key: String, value: String)] = [("percentage", "72%"), ("power", "+12.5\u{00A0}W"), ("temperature", "29.7\u{00A0}°C")]
+        measure("MenuBarLayout textKey, three live values", iterations: 200_000) {
+            _ = MenuBarLayout.textKey(colorKey: "dark|plain", menuSpacing: 5, hiddenIcons: ["power"], values: menuValues)
+        }
+        measure("MenuBarLayout attributedTitle, three live values", iterations: 50_000) {
+            _ = MenuBarLayout.attributedTitle(values: menuValues, menuSpacing: 5, hiddenIcons: ["power"], color: .labelColor, tintKey: "bench")
+        }
+        var menuReading = BatterySnapshot()
+        menuReading.available = true; menuReading.percent = 72; menuReading.plugged = true; menuReading.sourceKnown = true
+        menuReading.charging = false; menuReading.chargingKnown = true; menuReading.watts = 12.5; menuReading.temperature = 29.7
+        menuReading.design = 5_103; menuReading.rawMaximumCapacity = 4_797; menuReading.cycles = 1_204; menuReading.cycleCountAvailable = true
+        model.battery = menuReading
+        measure("MenuBarReadoutText, one refresh (title + tooltip)", iterations: 20_000) {
+            _ = MenuBarReadoutText(model: model, battery: menuReading, now: base)
+        }
+        measure("StatusIcon cached image", iterations: 50_000) {
+            _ = StatusIcon.image(base: "leaf.fill", badge: nil, description: "Charging")
+        }
+        measure("MenuMetric.catalog lookup", iterations: 20_000) {
+            _ = MenuMetric.catalog.first { $0.id == "health" }
+        }
+
         history.points = alternating
         measure("points(in:), 8640 alternating (window)", iterations: 20) {
             _ = graph.points(in: TelemetryGraphWindow(points: alternatingWindow, gapStarts: []))
@@ -174,6 +248,41 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
         }
         measure("TelemetryHistory.firstIndex(atOrAfter)", iterations: 100_000) {
             _ = history.firstIndex(atOrAfter: base.addingTimeInterval(43_200))
+        }
+
+        // Same-binary comparator for the old all-history scan and the binary-searched window. The
+        // 4,981-point shape is the production worst case after one-second compaction; 8,640 is a
+        // hostile long-history array. Legacy work is fully consumed so it cannot be optimized away.
+        func legacyRateScan(_ points: [TelemetryPoint], windowMinutes: Int, now: Date) -> Int {
+            let start = now.addingTimeInterval(-Double(windowMinutes) * 60)
+            let samples = points.filter { $0.time >= start && $0.time <= now }
+            let consumption = samples.compactMap(\.consumptionWatts)
+            let charge = samples.compactMap { point -> Double? in
+                guard let watts = point.measuredBatteryWatts, watts.isFinite, watts > MeasuredConsumption.minimumWatts else { return nil }
+                return watts
+            }
+            let powerBearingSamples = samples.filter { point in
+                point.consumptionWatts != nil || (point.measuredBatteryWatts ?? 0) > MeasuredConsumption.minimumWatts
+            }.count
+            return consumption.count + charge.count + powerBearingSamples
+        }
+        let estimateNow = base.addingTimeInterval(86_400)
+        measure("legacy estimate rates scan, 4981 realistic worst", iterations: 200) {
+            benchConsume(legacyRateScan(compactedSecondHistory.points, windowMinutes: 15, now: estimateNow))
+        }
+        measure("BatteryTimeCalculation.rates, 4981 realistic worst", iterations: 200) {
+            benchConsume(BatteryTimeCalculation.rates(points: compactedSecondHistory.points, windowMinutes: 15, now: estimateNow))
+        }
+        measure("legacy estimate rates scan, 8640 hostile history", iterations: 200) {
+            benchConsume(legacyRateScan(rawDay, windowMinutes: 15, now: estimateNow))
+        }
+        measure("BatteryTimeCalculation.rates, 8640 hostile history", iterations: 200) {
+            benchConsume(BatteryTimeCalculation.rates(points: rawDay, windowMinutes: 15, now: estimateNow))
+        }
+        history.points = compactedSecondHistory.points
+        _ = history.timeEstimateRates(windowMinutes: 15, now: estimateNow)
+        measure("TelemetryHistory.timeEstimateRates, cache hit", iterations: 100_000) {
+            benchConsume(history.timeEstimateRates(windowMinutes: 15, now: estimateNow))
         }
 
         // Visible-only auxiliary samplers: their per-entry cost is small but not free, so the
@@ -196,6 +305,10 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
             _ = await readoutBenchModel.refreshBatteryReadout(background: true)
         }
         print("battery provider entries during burst: \(readCounter.count)")
+        if readCounter.count != 1 {
+            print("BENCH FAIL: automatic readout burst entered provider \(readCounter.count) times, expected 1 coalesced read")
+            exit(1)
+        }
 
         // A week of one-minute samples (10,080 rows) is the stress profile requested for every
         // chart kind. Production retains 24 h, but corrupt or imported history must still plot
@@ -225,13 +338,48 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
         }
         model.state.preferences.graphMinutes = 1440
 
+        // Two years of hourly long-term history (17,568 rows). Production normally keeps a much
+        // shorter telemetry window, but derivation must remain linear and bounded even when a
+        // corrupt/imported/multi-year fixture is handed to a chart. Hourly rows are the honest
+        // long-term shape: enough resolution to contain peaks without pretending minute data is retained.
+        var twoYears: [TelemetryPoint] = []
+        time = base
+        for index in 0..<(2 * 366 * 24) {
+            time = time.addingTimeInterval(3600)
+            let seasonal = sin(Double(index) / 600) * 18
+            let spike = index == 8_881 ? 45.0 : 0
+            twoYears.append(point(time, health: index % 9 == 0 ? nil : 90 - Double(index) / 20_000,
+                                  cycles: index % 11 == 0 ? nil : 669 + index / 700,
+                                  percent: 55 + seasonal + spike + rng.double() * 4))
+        }
+        let twoYearHistory = TelemetryHistory(file: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("bench-two-year-telemetry.json"))
+        twoYearHistory.points = twoYears
+        model.state.preferences.graphMinutes = 2 * 366 * 24 * 60
+        let twoYearEnd = time
+        for kind in ["levelGraph", "powerGraph", "healthGraph"] {
+            let yearGraph = TelemetryGraph(model: model, history: twoYearHistory, kind: kind, endTime: twoYearEnd)
+            let yearWindow = yearGraph.selectedWindow
+            let plottedCount = yearGraph.points(in: yearWindow).count
+            print("\(kind) two-year plotted points: \(plottedCount)")
+            if plottedCount > TelemetryGraph.chartPointBudget + 1 {
+                print("BENCH FAIL: two-year \(kind) plotted \(plottedCount) points, above bounded budget \(TelemetryGraph.chartPointBudget + 1)")
+                exit(1)
+            }
+            measure("points(in:), two-year hourly \(kind)", iterations: 20) {
+                _ = yearGraph.points(in: yearWindow)
+            }
+        }
+        model.state.preferences.graphMinutes = 1440
+
         // Full chart derivation (window scan + thinning + note) as performed per body evaluation,
         // versus a cache hit once the series is memoized.
         TelemetryGraph.clearDerivedCache()
         let domain = graph.selectedDomain
         let key = TelemetryGraph.DerivedKey(historyID: ObjectIdentifier(history), revision: history.contentRevision,
                                             kind: graph.kind, lower: domain.lowerBound.timeIntervalSinceReferenceDate,
-                                            upper: domain.upperBound.timeIntervalSinceReferenceDate)
+                                            upper: domain.upperBound.timeIntervalSinceReferenceDate,
+                                            copyLanguage: model.state.preferences.copyLanguage,
+                                            temperatureFahrenheit: model.state.preferences.temperatureFahrenheit)
         let dummy = TelemetryGraph.DerivedSeries(window: TelemetryGraphWindow(points: [], gapStarts: []), points: [], note: nil)
         measure("TelemetryGraph derived series, 8640 uncached", iterations: 20) {
             TelemetryGraph.clearDerivedCache()
@@ -242,6 +390,20 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
         }
         measure("TelemetryGraph derived series, 8640 cache hit", iterations: 20_000) {
             _ = TelemetryGraph.cachedDerived(key: key) { dummy }
+        }
+
+        let descriptorBase = Date(timeIntervalSinceReferenceDate: 700_000_000)
+        let descriptorSamples = (0..<730).map { index in
+            ChartSample(time: descriptorBase.addingTimeInterval(Double(index) * 86_400), value: 4_650 - Double(index) / 5 + sin(Double(index) / 23) * 8)
+        }
+        measure("chart accessibility descriptor data, 730 daily", iterations: 200) {
+            benchConsume(ChartAccessibilityDescriptorBuilder.data(title: "Maximum capacity", unit: "mAh", segments: [descriptorSamples],
+                                                                  domain: nil, yDomain: nil, valueText: { DisplayFormat.milliampHours(Int($0.rounded())) }))
+        }
+        measure("chart accessibility AX conversion, 240 thinned", iterations: 100) {
+            let data = ChartAccessibilityDescriptorBuilder.data(title: "Maximum capacity", unit: "mAh", segments: [descriptorSamples],
+                                                                domain: nil, yDomain: nil, valueText: { DisplayFormat.milliampHours(Int($0.rounded())) })
+            benchConsume(TelemetryChartAccessibilityDescriptor(data: data, valueText: { DisplayFormat.milliampHours(Int($0.rounded())) }).makeChartDescriptor())
         }
 
         // Visible-idle helper IPC: how often each endpoint is hit across six background refresh
@@ -259,11 +421,87 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
         ipcModel.readoutVisibleForChecks = true
         for _ in 0..<6 {
             await ipcModel.refresh(background: true)
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
         }
         let telemetryHits = countingBackend.hits["/telemetry?power=0"] ?? 0
         let configHits = countingBackend.hits["/config"] ?? 0
         print("visible idle ticks: 6; /telemetry?power=0 hits: \(telemetryHits); /config hits: \(configHits)")
+        if configHits > 1 {
+            print("BENCH FAIL: visible idle config polling is not coalesced (\(configHits) hits across 6 ticks)")
+            exit(1)
+        }
+        let benchBudgets: [String: Double] = [
+            "CopyText.tr, system": 0.0051,
+            "CopyText.format one value, system": 0.0060,
+            "DisplayFormat.percent, system": 0.0059,
+            "NavSection.section(for:), system": 0.0052,
+            "WidgetDefinition lookup (TelemetryGraph.definition), system": 0.0052,
+            "CopyText.tr, portuguese": 0.0051,
+            "CopyText.format one value, portuguese": 0.0061,
+            "DisplayFormat.percent, portuguese": 0.0059,
+            "NavSection.section(for:), portuguese": 0.0052,
+            "WidgetDefinition lookup (TelemetryGraph.definition), portuguese": 0.0052,
+            "gapStartIndices, 1440 realistic": 0.0456,
+            "gapStartIndices, 8640 gap-heavy": 0.2556,
+            "boundedBreakPoints, 1440 realistic": 0.0566,
+            "boundedBreakPoints, 8640 alternating": 0.2690,
+            "boundedBreakPoints, 8640 gap-heavy + offsets": 0.7244,
+            "plotSegments, 240 sampled": 0.0346,
+            "headlineState, 240 sampled": 0.0051,
+            "chartNote, 8640 gap-heavy window": 0.3568,
+            "TelemetryHistory.compact, 86400 one-second day": 8.9312,
+            "JSON decode, 8640 points": 78.8448,
+            "JSON encode, 8640 points": 73.3796,
+            "InsightsMath.sessions, 8640": 2.0078,
+            "InsightsMath.exposure, 8640": 2.4652,
+            "InsightsMath.measuredChargeRate, 8640": 0.7676,
+            "MenuBarLayout textKey, three live values": 0.0059,
+            "MenuBarLayout attributedTitle, three live values": 0.0458,
+            "MenuBarReadoutText, one refresh (title + tooltip)": 0.1292,
+            "StatusIcon cached image": 0.0051,
+            "MenuMetric.catalog lookup": 0.0060,
+            "points(in:), 8640 alternating (window)": 1.3430,
+            "points(in:), 8640 gap-heavy (window)": 1.9886,
+            "TelemetryHistory.compact, 8640": 0.9688,
+            "TelemetryHistory.firstIndex(atOrAfter)": 0.0051,
+            "legacy estimate rates scan, 4981 realistic worst": 0.2730,
+            "BatteryTimeCalculation.rates, 4981 realistic worst": 0.2028,
+            "legacy estimate rates scan, 8640 hostile history": 0.2190,
+            "BatteryTimeCalculation.rates, 8640 hostile history": 0.0204,
+            "TelemetryHistory.timeEstimateRates, cache hit": 0.0050,
+            "SoCPowerSampler sample entry": 3.4822,
+            "AlDente process-table scan": 3.0454,
+            "Battery readout burst, 40 automatic triggers": 0.1275,
+            "points(in:), week one-minute levelGraph": 0.8104,
+            "points(in:), week one-minute powerGraph": 0.8518,
+            "points(in:), week one-minute temperatureGraph": 0.8820,
+            "points(in:), week one-minute healthGraph": 1.6460,
+            "points(in:), week one-minute cyclesGraph": 1.9088,
+            "points(in:), two-year hourly levelGraph": 1.3124,
+            "points(in:), two-year hourly powerGraph": 1.4902,
+            "points(in:), two-year hourly healthGraph": 4.6300,
+            "TelemetryGraph derived series, 8640 uncached": 6.8612,
+            "TelemetryGraph derived series, 8640 cache hit": 0.0051,
+            "chart accessibility descriptor data, 730 daily": 0.2541,
+            "chart accessibility AX conversion, 240 thinned": 1.7430,
+        ]
+        var budgetFailures = 0
+        var missingBudgets: [String] = []
+        for measurement in benchMeasurements {
+            guard let budget = benchBudgets[measurement.name] else {
+                missingBudgets.append(measurement.name)
+                continue
+            }
+            if measurement.milliseconds > budget {
+                print(String(format: "BENCH FAIL: %@ took %.4f ms, above budget %.4f ms", measurement.name as NSString, measurement.milliseconds, budget))
+                budgetFailures += 1
+            }
+        }
+        if !missingBudgets.isEmpty {
+            print("BENCH FAIL: missing budgets for \(missingBudgets)")
+            budgetFailures += missingBudgets.count
+        }
+        if budgetFailures > 0 { exit(1) }
+        print("benchmark budgets: \(benchMeasurements.count) measurements within \(benchBudgets.count) budgets")
     }
 }
 
@@ -283,5 +521,5 @@ private final class BenchCountingBackend: ChargingBackend, @unchecked Sendable {
             return try JSONSerialization.data(withJSONObject: [:])
         }
     }
-    func cli(_ arguments: [String]) async throws -> String { "" }
+    func rawRequest(_ endpoint: String, method: String, body: Data?) async throws -> Data { Data(#"{"ok":true}"#.utf8) }
 }

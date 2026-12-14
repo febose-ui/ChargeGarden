@@ -62,7 +62,7 @@ struct ChartInspectionSpan: Equatable {
 }
 
 /// Keys a focused chart understands. Only the chart that has keyboard focus receives them.
-enum ChartInspectionKey: Equatable { case previous, next, escape }
+enum ChartInspectionKey: Equatable { case previous, next, first, last, escape }
 
 /// Bounded lookups and stepping over one raw telemetry window. Points are time-ordered, so every
 /// lookup is a binary search in O(log n); the dense-history checks count comparisons instead of
@@ -171,6 +171,10 @@ enum ChartInspection {
         switch key {
         case .escape:
             return (nil, active != nil)
+        case .first, .last:
+            guard !window.isEmpty else { return (active, false) }
+            let index = key == .first ? window.startIndex : window.endIndex - 1
+            return (Self.selection(at: index, in: window, metric: metric), true)
         case .previous, .next:
             guard !window.isEmpty else { return (active, false) }
             guard let index = stepIndex(in: window, from: active?.time, occurrence: active?.occurrence ?? 0,
@@ -182,11 +186,11 @@ enum ChartInspection {
     /// Human name for the metric a chart plots, used by the honest "did not report" wording.
     static func fieldName(_ kind: String) -> String {
         switch kind {
-        case "healthGraph": return "Health"
-        case "cyclesGraph": return "Cycles"
-        case "temperatureGraph": return "Temperature"
-        case "powerGraph": return "Power"
-        default: return "Battery level"
+        case "healthGraph": return CopyText.tr("Health")
+        case "cyclesGraph": return CopyText.tr("Cycles")
+        case "temperatureGraph": return CopyText.tr("Temperature")
+        case "powerGraph": return CopyText.tr("Power")
+        default: return CopyText.tr("Battery level")
         }
     }
 }

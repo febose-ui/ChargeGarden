@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/charlie0129/batt/pkg/apierror"
 	"github.com/charlie0129/batt/pkg/compatibility"
 	"github.com/gin-gonic/gin"
 )
@@ -25,48 +26,47 @@ func setGarden(c *gin.Context) {
 		ExternalDisplay          *bool    `json:"externalDisplay"`
 		LogLevel                 *string  `json:"logLevel"`
 	}
-	if err := c.ShouldBindJSON(&request); err != nil {
-		c.JSON(400, gin.H{"error": err.Error()})
+	if !shouldBindJSON(c, &request) {
 		return
 	}
 	if (request.BlinkDuringDischarge != nil && *request.BlinkDuringDischarge || request.MagSafeOffDuringSleep != nil && *request.MagSafeOffDuringSleep) && !capabilities.MagSafeLED {
-		c.JSON(409, gin.H{"error": "MagSafe LED control unavailable"})
+		writeAPIError(c, 409, apierror.CodeMagSafeUnavailable, nil)
 		return
 	}
 	if request.LEDOverride != nil {
 		switch *request.LEDOverride {
 		case "", "green", "orange", "blink", "off":
 		default:
-			c.JSON(400, gin.H{"error": "LED colour must be green, orange, blink or off"})
+			writeAPIError(c, 400, apierror.CodeInvalidLEDColor, nil)
 			return
 		}
 		if *request.LEDOverride != "" && !capabilities.MagSafeLED {
-			c.JSON(409, gin.H{"error": "MagSafe LED control unavailable"})
+			writeAPIError(c, 409, apierror.CodeMagSafeUnavailable, nil)
 			return
 		}
 	}
 	if request.LogLevel != nil && *request.LogLevel != "info" && *request.LogLevel != "debug" {
-		c.JSON(400, gin.H{"error": "log level must be info or debug"})
+		writeAPIError(c, 400, apierror.CodeInvalidLogLevel, nil)
 		return
 	}
 	if request.AfterMacOSCalibration != nil && *request.AfterMacOSCalibration != "discharge" && *request.AfterMacOSCalibration != "continue" {
-		c.JSON(400, gin.H{"error": "invalid calibration continuation"})
+		writeAPIError(c, 400, apierror.CodeInvalidCalibrationContinuation, nil)
 		return
 	}
 	if request.Action != "" && request.Action != "configure" && gardenSystemOverride() {
-		c.JSON(409, gin.H{"error": "macOS owns charging during automatic calibration"})
+		writeAPIError(c, 409, apierror.CodeMacOSCalibrationOwnsCharging, nil)
 		return
 	}
 	if request.MaxTemperature != nil && (*request.MaxTemperature < 25 || *request.MaxTemperature > 45) {
-		c.JSON(400, gin.H{"error": "Temperature must be 25–45 °C"})
+		writeAPIError(c, 400, apierror.CodeInvalidTemperatureRange, nil)
 		return
 	}
 	if request.HeatEnabled != nil && *request.HeatEnabled && capabilities.ChargeControlMode != compatibility.ChargeControlLegacy {
-		c.JSON(409, gin.H{"error": "Heat pause requires direct charging control on this firmware"})
+		writeAPIError(c, 409, apierror.CodeHeatPauseUnavailable, nil)
 		return
 	}
 	if request.AutomaticDischarge != nil && *request.AutomaticDischarge && !capabilities.AdapterControl {
-		c.JSON(409, gin.H{"error": "Adapter control is unavailable"})
+		writeAPIError(c, 409, apierror.CodeAdapterControlUnavailable, nil)
 		return
 	}
 	chargeControlTransitionMu.Lock()
@@ -86,7 +86,7 @@ func setGarden(c *gin.Context) {
 	old := garden
 	oldUpper, oldLower := conf.UpperLimit(), conf.LowerLimit()
 	oldUntil, oldPreLimit := conf.DisableUntil(), conf.PreDisableLimit()
-	fail := func(code int, err error) {
+	fail := func(code int, apiCode apierror.Code, err error) {
 		garden = old
 		conf.SetLimits(oldUpper, oldLower)
 		if oldUntil.IsZero() {
@@ -96,10 +96,10 @@ func setGarden(c *gin.Context) {
 		}
 		_ = conf.Save()
 		unlock()
-		c.JSON(code, gin.H{"error": err.Error()})
+		writeAPIError(c, code, apiCode, err)
 	}
 	if calibrationOwnsChargeLimit() && request.Action != "" {
-		fail(409, fmt.Errorf("cancel calibration before changing care modes"))
+		fail(409, apierror.CodeCalibrationActive, fmt.Errorf("cancel calibration before changing care modes"))
 		return
 	}
 	if request.AfterMacOSCalibration != nil {
@@ -144,8 +144,12 @@ func setGarden(c *gin.Context) {
 	switch request.Action {
 	case "", "configure":
 	case "target":
-		if !capabilities.ChargingControl || request.Target < 20 || request.Target > 100 {
-			fail(400, fmt.Errorf("charge target must be 20–100 on supported hardware"))
+		if !capabilities.ChargingControl {
+			fail(409, apierror.CodeChargingControlUnavailable, fmt.Errorf("charging control unavailable"))
+			return
+		}
+		if request.Target < 20 || request.Target > 100 {
+			fail(400, apierror.CodeInvalidChargeTarget, fmt.Errorf("charge target must be 20–100"))
 			return
 		}
 		baseUpper := oldUpper
@@ -166,7 +170,7 @@ func setGarden(c *gin.Context) {
 		garden.DischargeTarget = 0
 		if garden.OwnsAdapter {
 			if err := smcEnableAdapter(); err != nil {
-				fail(500, err)
+				fail(500, apierror.CodeAdapterWriteFailed, err)
 				return
 			}
 			garden.OwnsAdapter = false
@@ -174,17 +178,17 @@ func setGarden(c *gin.Context) {
 		if request.Discharge {
 			connected, err := gardenPluggedIn()
 			if err != nil {
-				fail(503, err)
+				fail(503, apierror.CodeAdapterStateReadFailed, err)
 				return
 			}
 			current, err := smcGetBatteryCharge()
 			if err != nil {
-				fail(503, err)
+				fail(503, apierror.CodeBatteryChargeReadFailed, err)
 				return
 			}
 			if connected && current > request.Target {
 				if !capabilities.AdapterControl {
-					fail(409, fmt.Errorf("adapter control unavailable"))
+					fail(409, apierror.CodeAdapterControlUnavailable, fmt.Errorf("adapter control unavailable"))
 					return
 				}
 				garden.DischargeTarget = request.Target
@@ -193,22 +197,22 @@ func setGarden(c *gin.Context) {
 	case "topup":
 		connected, err := gardenPluggedIn()
 		if err != nil {
-			fail(503, err)
+			fail(503, apierror.CodeAdapterStateReadFailed, err)
 			return
 		}
 		if !connected {
-			fail(409, fmt.Errorf("Top Up requires the power adapter to be connected"))
+			fail(409, apierror.CodeTopUpRequiresAdapter, fmt.Errorf("Top Up requires the power adapter to be connected"))
 			return
 		}
 		if garden.OwnsAdapter {
 			if err := smcEnableAdapter(); err != nil {
-				fail(500, err)
+				fail(500, apierror.CodeAdapterWriteFailed, err)
 				return
 			}
 			garden.OwnsAdapter = false
 		}
 		if !capabilities.ChargingControl {
-			fail(409, fmt.Errorf("charging control unavailable"))
+			fail(409, apierror.CodeChargingControlUnavailable, fmt.Errorf("charging control unavailable"))
 			return
 		}
 		if !garden.TopUp {
@@ -220,8 +224,12 @@ func setGarden(c *gin.Context) {
 		conf.SetUpperLimit(100)
 		conf.ClearDisableTimer()
 	case "discharge":
-		if !capabilities.AdapterControl || request.Target < 20 || request.Target > 100 {
-			fail(400, fmt.Errorf("adapter control and target 20–100 required"))
+		if !capabilities.AdapterControl {
+			fail(409, apierror.CodeAdapterControlUnavailable, fmt.Errorf("adapter control unavailable"))
+			return
+		}
+		if request.Target < 20 || request.Target > 100 {
+			fail(400, apierror.CodeInvalidChargeTarget, fmt.Errorf("discharge target must be 20–100"))
 			return
 		}
 		if garden.TopUp {
@@ -232,7 +240,7 @@ func setGarden(c *gin.Context) {
 		garden.DischargeTarget = request.Target
 	case "pause":
 		if capabilities.ChargeControlMode != compatibility.ChargeControlLegacy {
-			fail(409, fmt.Errorf("direct charging pause unavailable"))
+			fail(409, apierror.CodeDirectPauseUnavailable, fmt.Errorf("direct charging pause unavailable"))
 			return
 		}
 		garden.Paused = true
@@ -246,7 +254,7 @@ func setGarden(c *gin.Context) {
 		if old.Paused && !garden.HeatHeld && capabilities.ChargeControlMode == compatibility.ChargeControlLegacy {
 			if current, err := smcGetBatteryCharge(); err == nil && current < conf.UpperLimit() {
 				if err = smcEnableCharging(); err != nil {
-					fail(500, err)
+					fail(500, apierror.CodeChargingWriteFailed, err)
 					return
 				}
 			}
@@ -254,24 +262,24 @@ func setGarden(c *gin.Context) {
 		if garden.OwnsAdapter {
 			if err := smcEnableAdapter(); err != nil {
 				garden = old
-				fail(500, err)
+				fail(500, apierror.CodeAdapterWriteFailed, err)
 				return
 			}
 			garden.OwnsAdapter = false
 		}
 	default:
 		garden = old
-		fail(400, fmt.Errorf("unknown care action"))
+		fail(400, apierror.CodeUnknownCareAction, fmt.Errorf("unknown care action"))
 		return
 	}
 	if err := conf.Save(); err != nil {
 		garden = old
-		fail(500, err)
+		fail(500, apierror.CodeConfigSaveFailed, err)
 		return
 	}
 	if err := saveGarden(); err != nil {
 		garden = old
-		fail(500, err)
+		fail(500, apierror.CodeCareStateSaveFailed, err)
 		return
 	}
 	unlock()

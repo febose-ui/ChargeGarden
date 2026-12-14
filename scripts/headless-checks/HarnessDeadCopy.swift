@@ -10,7 +10,7 @@ import Foundation
     let fm = FileManager.default
     let root = URL(fileURLWithPath: #file).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     let native = root.appendingPathComponent("NativeApp")
-    let copyFiles = ["AppTextCopy.swift", "AppTextDynamic.swift"]
+    let copyFiles = ((try? fm.contentsOfDirectory(atPath: native.path)) ?? []).filter { $0.hasPrefix("AppTextCopy") && $0.hasSuffix(".swift") }.sorted() + ["AppTextDynamic.swift"]
     var declarations: [(key: String, file: String, line: Int)] = []
     for file in copyFiles {
         guard let text = try? String(contentsOf: native.appendingPathComponent(file), encoding: .utf8) else {

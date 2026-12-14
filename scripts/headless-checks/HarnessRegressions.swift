@@ -9,7 +9,7 @@ final class RefusingHelper: ChargingBackend {
     private(set) var calls: [String] = []
     struct Refused: Error {}
     func request(_ endpoint: String, payload: [String: Any]?) async throws -> Data { calls.append(endpoint); throw Refused() }
-    func cli(_ arguments: [String]) async throws -> String { calls.append(arguments.joined(separator: " ")); throw Refused() }
+    func rawRequest(_ endpoint: String, method: String, body: Data?) async throws -> Data { calls.append(endpoint); throw Refused() }
 }
 
 /// Lost-write regressions for 9a5eafc ("Retry unsaved daily battery history after disk errors").
@@ -227,8 +227,16 @@ final class GatedBatteryReader: @unchecked Sendable {
 }
 
 final class FakeClock: @unchecked Sendable {
-    var now: Date
-    init(_ now: Date) { self.now = now }
+    var now: Date {
+        didSet { monotonic += max(0, now.timeIntervalSince(oldValue)) }
+    }
+    /// Monotonic elapsed time paired with the fake wall clock. Positive test jumps ordinarily
+    /// mean simulated elapsed time; backwards clock-correction jumps do not move it backwards.
+    var monotonic: TimeInterval
+    init(_ now: Date) {
+        self.now = now
+        self.monotonic = now.timeIntervalSinceReferenceDate
+    }
 }
 
 /// What a surface tells the user about the reading's freshness.

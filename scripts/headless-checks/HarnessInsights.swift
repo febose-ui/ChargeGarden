@@ -42,15 +42,106 @@ import AppKit
     expect(late != nil && !late!.meetsDeadline && abs(late!.start.timeIntervalSince(now)) < 1, "late plan starts immediately")
     expect(InsightsMath.chargePlan(currentPercent: 40, target: 100, by: now.addingTimeInterval(7200), ratePercentPerHour: nil, safety: 1200, now: now) == nil, "no rate means no plan")
 
+    func timeSnapshot(percent: Int, watts: Double, systemWatts: Double?, charging: Bool, plugged: Bool) -> BatterySnapshot {
+        var snapshot = BatterySnapshot()
+        snapshot.available = true
+        snapshot.percent = percent
+        snapshot.capacity = 5000
+        snapshot.voltage = 12
+        snapshot.watts = watts
+        snapshot.systemWatts = systemWatts
+        snapshot.charging = charging
+        snapshot.chargingKnown = true
+        snapshot.plugged = plugged
+        snapshot.sourceKnown = true
+        return snapshot
+    }
+    let chargeTime = BatteryTimeCalculation.estimate(snapshot: timeSnapshot(percent: 70, watts: 30, systemWatts: 12, charging: true, plugged: true), targetLimit: 80)
+    expect(chargeTime == BatteryTimeCalculation.Estimate(kind: .chargingToLimit, minutes: 12),
+           "time tile calculates time to the configured limit from real charge power")
+    let heldTime = BatteryTimeCalculation.estimate(snapshot: timeSnapshot(percent: 80, watts: 0, systemWatts: 15, charging: false, plugged: true), targetLimit: 80)
+    expect(heldTime == BatteryTimeCalculation.Estimate(kind: .runtimeIfUnplugged, minutes: 192),
+           "time tile calculates an honestly labelled battery-only runtime while holding on power")
+    let batteryTime = BatteryTimeCalculation.estimate(snapshot: timeSnapshot(percent: 60, watts: -10, systemWatts: nil, charging: false, plugged: false), targetLimit: 80)
+    expect(batteryTime == BatteryTimeCalculation.Estimate(kind: .runtimeOnBattery, minutes: 216),
+           "time tile calculates time remaining while actually on battery")
+    expect(BatteryTimeCalculation.estimate(snapshot: timeSnapshot(percent: 80, watts: 0, systemWatts: nil, charging: false, plugged: true), targetLimit: 80) == nil,
+           "time tile does not invent an estimate without measured consumption")
+    expect(chargeTime.map { BatteryTimeCalculationCopy.liveText($0, targetLimit: 80) } == "Time to 80% limit: 0h\u{00A0}12m",
+           "level chart charging copy names the configured target rather than a full charge")
+    expect(heldTime.map { BatteryTimeCalculationCopy.liveText($0, targetLimit: 80) } == "Battery runtime if unplugged: 3h\u{00A0}12m",
+           "level chart plugged-idle copy labels the runtime as hypothetical")
+    expect(batteryTime.map { BatteryTimeCalculationCopy.liveText($0, targetLimit: 80) } == "Time Remaining: 3h\u{00A0}36m",
+           "level chart on-battery copy uses the time-remaining direction")
+    expect(BatteryTimeCalculationCopy.text(measured: heldTime, targetLimit: 80, freshness: .unavailable) == "Time estimate unavailable — no successful battery reading yet",
+           "level chart does not substitute a different estimate while its readout is unavailable")
+    expect(BatteryTimeCalculationCopy.text(measured: nil, targetLimit: 80, freshness: .live) == "No measured time estimate",
+           "level chart says when measured power is missing instead of borrowing the OS estimate")
+
+
+    let smoothingPoints = [
+        TelemetryPoint(time: now.addingTimeInterval(-600), percent: 62, temperature: 30, batteryWatts: -8, systemWatts: nil, plugged: false),
+        TelemetryPoint(time: now.addingTimeInterval(-300), percent: 61, temperature: 30, batteryWatts: -12, systemWatts: nil, plugged: false),
+        TelemetryPoint(time: now.addingTimeInterval(-60), percent: 60, temperature: 30, batteryWatts: -10, systemWatts: nil, plugged: false)
+    ]
+    let smoothedRates = BatteryTimeCalculation.rates(points: smoothingPoints, windowMinutes: 15, now: now)
+    expect(smoothedRates.powerSamples == 3 && smoothedRates.consumptionWatts == 10 && smoothedRates.chargeWatts == nil,
+           "time estimate smoothing averages each power-bearing sample once inside the window")
+    let boundaryRates = BatteryTimeCalculation.rates(points: [
+        TelemetryPoint(time: now.addingTimeInterval(-901), percent: 60, temperature: nil, batteryWatts: -100, systemWatts: nil, plugged: false),
+        TelemetryPoint(time: now.addingTimeInterval(-900), percent: 60, temperature: nil, batteryWatts: -8, systemWatts: nil, plugged: false),
+        TelemetryPoint(time: now, percent: 60, temperature: nil, batteryWatts: -12, systemWatts: nil, plugged: false),
+        TelemetryPoint(time: now.addingTimeInterval(1), percent: 60, temperature: nil, batteryWatts: -100, systemWatts: nil, plugged: false)
+    ], windowMinutes: 15, now: now)
+    expect(boundaryRates.powerSamples == 2 && boundaryRates.consumptionWatts == 10,
+           "time estimate window binary search includes both boundaries and excludes future samples")
+    let spikySnapshot = timeSnapshot(percent: 60, watts: -20, systemWatts: nil, charging: false, plugged: false)
+    let smoothedRuntime = BatteryTimeCalculation.estimate(snapshot: spikySnapshot, targetLimit: 80,
+                                                          consumptionWatts: smoothedRates.consumptionWatts, lowConfidence: false)
+    expect(smoothedRuntime == BatteryTimeCalculation.Estimate(kind: .runtimeOnBattery, minutes: 216),
+           "time estimate smoothing uses the window average rather than the latest power spike")
+    expect(BatteryTimeCalculationCopy.menuText(BatteryTimeCalculation.Estimate(kind: .runtimeOnBattery, minutes: 140, lowConfidence: true)) == "~↓2h20"
+           && BatteryTimeCalculationCopy.menuText(BatteryTimeCalculation.Estimate(kind: .chargingToLimit, minutes: 24)) == "↑24m",
+           "menu estimate compactly preserves direction and the low-confidence marker")
+
+    let rateCacheHistory = TelemetryHistory(file: FileManager.default.temporaryDirectory.appendingPathComponent("rate-cache-\(UUID().uuidString).json"))
+    rateCacheHistory.points = smoothingPoints
+    rateCacheHistory.estimateRateComputations = 0
+    _ = rateCacheHistory.timeEstimateRates(windowMinutes: 15, now: now.addingTimeInterval(1))
+    _ = rateCacheHistory.timeEstimateRates(windowMinutes: 15, now: now.addingTimeInterval(4))
+    expect(rateCacheHistory.estimateRateComputations == 1, "time-estimate rate cache shares one scan across surfaces in the same refresh bucket")
+    _ = rateCacheHistory.timeEstimateRates(windowMinutes: 15, now: now.addingTimeInterval(6))
+    expect(rateCacheHistory.estimateRateComputations == 2, "time-estimate rate cache advances with the time bucket")
+    rateCacheHistory.points = rateCacheHistory.points + [smoothingPoints[0]]
+    _ = rateCacheHistory.timeEstimateRates(windowMinutes: 15, now: now.addingTimeInterval(6))
+    expect(rateCacheHistory.estimateRateComputations == 3, "time-estimate rate cache invalidates when telemetry content changes")
+
     var rows: [DailyStat] = []
     for day in 1...21 { rows.append(DailyStat(day: String(format: "2026-10-%02d", day), health: 90, capacity: 3700 - (day - 1) * 4, cycles: 600, designCapacity: 4000)) }
     let trend = InsightsMath.capacityTrend(rows, now: now)
     expect(trend.reason == nil && abs(trend.mAhPerDay - 4) < 0.01 && trend.dateAt80Percent != nil, "capacity trend projects from 3 weeks of decline")
-    expect(InsightsMath.capacityTrend(Array(rows.dropLast(5)), now: now).reason?.hasPrefix("Collecting") == true, "capacity trend refuses a short record")
+    if case .collecting = InsightsMath.capacityTrend(Array(rows.dropLast(5)), now: now).reason {} else { expect(false, "capacity trend refuses a short record") }
     var cycleRows: [DailyStat] = []
     for day in 1...14 { cycleRows.append(DailyStat(day: String(format: "2026-10-%02d", day), health: 90, capacity: 3700, cycles: 600 + day, designCapacity: 4000)) }
     let cycles = InsightsMath.cycleTrend(cycleRows, now: now)
     expect(cycles.reason == nil && abs(cycles.cyclesPerDay - 1) < 0.001 && cycles.dateNextHundred != nil, "cycle trend projects the next milestone")
+
+    func healthRow(_ daysAgo: Int, capacity: Int) -> DailyStat {
+        DailyStat(day: DailyStatsStore.dayKey(now.addingTimeInterval(-Double(daysAgo) * 86400)), health: 90, capacity: capacity, cycles: 600, designCapacity: 4000, measured: [.capacity, .designCapacity])
+    }
+    expect(InsightsMath.healthWindowTrend([], windowDays: 30, now: now).confidence == .insufficient, "health window: empty history is insufficient")
+    let shortHealth = [healthRow(2, capacity: 3800), healthRow(0, capacity: 3790)]
+    let shortTrend = InsightsMath.healthWindowTrend(shortHealth, windowDays: 30, now: now)
+    expect(shortTrend.confidence == .insufficient && shortTrend.deltaMilliampHours == nil, "health window: short history stays honest")
+    let noisyHealth = (0...39).reversed().map { healthRow($0, capacity: 3800 + ($0 % 2 == 0 ? 12 : -12)) }
+    let noisyTrend = InsightsMath.healthWindowTrend(noisyHealth, windowDays: 30, now: now)
+    expect(noisyTrend.deltaMilliampHours != nil && abs(noisyTrend.deltaMilliampHours!) < 30 && noisyTrend.confidence != .insufficient, "health window: noise does not become a dramatic trend")
+    let stepHealth = (0...59).reversed().map { healthRow($0, capacity: $0 >= 30 ? 4000 : 3600) }
+    let stepTrend = InsightsMath.healthWindowTrend(stepHealth, windowDays: 90, now: now)
+    expect(stepTrend.deltaMilliampHours != nil && stepTrend.deltaMilliampHours! < -100 && (stepTrend.deltaPercentOfDesign ?? 0) < -2, "health window: a step change is detected")
+    let longHealth = (0...364).reversed().map { healthRow($0, capacity: 4000 - Int(Double(364 - $0) * 0.4)) }
+    let longTrend = InsightsMath.healthWindowTrend(longHealth, windowDays: 365, now: now)
+    expect(longTrend.confidence == .high && longTrend.deltaMilliampHours != nil && longTrend.deltaMilliampHours! < -120 && longTrend.measuredDays == 365, "health window: a full year has high confidence")
 
     let csv = InsightsMath.telemetryCSV([TelemetryPoint(time: now, percent: 50, temperature: 30.5, batteryWatts: 44.4, systemWatts: 10, health: 90, cycles: 669, plugged: true)])
     expect(csv.hasPrefix("time,percent,") && csv.contains(",1,90,669\n") && csv.contains("50.0,30.5"), "telemetry CSV rows")
@@ -97,7 +188,8 @@ import AppKit
 
     // Large histories are bounded to the same compact shape on load, and a truncated tail keeps
     // complete rows rather than discarding the file. These are pure disposable-file checks.
-    let loadNow = Date()
+    // Fixed fractional time: the probe must not depend on the host clock's sub-second bits.
+    let loadNow = Date(timeIntervalSinceReferenceDate: 760_000_000.25)
     let largeRows = (0..<5000).map { index in
         TelemetryPoint(time: loadNow.addingTimeInterval(Double(index - 4999) * 60), percent: 50, temperature: nil, batteryWatts: -5, systemWatts: nil, health: nil, cycles: nil, plugged: false)
     }
@@ -119,14 +211,32 @@ import AppKit
     let validData = try! JSONEncoder().encode(validRows)
     var truncatedDaily = String(data: validData, encoding: .utf8)!
     truncatedDaily.removeLast(40)
-    // Loop the salvage probe: the truncation point and repair are deterministic, so every
-    // iteration must recover the same rows. The count is named in the failure for diagnosis.
+    // Permanent stress probe, in memory and through disposable files: hundreds of independent
+    // repairs must all recover the complete rows. The fixed input removes only the final row, so
+    // exactly nine of ten rows survive; never write non-atomically and then read back in the probe.
     var salvageCounts: [Int] = []
-    for iteration in 0..<30 {
-        let salvagedDaily = DailyStatsStore(url: { let u = temp.appendingPathComponent("daily-trunc-\(iteration).json"); try! Data(truncatedDaily.utf8).write(to: u); return u }())
-        salvageCounts.append(salvagedDaily.entries.count)
+    for _ in 0..<300 {
+        salvageCounts.append(DailyStatsStore.loadRows(from: Data(truncatedDaily.utf8)).count)
     }
-    expect(salvageCounts.allSatisfy { $0 >= 8 }, "truncated daily record salvages complete rows (counts: \(salvageCounts))")
+    expect(salvageCounts.allSatisfy { $0 == 9 }, "truncated daily record salvages exactly the complete rows (counts: \(Array(salvageCounts.prefix(12))))")
+    var boundaryCounts: [Int] = []
+    for _ in 0..<4 {
+        for removed in 1...80 {
+            var candidate = String(data: validData, encoding: .utf8)!
+            candidate.removeLast(removed)
+            boundaryCounts.append(DailyStatsStore.loadRows(from: Data(candidate.utf8)).count)
+        }
+    }
+    expect(boundaryCounts.allSatisfy { $0 == 9 || $0 == 10 }, "daily salvage survives every truncation byte in the final row (counts: \(boundaryCounts.prefix(20)))")
+    for iteration in 0..<60 {
+        let url = temp.appendingPathComponent("daily-trunc-\(iteration).json")
+        try! Data(truncatedDaily.utf8).write(to: url, options: .atomic)
+        salvageCounts.append(DailyStatsStore(url: url).entries.count)
+    }
+    expect(salvageCounts.allSatisfy { $0 == 9 }, "disposable-file daily salvage is stable across hundreds of iterations")
+    let braceInString = #"[{"day":"2026-11-01}brace","health":90},{"day":"2026-"#
+    let repairedBrace = TelemetryHistory.repairedTail(Data(braceInString.utf8)).flatMap { String(data: $0, encoding: .utf8) }
+    expect(repairedBrace == #"[{"day":"2026-11-01}brace","health":90}]"#, "tail repair ignores braces inside JSON strings")
     var oneBadRow = String(data: validData, encoding: .utf8)!
     oneBadRow = oneBadRow.replacingOccurrences(of: "\"health\":90", with: "\"health\":\"oops\"", options: [], range: oneBadRow.range(of: "\"health\":90"))
     let partialStore = DailyStatsStore(url: { let u = temp.appendingPathComponent("daily-onebad.json"); try! Data(oneBadRow.utf8).write(to: u); return u }())
@@ -150,4 +260,44 @@ import AppKit
     expect(DailyStat.dayOffset("2026-03-08", from: "2026-03-07") == 1, "adjacent day keys are one apart")
     expect(DailyStat.dayOffset("2026-03-10", from: "2026-03-07") == 3, "day offsets count calendar days across spring-forward")
     expect(DailyStat.dayOffset("2026-11-02", from: "2026-10-30") == 3, "day offsets count calendar days across fall-back")
+}
+
+/// Export and error-path evidence (item 18): the export failure classifier maps Cocoa errors to
+/// friendly kinds, every kind produces copy with a recovery step, and unexpected errors keep
+/// their detail. One headless check per user-visible failure path.
+func exportFailureChecks() {
+    // Classification: Cocoa file errors map to their friendly kind.
+    let permission = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError, userInfo: nil)
+    expect(ExportFailure.classify(permission) == .permission, "export failure: write-permission error classifies as permission")
+    let space = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError, userInfo: nil)
+    expect(ExportFailure.classify(space) == .noSpace, "export failure: out-of-space error classifies as noSpace")
+    let missing = NSError(domain: NSCocoaErrorDomain, code: NSFileNoSuchFileError, userInfo: nil)
+    expect(ExportFailure.classify(missing) == .missingDestination, "export failure: missing file error classifies as missingDestination")
+    let readMissing = NSError(domain: NSCocoaErrorDomain, code: NSFileReadNoSuchFileError, userInfo: nil)
+    expect(ExportFailure.classify(readMissing) == .missingDestination, "export failure: read-missing error classifies as missingDestination")
+    let unknown = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteUnknownError, userInfo: nil)
+    if case .other = ExportFailure.classify(unknown) {} else { expect(false, "export failure: unknown Cocoa error falls back to other") }
+    let posix = NSError(domain: NSPOSIXErrorDomain, code: 28, userInfo: [NSLocalizedDescriptionKey: "No space left on device"])
+    if case .other(let detail) = ExportFailure.classify(posix) {
+        expect(detail == "No space left on device", "export failure: non-Cocoa errors keep their detail")
+    } else { expect(false, "export failure: POSIX errors classify as other") }
+
+    // Copy: every kind is friendly (no raw codes) and carries a recovery step.
+    let recovery = "export again"
+    for failure in [ExportFailure.permission, .noSpace, .missingDestination, .other("boom")] {
+        let message = TelemetryExportCopy.failureMessage(failure)
+        expect(!message.isEmpty, "export failure: message is never empty")
+        expect(message.lowercased().contains(recovery) || message.contains("exporte novamente"), "export failure: \(failure) copy includes the recovery step")
+        expect(!message.contains("Error Domain"), "export failure: no raw NSError domain leaks into user copy")
+        expect(!message.contains("NSCocoaErrorDomain"), "export failure: no Cocoa domain leaks into user copy")
+    }
+    expect(TelemetryExportCopy.failureMessage(.other("disk full")).contains("(disk full)"), "export failure: unexpected errors keep their detail for support")
+    expect(TelemetryExportCopy.failureMessage(.permission).contains("Documents"), "export failure: permission copy names a folder the user owns")
+    expect(TelemetryExportCopy.failureMessage(.noSpace).contains("disk is full"), "export failure: no-space copy says what happened")
+    expect(TelemetryExportCopy.failureMessage(.missingDestination).contains("ejected"), "export failure: missing-destination copy explains the likely cause")
+
+    // The message composition path used by the Insights card.
+    expect(InsightsMath.telemetryExportMessage(.failed(.permission)) == TelemetryExportCopy.failureMessage(.permission), "export failure: telemetry export message routes through the shared copy")
+    expect(InsightsMath.telemetryExportMessage(.cancelled).isEmpty, "export failure: a cancelled save panel clears the message")
+    expect(InsightsMath.telemetryExportMessage(.saved("x.csv")).contains("x.csv"), "export failure: success names the written file")
 }

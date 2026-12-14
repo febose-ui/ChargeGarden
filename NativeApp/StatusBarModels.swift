@@ -6,6 +6,48 @@ import os
 /// ChargeGarden's own menu bar glyphs: a leaf with a small badge for the current state.
 extension Notification.Name { static let chargeGardenShowPopover = Notification.Name("ChargeGardenShowPopover") }
 
+
+/// One-shot VoiceOver announcements for real state transitions. The first observation only
+/// primes the planner (launch must not speak a status the user did not ask for), an unchanged
+/// key never speaks again, and each genuinely different state speaks exactly once.
+struct AccessibilityAnnouncementPlanner: Equatable {
+    private var primed = false
+    private var lastKey = ""
+    mutating func plan(key: String, message: String) -> String? {
+        guard primed else {
+            primed = true
+            lastKey = key
+            return nil
+        }
+        guard key != lastKey else { return nil }
+        lastKey = key
+        return message
+    }
+}
+
+enum StatusBarAccessibility {
+    /// Live metric items read as the metric name with the current value, and their tooltip
+    /// carries the same value instead of freezing at whatever was true when the item was made.
+    static func metricAccessibilityToolTip(title: String, value: String) -> String {
+        let base = AppText.StatusBarController.chargeGardenPrefix + title
+        return value.isEmpty ? base : base + " · " + value
+    }
+    /// The spoken transition carries the same freshness and latest-attempt outcome as the menu
+    /// bar sentence, so a mode title (Top Up, Calibration, …) cannot hide a stale or failed read.
+    static func announcementMessage(title: String, freshness: BatteryReadoutStatus, attemptFailed: Bool) -> String {
+        var message = title
+        if freshness != .current { message += CopyText.format(" · battery reading {status}", values: ["status": freshness.title]) }
+        if attemptFailed { message += CopyText.tr(" · latest refresh failed") }
+        return message
+    }
+    static func postAnnouncement(_ message: String, element: Any) {
+        NSAccessibility.post(element: element, notification: .announcementRequested, userInfo: [
+            .announcement: message,
+            .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
+    }
+}
+
 enum StatusIcon {
     static func symbol(for state: ChargePolicy.LiveState) -> (base: String, badge: String?) {
         switch state {
@@ -149,6 +191,16 @@ enum MenuBarLayout {
         guard let previous else { return false }
         return previous != next
     }
+    /// Keyboard reorder for the menu-bar item list: one step up/down, a no-op at the ends or
+    /// when the id is missing (relay7 R7-26). The drag gesture uses the same list.
+    static func moving(_ id: String, in order: [String], offset: Int) -> [String] {
+        guard let index = order.firstIndex(of: id) else { return order }
+        let target = index + offset
+        guard order.indices.contains(target), offset != 0 else { return order }
+        var copy = order
+        copy.swapAt(index, target)
+        return copy
+    }
     static func autosaveName(_ key: String) -> String { "ChargeGarden.value." + key }
     /// AppKit's own defaults keys for an autosaved status item.
     static func positionDefaultsKeys(_ key: String) -> [String] {
@@ -175,6 +227,48 @@ enum MenuBarLayout {
         }
         text.append(NSAttributedString(string: value, attributes: [.font: font, .foregroundColor: color]))
         return text
+    }
+
+    /// Exact title assembly shared by the live controller, the width audit and the offscreen
+    /// contact sheet. Keeping this here prevents a review render from drifting away from the real
+    /// spacing and icon rules.
+    static func attributedTitle(values: [(key: String, value: String)], menuSpacing: Double, hiddenIcons: [String], color: NSColor, tintKey: String) -> NSMutableAttributedString {
+        let text = NSMutableAttributedString()
+        let hidden = Set(hiddenIcons)
+        for (key, value) in values {
+            if text.length > 0 {
+                // Exact gap between items: a space whose advance is the chosen spacing (0–20 pt).
+                text.append(NSAttributedString(string: "\u{200A}", attributes: [.font: font, .kern: max(0, menuSpacing) - 1]))
+            }
+            text.append(Self.text(key: key, value: value, showIcon: !hidden.contains(key), color: color, tintKey: tintKey))
+        }
+        return text
+    }
+
+    static let horizontalPadding: CGFloat = 12
+    static let imageTitleGap: CGFloat = 4
+    /// Widest combined readout ChargeGarden will publish. Beyond this the menu bar becomes greedy;
+    /// overflow is degraded by removing whole trailing metrics in the user's priority order, never
+    /// by letting AppKit slice through a number or unit.
+    static let maximumWidth: CGFloat = 360
+
+    /// Conservative width of one shared status item. AppKit owns the final cell metrics, but this
+    /// uses the real attributed title and image width; the fixed padding/gap are deliberately
+    /// generous enough for the narrow-width audit to catch crowding before the system clips it.
+    static func width(iconWidth: CGFloat, values: [(key: String, value: String)], menuSpacing: Double, hiddenIcons: [String], color: NSColor = .labelColor) -> CGFloat {
+        let titleWidth = attributedTitle(values: values, menuSpacing: menuSpacing, hiddenIcons: hiddenIcons, color: color, tintKey: "width").size().width
+        return horizontalPadding + iconWidth + (iconWidth > 0 && titleWidth > 0 ? imageTitleGap : 0) + titleWidth
+    }
+
+    /// Values that fit the combined-item width cap. The list order is the user's priority order,
+    /// so degradation removes the trailing (lowest-priority) metric first and preserves every
+    /// surviving metric as a complete value.
+    static func fittedValues(iconWidth: CGFloat, values: [(key: String, value: String)], menuSpacing: Double, hiddenIcons: [String], maxWidth: CGFloat = maximumWidth, color: NSColor = .labelColor) -> [(key: String, value: String)] {
+        var fitted = values
+        while fitted.count > 1, width(iconWidth: iconWidth, values: fitted, menuSpacing: menuSpacing, hiddenIcons: hiddenIcons, color: color) > maxWidth {
+            fitted.removeLast()
+        }
+        return fitted
     }
 }
 

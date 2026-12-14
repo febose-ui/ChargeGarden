@@ -4,7 +4,10 @@ import ServiceManagement
 
 enum DiagnosticsReport {
     static func make(osVersion: String, percent: Int, temperature: String, details: String, homeDirectory: String = NSHomeDirectory()) -> String {
-        redact("ChargeGarden 3\n" + osVersion + "\nBattery: \(percent)% · \(temperature)\n\n" + details, homeDirectory: homeDirectory)
+        // Support reports follow the copy language like the rest of the app: the old header was a
+        // raw English "Battery: NN% · …" with a locale-independent percent.
+        let batteryLine = CopyText.format("Battery: {percent} · {temperature}", values: ["percent": DisplayFormat.percent(Double(percent)), "temperature": temperature])
+        return redact("ChargeGarden 3\n" + osVersion + "\n" + batteryLine + "\n\n" + details, homeDirectory: homeDirectory)
     }
     /// Diagnostics are meant to be shared. They contain helper state, never credentials; this
     /// second line of defence strips secret-looking JSON values and private home paths anyway.
@@ -24,12 +27,12 @@ enum DiagnosticsReport {
 extension BatteryModel {
     func setPowerMode(_ mode: String, source: String) async {
         guard gardenReady && !busy else { return }; busy = true
-        do { _ = try await backend.request("/garden/power", payload: ["source": source, "mode": mode]); message = "Energy mode updated."; lastActivityRead = .distantPast }
+        do { _ = try await backend.request("/garden/power", payload: ["source": source, "mode": mode]); message = AppText.ActionCopy.energyModeUpdated; lastActivityRead = .distantPast }
         catch { message = error.localizedDescription }
         busy = false; await refresh()
     }
     func setLowPowerPolicy(_ policy: LowPowerPolicy) async {
-        do { try await applyEnergyPolicy(policy.rawValue, high: false); message = "Low Power Mode: " + policy.title + "."; lastActivityRead = .distantPast }
+        do { try await applyEnergyPolicy(policy.rawValue, high: false); message = AppText.ActionCopy.lowPowerPolicy(policy.title); lastActivityRead = .distantPast }
         catch { message = error.localizedDescription }
         await refresh()
     }
@@ -38,14 +41,14 @@ extension BatteryModel {
         if enabled && state.preferences.sleepOnUnplug {
             let reading = await refreshBatteryReadout(background: false)
             if !reading.physicalAdapter {
-                message = blocked("Prevent Sleep isn't available while unplugged", "\"Re-enable Sleep when Unplugged\" is turned on, so sleep can't be prevented manually while the charger is disconnected.").localizedDescription
+                message = blocked(AppText.ActionCopy.preventSleepUnpluggedTitle, AppText.ActionCopy.preventSleepUnpluggedDetail).localizedDescription
                 return
             }
         }
         busy = true
         do {
             _ = try await backend.request("/garden/sleep", payload: ["enabled": enabled, "threshold": state.preferences.sleepBatteryThreshold, "onUnplug": state.preferences.sleepOnUnplug, "minutes": enabled ? (minutes ?? state.preferences.manualSleepDurationMinutes) : 0])
-            message = enabled ? "Manual sleep prevention enabled." : "Normal sleep restored."
+            message = enabled ? AppText.ActionCopy.manualSleepPreventionEnabled : AppText.ActionCopy.normalSleepRestored
         } catch { message = error.localizedDescription }
         busy = false; await refresh()
     }
@@ -63,21 +66,23 @@ extension BatteryModel {
         let battery = b ?? self.battery
         if let pure = MetricFormatting.text(key, battery: battery, fahrenheit: state.preferences.temperatureFahrenheit) { return pure }
         switch key {
-        case "lastFull": return milestones.lastFullCharge?.formatted(date: .abbreviated, time: .shortened) ?? "Not observed yet"
-        // The OS time estimate is directional and only valid for the condition it describes.
-        // A retained value is withheld here (the graph names it last known) so the menu bar
-        // cannot present a pre-wake, pre-unplug or failed-refresh estimate as live.
-        case "remaining": return systemTimeEstimateReadout().menuText
+        case "lastFull": return milestones.lastFullCharge.map { DisplayFormat.abbreviatedDateTime($0) } ?? CopyText.tr("Not observed yet")
+        // The menu uses the same measured calculation as the hero and Level chart. A retained
+        // value is withheld here (the graph names its freshness) so a pre-wake, pre-unplug or
+        // failed-refresh estimate cannot masquerade as live in the menu strip.
+        case "remaining":
+            guard case .live = systemTimeEstimateReadout().freshness else { return "—" }
+            return measuredTimeEstimate(snapshot: battery).map { BatteryTimeCalculationCopy.menuText($0) } ?? "—"
         // Status items appear only while the feature is actually doing something.
-        case "calibration": return calibrationActive ? "Calibrating" : ""
-        case "heat": return care?.heatHeld == true ? "Cooling" : ""
+        case "calibration": return calibrationActive ? CopyText.tr("Calibrating") : ""
+        case "heat": return care?.heatHeld == true ? CopyText.tr("Cooling") : ""
         case "sailing":
             // The only metric that needs the policy inputs; build them here instead of on
             // every menu-bar update for every item.
             var inputs = policyInputs; inputs.percent = battery.percent; inputs.charging = battery.charging
             inputs.physicalAdapter = battery.physicalAdapter; inputs.externalPower = battery.plugged; inputs.batteryWatts = battery.watts
-            return ChargePolicy.sailingActive(inputs) ? "Sailing" : ""
-        case "topUp": return care?.topUp == true ? "Top Up" : ""
+            return ChargePolicy.sailingActive(inputs) ? CopyText.tr("Sailing") : ""
+        case "topUp": return care?.topUp == true ? CopyText.tr("Top Up") : ""
         default: return "—"
         }
     }
@@ -92,19 +97,24 @@ extension BatteryModel {
         let panel = NSSavePanel(); panel.nameFieldStringValue = "ChargeGarden-Diagnostics.txt"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let report = DiagnosticsReport.make(osVersion: ProcessInfo.processInfo.operatingSystemVersionString, percent: battery.percent, temperature: temperatureText, details: details)
-        do { try report.write(to: url, atomically: true, encoding: .utf8); message = "Diagnostics saved." } catch { message = error.localizedDescription }
+        do { try report.write(to: url, atomically: true, encoding: .utf8); message = AppText.ActionCopy.diagnosticsSaved } catch { message = TelemetryExportCopy.failureMessage(ExportFailure.classify(error)) }
     }
     func backupSettings() {
         let panel = NSSavePanel(); panel.nameFieldStringValue = "ChargeGarden-Settings.json"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try StateStore(url: url).save(state, explicitlyReplacing: true); message = "Settings backup saved." } catch { message = error.localizedDescription }
+        do { try StateStore(url: url).save(state, explicitlyReplacing: true); message = AppText.ActionCopy.settingsBackupSaved } catch { message = TelemetryExportCopy.failureMessage(ExportFailure.classify(error)) }
     }
-    func restoreSettings() {
+    func chooseSettingsRestoreFile() -> URL? {
         let panel = NSOpenPanel(); panel.canChooseDirectories = false
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK else { return nil }
+        return panel.url
+    }
+    func restoreSettings(from url: URL) {
         do {
             try replaceSettings(StateStore(url: url).load(), backupExtension: "before-restore")
-            message = "Settings restored. Hardware controls are unchanged until applied."
-        } catch { message = "Settings were not restored: " + error.localizedDescription }
+            message = AppText.ActionCopy.settingsRestored
+        } catch is DecodingError {
+            message = AppText.ActionCopy.settingsFileInvalid
+        } catch { message = AppText.ActionCopy.settingsNotRestored(error.localizedDescription) }
     }
 }

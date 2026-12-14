@@ -38,6 +38,9 @@ func parseDuration(s string) (time.Duration, error) {
 	if err != nil {
 		return 0, fmt.Errorf("invalid duration %q: use a value like 30m, 2h, 1d or 1w", s)
 	}
+	if d < 0 {
+		return 0, fmt.Errorf("invalid duration %q: negative durations are not supported", s)
+	}
 
 	return d, nil
 }

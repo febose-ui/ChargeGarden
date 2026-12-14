@@ -2,13 +2,46 @@ import SwiftUI
 import Charts
 import AppKit
 
-struct EnergyWidget: View {
-    @ObservedObject var model: BatteryModel
+struct EnergyWidget: View, Equatable {
+    /// Not observed: live battery movement is irrelevant to powermetrics rows. Immutable inputs
+    /// capture the measured apps, threshold/filter, helper availability, accent and copy language.
+    let model: BatteryModel
+    private let apps: [EnergyApp]
+    private let thresholdLevel: String
+    private let includeBackground: Bool
+    private let helperReady: Bool
+    private let helperIsCurrent: Bool
+    private let samplerError: String
+    private let accent: Color
+    private let copyLanguage: String
     @State private var hovered: Int32?
+    @FocusState private var focusedQuit: Int32?
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.cardHue) private var cardHue
+
+    init(model: BatteryModel) {
+        self.model = model
+        apps = model.energyApps
+        thresholdLevel = model.state.preferences.energyUsageThreshold
+        includeBackground = model.state.preferences.includeBackground
+        helperReady = model.gardenReady
+        helperIsCurrent = model.helperCurrent
+        samplerError = model.energyError
+        accent = model.accentColor
+        copyLanguage = model.state.preferences.copyLanguage
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.apps == rhs.apps && lhs.thresholdLevel == rhs.thresholdLevel && lhs.includeBackground == rhs.includeBackground &&
+        lhs.helperReady == rhs.helperReady && lhs.helperIsCurrent == rhs.helperIsCurrent && lhs.samplerError == rhs.samplerError &&
+        lhs.accent == rhs.accent && lhs.copyLanguage == rhs.copyLanguage
+    }
     var body: some View {
-        let rows = EnergyUsage.rows(model.energyApps, threshold: model.state.preferences.energyUsageThreshold, includeBackground: model.state.preferences.includeBackground)
+        let dark = colorScheme == .dark
+        let muted = Contrast.muted(on: Contrast.cardBackground(hue: cardHue, dark: dark), dark: dark).color
+        let rows = EnergyUsage.rows(apps, threshold: thresholdLevel, includeBackground: includeBackground)
         let peak = max(1, rows.first?.impact ?? 1)
-        let state = Self.contentState(gardenReady: model.gardenReady, helperCurrent: model.helperCurrent, energyError: model.energyError, rowsEmpty: rows.isEmpty)
+        let state = Self.contentState(gardenReady: helperReady, helperCurrent: helperIsCurrent, energyError: samplerError, rowsEmpty: rows.isEmpty)
         return CareCard(title: AppText.WidgetEnergy.appsUsingSignificantEnergy, symbol: "waveform.path.ecg") {
             switch state {
             case .unavailable(let message):
@@ -19,20 +52,33 @@ struct EnergyWidget: View {
                 EmptyView()
             }
             if state == .ready { ForEach(rows) { row in
-                HStack(spacing: 8) {
+                HStack(spacing: DS.Space.s) {
                     if let icon = row.icon { Image(nsImage: icon).resizable().frame(width: 16, height: 16).accessibilityHidden(true) } else { Image(systemName: "gearshape").frame(width: 16).accessibilityHidden(true) }
                     Text(row.name).lineLimit(1)
                     Spacer()
-                    LevelBar(fraction: min(1, row.impact / peak), color: model.accentColor, height: 4,
+                    LevelBar(fraction: min(1, row.impact / peak), color: accent, height: 4,
                              label: AppText.WidgetEnergy.rowAccessibility(name: row.name, impactLabel: EnergyUsage.label(row.impact)))
                         .frame(width: 56)
-                    if hovered == row.pid && row.canQuit {
-                        Button(AppText.WidgetEnergy.quit) { NSRunningApplication(processIdentifier: row.pid)?.terminate() }.controlSize(.small)
-                    } else { Text(EnergyUsage.label(row.impact)).foregroundStyle(.secondary) }
-                }.font(.caption).frame(height: 20).contentShape(Rectangle())
+                    if row.canQuit {
+                        let quitVisible = hovered == row.pid || focusedQuit == row.pid
+                        ZStack(alignment: .trailing) {
+                            Text(EnergyUsage.label(row.impact))
+                                .fontWeight(.medium)
+                                .foregroundStyle(muted)
+                                .opacity(quitVisible ? 0 : 1)
+                            Button(AppText.WidgetEnergy.quit) { NSRunningApplication(processIdentifier: row.pid)?.terminate() }
+                                .controlSize(.small)
+                                .opacity(quitVisible ? 1 : 0)
+                                .allowsHitTesting(quitVisible)
+                                .focused($focusedQuit, equals: row.pid)
+                                .accessibilityLabel(AppText.WidgetEnergy.quit + " " + row.name)
+                                .accessibilityValue(EnergyUsage.label(row.impact))
+                        }
+                    } else { Text(EnergyUsage.label(row.impact)).fontWeight(.medium).foregroundStyle(muted) }
+                }.dsFont(style: .caption).frame(height: 20).contentShape(Rectangle())
                 .onHover { inside in hovered = inside ? row.pid : (hovered == row.pid ? nil : hovered) }
             } }
-            Text(AppText.WidgetEnergy.measuredEnergyImpactMacosPowermetricsAveragedOver).font(.caption2).foregroundStyle(.secondary)
+            Text(AppText.WidgetEnergy.measuredEnergyImpactMacosPowermetricsAveragedOver).dsFont(style: .caption2).foregroundStyle(muted)
         }.onAppear { model.widgetAppeared("activity") }.onDisappear { model.widgetDisappeared("activity") }
     }
 }

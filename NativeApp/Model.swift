@@ -2,8 +2,26 @@ import SwiftUI
 import AppKit
 import ServiceManagement
 
+/// Which family the status line currently belongs to. Connection states are regenerated in the
+/// active copy language on each helper poll; every action/error message marks itself transient so
+/// a later connection refresh cannot silently overwrite it.
+enum HelperConnectionMessage: Equatable {
+    case connecting, helperError(DaemonErrorCode), connected, updateAvailable, needsUpdate, installOrReconnect, transient
+}
+
 @MainActor final class BatteryModel: ObservableObject {
-    static let shared = BatteryModel()
+    private static let productionShared = BatteryModel()
+#if SELF_TEST
+    /// Headless checks replace the singleton before calling the real App Intent entry points.
+    /// Production keeps the same lazily created shared model and never sees this override.
+    static var sharedOverride: BatteryModel?
+#endif
+    static var shared: BatteryModel {
+#if SELF_TEST
+        if let sharedOverride { return sharedOverride }
+#endif
+        return productionShared
+    }
     @Published var battery = BatterySnapshot()
     /// Canonical battery-readout state shared by the menu bar and popover. It is deliberately
     /// not @Published: menu-only reads must not re-layout a hidden dashboard. StatusBarController
@@ -33,6 +51,21 @@ import ServiceManagement
     var lastReusableRead: (uptime: TimeInterval, snapshot: BatterySnapshot)?
     var inFlightRead: BatteryReadFlight?
 #if SELF_TEST
+    /// Thread-safe probe for renderer evidence: the timer closure itself is not actor-isolated,
+    /// so a plain MainActor integer cannot distinguish "timer fired" from "task never started".
+    final class TimerFireProbe: @unchecked Sendable {
+        private let lock = NSLock()
+        private var fires = 0
+        private var tasks = 0
+        func increment() { lock.lock(); fires += 1; lock.unlock() }
+        func taskStarted() { lock.lock(); tasks += 1; lock.unlock() }
+        func count() -> Int { lock.lock(); defer { lock.unlock() }; return fires }
+        func taskCount() -> Int { lock.lock(); defer { lock.unlock() }; return tasks }
+    }
+    let timerFireProbe = TimerFireProbe()
+    var timerTaskStarts = 0
+    var refreshEntries = 0
+    var readoutEntries = 0
     /// Counts UI-originated retry requests before the pending-read guard, so the hosted-control
     /// check can prove a disabled control swallowed a second click instead of merely coalescing it.
     var manualRetryRequests = 0
@@ -48,19 +81,36 @@ import ServiceManagement
     /// A request to the helper has failed since the last successful one: it is not installed,
     /// not running or not answering. Stays false while the first connection is still pending.
     @Published var helperUnreachable = false
-    static let currentHelperProtocol = 4
+    static let currentHelperProtocol = 5
     let expectedHelperRelease: String?
     @Published var competingController = false
     @Published var busy = false
-    @Published var message = "Connecting to charging helper…"
+    var helperMessageKind: HelperConnectionMessage = .connecting
+    @Published var message = CopyText.tr("Connecting to charging helper…") {
+        didSet {
+            if message != helperConnectionMessageText(helperMessageKind) { helperMessageKind = .transient }
+        }
+    }
+    /// User-visible footer text. Connection states are regenerated from their semantic kind so a
+    /// live language switch never leaves English behind until the next helper poll; action/error
+    /// messages are transient event copy and remain as recorded.
+    var displayMessage: String {
+        helperMessageKind == .transient ? message : helperConnectionMessageText(helperMessageKind)
+    }
+
     @Published var capabilities = Capabilities()
     @Published var care: GardenStatus?
     @Published var config: [String: Any] = [:]
     @Published var calibration: [String: Any] = [:]
+    /// Live calibration state is safety-critical. A failed optional telemetry read is therefore
+    /// explicit rather than looking like Idle or keeping a stale phase alive.
+    @Published var calibrationReadFailed = false
     @Published var careValues: [String: Any] = [:]
     @Published var energyApps: [EnergyApp] = []
-    @Published var energyError = "Install the helper for measured energy usage."
+    @Published var energyError = AppText.ActionCopy.installHelperForMeasuredEnergy
     @Published var powerModes: [String: Any] = [:]
+    /// Energy-mode controls must not silently reuse a stale mode after the helper read fails.
+    @Published var powerModesReadFailed = false
     let telemetry = TelemetryHistory()
     let milestones = BatteryMilestones()
     /// One row per day of health/capacity/cycles — the long-term record behind Insights.
@@ -71,6 +121,10 @@ import ServiceManagement
     @Published var lowPowerAdapter = false
     @Published var loginEnabled = false
     @Published var selectedTab = "dashboard"
+    /// Dashboard layout edit mode; Settings → Appearance can open the dashboard directly into it.
+    @Published var dashboardLayoutEditing = false
+    /// Exact control requested by settings search; consumed by the window scroll view once shown.
+    @Published var settingsSearchTarget: SettingsSearchTarget?
     /// False while another user's session is on screen (Fast User Switching).
     @Published var sessionActive = true
     var appClosedResumeChecked = false
@@ -89,6 +143,7 @@ import ServiceManagement
     var visibleUI = false
     var lastCompatibilityRead = Date.distantPast
     var lastConfigData: Data?
+    var lastConfigPoll = Date.distantPast
     var lastCareData: Data?
     var lastCalibrationData: Data?
     var lastPowerData: Data?
@@ -147,6 +202,34 @@ import ServiceManagement
     /// precondition checks, which must not use a stale successful value as if it were live.
     /// Reads the battery through the injected source and records it in the shared readout.
     /// Overlapping triggers await one in-flight provider call instead of issuing another, and the
+
+    /// Assign one of the helper-connection status lines without letting the `message` observer
+    /// misclassify it as an action result. The observer compares against the current kind, so an
+    /// action message automatically becomes transient even when assigned in another file.
+    func setHelperConnectionMessage(_ kind: HelperConnectionMessage) {
+        helperMessageKind = kind
+        message = helperConnectionMessageText(kind)
+    }
+
+    func helperConnectionMessageText(_ kind: HelperConnectionMessage) -> String {
+        switch kind {
+        case .connecting:
+            return CopyText.tr("Connecting to charging helper…")
+        case .helperError(let code):
+            return CopyText.format("Helper: {error}", values: ["error": DaemonErrorCopy.text(code)])
+        case .connected:
+            return CopyText.tr("Charging helper connected")
+        case .updateAvailable:
+            return CopyText.tr("Charging helper connected · an update is available.")
+        case .needsUpdate:
+            return CopyText.tr("Update the helper to enable the new battery-care features.")
+        case .installOrReconnect:
+            return CopyText.tr("Install or reconnect the charging helper to enable controls.")
+        case .transient:
+            return ""
+        }
+    }
+
     /// read runs off the main actor so a held or slow provider cannot block either surface.
     /// Automatic triggers within `automaticReadoutReuseWindow` reuse the successful read they
     /// already share; wake and power-source transitions invalidate it immediately, and explicit
@@ -170,7 +253,8 @@ import ServiceManagement
             .flatMap { try? String(contentsOf: $0, encoding: .utf8) }?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         do { state = try store.load() }
-        catch { message = "Saved settings could not be read: \(error.localizedDescription). The original file has been preserved." }
+        catch { message = AppText.ActionCopy.savedSettingsUnreadable(error.localizedDescription) }
+        CopyText.setPreference(state.preferences.copyLanguage)
         guard startPolling else { return }
         polling = true
         // SMAppService.status is an XPC round trip (~25 ms); keep it off the launch path.

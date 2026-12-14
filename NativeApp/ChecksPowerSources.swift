@@ -124,6 +124,12 @@ extension NativeCheckContext {
         let noSystem = PowerFlowModel.make(adapter: 20, battery: -10, system: nil, externalPower: true, sourceKnown: true, soc: 2, adapterCapacity: 10)
         check(noSystem.flowCase == .batterySupplement && !noSystem.displayCaption.contains("Charger too weak") && noSystem.macWatts == 30,
               "Without a measured system load, measured flow alone is not weak-charger evidence")
+        let missingBattery = PowerFlowModel.make(adapter: 20, battery: nil, system: nil, externalPower: true, sourceKnown: true, soc: 2)
+        check(missingBattery.batteryWatts == nil && !missingBattery.macWattsAvailable,
+              "Power flow: absent Amperage/Voltage is unmeasured, not a real idle zero or inferred Mac load")
+        let missingBatteryPluggedCopy = PowerFlowModel.make(adapter: 20, battery: nil, system: 8, externalPower: true, sourceKnown: true, soc: 2)
+        check(missingBatteryPluggedCopy.caption == AppText.PowerFlow.pluggedInBatteryPowerIsnTReported,
+              "Power flow: plugged-in copy says battery power was not reported when operands are absent")
         check(PowerFlowCopy.expandLabel(expanded: false) == "Show Power Flow" && PowerFlowCopy.expandLabel(expanded: true) == "Hide Power Flow" && PowerFlowCopy.breakdownLabel(details: false) == "Show what is using the power" && PowerFlowCopy.breakdownLabel(details: true) == "Hide what is using the power",
               "Power Flow keyboard and accessibility labels stay explicit")
         sourceClock.advance(1)

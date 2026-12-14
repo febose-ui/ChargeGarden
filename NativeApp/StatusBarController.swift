@@ -18,6 +18,7 @@ import os
     var lastAppearance: String?
     var lastTextKey: String?
     var lastToolTip: String?
+    var statusAnnouncementPlanner = AccessibilityAnnouncementPlanner()
     /// Live values (temperature, watts, …) are read at the user's update interval into the
     /// model's shared readout, so the menu bar and popover never compare two different snapshots.
     var metricTimer: Timer?
@@ -94,9 +95,11 @@ import os
         RunLoop.main.add(timer, forMode: .common)
         metricTimer = timer
     }
-    // Built lazily on first click and released shortly after closing so closed menu-bar mode keeps
-    // zero SwiftUI/Metal/IOSurface backing stores resident while rapid toggles stay warm.
+    // Built lazily on first click. A cleanly closed popover is kept warm briefly (controller and
+    // popover window), then both are released so long-term closed menu-bar mode does not keep the
+    // SwiftUI/backing-store graph resident merely because someone opened the popover once.
     var popoverContent: NSHostingController<PopoverRoot>?
+    var standbyPopover: NSPopover?
     var popoverReleaseWork: DispatchWorkItem?
     /// Click-to-visible time, logged at debug level (`log stream --level debug --predicate 'subsystem == "local.chargegarden.app"'`).
     var lastDescription: String?
@@ -133,6 +136,13 @@ import os
         let refreshing = model.readoutRefreshing
         let readoutText = MenuBarReadoutText(model: model, battery: battery, now: now)
         let description = readoutText.description
+        // State transitions are useful even when the popover is not open: the status item is the
+        // app's permanent accessibility element, and the planner emits exactly one announcement
+        // for a changed state/freshness/failure key rather than one per objectWillChange pass.
+        let announcement = StatusBarAccessibility.announcementMessage(title: model.statusAccessibilityTitle, freshness: freshness, attemptFailed: failed)
+        if let announcement = statusAnnouncementPlanner.plan(key: announcement, message: announcement) {
+            StatusBarAccessibility.postAnnouncement(announcement, element: button)
+        }
         // Only touch the status item when its appearance changed; every assignment makes the menu bar
         // relayout and redraw. Availability is part of the key so the placeholder glyph is replaced
         // when the first reading arrives even if that reading is a real 0%.
@@ -179,7 +189,8 @@ import os
             // button's accessible label carries the same honest state instead of "dash percent".
             button.setAccessibilityLabel(description)
         }
-        let values = layout.main.map { ($0, model.metric($0, battery: battery)) }.filter { !$0.1.isEmpty }
+        let allValues = layout.main.map { ($0, model.metric($0, battery: battery)) }.filter { !$0.1.isEmpty }
+        let values = MenuBarLayout.fittedValues(iconWidth: button.image?.size.width ?? 18, values: allValues, menuSpacing: preferences.menuSpacing, hiddenIcons: preferences.hiddenItemIcons)
         let tintedText = preferences.iconStyle != "colored" && tint != nil
         let color: NSColor = preferences.iconStyle == "colored" ? (darkMenuBar ? .white : .labelColor) : (tint ?? (darkMenuBar ? .white : .labelColor))
         let colorKey = "\(darkMenuBar)|\(tintedText)"
@@ -187,14 +198,7 @@ import os
         let textKey = MenuBarLayout.textKey(colorKey: colorKey, menuSpacing: preferences.menuSpacing, hiddenIcons: preferences.hiddenItemIcons, values: values)
         if textKey != lastTextKey {
             lastTextKey = textKey
-            let text = NSMutableAttributedString()
-            for (key, value) in values {
-                if text.length > 0 {
-                    // Exact gap between items: a space whose advance is the chosen spacing (0–20 pt).
-                    text.append(NSAttributedString(string: "\u{200A}", attributes: [.font: MenuBarLayout.font, .kern: max(0, preferences.menuSpacing) - 1]))
-                }
-                text.append(MenuBarLayout.text(key: key, value: value, showIcon: !hiddenIcons.contains(key), color: color, tintKey: colorKey))
-            }
+            let text = MenuBarLayout.attributedTitle(values: values, menuSpacing: preferences.menuSpacing, hiddenIcons: preferences.hiddenItemIcons, color: color, tintKey: colorKey)
             button.attributedTitle = text
             button.imagePosition = text.length == 0 ? .imageOnly : .imageLeading
         }
@@ -227,7 +231,9 @@ import os
                 if let button = item.button {
                     button.target = self; button.action = #selector(clicked(_:))
                     button.imagePosition = .noImage
-                    button.toolTip = AppText.StatusBarController.chargeGardenPrefix + (MenuMetric.catalog.first { $0.id == key }?.title ?? key)
+                    let metricTitle = MenuMetric.catalog.first { $0.id == key }?.title ?? key
+                    button.setAccessibilityLabel(metricTitle)
+                    button.toolTip = StatusBarAccessibility.metricAccessibilityToolTip(title: metricTitle, value: "")
                 }
                 valueItems[key] = item
             }
@@ -248,6 +254,10 @@ import os
             guard !value.isEmpty, textKey != valueTextKeys[key] else { continue }
             valueTextKeys[key] = textKey
             button.attributedTitle = MenuBarLayout.text(key: key, value: value, showIcon: showIcon, color: color, tintKey: colorKey)
+            let metricTitle = MenuMetric.catalog.first { $0.id == key }?.title ?? key
+            button.setAccessibilityLabel(metricTitle)
+            button.setAccessibilityValue(value)
+            button.toolTip = StatusBarAccessibility.metricAccessibilityToolTip(title: metricTitle, value: value)
         }
     }
     var popoverIsShown: Bool { activePopover?.isShown == true }

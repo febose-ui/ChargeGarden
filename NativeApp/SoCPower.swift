@@ -21,10 +21,6 @@ struct SoCPower: Equatable {
     var media = 0.0
     var other = 0.0
     var total: Double { cpu + gpu + neuralEngine + memory + display + media + other }
-    /// Display-pipeline channels; on these Macs this is the display engine, not panel backlight.
-    var rows: [(String, Double)] {
-        [("CPU", cpu), ("GPU", gpu), ("Neural Engine", neuralEngine), ("Memory", memory), ("Display engine", display), ("Media engines", media), ("Other chip", other)]
-    }
 }
 
 /// Reads the per-block "Energy Model" counters macOS exposes through IOReport (no administrator

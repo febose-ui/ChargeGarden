@@ -114,10 +114,9 @@ func checkMissedMaintainLoops(logStatus bool) bool {
 	maintainLoopCount := loopRecorder.GetRecordsIn(continuousLoopThreshold)
 	expectedMaintainLoopCount := int(continuousLoopThreshold / loopInterval)
 	minMaintainLoopCount := expectedMaintainLoopCount - 1
-	relativeTimes := loopRecorder.GetLastRecords(continuousLoopThreshold)
-
 	if maintainLoopCount < minMaintainLoopCount {
 		if logStatus {
+			relativeTimes := loopRecorder.GetLastRecords(continuousLoopThreshold)
 			logrus.WithFields(logrus.Fields{
 				"maintainLoopCount":         maintainLoopCount,
 				"expectedMaintainLoopCount": expectedMaintainLoopCount,
@@ -136,6 +135,7 @@ func checkMissedMaintainLoops(logStatus bool) bool {
 	// this case if using maintainLoopCount), which could be very spammy.
 	if loopRecorder.GetRecordsIn(continuousLoopThreshold+loopInterval) == minMaintainLoopCount {
 		if logStatus {
+			relativeTimes := loopRecorder.GetLastRecords(continuousLoopThreshold)
 			logrus.WithFields(logrus.Fields{
 				"maintainLoopCount":         maintainLoopCount,
 				"expectedMaintainLoopCount": expectedMaintainLoopCount,

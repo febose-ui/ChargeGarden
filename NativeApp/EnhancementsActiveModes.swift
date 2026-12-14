@@ -41,11 +41,19 @@ enum ActiveModes {
     }
 }
 
-struct ActiveModesStrip: View {
-    @ObservedObject var model: BatteryModel
-    @Environment(\.accessibilityReduceMotion) private var reduce
-    var body: some View {
-        let keys = ActiveModes.keys(
+struct ActiveModesStrip: View, Equatable {
+    /// The strip shows only the active-mode key set. Battery percent/watts matter only insofar as
+    /// they cross a mode boundary, so those inputs are resolved once here instead of observing the
+    /// whole model and laying out the fitted chip variants for every live reading.
+    let keys: [String]
+    let accent: Color
+    let copyLanguage: String
+    @Environment(\.accessibilityReduceMotionEffective) private var reduce
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.cardHue) private var cardHue
+
+    init(model: BatteryModel) {
+        keys = ActiveModes.keys(
             calibrating: model.calibrationActive,
             heatHeld: model.care?.heatHeld == true,
             topUp: model.care?.topUp == true,
@@ -54,6 +62,15 @@ struct ActiveModesStrip: View {
             paused: model.care?.paused == true,
             lowPower: model.lowPowerBattery || model.lowPowerAdapter
         )
+        accent = model.accentColor
+        copyLanguage = model.state.preferences.copyLanguage
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.keys == rhs.keys && lhs.accent == rhs.accent && lhs.copyLanguage == rhs.copyLanguage
+    }
+
+    var body: some View {
         if !keys.isEmpty {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: DS.Space.s) {
@@ -70,14 +87,17 @@ struct ActiveModesStrip: View {
     }
 
     @ViewBuilder private func chip(_ key: String) -> some View {
-        let chip = Contrast.solid(Contrast.RGB(ActiveModes.color(key, accent: model.accentColor)), minimum: Contrast.text)
+        let dark = colorScheme == .dark
+        let color = ActiveModes.color(key, accent: accent)
+        let background = Contrast.tinted(color, alpha: Contrast.pillAlpha, context: cardHue, dark: dark)
+        let ink = Contrast.ink(color, on: background, dark: dark)
         Label(ActiveModes.title(key), systemImage: ActiveModes.symbol(key))
             .dsFont(size: DS.Font.captionSize, weight: .bold)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, DS.Inset.chipHorizontal).padding(.vertical, DS.Inset.chipVertical)
-            .foregroundStyle(chip.ink.color)
-            .background(LinearGradient(colors: [chip.fill.color, Hue.deep(chip.fill.color)], startPoint: .top, endPoint: .bottom), in: Capsule())
-            .shadow(color: chip.fill.color.opacity(0.3), radius: 3, y: 1)
+            .foregroundStyle(ink.color)
+            .background(background.color, in: Capsule())
+            .overlay(Capsule().strokeBorder(color.opacity(dark ? 0.34 : 0.26), lineWidth: 1))
             .transition(reduce ? AnyTransition.opacity : .scale.combined(with: .opacity))
     }
 }

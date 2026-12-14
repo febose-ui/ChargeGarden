@@ -2,6 +2,7 @@
 package daemon
 
 import (
+	"github.com/charlie0129/batt/pkg/apierror"
 	"github.com/charlie0129/batt/pkg/config"
 	"github.com/charlie0129/batt/pkg/smc"
 )
@@ -123,13 +124,19 @@ func applyGardenLEDLocked() {
 	if smcConn == nil {
 		return
 	}
-	charging, err := smcConn.IsChargingEnabled()
-	if err != nil {
-		return
-	}
+	charging := false
+	chargingKnown := false
 	// The sleep pause ends once charging runs again, the limit is reached or
-	// the cable is removed.
+	// the cable is removed. Only read charging state here when this recovery is
+	// actually pending; machines without MagSafe control otherwise do not need
+	// an extra SMC round trip in every maintain loop.
 	if gardenSleepPaused && !gardenSleeping {
+		var err error
+		charging, err = smcConn.IsChargingEnabled()
+		if err != nil {
+			return
+		}
+		chargingKnown = true
 		plugged, perr := gardenPluggedIn()
 		percent, cerr := smcGetBatteryCharge()
 		if charging || perr == nil && !plugged || cerr == nil && percent >= conf.UpperLimit() {
@@ -138,6 +145,13 @@ func applyGardenLEDLocked() {
 	}
 	if !capabilities.MagSafeLED || !smcConn.CheckMagSafeExistence() {
 		return
+	}
+	if !chargingKnown {
+		var err error
+		charging, err = smcConn.IsChargingEnabled()
+		if err != nil {
+			return
+		}
 	}
 	in, ok := currentLEDInputs(charging)
 	if !ok {
@@ -167,7 +181,7 @@ func applyGardenLEDLocked() {
 		return
 	}
 	if err := smcConn.SetMagSafeLedState(want); err != nil {
-		garden.LastError = err.Error()
+		setGardenLastErrorLocked(apierror.CodeMagSafeWriteFailed, err)
 	}
 }
 

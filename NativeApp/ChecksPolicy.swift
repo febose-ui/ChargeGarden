@@ -66,8 +66,11 @@ extension NativeCheckContext {
         let compromisedModel = BatteryModel(backend: FakeBackend(), store: StateStore(url: damagedSettingsURL), startPolling: false)
         compromisedModel.state.preferences.target = 90
         compromisedModel.persist()
-        let untouchedSettings = try Data(contentsOf: damagedSettingsURL)
-        check(untouchedSettings == damagedSettings, "An ordinary save must preserve an unreadable settings file")
+        let stateSidecar = try FileManager.default.contentsOfDirectory(at: temp, includingPropertiesForKeys: nil)
+            .first { $0.lastPathComponent.hasPrefix("damaged-state.json.corrupt-") }
+        let sidecarContents = try stateSidecar.map { try Data(contentsOf: $0) }
+        check(sidecarContents == damagedSettings && (try? StateStore(url: damagedSettingsURL).load().preferences.target) == 90,
+              "An ordinary save keeps unreadable settings aside before writing valid state")
         let earlierBackup = damagedSettingsURL.appendingPathExtension("before-reset")
         let earlierContents = Data("prior backup".utf8)
         try earlierContents.write(to: earlierBackup)
@@ -77,8 +80,8 @@ extension NativeCheckContext {
             .first { $0.lastPathComponent.hasPrefix("damaged-state.json.before-reset-") }
         let previousBackupContents = try Data(contentsOf: earlierBackup)
         let currentBackupContents = try currentBackup.map { try Data(contentsOf: $0) }
-        check(recoveredSettings.preferences.target == 90 && currentBackupContents == damagedSettings && previousBackupContents == earlierContents,
-              "An explicit reset recovers unreadable settings and keeps both backups")
+        check(recoveredSettings.preferences.target == 90 && sidecarContents == damagedSettings && currentBackupContents != nil && previousBackupContents == earlierContents,
+              "An explicit reset recovers unreadable settings and keeps every backup")
         let allowURL = temp.appendingPathComponent("url-allowlist.json")
         let allowStore = StateStore(url: allowURL)
         let legacyGrant = #"{"preferences":{"target":72,"urlActionAllowlist":{"alwaysAllowedActions":["discharge"]}}}"#
@@ -95,6 +98,7 @@ extension NativeCheckContext {
         let versionModel = BatteryModel(backend: versionFake, store: store, startPolling: false, expectedHelperRelease: "0.8.0-chargegarden.4.5")
         await versionModel.refresh()
         check(versionModel.gardenReady && !versionModel.helperCurrent, "An older release of protocol v4 must still offer an update")
+        versionFake.gardenVersion = 5
         versionFake.release = "0.8.0-chargegarden.4.5"
         await versionModel.refresh()
         check(versionModel.helperCurrent, "The bundled release is current")

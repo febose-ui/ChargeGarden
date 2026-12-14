@@ -42,8 +42,17 @@ struct BatterySnapshot: Equatable {
     /// Power lost converting adapter input for the Mac (charger/regulator inefficiency).
     var adapterLossWatts: Double?
     var available = false
-    var adapterName = "Power adapter"
+    /// Affirmative evidence that no smart-battery service exists (a desktop Mac), as opposed
+    /// to a laptop whose latest telemetry attempt merely failed. The default is false because
+    /// an empty fixture/manual snapshot is an unavailable read, not proof that hardware is absent.
+    var hardwareMissing = false
+    /// nil when macOS did not report a name; the view chooses localised fallback copy.
+    var adapterName: String?
     var voltage = 0.0
+    /// Signed battery current in amps, exactly as reported by `Amperage` after unit conversion.
+    /// It is stored independently of voltage: a missing/implausible voltage must not erase a real
+    /// current measurement merely because watts cannot be calculated from the pair.
+    var currentAmps: Double?
     var capacity = 0
     var design = 0
     var condition = "Unknown"
@@ -81,8 +90,25 @@ struct BatterySnapshot: Equatable {
         let text = condition.trimmingCharacters(in: .whitespacesAndNewlines)
         return !text.isEmpty && text.caseInsensitiveCompare("Unknown") != .orderedSame
     }
-    var healthAvailable: Bool { available && maximumHealth > 0 }
+    /// Positive raw/design operands are affirmative health evidence even when the ratio rounds
+    /// down to 0% on an extremely worn battery. The capacity-derived fallback has no separate
+    /// operands, so its zero remains ambiguous and unavailable as before.
+    var healthAvailable: Bool {
+        guard available else { return false }
+        if design > 0 && rawMaximumCapacity > 0 { return true }
+        return maximumHealth > 0
+    }
     var cycleCountReported: Bool { available && cycleCountAvailable }
+    /// A real terminal-voltage key. Zero/negative values are sentinel or missing data for a Mac
+    /// battery, not a measurable operating voltage.
+    var voltageReported: Bool { available && voltage > 0 }
+    /// Signed watts are measured when both operands existed. A nonzero wattage is also proof that
+    /// they existed when the value was produced (useful for retained/test snapshots); only the
+    /// default zero is ambiguous and therefore not evidence of an idle battery.
+    var batteryPowerReported: Bool {
+        guard available else { return false }
+        return (voltageReported && currentAmps != nil) || (watts.isFinite && watts != 0)
+    }
     static func temperatureCelsius(raw: Double) -> Double? {
         guard raw > 0 else { return nil }
         let value = raw / 10 - 273.15
@@ -151,7 +177,8 @@ struct BatterySnapshot: Equatable {
     }
     static func read() -> Self {
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
-        guard service != 0 else { return Self() }; defer { IOObjectRelease(service) }
+        guard service != 0 else { var missing = Self(); missing.hardwareMissing = true; return missing }
+        defer { IOObjectRelease(service) }
         var properties: Unmanaged<CFMutableDictionary>?
         guard IORegistryEntryCreateCFProperties(service, &properties, kCFAllocatorDefault, 0) == KERN_SUCCESS,
               let values = properties?.takeRetainedValue() as? [String: Any] else { return Self() }
@@ -214,24 +241,31 @@ struct BatterySnapshot: Equatable {
         // is a real discharge, but negative/implausible voltage cannot produce a meaningful wattage.
         let millivolts = number(values["Voltage"], in: 0...30_000)
         s.voltage = (millivolts ?? 0) / 1000
-        if let millivolts, millivolts > 0, let milliamps = number(values["Amperage"], in: -30_000...30_000) {
-            s.watts = milliamps * millivolts / 1_000_000
+        if let milliamps = number(values["Amperage"], in: -30_000...30_000) {
+            s.currentAmps = milliamps / 1000
+            if let millivolts, millivolts > 0 {
+                s.watts = milliamps * millivolts / 1_000_000
+            }
         }
         s.systemTimeEstimate = systemTimeEstimate(values: values, charging: s.charging, chargingKnown: s.chargingKnown,
                                                   plugged: s.plugged, sourceKnown: s.sourceKnown, watts: s.watts)
         if let telemetry = values["PowerTelemetryData"] as? [String: Any] {
-            // Telemetry is milliwatts. Negative, non-finite and absurdly large values mean the
-            // measurement is unavailable; they must not become a displayed zero.
+            // Telemetry uses millivolts/milliamps/milliwatts. Negative, non-finite and absurdly
+            // large values mean the measurement is unavailable; they must not become displayed zeros.
             if let mw = number(telemetry["SystemPowerIn"], in: 0...1_000_000) { s.adapterWatts = mw / 1000 }
+            if let mv = number(telemetry["SystemVoltageIn"], in: 0...60_000) { s.adapterVoltage = mv / 1000 }
+            if let ma = number(telemetry["SystemCurrentIn"], in: 0...30_000) { s.adapterCurrent = ma / 1000 }
+            if s.adapterWatts == nil, s.adapterVoltage > 0, s.adapterCurrent > 0 { s.adapterWatts = s.adapterVoltage * s.adapterCurrent }
             if let mw = number(telemetry["SystemLoad"], in: 0...1_000_000) { s.systemWatts = mw / 1000 }
             if let mw = number(telemetry["AdapterEfficiencyLoss"], in: 0...1_000_000), s.adapterWatts ?? 0 > 0 { s.adapterLossWatts = mw / 1000 }
         }
         if let adapter = values["AdapterDetails"] as? [String: Any] {
             s.adapterFirmware = adapter["FwVersion"] as? String
-            s.adapterName = adapter["Name"] as? String ?? "Power adapter"
+            s.adapterName = adapter["Name"] as? String
             s.adapterManufacturer = adapter["Manufacturer"] as? String ?? "—"
-            s.adapterVoltage = (number(adapter["AdapterVoltage"], in: 0...60_000) ?? 0) / 1000
-            s.adapterCurrent = (number(adapter["Current"], in: 0...30_000) ?? 0) / 1000
+            // AdapterDetails' voltage/current are the negotiated contract ceiling, not the live
+            // draw. Live readings come only from PowerTelemetryData above; Rated Power remains
+            // the contract value and live rows stay unavailable when telemetry is absent.
             s.adapterMaxWatts = number(adapter["Watts"], in: 0...500) ?? 0
             s.physicalAdapter = s.physicalAdapter || s.adapterMaxWatts > 0
         }

@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"fmt"
+	"github.com/charlie0129/batt/pkg/apierror"
 	"github.com/charlie0129/batt/pkg/calibration"
 	"github.com/charlie0129/batt/pkg/compatibility"
 	"github.com/gin-gonic/gin"
@@ -19,7 +20,7 @@ func postStartCalibration(c *gin.Context) {
 	threshold := conf.CalibrationDischargeThreshold()
 	hold := conf.CalibrationHoldDurationMinutes()
 	if err := startCalibration(threshold, hold); err != nil {
-		abortWithStatus(c, http.StatusBadRequest, err)
+		writeOperationError(c, http.StatusBadRequest, apierror.CodeCalibrationStartFailed, err)
 		return
 	}
 	c.IndentedJSON(http.StatusCreated, gin.H{"ok": true})
@@ -30,7 +31,7 @@ func postPauseCalibration(c *gin.Context) {
 		return
 	}
 	if err := pauseCalibration(); err != nil {
-		abortWithStatus(c, http.StatusBadRequest, err)
+		writeOperationError(c, http.StatusBadRequest, apierror.CodeCalibrationPauseFailed, err)
 		return
 	}
 	c.IndentedJSON(http.StatusOK, gin.H{"ok": true})
@@ -41,7 +42,7 @@ func postResumeCalibration(c *gin.Context) {
 		return
 	}
 	if err := resumeCalibration(); err != nil {
-		abortWithStatus(c, http.StatusBadRequest, err)
+		writeOperationError(c, http.StatusBadRequest, apierror.CodeCalibrationResumeFailed, err)
 		return
 	}
 	c.IndentedJSON(http.StatusOK, gin.H{"ok": true})
@@ -52,7 +53,7 @@ func postCancelCalibration(c *gin.Context) {
 		return
 	}
 	if err := cancelCalibration(); err != nil {
-		abortWithStatus(c, http.StatusBadRequest, err)
+		writeOperationError(c, http.StatusBadRequest, apierror.CodeCalibrationCancelFailed, err)
 		return
 	}
 	c.IndentedJSON(http.StatusOK, gin.H{"ok": true})
@@ -69,7 +70,7 @@ func setSchedule(c *gin.Context) {
 
 	nextRuns, err := schedule(cronExpr)
 	if err != nil {
-		abortWithStatus(c, http.StatusBadRequest, err)
+		writeOperationError(c, http.StatusBadRequest, apierror.CodeInvalidCronExpression, err)
 		return
 	}
 
@@ -97,7 +98,7 @@ func showSchedule(c *gin.Context) {
 	sched, err := cron.NewParser(cron.SecondOptional | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor).Parse(cronExpr)
 	if err != nil {
 		// Only reachable if /etc/batt.json was hand-edited to an invalid expression.
-		c.IndentedJSON(http.StatusInternalServerError, gin.H{"ok": false, "error": "stored cron expression is invalid: " + err.Error()})
+		writeAPIError(c, http.StatusInternalServerError, apierror.CodeStoredCronInvalid, err)
 		return
 	}
 	c.IndentedJSON(http.StatusOK, gin.H{"ok": true, "cron": cronExpr, "next_runs": upcomingRuns(sched, time.Now(), 3)})
@@ -108,7 +109,7 @@ func skipSchedule(c *gin.Context) {
 		return
 	}
 	if err := skipNextSchedule(); err != nil {
-		abortWithStatus(c, http.StatusBadRequest, err)
+		writeOperationError(c, http.StatusBadRequest, apierror.CodeScheduleSkipFailed, err)
 		return
 	}
 
@@ -131,12 +132,16 @@ func postponeSchedule(c *gin.Context) {
 
 	d, err := time.ParseDuration(raw)
 	if err != nil {
-		abortWithStatus(c, http.StatusBadRequest, err)
+		writeOperationError(c, http.StatusBadRequest, apierror.CodeInvalidDuration, err)
+		return
+	}
+	if d <= 0 {
+		writeOperationError(c, http.StatusBadRequest, apierror.CodeInvalidDuration, fmt.Errorf("duration must be positive, got %s", d))
 		return
 	}
 
 	if err := postpone(d); err != nil {
-		abortWithStatus(c, http.StatusBadRequest, err)
+		writeOperationError(c, http.StatusBadRequest, apierror.CodeSchedulePostponeFailed, err)
 		return
 	}
 
@@ -154,7 +159,7 @@ func setCalibrationDischargeThreshold(c *gin.Context) {
 
 	if threshold < 10 || threshold > 50 {
 		err := fmt.Errorf("calibration discharge threshold must be between 10 and 50, got %d", threshold)
-		badRequest(c, err)
+		badRequest(c, apierror.CodeInvalidCalibrationThreshold, err)
 		return
 	}
 
@@ -186,7 +191,7 @@ func setCalibrationHoldDurationMinutes(c *gin.Context) {
 
 	if minutes < 10 || minutes > 24*60 {
 		err := fmt.Errorf("calibration hold duration must be between 10 and 1440 minutes (24 hours), got %d", minutes)
-		badRequest(c, err)
+		badRequest(c, apierror.CodeInvalidCalibrationHoldDuration, err)
 		return
 	}
 

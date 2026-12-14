@@ -11,7 +11,9 @@ enum BatteryReadoutCopy {
         available ? DisplayFormat.percent(Double(percent)) : noReadingPercentage
     }
     static func percentageAccessibility(percent: Int, available: Bool) -> String {
-        available ? "\(DisplayFormat.decimal(Double(percent), digits: 0)) percent" : "Battery percentage not read yet"
+        // Spelled out, not "%": VoiceOver reads a bare percent sign in its own voice language,
+        // which can differ from the app's copy language (relay7 R7-19).
+        available ? CopyText.format("{percent} percent", values: ["percent": DisplayFormat.decimal(Double(percent), digits: 0)]) : CopyText.tr("Battery percentage not read yet")
     }
     /// The charge card's level line. The placeholder replaces only the zeroed default
     /// snapshot; a real 0% is an available reading and still renders as "0%".
@@ -19,24 +21,24 @@ enum BatteryReadoutCopy {
         "\(percentageText(percent: percent, available: available)) / \(DisplayFormat.percent(Double(target)))"
     }
     static func chargeLevelAccessibility(percent: Int, target: Int, available: Bool) -> String {
-        available ? "Battery \(percent)% of \(target)% target" : "Battery percentage not read yet; target \(target)%"
+        available ? CopyText.format("Battery {percent} percent of {target} percent target", values: ["percent": DisplayFormat.decimal(Double(percent), digits: 0), "target": DisplayFormat.decimal(Double(target), digits: 0)]) : CopyText.format("Battery percentage not read yet; target {target} percent", values: ["target": DisplayFormat.decimal(Double(target), digits: 0)])
     }
     /// The ring's centre keeps the configured target visible even when the level is unknown.
-    static func chargeTargetText(target: Int) -> String { "of \(target)%" }
+    static func chargeTargetText(target: Int) -> String { CopyText.format("of {target}", values: ["target": DisplayFormat.percent(Double(target))]) }
     static func chargeRingAccessibility(percent: Int, limit: Int, available: Bool, sailingLower: Int?) -> String {
-        let base = available ? "Battery \(percent) percent, charge limit \(limit) percent" : "Battery percentage not read yet, charge limit \(limit) percent"
-        return base + (sailingLower.map { ", sailing from \($0) percent" } ?? "")
+        let base = available ? CopyText.format("Battery {percent} percent, charge limit {limit} percent", values: ["percent": DisplayFormat.decimal(Double(percent), digits: 0), "limit": DisplayFormat.decimal(Double(limit), digits: 0)]) : CopyText.format("Battery percentage not read yet, charge limit {limit} percent", values: ["limit": DisplayFormat.decimal(Double(limit), digits: 0)])
+        return base + (sailingLower.map { CopyText.format(", sailing from {lower} percent", values: ["lower": DisplayFormat.decimal(Double($0), digits: 0)]) } ?? "")
     }
-    static func buttonTitle(refreshing: Bool) -> String { refreshing ? "Refreshing…" : "Retry" }
-    static func accessibilityLabel(refreshing: Bool) -> String { refreshing ? "Refreshing battery reading" : "Retry battery reading" }
+    static func buttonTitle(refreshing: Bool) -> String { refreshing ? CopyText.tr("Refreshing…") : CopyText.tr("Retry") }
+    static func accessibilityLabel(refreshing: Bool) -> String { refreshing ? CopyText.tr("Refreshing battery reading") : CopyText.tr("Retry battery reading") }
     static func accessibilityHint(refreshing: Bool) -> String {
-        refreshing ? "A battery read is in progress. Retry will be available again if it fails."
-                   : "Reads the battery again only; charging settings are not changed."
+        refreshing ? CopyText.tr("A battery read is in progress. Retry will be available again if it fails.")
+                   : CopyText.tr("Reads the battery again only; charging settings are not changed.")
     }
-    static func menuTitle(refreshing: Bool) -> String { refreshing ? "Refreshing Battery Reading…" : "Retry Battery Reading" }
+    static func menuTitle(refreshing: Bool) -> String { refreshing ? CopyText.tr("Refreshing Battery Reading…") : CopyText.tr("Retry Battery Reading") }
     static func menuToolTip(refreshing: Bool) -> String {
-        refreshing ? "A battery read is in progress. Retry will be available again if it fails."
-                   : "Read the battery again only; charging settings are not changed."
+        refreshing ? CopyText.tr("A battery read is in progress. Retry will be available again if it fails.")
+                   : CopyText.tr("Read the battery again only; charging settings are not changed.")
     }
 }
 
@@ -57,24 +59,26 @@ struct BatteryHealthReadout: Equatable {
     var note: String?
 
     var fields: [(String, String)] {
-        [("Design Capacity", designCapacity), ("Maximum Capacity", maximumCapacity), ("macOS Capacity", macOSCapacity),
-         ("macOS Condition", condition), ("Cycle Count", cycleCount), ("Last Full Charge (observed)", lastFullCharge)]
+        [(CopyText.tr("Design Capacity"), designCapacity), (CopyText.tr("Maximum Capacity"), maximumCapacity), (CopyText.tr("macOS Capacity"), macOSCapacity),
+         (CopyText.tr("macOS Condition"), condition), (CopyText.tr("Cycle Count"), cycleCount), (CopyText.tr("Last Full Charge (observed)"), lastFullCharge)]
     }
 
     init(snapshot: BatterySnapshot, lastFullCharge: String, lastKnown: Bool) {
-        designCapacity = snapshot.designCapacityAvailable ? "\(snapshot.design) mAh" : "—"
-        maximumCapacity = snapshot.maximumCapacityAvailable ? "\(snapshot.rawMaximumCapacity) mAh" : "—"
-        macOSCapacity = snapshot.nominalCapacityAvailable ? "\(snapshot.capacity) mAh" : "—"
-        condition = snapshot.conditionReported ? snapshot.condition : "—"
-        cycleCount = snapshot.cycleCountReported ? String(snapshot.cycles) : "—"
-        healthPercent = snapshot.healthAvailable ? "\(snapshot.maximumHealth)%" : "—"
+        // Same locale-aware formatters as the menu-bar metrics, so the card and the menu bar can
+        // never disagree on grouping ("4,600 mAh" vs "4600 mAh") or the percent sign's spacing.
+        designCapacity = snapshot.designCapacityAvailable ? DisplayFormat.milliampHours(snapshot.design) : "—"
+        maximumCapacity = snapshot.maximumCapacityAvailable ? DisplayFormat.milliampHours(snapshot.rawMaximumCapacity) : "—"
+        macOSCapacity = snapshot.nominalCapacityAvailable ? DisplayFormat.milliampHours(snapshot.capacity) : "—"
+        condition = MetricFormatting.conditionText(snapshot.condition, reported: snapshot.conditionReported)
+        cycleCount = snapshot.cycleCountReported ? DisplayFormat.decimal(Double(snapshot.cycles), digits: 0, grouped: true) : "—"
+        healthPercent = snapshot.healthAvailable ? DisplayFormat.percent(Double(snapshot.maximumHealth)) : "—"
         self.lastFullCharge = lastFullCharge
         if !snapshot.available {
-            note = "Battery health not yet read — values will appear after the first successful battery reading."
+            note = CopyText.tr("Battery health not yet read — values will appear after the first successful battery reading.")
         } else if lastKnown {
-            note = "Last known battery health — the latest refresh failed."
+            note = CopyText.tr("Last known battery health — the latest refresh failed.")
         } else if designCapacity == "—" || maximumCapacity == "—" || macOSCapacity == "—" || condition == "—" || cycleCount == "—" || healthPercent == "—" {
-            note = "Some battery-health fields were not reported by this Mac."
+            note = CopyText.tr("Some battery-health fields were not reported by this Mac.")
         } else {
             note = nil
         }

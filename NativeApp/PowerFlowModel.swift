@@ -94,7 +94,7 @@ struct PowerFlowModel: Equatable {
         case .lastKnown(let failed): return failed ? AppText.PowerFlow.lastKnownFailed : AppText.PowerFlow.lastKnown
         case .waiting(let kind, let failed):
             let waiting = kind == .wake ? AppText.PowerFlow.waitingAfterWake : AppText.PowerFlow.waitingAfterPowerChange
-            return failed ? waiting + " · failed" : waiting
+            return failed ? CopyText.format("{waiting} · failed", values: ["waiting": waiting]) : waiting
         }
     }
     var caption: String {
@@ -130,7 +130,7 @@ struct PowerFlowModel: Equatable {
 
     /// - Parameters:
     ///   - adapter: SystemPowerIn (W). Nil, negative or non-finite means unmeasured.
-    ///   - battery: signed battery power (+ charging). Non-finite means unmeasured.
+    ///   - battery: signed battery power (+ charging). Nil or non-finite means unmeasured.
     ///   - system: SystemLoad (W). Nil, negative or non-finite means unmeasured.
     ///   - externalPower: the explicit `ExternalConnected` value; only meaningful when `sourceKnown`.
     ///   - sourceKnown: whether the reading actually reported `ExternalConnected`.
@@ -139,7 +139,7 @@ struct PowerFlowModel: Equatable {
     ///   - adapterCapacity: the adapter's reported rated watts. A measured system load above it is
     ///     distinct evidence for `chargerTooWeak`; measured flow alone is not enough.
     ///   - freshness: the shared readout's freshness for the sample behind these values.
-    static func make(adapter: Double?, battery: Double, system: Double?, externalPower: Bool, sourceKnown: Bool, soc: Double?, display: Double? = nil, usb: Double? = nil, available: Bool = true, limitReached: Bool = false, adapterCapacity: Double? = nil, freshness: Freshness = .current) -> PowerFlowModel {
+    static func make(adapter: Double?, battery: Double?, system: Double?, externalPower: Bool, sourceKnown: Bool, soc: Double?, display: Double? = nil, usb: Double? = nil, available: Bool = true, limitReached: Bool = false, adapterCapacity: Double? = nil, freshness: Freshness = .current) -> PowerFlowModel {
         var m = PowerFlowModel()
         guard available, freshness != .unavailable else {
             m.flowCase = .notRead
@@ -153,7 +153,7 @@ struct PowerFlowModel: Equatable {
         }
         let adapterValue = measured(adapter)
         let systemValue = measured(system)
-        let batteryValue = battery.isFinite ? battery : nil
+        let batteryValue = battery.flatMap { $0.isFinite ? $0 : nil }
         let input = externalPower ? (adapterValue ?? 0) : 0
         let charge = batteryValue.map { max(0, $0) } ?? 0
         let drain = batteryValue.map { max(0, -$0) } ?? 0
@@ -213,7 +213,7 @@ extension BatteryModel {
     var powerFlowAdapterCapacity: Double? { battery.adapterMaxWatts > 0 ? battery.adapterMaxWatts : nil }
     var powerFlow: PowerFlowModel {
         // The chip total from IOReport, without the display engine (counted inside SoC anyway).
-        PowerFlowModel.make(adapter: battery.adapterWatts, battery: battery.watts, system: battery.systemWatts,
+        PowerFlowModel.make(adapter: battery.adapterWatts, battery: battery.batteryPowerReported ? battery.watts : nil, system: battery.systemWatts,
                             externalPower: battery.plugged, sourceKnown: battery.sourceKnown, soc: socPower?.total,
                             available: battery.available, limitReached: powerFlowAtLimit,
                             adapterCapacity: powerFlowAdapterCapacity,

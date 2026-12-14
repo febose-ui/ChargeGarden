@@ -6,7 +6,7 @@ struct SpecRows: View {
     var rows: [(String, String)]
     @Environment(\.colorScheme) private var colorScheme
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: DS.Space.none) {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, item in
                 HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
                     Text(item.0).foregroundStyle(.secondary)
@@ -16,8 +16,9 @@ struct SpecRows: View {
                 }
                 .dsFont(size: DS.Font.captionSize)
                 .padding(.vertical, DS.Inset.rowVertical)
+                .accessibilityElement(children: .combine)
                 if index < rows.count - 1 {
-                    Rectangle().fill(DS.hairline(dark: colorScheme == .dark)).frame(height: 1)
+                    Rectangle().fill(DS.hairline(dark: colorScheme == .dark, increaseContrast: DS.increaseContrast)).frame(height: 1)
                 }
             }
         }
@@ -25,6 +26,8 @@ struct SpecRows: View {
 }
 
 /// Title, one line of context and an optional trailing control at the top of every page.
+/// At narrow widths or large text the control moves below the title instead of compressing the
+/// title into a letter-wide column (relay7 R7-39).
 struct PageHeader<Accessory: View>: View {
     var title: String
     var subtitle: String?
@@ -32,14 +35,33 @@ struct PageHeader<Accessory: View>: View {
     var color: Color? = nil
     @ViewBuilder var accessory: () -> Accessory
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: DS.Space.m) {
+                label
+                Spacer(minLength: DS.Space.m)
+                // Measure the whole accessory cluster at its intrinsic size. Leaving a tuple of
+                // controls unconstrained lets ViewThatFits race the first large-text measurement
+                // and occasionally choose a frame before the controls materialise.
+                HStack(spacing: DS.Space.m) { accessory() }
+                    .dsFont(size: DS.Font.pageSubtitleSize)
+                    .fixedSize()
+            }
+            VStack(alignment: .leading, spacing: DS.Space.s) {
+                label
+                HStack(spacing: DS.Space.m) { accessory() }
+                    .dsFont(size: DS.Font.pageSubtitleSize)
+                    .fixedSize()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+    private var label: some View {
         HStack(alignment: .center, spacing: DS.Space.m) {
             if let symbol { SymbolTile(symbol: symbol, size: 40, color: color) }
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(DS.Font.pageTitle).accessibilityAddTraits(.isHeader)
-                if let subtitle { Text(subtitle).font(DS.Font.pageSubtitle).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                Text(title).dsFont(size: DS.Font.pageTitleSize, weight: .bold).accessibilityAddTraits(.isHeader)
+                if let subtitle { Text(subtitle).dsFont(size: DS.Font.pageSubtitleSize).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             }
-            Spacer(minLength: DS.Space.m)
-            accessory()
         }
     }
 }
@@ -51,6 +73,7 @@ extension PageHeader where Accessory == EmptyView {
 
 /// One headline number with a label, used in the dashboard hero.
 struct StatTile: View {
+    @Environment(\.accessibilityReduceMotionEffective) private var reduce
     var label: String
     var value: String
     var detail: String?
@@ -71,34 +94,42 @@ struct StatTile: View {
                     .background(LinearGradient(colors: [disc.fill.color, Hue.deep(disc.fill.color)], startPoint: .top, endPoint: .bottom), in: Circle())
                     .accessibilityHidden(true)
                 Text(label)
-                    .font(DS.Font.statLabel)
+                    .dsFont(size: DS.Font.statLabelSize, weight: .medium)
                     .foregroundStyle(Contrast.ink(color, on: background, dark: dark).color)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Text(value)
-                .font(DS.Font.statValue)
+                .dsFont(size: DS.Font.statValueSize, weight: .bold, design: .rounded)
+                .monospacedDigit()
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-                .contentTransition(.numericText())
+                .contentTransition(.numericTextUnlessReduced(reduce))
             if let detail {
-                Text(detail).font(.caption2).foregroundStyle(Contrast.muted(on: background, dark: dark).color).lineLimit(1).minimumScaleFactor(0.8)
+                Text(detail)
+                    .dsFont(style: .caption2)
+                    .foregroundStyle(Contrast.muted(on: background, dark: dark).color)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, DS.Space.m)
         .padding(.vertical, DS.Inset.tileVertical)
-        .background(LinearGradient(colors: [color.opacity(dark ? Contrast.tileAlpha.dark : Contrast.tileAlpha.light), color.opacity(dark ? 0.10 : 0.06)], startPoint: .topLeading, endPoint: .bottomTrailing),
+        .background(LinearGradient(colors: [color.opacity(dark ? Contrast.tileAlpha.dark : Contrast.tileAlpha.light), color.opacity(dark ? 0.04 : 0.025)], startPoint: .topLeading, endPoint: .bottomTrailing),
                     in: RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous).strokeBorder(DS.hairline(dark: dark), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous).strokeBorder(DS.hairline(dark: dark, increaseContrast: DS.increaseContrast), lineWidth: 1))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(Self.spokenValue(value: value, detail: detail))
     }
-    /// "2.0 h" reads as "2.0 hours"; a dash reads as "not available"; the detail follows.
+    /// "2.0 h" reads as "2.0 hours" / "2,0 horas"; a dash reads as "not available"; the detail follows.
     static func spokenValue(value: String, detail: String?) -> String {
-        let spoken = value == "—" || value.isEmpty ? AppText.LayoutPrimitives.notAvailable : value.replacingOccurrences(of: " h", with: " hours")
+        let whitespaceNormalized = value.replacingOccurrences(of: DisplayFormat.unitSpace, with: " ")
+        let numericNormalized = whitespaceNormalized.replacingOccurrences(of: ",", with: ".")
+        let singular = numericNormalized == "1 h" || numericNormalized == "1.0 h"
+        let unit = singular ? AppText.LayoutPrimitives.hourUnit : AppText.LayoutPrimitives.hoursUnit
+        let spoken = value == "—" || value.isEmpty ? AppText.LayoutPrimitives.notAvailable
+            : whitespaceNormalized.replacingOccurrences(of: " h", with: " " + unit)
         return [spoken, detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
@@ -221,9 +252,9 @@ struct CollectingProgress: View {
         let fill = Contrast.readable(Contrast.RGB(color), on: background, minimum: Contrast.graphic, dark: dark)
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline) {
-                Text(label).font(.caption.weight(.medium))
+                Text(label).dsFont(style: .caption, weight: .medium)
                 Spacer(minLength: DS.Space.s)
-                Text(AppText.LayoutPrimitives.daysShown(shown: counts.shown, total: counts.total)).font(.caption.monospacedDigit())
+                Text(AppText.LayoutPrimitives.daysShown(shown: counts.shown, total: counts.total)).dsFont(style: .caption).monospacedDigit()
                     .foregroundStyle(Contrast.muted(on: background, dark: dark).color)
             }
             GeometryReader { proxy in
@@ -240,5 +271,58 @@ struct CollectingProgress: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(AppText.LayoutPrimitives.daysCollected(shown: counts.shown, total: counts.total))
+    }
+}
+
+/// Chips laid out left to right at their own ideal width, wrapping to a new line when the next
+/// one would not fit (relay5 R5-2). A fixed-column grid gives every chip the same width, so a long
+/// translated name ("Tempo até à carga completa / restante") truncates while short ones waste
+/// space; here a chip only ever gets less than its ideal width when it is wider than the whole
+/// line, and then it wraps rather than truncating. Subview order is reading order for VoiceOver.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = DS.Space.s
+    var lineSpacing: CGFloat = DS.Space.s
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width.flatMap { $0.isFinite ? max(0, $0) : nil } ?? .greatestFiniteMagnitude
+        let result = Self.frames(sizes: sizes(subviews, maxWidth: width), maxWidth: width, spacing: spacing, lineSpacing: lineSpacing)
+        let used = result.frames.map(\.maxX).max() ?? 0
+        return CGSize(width: width == .greatestFiniteMagnitude ? used : width, height: result.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let result = Self.frames(sizes: sizes(subviews, maxWidth: bounds.width), maxWidth: bounds.width, spacing: spacing, lineSpacing: lineSpacing)
+        for (index, frame) in result.frames.enumerated() {
+            subviews[index].place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), anchor: .topLeading,
+                                  proposal: ProposedViewSize(width: frame.width, height: frame.height))
+        }
+    }
+
+    /// Ideal size, but never wider than the line: an over-long chip is asked for its height at
+    /// the line width so its text wraps instead of being cut off.
+    private func sizes(_ subviews: Subviews, maxWidth: CGFloat) -> [CGSize] {
+        subviews.map { subview in
+            let ideal = subview.sizeThatFits(.unspecified)
+            guard ideal.width > maxWidth else { return ideal }
+            return CGSize(width: maxWidth, height: subview.sizeThatFits(ProposedViewSize(width: maxWidth, height: nil)).height)
+        }
+    }
+
+    /// Pure placement, shared with the harness: greedy left-to-right lines, each item at its
+    /// given size (clamped to the line width), lines as tall as their tallest item.
+    static func frames(sizes: [CGSize], maxWidth: CGFloat, spacing: CGFloat, lineSpacing: CGFloat) -> (frames: [CGRect], height: CGFloat) {
+        var frames: [CGRect] = []
+        var x: CGFloat = 0, y: CGFloat = 0, lineHeight: CGFloat = 0
+        for size in sizes {
+            let width = min(size.width, maxWidth)
+            if x > 0, x + width > maxWidth {
+                y += lineHeight + lineSpacing
+                x = 0; lineHeight = 0
+            }
+            frames.append(CGRect(x: x, y: y, width: width, height: size.height))
+            x += width + spacing
+            lineHeight = max(lineHeight, size.height)
+        }
+        return (frames, frames.isEmpty ? 0 : y + lineHeight)
     }
 }

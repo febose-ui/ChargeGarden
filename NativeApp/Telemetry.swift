@@ -15,10 +15,10 @@ enum MeasuredConsumption {
     /// The existing noise floor: below this, neither SystemLoad nor a discharge is a usable rate.
     static let minimumWatts = 0.1
 
-    static func watts(systemWatts: Double?, batteryWatts: Double, available: Bool = true, charging: Bool? = nil) -> Double? {
+    static func watts(systemWatts: Double?, batteryWatts: Double?, available: Bool = true, charging: Bool? = nil) -> Double? {
         guard available else { return nil }
         if let systemWatts, systemWatts.isFinite, systemWatts > minimumWatts { return systemWatts }
-        guard batteryWatts.isFinite, charging != true else { return nil }
+        guard let batteryWatts, batteryWatts.isFinite, charging != true else { return nil }
         let discharge = -batteryWatts
         return discharge > minimumWatts ? discharge : nil
     }
@@ -30,6 +30,10 @@ struct TelemetryPoint: Codable, Identifiable {
     var temperature: Double?
     var batteryWatts: Double
     var systemWatts: Double?
+    /// Explicit availability written beside the legacy numeric battery-power key. nil means the
+    /// row predates the flag; nonzero watts are known measurements, while zero is ambiguous and
+    /// is treated as unavailable rather than exported as a fake idle measurement.
+    var batteryWattsAvailable: Bool? = nil
     /// nil when the snapshot did not carry enough operands for a real health calculation.
     var health: Double?
     var cycles: Int?
@@ -46,19 +50,71 @@ struct TelemetryPoint: Codable, Identifiable {
     /// immediately before this point. It never enters the file or the in-memory history; the
     /// chart uses it to end the previous line at the last real sample before the gap.
     var breakBefore = false
-    private enum CodingKeys: String, CodingKey { case time, percent, temperature, batteryWatts, systemWatts, health, cycles, healthAvailable, cyclesAvailable, plugged }
+    private enum CodingKeys: String, CodingKey { case time, percent, temperature, batteryWatts, systemWatts, batteryWattsAvailable, health, cycles, healthAvailable, cyclesAvailable, plugged }
     /// Consumption for battery-only estimates and the power graph, using the shared
     /// `MeasuredConsumption` rule. History rows do not store the charging flag, so a negative
     /// cell wattage is the only signed-discharge evidence they carry.
+    /// The signed battery power only when the original snapshot had both measurement operands
+    /// (or, for legacy rows, when a nonzero value proves they existed). The stored zero remains
+    /// for file compatibility; it is not enough evidence to export or consume as a measurement.
+    var measuredBatteryWatts: Double? {
+        // Parser bounds admit at most 900 W (30 V × 30 A); 1,000 W is a generous corruption
+        // ceiling rather than a operating-range claim. Non-finite or absurd persisted values are
+        // absent evidence, not measurements that can manufacture plug state, rates or exports.
+        guard batteryWatts.isFinite, abs(batteryWatts) <= 1_000 else { return nil }
+        if let batteryWattsAvailable { return batteryWattsAvailable ? batteryWatts : nil }
+        return batteryWatts != 0 ? batteryWatts : nil
+    }
+    /// A plausible state-of-charge measurement. Insights must not let a corrupt negative,
+    /// above-100 or non-finite row become an average level or a precise session percentage.
+    var measuredPercent: Double? {
+        percent.isFinite && (0...100).contains(percent) ? percent : nil
+    }
+    /// Persisted system power has no separate availability key; its measured domain is finite
+    /// nonnegative power with the same generous corruption ceiling as battery power.
+    var measuredSystemWatts: Double? {
+        guard let systemWatts, systemWatts.isFinite, (0...1_000).contains(systemWatts) else { return nil }
+        return systemWatts
+    }
     var consumptionWatts: Double? {
-        MeasuredConsumption.watts(systemWatts: systemWatts, batteryWatts: batteryWatts)
+        MeasuredConsumption.watts(systemWatts: measuredSystemWatts, batteryWatts: measuredBatteryWatts)
     }
 }
+/// Timestamp ordering for telemetry evidence. Wall-clock corrections and restored/merged files
+/// can produce out-of-order or duplicated rows; derivations need one row per timestamp in
+/// timestamp order. Ordering is stable and the later row wins an exact duplicate, matching the
+/// order the evidence arrived or was stored.
+enum TelemetryChronology {
+    static func normalized(_ points: [TelemetryPoint]) -> [TelemetryPoint] {
+        var needsOrdering = false
+        var previous: Date?
+        for point in points {
+            if let previous, point.time <= previous { needsOrdering = true; break }
+            previous = point.time
+        }
+        guard needsOrdering else { return points }
+        let ordered = points.enumerated().sorted { left, right in
+            if left.element.time == right.element.time { return left.offset < right.offset }
+            return left.element.time < right.element.time
+        }
+        var result: [TelemetryPoint] = []
+        result.reserveCapacity(ordered.count)
+        for item in ordered {
+            if let last = result.last, last.time == item.element.time {
+                result[result.count - 1] = item.element
+            } else {
+                result.append(item.element)
+            }
+        }
+        return result
+    }
+}
+
 extension BatterySnapshot {
     /// Live-snapshot form of the same rule. Unlike a history row, the snapshot carries the
     /// charging flag, so a negative wattage while charging is rejected as contradictory.
     var consumptionWatts: Double? {
-        MeasuredConsumption.watts(systemWatts: systemWatts, batteryWatts: watts, available: available, charging: charging)
+        MeasuredConsumption.watts(systemWatts: systemWatts, batteryWatts: batteryPowerReported ? watts : nil, available: available, charging: charging)
     }
 }
 extension TelemetryPoint {
@@ -87,6 +143,7 @@ extension TelemetryPoint {
         temperature = try container.decodeIfPresent(Double.self, forKey: .temperature)
         batteryWatts = try container.decode(Double.self, forKey: .batteryWatts)
         systemWatts = try container.decodeIfPresent(Double.self, forKey: .systemWatts)
+        batteryWattsAvailable = try container.decodeIfPresent(Bool.self, forKey: .batteryWattsAvailable)
         let storedHealth = try container.decodeIfPresent(Double.self, forKey: .health)
         if let available = try container.decodeIfPresent(Bool.self, forKey: .healthAvailable) {
             healthAvailable = available
@@ -113,6 +170,7 @@ extension TelemetryPoint {
         try container.encodeIfPresent(temperature, forKey: .temperature)
         try container.encode(batteryWatts, forKey: .batteryWatts)
         try container.encodeIfPresent(systemWatts, forKey: .systemWatts)
+        try container.encodeIfPresent(batteryWattsAvailable, forKey: .batteryWattsAvailable)
         // The previous committed reader requires this key. 0 is that reader's own placeholder
         // for missing operands; the flag, which it ignores, tells this build it is absence.
         try container.encode(health ?? 0, forKey: .health)
@@ -135,6 +193,9 @@ enum BatteryRuntimeEstimate: Equatable {
         case average(minutes: Int)
     }
     enum Unavailable: String, Equatable {
+        // Raw values are machine source constants, never copy: every user-visible reason is
+        // mapped through BatteryRuntimeEstimateCopy.unavailableReason and the raw-copy audit
+        // exempts `case name = "…"` for exactly this shape.
         case noBatteryReading = "no current battery reading"
         case incompleteBatteryReading = "current battery reading is incomplete"
         case noCurrentStateOfCharge = "no current state of charge"
@@ -163,200 +224,4 @@ enum BatteryRuntimeEstimate: Equatable {
     /// The result is always derived from battery capacity and a measured rate; it is never a
     /// prediction of runtime under a charger.
     var isBatteryOnly: Bool { true }
-}
-
-@MainActor final class TelemetryHistory: ObservableObject {
-    /// The slowest spacing the writer itself leaves between adjacent stored samples: background
-    /// polling runs once a minute and history older than an hour is compacted to one point per
-    /// minute. Visible sampling is faster. A much longer raw interval is a recording gap (the Mac
-    /// slept or sampling stopped), not a sampling cadence.
-    static let storedSampleSpacing: TimeInterval = 60
-    /// Not @Published: graphs are only told about new samples while they are on screen.
-    var points: [TelemetryPoint] = [] {
-        willSet { if publishesChanges { objectWillChange.send() } else { changedWhileHidden = true } }
-        didSet { contentRevision += 1 }
-    }
-    /// Monotonic mutation count for memoized derived presentation. Unlike count+last-time it
-    /// changes for compaction, restoration prepends and same-shape rewrites, so no stale chart
-    /// series can survive any history edit.
-    private(set) var contentRevision = 0
-    private var changedWhileHidden = false
-    var publishesChanges = true { didSet { if publishesChanges && !oldValue && changedWhileHidden { changedWhileHidden = false; objectWillChange.send() } } }
-    private let file: URL
-    private var lastSave = Date()
-    private var lastPrune = Date.distantPast
-    var dirty = false
-    private var saveRevision = 0
-    private static let writer = DispatchQueue(label: "local.chargegarden.telemetry-writer", qos: .background)
-    init(file: URL? = nil) {
-        self.file = file ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ChargeGarden/telemetry.json")
-        // Decode and compact the saved day of history off the main thread so launch stays lean.
-        let file = self.file
-        Task.detached(priority: .utility) {
-            guard let data = try? Data(contentsOf: file) else { return }
-            let compacted = Self.savedPoints(from: data, now: Date())
-            await MainActor.run { [weak self, compacted] in
-                guard let self, !compacted.isEmpty else { return }
-                // Keep samples taken while loading; only prepend older saved ones.
-                let firstLive = self.points.first?.time ?? .distantFuture
-                self.points = compacted.filter { $0.time < firstLive } + self.points
-            }
-        }
-    }
-    /// Decodes and bounds persisted history. A crash can only leave the old atomic file or a
-    /// truncated new one; for the truncated case, keep every complete row before the damaged
-    /// tail instead of discarding a whole day. Corruption inside an earlier row still fails the
-    /// file honestly because guessing object boundaries there could resurrect malformed data.
-    nonisolated static func savedPoints(from data: Data, now: Date) -> [TelemetryPoint] {
-        let decoder = JSONDecoder()
-        let saved = (try? decoder.decode([TelemetryPoint].self, from: data)) ?? repairedTail(data).flatMap { try? decoder.decode([TelemetryPoint].self, from: $0) } ?? []
-        let cutoff = now.addingTimeInterval(-86400)
-        let compactCutoff = now.addingTimeInterval(-3600)
-        let sorted = saved.filter { $0.time > cutoff }.sorted { $0.time < $1.time }
-        var recent: [TelemetryPoint] = []
-        recent.reserveCapacity(min(sorted.count, 2200))
-        for point in sorted {
-            if point.time >= compactCutoff || recent.last.map({ point.time.timeIntervalSince($0.time) >= 60 }) ?? true { recent.append(point) }
-        }
-        return recent
-    }
-    /// Removes an incomplete final JSON object and closes the array. Only the tail is repaired:
-    /// the last complete object's closing brace is unambiguous, while damage in the middle is not.
-    nonisolated static func repairedTail(_ data: Data) -> Data? {
-        guard var text = String(data: data, encoding: .utf8), text.first == "[", text.last != "]" else { return nil }
-        guard let close = text.lastIndex(of: "}") else { return nil }
-        text = String(text[...close])
-        while text.last?.isWhitespace == true { text.removeLast() }
-        if text.last == "," { text.removeLast() }
-        return Data((text + "]").utf8)
-    }
-    /// Thins history older than `date` to one point per `spacing` seconds: the last hour keeps full
-    /// detail, the rest of the day keeps ~1,400 points instead of up to 8,600.
-    func compact(before date: Date, spacing: TimeInterval) {
-        let end = firstIndex(atOrAfter: date)
-        guard end > 1 else { return }
-        var kept: [TelemetryPoint] = []; kept.reserveCapacity(end)
-        for point in points[..<end] where kept.last.map({ point.time.timeIntervalSince($0.time) >= spacing }) ?? true { kept.append(point) }
-        guard kept.count < end else { return }
-        points.replaceSubrange(..<end, with: kept)
-    }
-    /// Binary search: index of the first point at or after `date` (points are time-ordered).
-    func firstIndex(atOrAfter date: Date) -> Int {
-        var low = 0, high = points.count
-        while low < high { let mid = (low + high) / 2; if points[mid].time < date { low = mid + 1 } else { high = mid } }
-        return low
-    }
-    /// Binary search: index of the first point after `date` (points are time-ordered). Used to
-    /// close the averaging window at the caller's clock instead of including future timestamps.
-    func firstIndex(after date: Date) -> Int {
-        var low = 0, high = points.count
-        while low < high { let mid = (low + high) / 2; if points[mid].time <= date { low = mid + 1 } else { high = mid } }
-        return low
-    }
-    func append(_ snapshot: BatterySnapshot, minimumSpacing: TimeInterval = 5) {
-        let now = Date()
-        guard snapshot.available, points.last.map({ now.timeIntervalSince($0.time) >= minimumSpacing }) ?? true else { return }
-        // A level-only sample is available but has no health operands or CycleCount. Store that
-        // as absence, not the model's 0 defaults: a zero would plot a false 0% health or
-        // 0-cycle dip. A CycleCount IOKit actually reported as 0 is kept as a real zero.
-        // The explicit flags keep that distinction; the encoder still writes the old numeric
-        // health key so a previous build can decode the file (see TelemetryPoint's extension).
-        points.append(.init(percent: Double(snapshot.percent), temperature: snapshot.temperature, batteryWatts: snapshot.watts, systemWatts: snapshot.systemWatts,
-                            health: snapshot.healthAvailable ? Double(snapshot.maximumHealth) : nil,
-                            cycles: snapshot.cycleCountReported ? snapshot.cycles : nil,
-                            healthAvailable: snapshot.healthAvailable, cyclesAvailable: snapshot.cycleCountReported,
-                            plugged: snapshot.plugged))
-        dirty = true; saveRevision += 1
-        // Points are time-ordered: drop expired ones from the front once a minute instead of
-        // filtering the whole day on every sample.
-        if now.timeIntervalSince(lastPrune) >= 60 {
-            lastPrune = now
-            let cutoff = now.addingTimeInterval(-86400)
-            if let first = points.firstIndex(where: { $0.time > cutoff }), first > 0 { points.removeFirst(first) }
-            compact(before: now.addingTimeInterval(-3600), spacing: Self.storedSampleSpacing)
-        }
-        // Persist every 10 minutes (and on sleep/quit) rather than rewriting the file each minute.
-        if now.timeIntervalSince(lastSave) >= 600 { save() }
-    }
-    func save() {
-        guard dirty else { return }
-        let snapshot = points, file = file, revision = saveRevision
-        // Throttle from the attempt, not the success: a failing disk (or a sample landing while
-        // the write runs) would otherwise re-encode and rewrite the whole day on every sample.
-        // A failed batch stays dirty and is retried at the next interval, sleep or quit.
-        lastSave = Date()
-        Self.writer.async {
-            guard let data = try? JSONEncoder().encode(snapshot) else { return }
-            do {
-                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try data.write(to: file, options: .atomic)
-                // Only retire the dirty bit if nothing newer was appended while the write ran;
-                // a failed write leaves it set so the next save (or flush) retries the batch.
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, self.saveRevision == revision else { return }
-                    self.dirty = false
-                }
-            } catch { /* Leave dirty set: no sample is lost to a transient I/O failure. */ }
-        }
-    }
-    /// Blocks until the pending history is written; used when the app quits. A failed write keeps
-    /// the data dirty so a later call can retry instead of silently dropping the batch.
-    func flush() {
-        guard dirty else { return }
-        let snapshot = points, file = file
-        var succeeded = false
-        Self.writer.sync {
-            guard let data = try? JSONEncoder().encode(snapshot) else { return }
-            do {
-                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try data.write(to: file, options: .atomic)
-                succeeded = true
-            } catch { /* Keep dirty so the next save retries. */ }
-        }
-        if succeeded { dirty = false; lastSave = Date() }
-    }
-    /// Battery-only runtime estimate (hours). "Current" uses the latest snapshot's own
-    /// percent/capacity/voltage; the averaging modes keep the existing window semantics and take
-    /// the state of charge from the newest sample inside that window. Timestamps after `now` are
-    /// outside the window, so a clock jump or a corrupt future row cannot contribute. Missing or
-    /// contradictory readings return an explicit unavailable case instead of a guessed rate.
-    func runtimeEstimate(snapshot: BatterySnapshot, averagingMinutes: Int, now: Date = Date()) -> BatteryRuntimeEstimate {
-        let basis: BatteryRuntimeEstimate.Basis = averagingMinutes == 0 ? .currentSnapshot : .average(minutes: averagingMinutes)
-        guard snapshot.available else { return .unavailable(.noBatteryReading, basis: basis) }
-        guard snapshot.capacity > 0, snapshot.voltage.isFinite, snapshot.voltage > 0 else {
-            return .unavailable(.incompleteBatteryReading, basis: basis)
-        }
-        let watts: Double
-        let percent: Double
-        if averagingMinutes == 0 {
-            guard (1...100).contains(snapshot.percent) else { return .unavailable(.noCurrentStateOfCharge, basis: basis) }
-            guard let current = snapshot.consumptionWatts else { return .unavailable(.noMeasuredConsumption, basis: basis) }
-            watts = current
-            percent = Double(snapshot.percent)
-        } else {
-            // An average needs readings inside the window and a state of charge from that same
-            // window; a stale point plus one current wattage would be a mislabelled "Current".
-            let start = firstIndex(atOrAfter: now.addingTimeInterval(-Double(averagingMinutes) * 60))
-            let end = firstIndex(after: now)
-            guard start < end else { return .unavailable(.noSamplesInWindow, basis: basis) }
-            let samples = points[start..<end]
-            let consumption = samples.compactMap(\.consumptionWatts)
-            guard !consumption.isEmpty else { return .unavailable(.noMeasuredConsumptionInWindow, basis: basis) }
-            guard let latest = samples.last, latest.percent.isFinite, (1...100).contains(latest.percent) else {
-                return .unavailable(.noStateOfChargeInWindow, basis: basis)
-            }
-            watts = consumption.reduce(0, +) / Double(consumption.count)
-            percent = latest.percent
-        }
-        let hours = Double(snapshot.capacity) / 1000 * snapshot.voltage * percent / 100 / watts
-        guard watts.isFinite, watts > MeasuredConsumption.minimumWatts, hours.isFinite, hours > 0 else {
-            return .unavailable(.noMeasuredConsumption, basis: basis)
-        }
-        return .hours(hours, basis: basis)
-    }
-}
-struct EnergyProcess: Decodable, Equatable {
-    var pid: Int32
-    var name: String
-    var impact: Double
 }

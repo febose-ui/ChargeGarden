@@ -8,9 +8,9 @@ enum BatteryReadoutStatus: String, Equatable {
     case current, delayed, unavailable
     var title: String {
         switch self {
-        case .current: return "current"
-        case .delayed: return "delayed"
-        case .unavailable: return "unavailable"
+        case .current: return CopyText.tr("current")
+        case .delayed: return CopyText.tr("delayed")
+        case .unavailable: return CopyText.tr("unavailable")
         }
     }
     var symbol: String {
@@ -27,8 +27,8 @@ struct BatteryReadoutEvent: Equatable {
         case powerSource, wake
         var afterText: String {
             switch self {
-            case .powerSource: return "after a power-source change"
-            case .wake: return "after wake"
+            case .powerSource: return CopyText.tr("after a power-source change")
+            case .wake: return CopyText.tr("after wake")
             }
         }
     }
@@ -50,7 +50,15 @@ struct BatteryReadout: Equatable {
     private(set) var snapshot = BatterySnapshot()
     private(set) var lastSuccessfulAt: Date?
     private(set) var lastAttemptAt: Date?
+    /// Ordering/freshness clocks in a monotonic domain when the model supplies one. Direct pure
+    /// tests may omit it; the wall timestamp's reference seconds are then the fallback domain.
+    /// Keeping the domains aligned inside the struct prevents a backwards wall-clock correction
+    /// from reordering real reads or freezing freshness at a negative age.
+    private var lastSuccessfulMonotonic: TimeInterval?
+    private var lastAttemptMonotonic: TimeInterval?
+    private var lastEventMonotonic: TimeInterval?
     private(set) var lastAttemptAvailable = false
+    private(set) var lastAttemptHardwareMissing = false
     private(set) var lastEvent: BatteryReadoutEvent?
     /// Monotonic count of accepted wake/power transitions. A read captures this when it begins;
     /// only a read begun at or after the latest transition can satisfy that transition. Completion
@@ -59,9 +67,12 @@ struct BatteryReadout: Equatable {
     private(set) var lastSuccessfulGeneration = 0
     private(set) var lastAttemptGeneration = 0
 
-    mutating func note(_ kind: BatteryReadoutEvent.Kind, at time: Date) {
-        if let lastEvent, lastEvent.time > time { return }
+    mutating func note(_ kind: BatteryReadoutEvent.Kind, at time: Date, monotonic: TimeInterval? = nil) {
+        // Notifications arrive in real-time order. A backwards wall-clock correction can make
+        // the newer event's display timestamp earlier than the previous one, but it is still the
+        // newer transition and must invalidate the pre-transition sample.
         lastEvent = BatteryReadoutEvent(kind: kind, time: time)
+        lastEventMonotonic = monotonic ?? time.timeIntervalSinceReferenceDate
         generation += 1
     }
 
@@ -77,24 +88,29 @@ struct BatteryReadout: Equatable {
     /// the read is current as of this call. Attempts are ordered by that generation and then by
     /// their start time, so a read that completes late cannot overwrite a newer attempt, clear a
     /// newer event, or regress the displayed sample.
-    mutating func record(_ reading: BatterySnapshot, at time: Date, generation: Int? = nil) {
+    mutating func record(_ reading: BatterySnapshot, at time: Date, generation: Int? = nil, monotonic: TimeInterval? = nil) {
         let readGeneration = generation ?? self.generation
-        guard acceptsAttempt(generation: readGeneration, at: time) else { return }
+        let orderingTime = monotonic ?? time.timeIntervalSinceReferenceDate
+        guard acceptsAttempt(generation: readGeneration, monotonic: orderingTime) else { return }
         lastAttemptAt = time
+        lastAttemptMonotonic = orderingTime
         lastAttemptAvailable = reading.available
+        lastAttemptHardwareMissing = reading.hardwareMissing
         lastAttemptGeneration = readGeneration
         guard reading.available, readGeneration >= lastSuccessfulGeneration else { return }
         snapshot = reading
         lastSuccessfulAt = time
+        lastSuccessfulMonotonic = orderingTime
         lastSuccessfulGeneration = readGeneration
     }
 
     /// A read begun after a transition is newer than every read from before it, even if it
-    /// completes later. Within one transition generation, the read that began later is newer.
-    private func acceptsAttempt(generation: Int, at time: Date) -> Bool {
-        guard let lastAttemptAt else { return true }
+    /// completes later. Within one transition generation, the read that began later in monotonic
+    /// time is newer; wall-clock corrections are presentation data, not evidence about ordering.
+    private func acceptsAttempt(generation: Int, monotonic: TimeInterval) -> Bool {
+        guard let lastAttemptMonotonic else { return true }
         if generation != lastAttemptGeneration { return generation > lastAttemptGeneration }
-        return time >= lastAttemptAt
+        return monotonic >= lastAttemptMonotonic
     }
 
     /// True once a successful reading exists. The zeroed default snapshot is not a reading:
@@ -112,27 +128,33 @@ struct BatteryReadout: Equatable {
     /// call a normal 31-second-old reading stale, while a visible 5-second UI still reacts
     /// quickly. An unresolved wake/power transition has a shorter grace period because the
     /// event itself is already evidence that the pre-event values may not apply anymore.
-    func status(now: Date, expectedInterval: TimeInterval) -> BatteryReadoutStatus {
-        Self.status(lastSuccessfulAt: lastSuccessfulAt, event: eventAwaitingRefresh, now: now, expectedInterval: expectedInterval)
+    func status(now: Date, expectedInterval: TimeInterval, monotonicNow: TimeInterval? = nil) -> BatteryReadoutStatus {
+        Self.status(lastSuccessfulAt: lastSuccessfulAt, event: eventAwaitingRefresh, now: now, expectedInterval: expectedInterval,
+                    lastSuccessfulMonotonic: lastSuccessfulMonotonic, eventMonotonic: lastEventMonotonic, monotonicNow: monotonicNow)
     }
 
     /// Retry is offered for a stale sample or for a failed latest attempt. The second case is
     /// deliberately independent of sample age: a recent retained sample does not make a failed
     /// refresh look successful, and the user can still ask for a new read.
-    func needsRetry(now: Date, expectedInterval: TimeInterval) -> Bool {
-        lastAttemptFailed || status(now: now, expectedInterval: expectedInterval) != .current
+    func needsRetry(now: Date, expectedInterval: TimeInterval, monotonicNow: TimeInterval? = nil) -> Bool {
+        lastAttemptFailed || status(now: now, expectedInterval: expectedInterval, monotonicNow: monotonicNow) != .current
     }
 
     /// `event` is an unresolved transition, already filtered by generation, so it is never
     /// satisfied by a read that merely completed after it.
-    static func status(lastSuccessfulAt: Date?, event: BatteryReadoutEvent?, now: Date, expectedInterval: TimeInterval) -> BatteryReadoutStatus {
+    static func status(lastSuccessfulAt: Date?, event: BatteryReadoutEvent?, now: Date, expectedInterval: TimeInterval,
+                       lastSuccessfulMonotonic: TimeInterval? = nil, eventMonotonic: TimeInterval? = nil,
+                       monotonicNow: TimeInterval? = nil) -> BatteryReadoutStatus {
         guard let lastSuccessfulAt else { return .unavailable }
         let interval = max(1, expectedInterval)
+        let clockNow = monotonicNow ?? now.timeIntervalSinceReferenceDate
         if let event {
             let eventGrace = max(20, interval)
-            return now.timeIntervalSince(event.time) <= eventGrace ? .delayed : .unavailable
+            let eventThen = eventMonotonic ?? event.time.timeIntervalSinceReferenceDate
+            return clockNow - eventThen <= eventGrace ? .delayed : .unavailable
         }
-        let age = now.timeIntervalSince(lastSuccessfulAt)
+        let sampleThen = lastSuccessfulMonotonic ?? lastSuccessfulAt.timeIntervalSinceReferenceDate
+        let age = clockNow - sampleThen
         let currentWindow = max(8, interval * 1.5)
         if age <= currentWindow { return .current }
         let unavailableWindow = max(120, interval * 4)
@@ -147,12 +169,12 @@ struct BatteryReadout: Equatable {
     /// never erases honest data or invents a charge reason.
     static func line(status: BatteryReadoutStatus, lastSuccessfulAt: Date?, event: BatteryReadoutEvent?, refreshing: Bool = false, attemptFailed: Bool = false) -> String {
         let eventText = status == .current ? "" : event.map { " " + $0.kind.afterText } ?? ""
-        let failureText = attemptFailed ? " · latest refresh failed" : ""
-        let refreshText = refreshing ? " · refreshing now" : ""
+        let failureText = attemptFailed ? CopyText.tr(" · latest refresh failed") : ""
+        let refreshText = refreshing ? CopyText.tr(" · refreshing now") : ""
         if let lastSuccessfulAt {
-            let time = lastSuccessfulAt.formatted(date: .omitted, time: .standard)
-            return "Battery reading \(status.title)\(eventText)\(failureText)\(refreshText) · last successful refresh \(time)"
+            let time = DisplayFormat.time(lastSuccessfulAt)
+            return CopyText.format("Battery reading {status}{event}{failure}{refresh} · last successful refresh {time}", values: ["status": status.title, "event": eventText, "failure": failureText, "refresh": refreshText, "time": time])
         }
-        return "Battery reading \(status.title)\(eventText)\(failureText)\(refreshText) · no successful refresh yet"
+        return CopyText.format("Battery reading {status}{event}{failure}{refresh} · no successful refresh yet", values: ["status": status.title, "event": eventText, "failure": failureText, "refresh": refreshText])
     }
 }

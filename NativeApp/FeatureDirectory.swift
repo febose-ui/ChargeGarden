@@ -8,7 +8,7 @@ struct FeatureDirectoryEntry: Equatable {
 }
 
 enum FeatureCatalog {
-    static let entries: [FeatureDirectoryEntry] = [
+    static var entries: [FeatureDirectoryEntry] { [
         .init(title: AppText.FeatureDirectory.dashboardHeroAndWidgets, detail: AppText.FeatureDirectory.seeChargeHealthPowerAndHistoryAt, page: "dashboard", requirement: "none"),
         .init(title: AppText.FeatureDirectory.chargeLimitTopUpAndPause, detail: AppText.FeatureDirectory.setATargetChargeToFullFor, page: "charge", requirement: "charge"),
         .init(title: AppText.FeatureDirectory.dischargeAndAutomaticDischarge, detail: AppText.FeatureDirectory.useBatteryPowerDownToYourTarget, page: "charge", requirement: "adapter"),
@@ -34,9 +34,16 @@ enum FeatureCatalog {
         .init(title: AppText.FeatureDirectory.onboardingQuickSetupSurveyAndResetSettings, detail: AppText.FeatureDirectory.guidedSetupWithRecommendedSettingsOrReset, page: "general", requirement: "none"),
         .init(title: AppText.FeatureDirectory.macOSChargeLimitAndOptimizedChargingCheck, detail: AppText.FeatureDirectory.detectsWhenMacosSOwnLimitStops, page: "charge", requirement: "none"),
         .init(title: AppText.FeatureDirectory.notifications, detail: AppText.FeatureDirectory.alertsForBlockedActionsChargingAboveThe, page: "general", requirement: "none")
-    ]
+    ] }
+    /// Accent- and case-insensitive so a Portuguese query typed without accents ("aplicacoes",
+    /// "calibracao") still finds "Aplicações"/"Calibração" (relay7 R7-17).
+    static func normalized(_ text: String) -> String {
+        text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: CopyText.locale)
+    }
     static func matching(_ search: String) -> [FeatureDirectoryEntry] {
-        entries.filter { search.isEmpty || ($0.title + " " + $0.detail).localizedCaseInsensitiveContains(search) }
+        let needle = normalized(search)
+        guard !needle.isEmpty else { return entries }
+        return entries.filter { normalized($0.title + " " + $0.detail).contains(needle) }
     }
 }
 
@@ -61,23 +68,27 @@ struct FeatureDirectory: View {
     }
     var body: some View {
         CareCard(title: AppText.FeatureDirectory.featureFinder, symbol: "list.bullet.rectangle") {
-            Text(AppText.FeatureDirectory.openAnyFeatureBelowToFindIts).font(.caption).foregroundStyle(.secondary)
+            Text(AppText.FeatureDirectory.openAnyFeatureBelowToFindIts).dsFont(style: .caption).foregroundStyle(.secondary)
             TextField(AppText.FeatureDirectory.findAFeature, text: $search).textFieldStyle(.roundedBorder)
             let matches = FeatureCatalog.matching(search)
             if matches.isEmpty { Text(AppText.FeatureDirectory.noMatchingFeatures).foregroundStyle(.secondary) }
-            ForEach(matches, id: \.title) { feature in
+            ForEach(Array(matches.enumerated()), id: \.element.title) { index, feature in
                 let status = availability(feature.requirement)
                 let usable = status == AppText.FeatureDirectory.available || status.hasPrefix(AppText.FeatureDirectory.checking) || status.hasPrefix(AppText.FeatureDirectory.requires)
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
-                        Text(feature.title).font(.headline)
+                        Text(feature.title).dsFont(style: .headline)
                         Spacer()
                         Button(AppText.Common.open) { model.selectedTab = feature.page }.disabled(!usable)
+                            .accessibilityLabel(AppText.FeatureDirectory.openFeature(feature.title))
+                            .accessibilityHint(status)
                     }
-                    Text(feature.detail).font(.caption).foregroundStyle(.secondary)
-                    Text(status).font(.caption2).foregroundStyle(usable ? model.accentColor : .secondary)
+                    Text(feature.detail).dsFont(style: .caption).foregroundStyle(.secondary)
+                    if status != AppText.FeatureDirectory.available {
+                        Text(status).dsFont(style: .caption2).readableForeground(usable ? model.accentColor : nil)
+                    }
                 }.padding(.vertical, DS.Space.s)
-                Divider()
+                if index < matches.count - 1 { Divider() }
             }
         }
     }

@@ -28,21 +28,22 @@ struct CardSurface: ViewModifier {
     /// A faint wash of the card's colour from the top edge; nil keeps the card neutral.
     var hue: Color? = nil
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotionEffective) private var reduceMotion
     @Environment(\.cardAccent) private var cardAccent
     func body(content: Content) -> some View {
         let dark = colorScheme == .dark
+        let increasedContrast = DS.increaseContrast
         content
             .background {
                 RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
                     .fill(DS.cardFill(dark: dark))
                 if let hue {
                     RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
-                        .fill(LinearGradient(colors: [hue.opacity(dark ? 0.16 : 0.10), hue.opacity(0)], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.55)))
+                        .fill(LinearGradient(colors: [hue.opacity(dark ? SurfaceTint.cardDark : SurfaceTint.cardLight), hue.opacity(0)], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.55)))
                 }
                 RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
                     .strokeBorder(
-                        hovered && !reduceMotion ? (hue ?? cardAccent).opacity(0.5) : (hue.map { $0.opacity(dark ? 0.22 : 0.18) } ?? DS.hairline(dark: dark)),
+                        hovered && !reduceMotion ? (hue ?? cardAccent).opacity(0.5) : (hue.map { $0.opacity(DS.strokeOpacity(dark ? 0.22 : 0.18, increaseContrast: increasedContrast)) } ?? DS.hairline(dark: dark, increaseContrast: increasedContrast)),
                         lineWidth: 1)
             }
             .shadow(color: Color.black.opacity(dark ? 0.18 : 0.045), radius: dark ? 3 : 2, x: 0, y: 1)
@@ -67,7 +68,7 @@ struct SymbolTile: View {
             .frame(width: size, height: size)
             .background(LinearGradient(colors: [solid.fill.color, Hue.deep(solid.fill.color)], startPoint: .top, endPoint: .bottom),
                         in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
+            .overlay(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).strokeBorder(.white.opacity(DS.strokeOpacity(0.18, increaseContrast: DS.increaseContrast)), lineWidth: 0.5))
             .accessibilityHidden(true)
     }
 }
@@ -78,7 +79,7 @@ struct CareCard<Content: View>: View {
     /// nil picks the card's colour from its title and symbol (`Hue.of`).
     var hue: Color? = nil
     @ViewBuilder var content: () -> Content
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotionEffective) private var reduceMotion
     @Environment(\.cardDensity) private var density
     @State private var hovered = false
     var body: some View {
@@ -121,7 +122,7 @@ struct EmptyState: View {
                 .frame(width: 30, height: 30)
                 .background(badge.color, in: Circle())
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: DS.Space.xxs) {
                 Text(message).dsFont(size: DS.Font.rowDetailSize).fixedSize(horizontal: false, vertical: true)
                 if let hint { Text(hint).dsFont(size: DS.Font.captionSize).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             }
@@ -130,5 +131,6 @@ struct EmptyState: View {
         .padding(DS.Space.m)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(DS.insetFill(dark: dark), in: RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous).strokeBorder(DS.hairline(dark: dark, increaseContrast: DS.increaseContrast), lineWidth: 1))
     }
 }
