@@ -4,11 +4,13 @@ Native macOS battery-care app, built against the installed AlDente 1.40.1 featur
 
 ## Run
 
-Open `~/Applications/ChargeGarden.app`. Builds are also available in `build/ChargeGarden.app`.
+Open `~/Applications/ChargeGarden.app`. Use `scripts/install-local.sh` after building to verify the replacement, install it and register the installed app with macOS. The previous app goes to Trash after a successful launch.
+
+When the Dock icon is enabled, use ⌘1 through ⌘7 for the seven sidebar sections, ⌘, for Settings, ⌘R to refresh and ⌘? for Help. The Battery menu and the menu bar item share charging availability checks.
 
 Quit AlDente before using **Install helper** inside ChargeGarden and completing macOS administrator authorization. The installer refuses to activate another charging controller while AlDente is running. An unrelated batt installation is also left untouched. No administrator credentials are collected or stored by ChargeGarden.
 
-Setup installs the bundled locally built helper under `/Library/Application Support/ChargeGarden/batt`, registers its launch daemon, and permits local non-root clients to access the Unix socket. User accounts can therefore control system-wide charging settings through it. The app's new care protocol requires helper protocol version 3; the app offers an upgrade for the earlier helper.
+Setup installs the bundled locally built helper under `/Library/Application Support/ChargeGarden/batt`, registers its launch daemon, and permits local non-root clients to access the Unix socket. User accounts can therefore control system-wide charging settings through it. The app can read care protocol version 3 and offers an upgrade for older helper releases. ChargeGarden 3.2.8 bundles helper 0.8.0-chargegarden.4.6. Updating the app alone leaves the system helper unchanged.
 
 Charge control, heat protection, automatic/manual discharge, sailing, top-up and calibration are maintained by the helper. GUI schedules run while the app and Mac are awake; catch-up is optional. Audio/lock/display options require the app to run. Top Up now matches the reference: hold at 100% until unplugged, then restore the saved target.
 
@@ -32,9 +34,9 @@ All 12 individual actions in the reference app's Shortcuts definition are implem
 
 Relay 4 adds European Portuguese copy with English fallback and a language override, a pseudo-locale used for offscreen long-text layout evidence, exact-control settings search in the sidebar, battery-health change tiles for 30/90/365 days, and backend write/structure benchmarks. Dynamic model/status copy is not yet fully localised; `docs/snapshots/relay4/` records the current English, Portuguese, pseudo-locale and helper-missing renders.
 
-Run `scripts/build-app.sh` to compile Swift, extract App Intents metadata, bundle source/licenses and sign the application. The app icon is `NativeApp/Resources/ChargeGarden.icns` — regenerate it with `swift scripts/make-icon.swift build/icon-gen/ChargeGarden.iconset build/icon-gen/preview-1024.png` then `iconutil -c icns build/icon-gen/ChargeGarden.iconset -o NativeApp/Resources/ChargeGarden.icns`. Run `scripts/check-native.sh` for **1302 native checks** and signature verification.
+Run `scripts/build-app.sh` to compile Swift, extract App Intents metadata, bundle source/licenses and sign the application. The app icon is `NativeApp/Resources/ChargeGarden.icns` — regenerate it with `swift scripts/make-icon.swift build/icon-gen/ChargeGarden.iconset build/icon-gen/preview-1024.png` then `iconutil -c icns build/icon-gen/ChargeGarden.iconset -o NativeApp/Resources/ChargeGarden.icns`. Run `scripts/check-native.sh` for native checks and signature verification.
 
-Run `scripts/build-backend.sh` with Go 1.24.5+ to run **176 backend results** (measured 2026-12-09) and rebuild the helper. `scripts/check-headless.sh` runs 23 groups of headless property checks (1,103,750 checks, all passing) without putting anything on screen. Set `CHARGEGARDEN_GO=/absolute/path/to/go` when needed. Rebuild the app after changing helper source, so the bundled executable and source archive agree. Backend JSON test output is in `build/backend-checks.jsonl`; the latest race-test run is in `build/backend-race-v3.1.log`.
+Run `scripts/build-backend.sh` with Go 1.24.5+ to run the backend tests, vet, race checks, fuzz smoke tests and benchmarks and rebuild the helper. `scripts/check-headless.sh` runs the headless property checks including the ChecksSwarm suites without putting anything on screen. Set `CHARGEGARDEN_GO=/absolute/path/to/go` when needed. Rebuild the app after changing helper source, so the bundled executable and source archive agree. Backend JSON test output is in `build/backend-checks.jsonl`; the latest race-test run is in `build/backend-race.log`.
 
 Automated checks cover behavior using fake hardware and read-only live telemetry. They do not establish that hardware-changing flows have run. Consult FEATURES.md before claiming live calibration, SMC, lid/reboot, MagSafe, audio or screen-lock integration is verified.
 
