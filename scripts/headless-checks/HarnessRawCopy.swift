@@ -16,7 +16,7 @@ import SwiftUI
     expect(names.count > 50, "raw copy audit: NativeApp sources are readable")
     let keys = Set(PortugueseCopy.table.keys)
     var offenders: [String] = []
-    for name in names where name.hasSuffix(".swift") && !name.hasPrefix("Checks") && !name.hasPrefix("ParityChecks") && name != "AppTextPortuguese.swift" && name != "LayoutScanning.swift" {
+    for name in names where name.hasSuffix(".swift") && !name.hasPrefix("Checks") && !name.hasPrefix("ParityChecks") && !name.hasPrefix("AppTextPortuguese") && name != "LayoutScanning.swift" {
         guard let text = try? String(contentsOf: appDirectory.appendingPathComponent(name), encoding: .utf8) else {
             expect(false, "raw copy audit: cannot read \(name)")
             continue
@@ -207,6 +207,30 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
             expect(BatteryReadoutCopy.chargeLevelAccessibility(percent: 77, target: 80, available: true) == "Bateria a 77 por cento do objetivo de 80 por cento", "accessibility: Portuguese charge level is spoken in words")
             expect(CopyText.format("{waiting} · failed", values: ["waiting": "à espera"]) == "à espera · falhou", "power flow: the waiting-failed chip is Portuguese")
             expect(DailyStat.displayDay("2026-12-10") == "10/12/2026", "insights: the machine day key is displayed as a Portuguese date")
+            let ptCycles: [Int: String] = [0: "0 ciclos de carga", 1: "1 ciclo de carga", 2: "2 ciclos de carga", 5: "5 ciclos de carga"]
+            for (count, expected) in ptCycles { expect(AppText.EnhancementsHealth.chargeCycles(count) == expected, "plural 0/1/2/5: Portuguese charge cycles \(count) — \(AppText.EnhancementsHealth.chargeCycles(count))") }
+            let ptMeasured: [Int: String] = [0: "0 dias medidos", 1: "1 dia medido", 2: "2 dias medidos", 5: "5 dias medidos"]
+            for (count, expected) in ptMeasured {
+                expect(AppText.Insights.measuredDays(count) == expected, "plural 0/1/2/5: Portuguese measured days \(count)")
+                expect(AppText.Insights.measuredDaysConfidence(count, confidence: "confiança") == "\(expected) · confiança", "plural 0/1/2/5: Portuguese measured-day confidence \(count)")
+            }
+            let ptDays: [Int: String] = [0: "0 dias", 1: "1 dia", 2: "2 dias", 5: "5 dias"]
+            for (count, expected) in ptDays { expect(AppText.Insights.dayCount(count) == expected, "plural 0/1/2/5: Portuguese calendar days \(count)") }
+            let ptStatCycles: [Int: String] = [0: "0 ciclos", 1: "1 ciclo", 2: "2 ciclos", 5: "5 ciclos"]
+            for (count, expected) in ptStatCycles { expect(AppText.WidgetCharge.cyclesDetail(count) == expected, "plural 0/1/2/5: Portuguese stat cycles \(count)") }
+            let ptRuns: [Int: String] = [0: "0 execuções separadas", 1: "1 execução separada", 2: "2 execuções separadas", 5: "5 execuções separadas"]
+            for (count, expected) in ptRuns { expect(AppText.WidgetsChartsTelemetryChart.separatedRuns(count) == expected, "plural 0/1/2/5: Portuguese separated runs \(count) — \(AppText.WidgetsChartsTelemetryChart.separatedRuns(count))") }
+            let ptImages: [Int: String] = [0: "0 imagens", 1: "1 imagem", 2: "2 imagens", 5: "5 imagens"]
+            for (count, images) in ptImages {
+                expect(AppText.Snapshots.failedToWriteImages(count: count, paths: "x") == "Instantâneos: não foi possível escrever \(images): x", "plural 0/1/2/5: Portuguese snapshot images \(count) — \(AppText.Snapshots.failedToWriteImages(count: count, paths: "x"))")
+            }
+            let ptRawSamples: [Int: String] = [0: "0 amostras em bruto", 1: "1 amostra em bruto", 2: "2 amostras em bruto", 5: "5 amostras em bruto"]
+            for (count, expected) in ptRawSamples { expect(TelemetryExportCopy.preview(count: count, range: .oneHour).hasPrefix(expected), "plural 0/1/2/5: Portuguese raw samples \(count) — \(TelemetryExportCopy.preview(count: count, range: .oneHour))") }
+            let ptChartSamples: [Int: String] = [0: "0 amostras medidas", 1: "1 amostra medida", 2: "2 amostras medidas", 5: "5 amostras medidas"]
+            for (count, expected) in ptChartSamples {
+                let text = AppText.WidgetsChartsTelemetryChart.accessibilitySentence(title: "Bateria", sampleCount: count, range: "1h", minimum: "1", maximum: "2", runs: "1 execução")
+                expect(text.contains(expected), "plural 0/1/2/5: Portuguese chart measured samples \(count) — \(text)")
+            }
             expect(AppText.EnhancementsHealth.chargeCycles(1) == "1 ciclo de carga" && AppText.EnhancementsHealth.chargeCycles(2) == "2 ciclos de carga", "plural: Portuguese charge-cycle singular")
             expect(AppText.ActionCopy.settingsSaveFailure(NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)) == "O disco está cheio, pelo que as definições não foram guardadas.", "settings save: Portuguese disk-full reason")
             expect(AppText.ActionCopy.settingsSaveFailure(NSError(domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError)) == "O macOS não permite que o ChargeGarden guarde as definições. Verifique as permissões da pasta e tente novamente.", "settings save: Portuguese permission reason")
@@ -254,6 +278,30 @@ func rawCopyOffenders(file: String, text: String, keys: Set<String>) -> [String]
             expect(BatteryReadoutCopy.chargeLevelAccessibility(percent: 77, target: 80, available: true) == "Battery 77 percent of 80 percent target", "accessibility: English charge level unchanged")
             expect(CopyText.format("{waiting} · failed", values: ["waiting": "waiting"]) == "waiting · failed", "power flow: the waiting-failed chip is unchanged in English")
             expect(DailyStat.displayDay("2026-12-10", locale: Locale(identifier: "en_US")) == "Dec 10, 2026", "insights: English day display unchanged")
+            let enCycles: [Int: String] = [0: "0 charge cycles", 1: "1 charge cycle", 2: "2 charge cycles", 5: "5 charge cycles"]
+            for (count, expected) in enCycles { expect(AppText.EnhancementsHealth.chargeCycles(count) == expected, "plural 0/1/2/5: English charge cycles \(count) — \(AppText.EnhancementsHealth.chargeCycles(count))") }
+            let enMeasured: [Int: String] = [0: "0 measured days", 1: "1 measured day", 2: "2 measured days", 5: "5 measured days"]
+            for (count, expected) in enMeasured {
+                expect(AppText.Insights.measuredDays(count) == expected, "plural 0/1/2/5: English measured days \(count)")
+                expect(AppText.Insights.measuredDaysConfidence(count, confidence: "confidence") == "\(expected) · confidence", "plural 0/1/2/5: English measured-day confidence \(count)")
+            }
+            let enDays: [Int: String] = [0: "0 days", 1: "1 day", 2: "2 days", 5: "5 days"]
+            for (count, expected) in enDays { expect(AppText.Insights.dayCount(count) == expected, "plural 0/1/2/5: English calendar days \(count)") }
+            let enStatCycles: [Int: String] = [0: "0 cycles", 1: "1 cycle", 2: "2 cycles", 5: "5 cycles"]
+            for (count, expected) in enStatCycles { expect(AppText.WidgetCharge.cyclesDetail(count) == expected, "plural 0/1/2/5: English stat cycles \(count)") }
+            let enRuns: [Int: String] = [0: "0 separated runs", 1: "1 separated run", 2: "2 separated runs", 5: "5 separated runs"]
+            for (count, expected) in enRuns { expect(AppText.WidgetsChartsTelemetryChart.separatedRuns(count) == expected, "plural 0/1/2/5: English separated runs \(count) — \(AppText.WidgetsChartsTelemetryChart.separatedRuns(count))") }
+            let enImages: [Int: String] = [0: "0 images", 1: "1 image", 2: "2 images", 5: "5 images"]
+            for (count, images) in enImages {
+                expect(AppText.Snapshots.failedToWriteImages(count: count, paths: "x") == "Snapshots: failed to write \(images): x", "plural 0/1/2/5: English snapshot images \(count) — \(AppText.Snapshots.failedToWriteImages(count: count, paths: "x"))")
+            }
+            let enRawSamples: [Int: String] = [0: "0 raw samples", 1: "1 raw sample", 2: "2 raw samples", 5: "5 raw samples"]
+            for (count, expected) in enRawSamples { expect(TelemetryExportCopy.preview(count: count, range: .oneHour).hasPrefix(expected), "plural 0/1/2/5: English raw samples \(count) — \(TelemetryExportCopy.preview(count: count, range: .oneHour))") }
+            let enChartSamples: [Int: String] = [0: "0 measured samples", 1: "1 measured sample", 2: "2 measured samples", 5: "5 measured samples"]
+            for (count, expected) in enChartSamples {
+                let text = AppText.WidgetsChartsTelemetryChart.accessibilitySentence(title: "Battery", sampleCount: count, range: "1h", minimum: "1", maximum: "2", runs: "1 run")
+                expect(text.contains(expected), "plural 0/1/2/5: English chart measured samples \(count) — \(text)")
+            }
             expect(AppText.EnhancementsHealth.chargeCycles(1) == "1 charge cycle" && AppText.EnhancementsHealth.chargeCycles(2) == "2 charge cycles", "plural: English charge-cycle singular")
             expect(AppText.ActionCopy.settingsSaveFailure(NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)) == "The disk is full, so the settings weren't saved.", "settings save: English disk-full reason")
             expect(AppText.ActionCopy.settingsSaveFailure(NSError(domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError)) == "macOS won't let ChargeGarden save its settings. Check the folder's permissions and try again.", "settings save: English permission reason")

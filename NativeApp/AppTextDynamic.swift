@@ -310,7 +310,8 @@ extension AppText.WidgetManualSleep {
 extension AppText.WidgetsChartsTelemetryChart {
     static var oneContinuousRun: String { CopyText.tr("one continuous run") }
     static func separatedRuns(_ count: Int) -> String {
-        CopyText.format("{count} separated runs", values: ["count": DisplayFormat.decimal(Double(count), digits: 0, grouped: true)])
+        let template = count == 1 ? CopyText.tr("{count} separated run") : CopyText.tr("{count} separated runs")
+        return CopyText.format(template, values: ["count": DisplayFormat.decimal(Double(count), digits: 0, grouped: true)])
     }
     static func timeRange(first: Date, last: Date) -> String {
         CopyText.format("{first} to {last}", values: ["first": DisplayFormat.shortenedTime(first), "last": DisplayFormat.shortenedTime(last)])

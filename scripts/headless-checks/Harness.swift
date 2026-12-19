@@ -11,6 +11,27 @@ import AppKit
             swarmChartAccessibilityDescriptorDump()
             exit(0)
         }
+        if let inventoryPath = ProcessInfo.processInfo.environment["COPY_INVENTORY_OUT"], !inventoryPath.isEmpty {
+            do {
+                try writeCopyInventoryReport(to: inventoryPath)
+                exit(0)
+            } catch {
+                print("copy inventory write failed: \(error)")
+                exit(1)
+            }
+        }
+        if ProcessInfo.processInfo.environment["HARNESS_CHECK_FILTER"] == "l10n" {
+            userFacingStringSourceAudit()
+            rawCopySourceAudit()
+            rawCopyBehaviourChecks()
+            appIntentsLocalisationChecks()
+            localisationContractChecks()
+            dynamicCopyLocalisationChecks()
+            settingsSearchChecks()
+            swarmL10nQualityChecks()
+            if failures == 0 { print("All harness checks passed (\(checks) checks).") } else { print("\(failures) of \(checks) harness check(s) failed."); exit(1) }
+            exit(0)
+        }
         await readoutCrossSurfaceRegression()
         chartInspectionHistoryRegression()
         dailyHistoryLostWriteRegression()

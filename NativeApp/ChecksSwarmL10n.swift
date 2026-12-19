@@ -52,6 +52,7 @@ import Foundation
         "High Power Mode": "Modo de alta potência",
         "Low Power Mode": "Modo de baixo consumo",
         "Power Flow": "Fluxo de potência",
+        "Display": "Ecrã",
         "Holding": "A manter",
         "Plugged in": "Ligado à corrente",
         "Unplugged": "Desligado da corrente",
@@ -78,17 +79,52 @@ import Foundation
 
     // Duplicate keys in a Swift dictionary literal compile silently and discard one translation.
     // The runtime table cannot see the loser, so scan the source lines as text as well.
-    let tableURL = root.appendingPathComponent("NativeApp/AppTextPortuguese.swift")
-    let tableSource = (try? String(contentsOf: tableURL, encoding: .utf8)) ?? ""
+    let nativeURL = root.appendingPathComponent("NativeApp")
+    let portugueseFiles = ((try? FileManager.default.contentsOfDirectory(atPath: nativeURL.path)) ?? []).filter {
+        $0.hasPrefix("AppTextPortuguese") && $0.hasSuffix(".swift")
+    }.sorted()
+    expect(portugueseFiles.count == 9, "l10n table: Portuguese copy is split into eight surface files plus the aggregator (found \(portugueseFiles.count))")
     var seen: Set<String> = []
     var duplicates: [String] = []
-    for line in tableSource.split(separator: "\n") {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-        guard trimmed.hasPrefix("\""), let colon = trimmed.range(of: "\":") else { continue }
-        let rawKey = String(trimmed[..<colon.lowerBound])
-        if !seen.insert(rawKey).inserted { duplicates.append(rawKey) }
+    for file in portugueseFiles {
+        let tableSource = (try? String(contentsOf: nativeURL.appendingPathComponent(file), encoding: .utf8)) ?? ""
+        for line in tableSource.split(separator: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard trimmed.hasPrefix("\""), let colon = trimmed.range(of: "\":") else { continue }
+            let rawKey = String(trimmed[..<colon.lowerBound])
+            if !seen.insert(rawKey).inserted { duplicates.append(rawKey) }
+        }
     }
-    expect(duplicates.isEmpty, "l10n table: no duplicate Portuguese keys in the source literal: \(duplicates.prefix(5))")
+    expect(duplicates.isEmpty, "l10n table: no duplicate Portuguese keys in the split source literals: \(duplicates.prefix(5))")
+    let expectedSurfaces = ["popover", "settings", "insights", "charts", "guidance", "intents", "errors", "common"]
+    expect(PortugueseCopy.copySurfaces.map(\.name) == expectedSurfaces, "l10n table: surface groups are exactly popover/settings/insights/charts/guidance/intents/errors/common")
+    expect(PortugueseCopy.copySurfaces.allSatisfy { !$0.table.isEmpty }, "l10n table: every Portuguese surface group is non-empty")
+    expect(PortugueseCopy.copySurfaces.reduce(0) { $0 + $1.table.count } == PortugueseCopy.table.count,
+           "l10n table: surface groups partition every Portuguese key exactly once")
+
+    func visibleCopyTokens(_ text: String) -> Set<String> {
+        var scrubbed = text.replacingOccurrences(of: #"\{[^{}]+\}"#, with: " ", options: .regularExpression)
+        for filename in ["state.json.before-reset", "state.json.before-restore", "state.json"] {
+            scrubbed = scrubbed.replacingOccurrences(of: filename, with: " ")
+        }
+        guard let wordRegex = try? NSRegularExpression(pattern: #"\p{L}[\p{L}\p{M}]{2,}"#) else { return [] }
+        return Set(wordRegex.matches(in: scrubbed, range: NSRange(scrubbed.startIndex..., in: scrubbed)).compactMap { match in
+            Range(match.range, in: scrubbed).map { scrubbed[$0].lowercased() }
+        })
+    }
+    let sharedAllowed: Set<String> = [
+        "chargegarden", "aldente", "mac", "macs", "macos", "apple", "intel", "magsafe", "led", "usb", "cpu", "gpu", "neural", "engine", "soc", "mah",
+        "url", "csv", "json", "png", "plist", "firmware", "hardware", "software", "daemon", "socket", "web", "chip", "batt", "powermetrics", "mediaanalysisd",
+        "readme", "dock", "escape", "fahrenheit", "english", "português", "portugal", "popover", "widget", "widgets", "layout", "layouts", "design",
+        "item", "manual", "normal", "use", "configure", "zero", "menu", "pause", "linear", "original", "editor", "regular",
+    ]
+    var untranslatedShared: [String] = []
+    for (key, value) in PortugueseCopy.table {
+        let leaked = visibleCopyTokens(key).intersection(visibleCopyTokens(value)).subtracting(sharedAllowed)
+        if !leaked.isEmpty { untranslatedShared.append("\(leaked.sorted().joined(separator: ",")) in ‘\(key.prefix(54))’") }
+    }
+    expect(untranslatedShared.isEmpty,
+           "l10n native reading: Portuguese values contain no untranslated English words shared with their keys (\(untranslatedShared.count)): \(untranslatedShared.prefix(8).joined(separator: " | "))")
 
     // pt-PT units use decimal comma and a non-breaking space between number and unit. This is a
     // formatter contract, not something individual copy call sites may concatenate differently.

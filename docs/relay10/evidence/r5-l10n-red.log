@@ -1,0 +1,13 @@
+FAIL: plural 0/1/2/5: English separated runs 1 — 1 separated runs
+FAIL: plural 0/1/2/5: English snapshot images 0 — Snapshots: failed to write 0 image(s): x
+FAIL: plural 0/1/2/5: English snapshot images 1 — Snapshots: failed to write 1 image(s): x
+FAIL: plural 0/1/2/5: English snapshot images 2 — Snapshots: failed to write 2 image(s): x
+FAIL: plural 0/1/2/5: English snapshot images 5 — Snapshots: failed to write 5 image(s): x
+FAIL: plural 0/1/2/5: Portuguese separated runs 1 — 1 execuções separadas
+FAIL: plural 0/1/2/5: Portuguese snapshot images 2 — Snapshots: não foi possível escrever 2 imagem(ns): x
+FAIL: plural 0/1/2/5: Portuguese snapshot images 0 — Snapshots: não foi possível escrever 0 imagem(ns): x
+FAIL: plural 0/1/2/5: Portuguese snapshot images 1 — Snapshots: não foi possível escrever 1 imagem(ns): x
+FAIL: plural 0/1/2/5: Portuguese snapshot images 5 — Snapshots: não foi possível escrever 5 imagem(ns): x
+FAIL: l10n glossary: canonical feature/status translations are consistent: Display => Exibição
+FAIL: l10n native reading: Portuguese values contain no untranslated English words shared with their keys (7): snapshots in ‘Snapshots: failed to write {count} image(s): {paths}’ | snapshots in ‘Snapshots: could not create {path}: {error}’ | display in ‘SoC is the chip (CPU, GPU, Neural Engine, memory). Dis’ | low in ‘Low lists apps with light energy use too; Medium is cl’ | snapshots in ‘Snapshots: could not encode PNG for {path}’ | snapshots in ‘Snapshots: could not write {path}: {error}’ | insight in ‘The insight fills in as ChargeGarden runs.’
+12 of 658 harness check(s) failed.

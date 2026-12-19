@@ -134,6 +134,22 @@ extension RenderContext {
         return LayoutScanTextMeasurement(id: id, text: text, requiredWidth: (width * 100).rounded() / 100, availableWidth: available, primary: primary)
     }
 
+    @MainActor private func longestRealCopy(_ body: @MainActor () -> String) -> String {
+        let original = CopyText.preference.rawValue
+        var longest = ""
+        for language in ["english", "portuguese"] {
+            CopyText.setPreference(language)
+            let candidate = body()
+            if candidate.count > longest.count { longest = candidate }
+        }
+        CopyText.setPreference(original)
+        return longest
+    }
+
+    @MainActor private func measureLongestCopy(_ body: @escaping @MainActor () -> String, size: CGFloat, weight: NSFont.Weight, typeSize: DynamicTypeSize, available: Double, id: String) -> LayoutScanTextMeasurement {
+        measureText(longestRealCopy(body), size: size, weight: weight, typeSize: typeSize, available: available, id: id)
+    }
+
     /// Primary single-line labels whose available width is known from the compact-card layout
     /// contract. Body copy already wraps through fixedSize; these are the labels that can still
     /// become an ellipsis if the row contract regresses.
@@ -141,10 +157,10 @@ extension RenderContext {
         let contentWidth = Double(popoverWidth - PopoverLayout.horizontalPadding * 2 - DS.Space.m * 2)
         let padding = Double(DS.Inset.controlHorizontalCompact * 2)
         return [
-            measureText(AppText.WidgetCharge.topUp, size: DS.Font.actionLabelSmallSize, weight: .semibold, typeSize: typeSize, available: contentWidth - padding, id: "charge-action-top-up"),
-            measureText(AppText.WidgetCharge.dischargeAction, size: DS.Font.actionLabelSmallSize, weight: .semibold, typeSize: typeSize, available: contentWidth - padding, id: "charge-action-discharge"),
-            measureText(AppText.WidgetCharge.stopCharging, size: DS.Font.actionLabelSmallSize, weight: .semibold, typeSize: typeSize, available: contentWidth - padding, id: "charge-action-stop"),
-            measureText(AppText.Common.apply, size: DS.Font.actionLabelSmallSize, weight: .semibold, typeSize: typeSize, available: contentWidth - padding, id: "charge-apply"),
+            measureLongestCopy({ AppText.WidgetCharge.topUp }, size: DS.Font.actionLabelSmallSize, weight: .semibold, typeSize: typeSize, available: contentWidth - padding, id: "charge-action-top-up"),
+            measureLongestCopy({ AppText.WidgetCharge.dischargeAction }, size: DS.Font.actionLabelSmallSize, weight: .semibold, typeSize: typeSize, available: contentWidth - padding, id: "charge-action-discharge"),
+            measureLongestCopy({ AppText.WidgetCharge.stopCharging }, size: DS.Font.actionLabelSmallSize, weight: .semibold, typeSize: typeSize, available: contentWidth - padding, id: "charge-action-stop"),
+            measureLongestCopy({ AppText.Common.apply }, size: DS.Font.actionLabelSmallSize, weight: .semibold, typeSize: typeSize, available: contentWidth - padding, id: "charge-apply"),
         ]
     }
 
@@ -301,7 +317,7 @@ extension RenderContext {
         let sidebarWidth: CGFloat = typeSize.isAccessibilitySize ? 280 : 220
         let available = Double(sidebarWidth - (DS.Layout.sidebarContentHorizontal * 2) - (DS.Layout.sidebarRowHorizontal * 2) - 24 - 10)
         return NavSection.all.map { section in
-            measureText(section.title, size: DS.Font.sidebarRowSize, weight: .regular, typeSize: typeSize, available: available, id: "sidebar-\(section.id)")
+            measureLongestCopy({ section.title }, size: DS.Font.sidebarRowSize, weight: .regular, typeSize: typeSize, available: available, id: "sidebar-\(section.id)")
         }
     }
 

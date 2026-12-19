@@ -24,6 +24,9 @@ extension AppText.Common {
 
 extension AppText {
     enum AppSurface {
+        static var go: String { CopyText.tr("Go") }
+        static var refreshNow: String { CopyText.tr("Refresh Now") }
+        static var help: String { CopyText.tr("ChargeGarden Help") }
         static var chargegarden: String { CopyText.tr("ChargeGarden") }
         static var allowThisLinkToChangeBatterySettings: String { CopyText.tr("Allow this link to change battery settings?") }
         static var chargingCouldNotBePaused: String { CopyText.tr("Charging could not be paused") }
@@ -132,7 +135,10 @@ extension AppText {
             CopyText.format("Snapshots: could not create {path}: {error}", values: ["path": path, "error": error])
         }
         static func failedToWriteImages(count: Int, paths: String) -> String {
-            CopyText.format("Snapshots: failed to write {count} image(s): {paths}", values: ["count": DisplayFormat.decimal(Double(count), digits: 0), "paths": paths])
+            let template = count == 1
+                ? CopyText.tr("Snapshots: failed to write {count} image: {paths}")
+                : CopyText.tr("Snapshots: failed to write {count} images: {paths}")
+            return CopyText.format(template, values: ["count": DisplayFormat.decimal(Double(count), digits: 0), "paths": paths])
         }
         static func couldNotEncodePNG(path: String) -> String {
             CopyText.format("Snapshots: could not encode PNG for {path}", values: ["path": path])

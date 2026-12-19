@@ -210,7 +210,7 @@ final class SwarmIntentBackend: ChargingBackend {
     let model = swarmIntentFixtureModel(backend)
     do {
         try await withModel(model) {
-            var setLimit = SetChargeLimitIntent()
+            let setLimit = SetChargeLimitIntent()
             setLimit.percentage = 65
             _ = try await setLimit.perform()
         }
@@ -228,7 +228,7 @@ final class SwarmIntentBackend: ChargingBackend {
     } catch { expect(error.localizedDescription == AutomationError.helperUnavailable.localizedDescription, "app intents: Top Up surfaces the localized helper-missing error") }
     do {
         try await withModel(missingModel) {
-            var led = SetMagSafeLEDIntent()
+            let led = SetMagSafeLEDIntent()
             led.mode = .green
             _ = try await led.perform()
         }
@@ -240,7 +240,7 @@ final class SwarmIntentBackend: ChargingBackend {
     let noBatteryModel = swarmIntentFixtureModel(noBatteryBackend, batteryMissing: true)
     do {
         try await withModel(noBatteryModel) {
-            var care = BatteryCareIntent()
+            let care = BatteryCareIntent()
             care.action = .topUp
             care.target = 80
             _ = try await care.perform()
@@ -257,7 +257,7 @@ final class SwarmIntentBackend: ChargingBackend {
     await unsupportedModel.refresh()
     do {
         try await withModel(unsupportedModel) {
-            var low = SetLowPowerModeIntent()
+            let low = SetLowPowerModeIntent()
             low.policy = .always
             _ = try await low.perform()
         }
@@ -265,7 +265,7 @@ final class SwarmIntentBackend: ChargingBackend {
     } catch { expect(error.localizedDescription == AppText.ActionCopy.lowPowerUnavailable, "app intents: Low Power policy surfaces the unsupported-hardware error") }
     do {
         try await withModel(unsupportedModel) {
-            var high = SetHighPowerModeIntent()
+            let high = SetHighPowerModeIntent()
             high.policy = .battery
             _ = try await high.perform()
         }
@@ -281,8 +281,7 @@ final class SwarmIntentBackend: ChargingBackend {
     expect(views.contains("Button(role: .destructive) { deletingTask = task }"), "settings destructive actions: schedule trash only asks for confirmation first")
     expect(views.contains("deleteTaskConfirmation") && views.contains("thisPermanentlyDeletesTheScheduledTask"), "settings destructive actions: schedule deletion alert explains the irreversible action")
     expect(views.contains("model.deleteSchedule(task.id)"), "settings destructive actions: confirmed schedule deletion uses the confirmed row")
-    let portuguese = (try? String(contentsOf: root.appendingPathComponent("NativeApp/AppTextPortuguese.swift"), encoding: .utf8)) ?? ""
-    expect(portuguese.contains("\"Delete scheduled task?\"") && portuguese.contains("\"This permanently deletes the scheduled task. It can't be undone.\""),
+    expect(PortugueseCopy.table["Delete scheduled task?"] != nil && PortugueseCopy.table["This permanently deletes the scheduled task. It can't be undone."] != nil,
            "settings destructive actions: schedule deletion confirmation is localized in Portuguese")
     let general = (try? String(contentsOf: root.appendingPathComponent("NativeApp/SettingsGeneral.swift"), encoding: .utf8)) ?? ""
     expect(general.contains("restoringURL = model.chooseSettingsRestoreFile()"), "settings destructive actions: restore picker only chooses a file first")
