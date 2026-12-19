@@ -44,7 +44,7 @@ extension NativeCheckContext {
         let sourceClock = FakeClock(readoutStart)
         let sourceReader = FixtureBatteryReader([BatterySnapshot(), sourceBattery, sourceAC, BatterySnapshot()])
         let sourceFake = FakeBackend()
-        let sourceModel = BatteryModel(backend: sourceFake, store: StateStore(url: temp.appendingPathComponent("readout-power-source.json")), startPolling: false, batteryReader: { await sourceReader.next() }, now: { sourceClock.now })
+        let sourceModel = BatteryModel(backend: sourceFake, store: StateStore(url: temp.appendingPathComponent("readout-power-source.json")), startPolling: false, batteryReader: { await sourceReader.next() }, now: { sourceClock.now }, monotonicNow: { sourceClock.now.timeIntervalSinceReferenceDate })
         sourceModel.showReadoutForChecks()
         sourceModel.ready = true; sourceModel.gardenReady = true
         sourceModel.state.preferences.menuItems = ["percentage"]
@@ -107,7 +107,7 @@ extension NativeCheckContext {
               "A pending source transition over an unreported source stays neutral and clearly waiting")
         let signedCharge = PowerFlowModel.make(adapter: 30, battery: 18, system: 12, externalPower: true, sourceKnown: true, soc: 3)
         let signedDrain = PowerFlowModel.make(adapter: 30, battery: -18, system: 48, externalPower: true, sourceKnown: true, soc: 3, adapterCapacity: 30)
-        check(signedCharge.batteryWatts == 18 && signedCharge.batteryWattsText == "+18.0 W" && signedDrain.batteryWatts == -18 && signedDrain.batteryWattsText == "-18.0 W" && signedDrain.flowCase == .chargerTooWeak,
+        check(signedCharge.batteryWatts == 18 && signedCharge.batteryWattsText == "+18.0\u{00A0}W" && signedDrain.batteryWatts == -18 && signedDrain.batteryWattsText == "-18.0\u{00A0}W" && signedDrain.flowCase == .chargerTooWeak,
               "Signed battery power stays signed and only the explicit-capacity case is called weak")
         let invalidAdapter = PowerFlowModel.make(adapter: .nan, battery: 0, system: 8, externalPower: true, sourceKnown: true, soc: 2)
         check(invalidAdapter.flowCase == .adapterUnmeasured && invalidAdapter.macWatts.isFinite && invalidAdapter.adapterToMac.isFinite && invalidAdapter.adapterToBattery.isFinite && invalidAdapter.batteryToMac.isFinite,
@@ -133,7 +133,7 @@ extension NativeCheckContext {
         check(PowerFlowCopy.expandLabel(expanded: false) == "Show Power Flow" && PowerFlowCopy.expandLabel(expanded: true) == "Hide Power Flow" && PowerFlowCopy.breakdownLabel(details: false) == "Show what is using the power" && PowerFlowCopy.breakdownLabel(details: true) == "Hide what is using the power",
               "Power Flow keyboard and accessibility labels stay explicit")
         sourceClock.advance(1)
-        _ = await sourceModel.refreshBatteryReadout()
+        _ = await sourceModel.refreshBatteryReadout(allowReuse: false)
         let sourceColdCalls = await sourceReader.callCount()
         sourceBar.update()
         check(sourceColdCalls == 1 && sourceModel.readoutAttemptFailed && !sourceModel.battery.available && sourceModel.readoutAttempt == .failed,
@@ -155,7 +155,7 @@ extension NativeCheckContext {
         check(sourceModel.metric("power") == "—" && sourceModel.metric("voltage") == "—" && sourceModel.metric("current") == "—" && sourceModel.metric("cycles") == "—" && sourceModel.metric("health") == "—" && sourceModel.metric("capacity") == "—" && sourceModel.metric("condition") == "—",
               "Battery-derived menu values stay unknown before the first sample")
         let coldAdapter = SpecificationsWidget(model: sourceModel, type: "adapter")
-        check(coldAdapter.adapterNote?.contains("Power source not yet read") == true && !(coldAdapter.adapterNote ?? "").contains("Unplugged"),
+        check(coldAdapter.note?.contains("Power source not yet read") == true && !(coldAdapter.note ?? "").contains("Unplugged"),
               "The adapter specifications do not claim Unplugged before the first sample")
         let neutralSymbols = StatusIcon.symbol(for: sourceModel.liveState, powerSource: coldSource)
         let neutralImage = StatusIcon.image(base: neutralSymbols.base, badge: neutralSymbols.badge, description: "Power source not yet read")
@@ -175,7 +175,7 @@ extension NativeCheckContext {
         let coldCallsAfterRender = await sourceReader.callCount()
         check(coldCallsAfterRender == coldCallsBeforeRender, "Rendering the cold power-source surfaces adds no provider reads")
         sourceClock.advance(1)
-        _ = await sourceModel.refreshBatteryReadout()
+        _ = await sourceModel.refreshBatteryReadout(allowReuse: false)
         let sourceBatteryCalls = await sourceReader.callCount()
         sourceBar.update()
         check(sourceBatteryCalls == 2 && sourceModel.battery == sourceBattery && sourceModel.battery.available && sourceModel.readoutAttempt == .succeeded,
@@ -193,17 +193,17 @@ extension NativeCheckContext {
               "The observed unplugged flow caption is live, not last known")
         check((sourceBar.menuBarToolTip ?? "").contains("On battery") && !(sourceBar.menuBarToolTip ?? "").contains("Power source not yet read") && (sourceBar.menuBarDescription ?? "").contains("On battery"),
               "The menu bar reports the observed unplugged power source")
-        check(sourceBar.menuBarTitle.contains("64%") && sourceModel.metric("power") == "-12.0 W",
+        check(sourceBar.menuBarTitle.contains("64%") && sourceModel.metric("power") == "-12.0\u{00A0}W",
               "The menu bar shows the observed percentage and signed battery power")
         let batteryAdapter = SpecificationsWidget(model: sourceModel, type: "adapter")
-        check(batteryAdapter.adapterNote?.contains("Unplugged") == true,
+        check(batteryAdapter.note?.contains("Unplugged") == true,
               "The adapter specifications report the observed unplugged sample")
         let batteryCallsBeforeRender = await sourceReader.callCount()
         sourceSurfaces("the Mac is observed on battery")
         let batteryCallsAfterRender = await sourceReader.callCount()
         check(batteryCallsAfterRender == batteryCallsBeforeRender, "Rendering the observed on-battery surfaces adds no provider reads")
         sourceClock.advance(1)
-        _ = await sourceModel.refreshBatteryReadout()
+        _ = await sourceModel.refreshBatteryReadout(allowReuse: false)
         let sourceACCalls = await sourceReader.callCount()
         sourceBar.update()
         check(sourceACCalls == 3 && sourceModel.battery == sourceAC && sourceModel.battery.available && sourceModel.battery.plugged && !sourceModel.battery.charging && sourceModel.readoutAttempt == .succeeded,
@@ -223,17 +223,17 @@ extension NativeCheckContext {
               "A plugged, resting battery below the limit gets the neutral idle caption")
         check((sourceBar.menuBarToolTip ?? "").contains("Holding charge") && !(sourceBar.menuBarToolTip ?? "").contains("On battery") && (sourceBar.menuBarDescription ?? "").contains("Plugged in · holding charge"),
               "The menu bar reports the plugged-not-charging power source distinctly")
-        check(sourceBar.menuBarTitle.contains("76%") && sourceModel.metric("power") == "+0.0 W",
+        check(sourceBar.menuBarTitle.contains("76%") && sourceModel.metric("power") == "+0.0\u{00A0}W",
               "The menu bar shows the plugged-not-charging percentage and a real zero battery flow")
         let acAdapter = SpecificationsWidget(model: sourceModel, type: "adapter")
-        check(acAdapter.adapterNote == nil,
+        check(acAdapter.note == nil,
               "The adapter specifications do not show an unplugged note while the charger is connected")
         let acCallsBeforeRender = await sourceReader.callCount()
         sourceSurfaces("the charger is connected and the battery is not charging")
         let acCallsAfterRender = await sourceReader.callCount()
         check(acCallsAfterRender == acCallsBeforeRender, "Rendering the plugged-not-charging surfaces adds no provider reads")
         sourceClock.advance(1)
-        _ = await sourceModel.refreshBatteryReadout()
+        _ = await sourceModel.refreshBatteryReadout(allowReuse: false)
         let sourceFailedCalls = await sourceReader.callCount()
         sourceBar.update()
         check(sourceFailedCalls == 4 && sourceModel.readoutAttemptFailed && sourceModel.battery == sourceAC && sourceModel.battery.available && sourceModel.readout.snapshot == sourceAC,
@@ -248,19 +248,19 @@ extension NativeCheckContext {
               "Power Flow keeps the retained values but labels them last known and does not invent a limit")
         check((sourceBar.menuBarToolTip ?? "").contains("Last known: Holding charge") && (sourceBar.menuBarToolTip ?? "").contains("latest refresh failed") && (sourceBar.menuBarDescription ?? "").contains("Last known power source: plugged in, holding charge"),
               "The menu tooltip and accessibility description label the retained sample as last known")
-        check(sourceBar.menuBarTitle.contains("76%") && !sourceBar.menuBarTitle.contains(BatteryReadoutCopy.noReadingPercentage) && sourceModel.metric("power") == "+0.0 W",
+        check(sourceBar.menuBarTitle.contains("76%") && !sourceBar.menuBarTitle.contains(BatteryReadoutCopy.noReadingPercentage) && sourceModel.metric("power") == "+0.0\u{00A0}W",
               "The menu bar keeps the retained values after the failed read")
         let failedAdapter = SpecificationsWidget(model: sourceModel, type: "adapter")
-        check(failedAdapter.adapterNote?.contains("Last known adapter readings") == true,
+        check(failedAdapter.note?.contains("Last known adapter readings") == true,
               "The adapter specifications label retained readings as last known")
         let failedCallsBeforeRender = await sourceReader.callCount()
         sourceSurfaces("a failed read retains the last known plugged sample")
         let failedCallsAfterRender = await sourceReader.callCount()
         check(failedCallsAfterRender == failedCallsBeforeRender, "Rendering the last-known surfaces adds no provider reads")
-        var modeCare = GardenStatus(); modeCare.status = "Topping up"; modeCare.topUp = true
+        var modeCare = GardenStatus(); modeCare.status = "Top Up · hold at 100% until unplugged"; modeCare.topUp = true
         sourceModel.care = modeCare
         sourceBar.update()
-        check((sourceBar.menuBarDescription ?? "").contains("Topping up") && (sourceBar.menuBarDescription ?? "").contains("Last known 76 percent") && (sourceBar.menuBarToolTip ?? "").contains("latest refresh failed"),
+        check((sourceBar.menuBarDescription ?? "").contains("Top Up · hold at 100% until unplugged") && (sourceBar.menuBarDescription ?? "").contains("Last known 76 percent") && (sourceBar.menuBarToolTip ?? "").contains("latest refresh failed"),
               "A helper mode owning the status title still labels retained values as last known")
         sourceModel.care = nil
         sourceBar.update()

@@ -243,7 +243,7 @@ import SwiftUI
         var adapterOff = BatterySnapshot(); adapterOff.adapterVoltage = 0; adapterOff.adapterCurrent = 0
         var adapterOn = BatterySnapshot(); adapterOn.physicalAdapter = true; adapterOn.adapterVoltage = 19.98; adapterOn.adapterCurrent = 1.75
         check(model.metric("adapterVoltage", battery: adapterOff).isEmpty && model.metric("adapterCurrent", battery: adapterOff).isEmpty, "Adapter voltage/current hide while unplugged")
-        check(model.metric("adapterVoltage", battery: adapterOn) == "19.98 V" && model.metric("adapterCurrent", battery: adapterOn) == "1.75 A", "Adapter voltage/current format while attached")
+        check(model.metric("adapterVoltage", battery: adapterOn) == "19.98\u{00A0}V" && model.metric("adapterCurrent", battery: adapterOn) == "1.75\u{00A0}A", "Adapter voltage/current format while attached")
         // Sailing band geometry: never empty, never inverted.
         check(SailingBand.range(upper: 80, delta: 5) == 75...80 && SailingBand.range(upper: 100, delta: 5) == nil && SailingBand.range(upper: 80, delta: 0) == nil, "Sailing band exists only for a real range below 100")
         check(SailingBand.range(upper: 15, delta: 5) == nil, "A limit below the 20% floor has no inverted sailing band")
@@ -288,6 +288,7 @@ import SwiftUI
         let powerCalls = fake.calls.filter { $0.hasPrefix("/garden/power{") }.suffix(2).joined()
         check(powerCalls.contains("\"source\":\"battery\"") && powerCalls.contains("\"mode\":\"low\"") && powerCalls.contains("\"source\":\"adapter\""), "Only on Battery sets low on battery, automatic on adapter")
         model.care = nil
+        precondition(context.failures == 0, "\(context.failures) failed parity checks")
         return context.count
     }
 }

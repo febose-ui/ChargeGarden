@@ -8,11 +8,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build
 SOURCES=()
+PRODUCTION=()
 for file in NativeApp/*.swift; do
   case "$file" in
     NativeApp/ChecksSwarm*.swift) SOURCES+=("$file") ;;
     NativeApp/Checks*.swift | NativeApp/ParityChecks*.swift) ;;
-    *) SOURCES+=("$file") ;;
+    *) SOURCES+=("$file"); PRODUCTION+=("$file") ;;
   esac
 done
 for file in scripts/headless-checks/*.swift; do
@@ -21,9 +22,8 @@ for file in scripts/headless-checks/*.swift; do
     *) SOURCES+=("$file") ;;
   esac
 done
-# Compile the production (non-SELF_TEST) configuration in parallel, incrementally: the Checks
-# files compile away unless their accessors are gated exactly right, and only this catches a
-# leak — the harness build cannot, because it defines SELF_TEST. This used to be a typecheck,
+# Compile the production (non-SELF_TEST) configuration in parallel, incrementally: use the same
+# source set as build-app.sh. Only this build catches a leak of SELF_TEST-only accessors. This used to be a typecheck,
 # but once the harness compile became incremental the serial typecheck (measured 55 s) became
 # the long pole, so it is now a full incremental compile-to-objects with the same caching —
 # stronger than a typecheck and near-free on repeat runs. Objects only, no link step.
@@ -34,7 +34,7 @@ if [ "$(cat build/production-incremental/flags.stamp 2>/dev/null || true)" != "$
   mkdir -p build/production-incremental
   echo "$PROD_STAMP" > build/production-incremental/flags.stamp
 fi
-python3 -I - build/production-incremental NativeApp/*.swift <<'PYEOF' > build/production-incremental/sources.txt
+python3 -I - build/production-incremental "${PRODUCTION[@]}" <<'PYEOF' > build/production-incremental/sources.txt
 import json, os, sys
 objdir = os.path.abspath(sys.argv[1])
 sources = sys.argv[2:]

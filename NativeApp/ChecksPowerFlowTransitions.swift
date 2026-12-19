@@ -19,7 +19,7 @@ extension NativeCheckContext {
         let transitionClock = FakeClock(readoutStart)
         let transitionReader = FixtureBatteryReader([sourceAtLimit, sourceBattery, sourceAtLimit, sourcePartial, sourceCharging, sourceAboveLimit, sourceSupplement, sourceWeak, sourceAC])
         let transitionFake = FakeBackend()
-        let transitionModel = BatteryModel(backend: transitionFake, store: StateStore(url: temp.appendingPathComponent("readout-flow-transitions.json")), startPolling: false, batteryReader: { await transitionReader.next() }, now: { transitionClock.now })
+        let transitionModel = BatteryModel(backend: transitionFake, store: StateStore(url: temp.appendingPathComponent("readout-flow-transitions.json")), startPolling: false, batteryReader: { await transitionReader.next() }, now: { transitionClock.now }, monotonicNow: { transitionClock.now.timeIntervalSinceReferenceDate })
         transitionModel.showReadoutForChecks()
         transitionModel.state.preferences.target = 80
         let transitionDaily = transitionModel.dailyStats.entries
@@ -43,7 +43,7 @@ extension NativeCheckContext {
         let wakeCallsAfter = await transitionReader.callCount()
         check(wakeCallsAfter == wakeCallsBefore, "Rendering the waiting flow surfaces adds no provider reads")
         transitionClock.advance(1)
-        _ = await transitionModel.refreshBatteryReadout()
+        _ = await transitionModel.refreshBatteryReadout(allowReuse: false)
         let wakeRecovered = transitionModel.powerFlow
         check(wakeRecovered.flowCase == .atLimit && wakeRecovered.freshness == .current && !wakeRecovered.lastKnown && wakeRecovered.displayCaption.contains("At your limit") && !wakeRecovered.displayCaption.contains("waiting") && transitionModel.readout.eventAwaitingRefresh == nil,
               "A read begun after wake recovers the flow and applies the explicit limit evidence")
@@ -54,7 +54,7 @@ extension NativeCheckContext {
         check(sourceWaiting.flowCase == .atLimit && sourceWaiting.lastKnown && sourceWaiting.displayCaption.contains("after a power-source change") && sourceWaiting.displayCaption.contains("waiting for a fresh reading"),
               "A source transition labels the retained flow as last known until a post-event read lands")
         transitionClock.advance(1)
-        _ = await transitionModel.refreshBatteryReadout()
+        _ = await transitionModel.refreshBatteryReadout(allowReuse: false)
         let sourceRecovered = transitionModel.powerFlow
         check(sourceRecovered.flowCase == .onBattery && sourceRecovered.freshness == .current && !sourceRecovered.lastKnown && sourceRecovered.displayCaption == "On battery: the battery is the only source." && transitionModel.readout.eventAwaitingRefresh == nil,
               "A read begun after the source transition recovers the unplugged flow")
@@ -63,12 +63,12 @@ extension NativeCheckContext {
         check(transitionFailedFlow.flowCase == .onBattery && transitionFailedFlow.freshness == .lastKnown(attemptFailed: true) && transitionFailedFlow.lastKnown && transitionFailedFlow.displayCaption.contains("latest refresh failed") && transitionFailedFlow.accessibilityCaption.contains("latest refresh failed"),
               "A failed refresh keeps the retained unplugged flow and names the failure on both captions")
         transitionClock.advance(1)
-        _ = await transitionModel.refreshBatteryReadout()
+        _ = await transitionModel.refreshBatteryReadout(allowReuse: false)
         let failureRecovered = transitionModel.powerFlow
         check(failureRecovered.flowCase == .atLimit && failureRecovered.freshness == .current && !failureRecovered.lastKnown && !failureRecovered.displayCaption.contains("latest refresh failed"),
               "A successful retry clears the failed-flow wording")
         transitionClock.advance(1)
-        _ = await transitionModel.refreshBatteryReadout()
+        _ = await transitionModel.refreshBatteryReadout(allowReuse: false)
         let partialFlow = transitionModel.powerFlow
         check(partialFlow.flowCase == .sourceUnknown && partialFlow.isNeutral && !partialFlow.lastKnown && partialFlow.adapterToMac == 0 && partialFlow.adapterToBattery == 0 && partialFlow.batteryToMac == 0 && partialFlow.displayCaption.contains("Power source not reported") && partialFlow.accessibilityCaption.contains("Power source not reported") && !partialFlow.displayCaption.contains("On battery"),
               "A fresh partial read without ExternalConnected is neutral and never becomes On battery")
@@ -77,24 +77,24 @@ extension NativeCheckContext {
         let partialCallsAfter = await transitionReader.callCount()
         check(partialCallsAfter == partialCallsBefore, "Rendering the source-unknown flow surfaces adds no provider reads")
         transitionClock.advance(1)
-        _ = await transitionModel.refreshBatteryReadout()
+        _ = await transitionModel.refreshBatteryReadout(allowReuse: false)
         let chargingFlow = transitionModel.powerFlow
         check(chargingFlow.flowCase == .charging && chargingFlow.freshness == .current && chargingFlow.batteryWatts == 18 && chargingFlow.displayCaption.contains("Charging") && !chargingFlow.displayCaption.contains("Power source not reported"),
               "A complete charging read recovers the flow after the partial read")
         flowSurfaces("while charging")
         transitionClock.advance(1)
-        _ = await transitionModel.refreshBatteryReadout()
+        _ = await transitionModel.refreshBatteryReadout(allowReuse: false)
         let aboveFlow = transitionModel.powerFlow
         check(aboveFlow.flowCase == .pluggedIdle && !aboveFlow.displayCaption.contains("At your limit") && aboveFlow.displayCaption.contains("battery is idle"),
               "A level above the configured limit is not called at the limit")
         transitionClock.advance(1)
-        _ = await transitionModel.refreshBatteryReadout()
+        _ = await transitionModel.refreshBatteryReadout(allowReuse: false)
         let supplementFlow = transitionModel.powerFlow
         check(supplementFlow.flowCase == .batterySupplement && supplementFlow.batteryToMac == 5.004 && supplementFlow.displayCaption.contains("supplying some of the power") && !supplementFlow.displayCaption.contains("Charger too weak"),
               "Supplemental battery power without capacity evidence is neutral")
         flowSurfaces("with supplemental battery power")
         transitionClock.advance(1)
-        _ = await transitionModel.refreshBatteryReadout()
+        _ = await transitionModel.refreshBatteryReadout(allowReuse: false)
         let weakFlow = transitionModel.powerFlow
         check(weakFlow.flowCase == .chargerTooWeak && weakFlow.displayCaption.contains("Charger too weak") && weakFlow.adapterToMac == 30 && weakFlow.batteryToMac == 5.004,
               "A measured load above the adapter's reported capacity is called a weak charger")
@@ -109,7 +109,7 @@ extension NativeCheckContext {
               "Invalid readings stay unmeasured and render no non-finite wattage")
         flowSurfaces("with invalid readings")
         transitionClock.advance(1)
-        _ = await transitionModel.refreshBatteryReadout()
+        _ = await transitionModel.refreshBatteryReadout(allowReuse: false)
         let invalidRecovered = transitionModel.powerFlow
         check(invalidRecovered.flowCase == .pluggedIdle && invalidRecovered.batteryWatts == 0 && invalidRecovered.displayCaption.contains("battery is idle"),
               "A valid read after invalid values recovers the flow")

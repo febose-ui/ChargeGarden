@@ -126,6 +126,7 @@ extension NativeCheckContext {
             check(reading.map { $0.total > 0 && $0.total < 200 && $0.cpu > 0 } ?? false, "Live chip power is measured and physically plausible")
         }
         count += try await ParityChecks.run(temp: temp)
+        precondition(failures == 0, "\(failures) failed native checks")
         print("Passed \(count) native checks covering live telemetry, units, scheduling, persistence, automation, backend failures and conflict handling.")
         print("Live telemetry: \(live.percent)%, \(live.cycles) cycles, \(String(format: "%.2f", live.temperature ?? 0)) °C")
     }

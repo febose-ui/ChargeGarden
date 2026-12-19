@@ -31,7 +31,7 @@ var rows: [DailyStat] = []
 for day in 1...21 { rows.append(DailyStat(day: String(format: "2026-10-%02d", day), health: 90, capacity: 3700 - (day - 1) * 4, cycles: 600, designCapacity: 4000)) }
 let trend = InsightsMath.capacityTrend(rows, now: insightsNow)
 check(trend.reason == nil && abs(trend.mAhPerDay - 4) < 0.01 && trend.dateAt80Percent != nil, "Capacity trend projects from three weeks of decline")
-check(InsightsMath.capacityTrend(Array(rows.dropLast(5)), now: insightsNow).reason?.hasPrefix("Collecting") == true, "Capacity trend refuses to project on a short record")
+check(InsightsMath.capacityTrend(Array(rows.dropLast(5)), now: insightsNow).reason == .collecting(done: 16, total: 21), "Capacity trend refuses to project on a short record")
 var flat = rows
 for index in flat.indices { flat[index].capacity = 3700 }
 check(InsightsMath.capacityTrend(flat, now: insightsNow).mAhPerDay == 0 && InsightsMath.capacityTrend(flat, now: insightsNow).reason != nil, "A flat record is not extrapolated to an invented date")
@@ -177,7 +177,7 @@ let segments = InsightsMath.dailyCapacitySegments(restartedDaily.entries)
 check(segments.count == 1 && segments[0].map(\.value) == [4700],
       "The daily capacity chart plots only the measured day and does not dip to zero")
 let capacityTrend = InsightsMath.capacityTrend(restartedDaily.entries, now: fakeDayTwo)
-check(capacityTrend.reason?.hasPrefix("Collecting") == true && capacityTrend.reason?.contains("1 of 21 measured days") == true,
+check(capacityTrend.reason == .collecting(done: 1, total: 21),
       "The capacity trend counts measured days, not partial rows")
 
 let betweenFile = temp.appendingPathComponent("daily-stats-between.json")
@@ -285,7 +285,7 @@ print("Daily history: measured=\(measuredZero.maximumHealth)%/\(measuredZero.raw
 let exportNow = ISO8601DateFormatter().date(from: "2026-12-02T12:00:00Z")!
 func exportPoint(_ time: Date, percent: Double = 60, temperature: Double? = 30, batteryWatts: Double = 0,
                  systemWatts: Double? = 5, health: Double? = 90, cycles: Int? = 669, plugged: Bool? = true) -> TelemetryPoint {
-    TelemetryPoint(time: time, percent: percent, temperature: temperature, batteryWatts: batteryWatts, systemWatts: systemWatts,
+    TelemetryPoint(time: time, percent: percent, temperature: temperature, batteryWatts: batteryWatts, systemWatts: systemWatts, batteryWattsAvailable: true,
                    health: health, cycles: cycles, healthAvailable: health != nil, cyclesAvailable: cycles != nil, plugged: plugged)
 }
 let dayBefore = exportPoint(exportNow.addingTimeInterval(-86401), percent: 10)

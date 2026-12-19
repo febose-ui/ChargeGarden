@@ -53,14 +53,14 @@ extension NativeCheckContext {
               "The cold Battery Health card shows unavailable mAh, condition and cycles instead of zeros")
         check(coldHealth.readout.healthPercent == "—" && coldHealth.readout.note == "Battery health not yet read — values will appear after the first successful battery reading.",
               "The cold Battery Health card has no health percentage and says the values have not been read")
-        _ = await healthModel.refreshBatteryReadout()
+        _ = await healthModel.refreshBatteryReadout(allowReuse: false)
         let unknownHealthCalls = await healthReader.callCount()
         let unknownHealth = recordHealth("an unavailable first read")
         check(unknownHealthCalls == 1 && !healthModel.battery.available && healthModel.readoutAttemptFailed,
               "An unavailable first read leaves the Battery Health card without a sample")
         check(unknownHealth.readout.fields.map { $0.1 } == coldHealth.readout.fields.map { $0.1 } && unknownHealth.readout.note == coldHealth.readout.note,
               "An unavailable first read does not become a last-known sample or invent health values")
-        _ = await healthModel.refreshBatteryReadout()
+        _ = await healthModel.refreshBatteryReadout(allowReuse: false)
         let partialHealthCalls = await healthReader.callCount()
         let partialHealth = recordHealth("a valid level-only sample")
         check(partialHealthCalls == 2 && healthModel.battery.available && healthModel.battery.percent == 64 && healthModel.battery.design == 0 && healthModel.battery.rawMaximumCapacity == 0,
@@ -73,7 +73,7 @@ extension NativeCheckContext {
               "A valid level-only sample still shows every missing health field as unavailable")
         check(partialHealth.readout.note == "Some battery-health fields were not reported by this Mac.",
               "A partial Battery Health sample says which fields were not reported instead of showing zeros")
-        _ = await healthModel.refreshBatteryReadout()
+        _ = await healthModel.refreshBatteryReadout(allowReuse: false)
         let measuredHealthCalls = await healthReader.callCount()
         measuredHealth = recordHealth("measured data and a real 0 cycles")
         check(measuredHealthCalls == 3 && healthModel.battery.available && healthModel.battery.cycles == 0 && healthModel.battery.cycleCountAvailable,
@@ -84,7 +84,7 @@ extension NativeCheckContext {
               "A real 0 cycles stays 0, health is calculated only from the reported operands, and no note is shown")
         check(healthModel.metric("cycles") == "0" && healthModel.metric("health") == DisplayFormat.percent(94) && healthModel.metric("capacity") == DisplayFormat.milliampHours(4600) && healthModel.metric("condition") == "Good",
               "The existing menu-metric conventions agree with the measured health card")
-        _ = await healthModel.refreshBatteryReadout()
+        _ = await healthModel.refreshBatteryReadout(allowReuse: false)
         let failedHealthCalls = await healthReader.callCount()
         let failedHealth = recordHealth("a failed read retaining measured health data")
         check(failedHealthCalls == 4 && healthModel.readoutAttemptFailed && healthModel.battery == healthMeasured && healthModel.readout.snapshot == healthMeasured,

@@ -64,7 +64,7 @@ extension NativeCheckContext {
         let heldFake = FakeBackend()
         let heldModel = BatteryModel(backend: heldFake, store: StateStore(url: temp.appendingPathComponent("readout-held.json")), startPolling: false, batteryReader: { await heldReader.next() })
         let staleAt = Date().addingTimeInterval(-120)
-        heldModel.recordBatterySnapshot(pluggedReading, at: staleAt)
+        heldModel.recordBatterySnapshot(pluggedReading, at: staleAt, monotonic: heldModel.monotonicNow() - 120)
         check(heldModel.readoutStatus() == .delayed && heldModel.readout.snapshot == pluggedReading && heldModel.readout.lastSuccessfulAt == staleAt,
               "Held-read fixture starts with one aged successful sample")
         let menuBar = StatusBarController(model: heldModel)
@@ -126,8 +126,8 @@ extension NativeCheckContext {
         let orderClock = FakeClock(readoutStart)
         let orderReader = HeldBatteryReader([pluggedReading, unpluggedReading])
         let orderFake = FakeBackend()
-        let orderModel = BatteryModel(backend: orderFake, store: StateStore(url: temp.appendingPathComponent("readout-order.json")), startPolling: false, batteryReader: { await orderReader.next() }, now: { orderClock.now })
-        orderModel.recordBatterySnapshot(pluggedReading, at: readoutStart.addingTimeInterval(-120))
+        let orderModel = BatteryModel(backend: orderFake, store: StateStore(url: temp.appendingPathComponent("readout-order.json")), startPolling: false, batteryReader: { await orderReader.next() }, now: { orderClock.now }, monotonicNow: { orderClock.now.timeIntervalSinceReferenceDate })
+        orderModel.recordBatterySnapshot(pluggedReading, at: readoutStart.addingTimeInterval(-120), monotonic: orderModel.monotonicNow() - 120)
         let orderBar = StatusBarController(model: orderModel)
         @MainActor func orderPopoverImage() -> NSImage? {
             let renderer = ImageRenderer(content: BatteryReadoutLine(model: orderModel).frame(width: 320))
@@ -192,10 +192,10 @@ extension NativeCheckContext {
         let clickClock = FakeClock(readoutStart)
         let clickReader = HeldBatteryReader([BatterySnapshot(), BatterySnapshot(), unpluggedReading])
         let clickFake = FakeBackend()
-        let clickModel = BatteryModel(backend: clickFake, store: StateStore(url: temp.appendingPathComponent("readout-click.json")), startPolling: false, batteryReader: { await clickReader.next() }, now: { clickClock.now })
+        let clickModel = BatteryModel(backend: clickFake, store: StateStore(url: temp.appendingPathComponent("readout-click.json")), startPolling: false, batteryReader: { await clickReader.next() }, now: { clickClock.now }, monotonicNow: { clickClock.now.timeIntervalSinceReferenceDate })
         clickModel.showReadoutForChecks()
         let clickStaleAt = readoutStart.addingTimeInterval(-120)
-        clickModel.recordBatterySnapshot(pluggedReading, at: clickStaleAt)
+        clickModel.recordBatterySnapshot(pluggedReading, at: clickStaleAt, monotonic: clickStaleAt.timeIntervalSinceReferenceDate)
         check(clickModel.readoutStatus(now: clickClock.now) == .delayed && clickModel.readout.snapshot == pluggedReading && clickModel.readout.lastSuccessfulAt == clickStaleAt,
               "The hosted Retry fixture starts delayed with one last good sample")
         let clickBar = StatusBarController(model: clickModel)

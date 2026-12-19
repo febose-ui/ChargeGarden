@@ -10,7 +10,7 @@ struct SpecificationsWidget: View, Equatable {
     var type: String
     private let cardTitle: String
     private let rows: [(String, String)]
-    private let note: String?
+    let note: String?
 
     init(model: BatteryModel, type: String) {
         self.type = type

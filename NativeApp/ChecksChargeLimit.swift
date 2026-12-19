@@ -85,36 +85,36 @@ extension NativeCheckContext {
               "The cold Charge Limit card keeps the configured target but has no available level")
         check(coldCard.readout.percentageText == BatteryReadoutCopy.noReadingPercentage && coldCard.readout.levelText == "—% / 80%" && coldCard.readout.ringTargetText == "of 80%",
               "The cold Charge Limit card shows explicit unknown percentage text and the target")
-        check(coldCard.readout.levelAccessibility == "Battery percentage not read yet; target 80%" && coldCard.readout.ringAccessibility == "Battery percentage not read yet, charge limit 80 percent, sailing from 75 percent",
+        check(coldCard.readout.levelAccessibility == "Battery percentage not read yet; target 80 percent" && coldCard.readout.ringAccessibility == "Battery percentage not read yet, charge limit 80 percent, sailing from 75 percent",
               "The cold Charge Limit card has explicit unknown accessible wording and retains the target")
         check(!cardModel.battery.available && !cardModel.readout.hasSuccessfulSample && cardModel.readoutAttempt == .none,
               "The cold Charge Limit card starts with no successful sample and no fabricated failure")
         let coldCardCalls = await cardReader.callCount()
         check(coldCardCalls == 0, "Rendering the cold Charge Limit card does not call the battery provider")
-        _ = await cardModel.refreshBatteryReadout()
+        _ = await cardModel.refreshBatteryReadout(allowReuse: false)
         let zeroCardCalls = await cardReader.callCount()
         let zeroCard = recordCard("a real 0%")
         check(zeroCardCalls == 1 && cardModel.battery.available && cardModel.battery.percent == 0,
               "A real 0% read is available rather than a placeholder")
-        check(zeroCard.readout.percentageText == "0%" && zeroCard.readout.levelText == "0% / 80%" && zeroCard.readout.levelAccessibility == "Battery 0% of 80% target" && zeroCard.readout.ringAccessibility == "Battery 0 percent, charge limit 80 percent, sailing from 75 percent",
+        check(zeroCard.readout.percentageText == "0%" && zeroCard.readout.levelText == "0% / 80%" && zeroCard.readout.levelAccessibility == "Battery 0 percent of 80 percent target" && zeroCard.readout.ringAccessibility == "Battery 0 percent, charge limit 80 percent, sailing from 75 percent",
               "The Charge Limit card renders a real 0% as 0% with known-level accessible wording")
         check(abs(zeroCard.normal.height - coldCard.normal.height) < 0.5 && abs(zeroCard.narrow.height - coldCard.narrow.height) < 0.5,
               "The Charge Limit card keeps its height when the first real 0% arrives")
-        _ = await cardModel.refreshBatteryReadout()
+        _ = await cardModel.refreshBatteryReadout(allowReuse: false)
         let seventyTwoCardCalls = await cardReader.callCount()
         let seventyTwoCard = recordCard("72%")
         check(seventyTwoCardCalls == 2 && cardModel.battery.available && cardModel.battery.percent == 72,
               "The next successful Charge Limit read is 72%")
-        check(seventyTwoCard.readout.percentageText == "72%" && seventyTwoCard.readout.levelText == "72% / 80%" && seventyTwoCard.readout.levelAccessibility == "Battery 72% of 80% target" && seventyTwoCard.readout.ringAccessibility == "Battery 72 percent, charge limit 80 percent, sailing from 75 percent",
+        check(seventyTwoCard.readout.percentageText == "72%" && seventyTwoCard.readout.levelText == "72% / 80%" && seventyTwoCard.readout.levelAccessibility == "Battery 72 percent of 80 percent target" && seventyTwoCard.readout.ringAccessibility == "Battery 72 percent, charge limit 80 percent, sailing from 75 percent",
               "The Charge Limit card renders 72% with known-level accessible wording")
         check(abs(seventyTwoCard.normal.height - coldCard.normal.height) < 0.5 && abs(seventyTwoCard.narrow.height - coldCard.narrow.height) < 0.5,
               "The Charge Limit card keeps its height at 72%")
-        _ = await cardModel.refreshBatteryReadout()
+        _ = await cardModel.refreshBatteryReadout(allowReuse: false)
         let failedCardCalls = await cardReader.callCount()
         let failedCard = recordCard("a failed read retaining 72%")
         check(failedCardCalls == 3 && cardModel.readoutAttemptFailed && cardModel.battery.available && cardModel.battery.percent == 72 && cardModel.readout.snapshot.percent == 72,
               "A failed Charge Limit read retains the last successful 72% sample")
-        check(failedCard.readout == seventyTwoCard.readout && failedCard.readout.percentageText == "72%" && failedCard.readout.levelAccessibility == "Battery 72% of 80% target",
+        check(failedCard.readout == seventyTwoCard.readout && failedCard.readout.percentageText == "72%" && failedCard.readout.levelAccessibility == "Battery 72 percent of 80 percent target",
               "A failed read leaves the Charge Limit card's known level and target presentation unchanged")
         check(cardModel.readoutLine(now: cardClock.now).contains("latest refresh failed") && cardModel.readout.snapshot.percent == 72,
               "The shared readout line reports the failed latest refresh while the card retains 72%")

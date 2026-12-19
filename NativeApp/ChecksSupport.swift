@@ -68,7 +68,7 @@ import SwiftUI
     }
     func rawRequest(_ endpoint: String, method: String, body: Data?) async throws -> Data {
         let raw = body.map { String(decoding: $0, as: UTF8.self) } ?? ""
-        let label = endpoint.dropFirst() + (raw.isEmpty ? "" : " " + raw.trimmingCharacters(in: CharacterSet(charactersIn: "\"")))
+        let label = String(endpoint.dropFirst()) + (raw.isEmpty ? "" : " " + raw.trimmingCharacters(in: CharacterSet(charactersIn: "\"")))
         calls.append(label)
         switch endpoint {
         case "/lower-limit-delta":
@@ -198,6 +198,7 @@ final class CheckWindow: NSWindow {
 
 @MainActor final class NativeCheckContext {
     var count: Int = 0
+    var failures = 0
     var live: BatterySnapshot = BatterySnapshot()
     var fixture: BatterySnapshot = BatterySnapshot()
     var command: CommandResult!
@@ -225,7 +226,11 @@ final class CheckWindow: NSWindow {
     var migrated: SavedState = SavedState()
 
     func check(_ predicate: @autoclosure () -> Bool, _ message: String) {
-        precondition(predicate(), message); count += 1
+        if !predicate() {
+            failures += 1
+            FileHandle.standardError.write(Data("FAIL: \(message)\n".utf8))
+        }
+        count += 1
     }
 
     func date(_ string: String) -> Date { ISO8601DateFormatter().date(from: string)! }

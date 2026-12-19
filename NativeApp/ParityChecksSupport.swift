@@ -7,8 +7,12 @@ import SwiftUI
 /// behaviour while allowing large independent sections to live outside the runner file.
 @MainActor final class ParityCheckContext {
     private(set) var count = 0
+    private(set) var failures = 0
     func check(_ predicate: @autoclosure () -> Bool, _ message: String) {
-        precondition(predicate(), "Parity check failed: " + message)
+        if !predicate() {
+            failures += 1
+            FileHandle.standardError.write(Data("FAIL: \(message)\n".utf8))
+        }
         count += 1
     }
 }

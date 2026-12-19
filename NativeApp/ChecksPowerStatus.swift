@@ -21,7 +21,7 @@ extension NativeCheckContext {
         let statusClock = FakeClock(readoutStart)
         let statusReader = FixtureBatteryReader([sourceAC])
         let statusFake = FakeBackend()
-        let statusModel = BatteryModel(backend: statusFake, store: StateStore(url: temp.appendingPathComponent("status-readout.json")), startPolling: false, batteryReader: { await statusReader.next() }, now: { statusClock.now })
+        let statusModel = BatteryModel(backend: statusFake, store: StateStore(url: temp.appendingPathComponent("status-readout.json")), startPolling: false, batteryReader: { await statusReader.next() }, now: { statusClock.now }, monotonicNow: { statusClock.now.timeIntervalSinceReferenceDate })
         statusModel.showReadoutForChecks()
         statusModel.ready = true; statusModel.gardenReady = true
         statusModel.state.preferences.target = 80

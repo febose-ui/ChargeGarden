@@ -11,7 +11,7 @@ extension NativeCheckContext {
         let staleClock = FakeClock(readoutStart)
         let staleReader = HeldBatteryReader([BatterySnapshot(), unpluggedReading])
         let staleFake = FakeBackend()
-        let staleModel = BatteryModel(backend: staleFake, store: StateStore(url: temp.appendingPathComponent("readout-stale-generation.json")), startPolling: false, batteryReader: { await staleReader.next() }, now: { staleClock.now })
+        let staleModel = BatteryModel(backend: staleFake, store: StateStore(url: temp.appendingPathComponent("readout-stale-generation.json")), startPolling: false, batteryReader: { await staleReader.next() }, now: { staleClock.now }, monotonicNow: { staleClock.now.timeIntervalSinceReferenceDate })
         staleModel.showReadoutForChecks()
         staleModel.recordBatterySnapshot(pluggedReading, at: readoutStart)
         let staleBar = StatusBarController(model: staleModel)
@@ -218,6 +218,7 @@ extension NativeCheckContext {
         rollbackFake.powerModes = ["battery": "automatic", "adapter": "low"]
         let rollbackModel = BatteryModel(backend: rollbackFake, store: store, startPolling: false)
         await rollbackModel.refresh()
+        rollbackModel.powerModes["lowSupported"] = true
         rollbackFake.failPowerAfter = 1
         do { try await rollbackModel.applyEnergyPolicy("battery", high: false); preconditionFailure("second power failure swallowed") } catch { count += 1 }
         check(rollbackFake.calls.filter { $0.hasPrefix("/garden/power{") }.count == 4, "Test exercised both writes and both rollbacks")
