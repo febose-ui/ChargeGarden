@@ -51,6 +51,9 @@ import UserNotifications
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .list] }
     private var quitting = false
     private var statusController: StatusBarController?
+    // LaunchServices can deliver popover links before the status item exists.
+    private var pendingPopoverState: Bool?
+    private var startupPopover: DispatchWorkItem?
     /// chargegarden://action?name=… runs an action; chargegarden://popover toggles the popover.
     /// Each state-changing link requires in-app confirmation. Popover links stay prompt-free.
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -60,7 +63,13 @@ import UserNotifications
             switch URLActionGate.decide(url) {
             case .popover(let wanted):
                 // chargegarden://popover toggles; ?state=open / ?state=closed set it explicitly.
-                if wanted == nil || (wanted == "open") != (statusController?.popoverIsShown ?? false) { statusController?.togglePopover() }
+                startupPopover?.cancel()
+                if let statusController {
+                    let shown = statusController.popoverIsShown
+                    if URLActionGate.popoverTarget(wanted, shown: shown) != shown { statusController.togglePopover() }
+                } else {
+                    pendingPopoverState = URLActionGate.popoverTarget(wanted, shown: pendingPopoverState ?? false)
+                }
             case .confirm(let request):
                 guard confirmURLAction(request) else {
                     model.message = AppText.AppSurface.blockedLink(action: request.action.title.lowercased())
@@ -108,6 +117,11 @@ import UserNotifications
             }
         }
         NSApplication.shared.setActivationPolicy(model.state.preferences.showDockIcon ? .regular : .accessory)
+        if let pendingPopoverState {
+            self.pendingPopoverState = nil
+            if pendingPopoverState { scheduleStartupPopover() }
+            return
+        }
         guard !CommandLine.arguments.contains("--background") else { return }
         // Show on Startup opens the popover; without a menu bar item the dashboard window opens instead.
         // The dashboard window is otherwise created lazily when opened from the popover or the Dock.
@@ -116,9 +130,15 @@ import UserNotifications
         if openDashboard {
             DispatchQueue.main.async { DashboardWindowController.shared.show(model: model) }
         }
-        if showPopover {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.statusController?.togglePopover() }
+        if showPopover { scheduleStartupPopover() }
+    }
+    private func scheduleStartupPopover() {
+        let work = DispatchWorkItem { [weak self] in
+            guard let controller = self?.statusController, !controller.popoverIsShown else { return }
+            controller.togglePopover()
         }
+        startupPopover = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         guard Snapshots.directory == nil else { return false }
@@ -158,6 +178,12 @@ import UserNotifications
     /// menu after a live language switch instead of leaving "Settings…" in the launch language
     /// until relaunch (relay7 R7-29).
     @ObservedObject private var copyModel = BatteryModel.shared
+    private func open(_ tab: String) {
+        copyModel.settingsSearchTarget = nil
+        copyModel.selectedTab = tab
+        DashboardWindowController.shared.show(model: copyModel)
+    }
+
     var body: some Scene {
         // An empty Settings scene is the only scene (the Dashboard is an on-demand NSWindow), but its
         // own "Settings…" item would open a blank window when the Dock icon is shown. Route ⌘, to
@@ -165,10 +191,30 @@ import UserNotifications
         Settings { EmptyView() }
             .commands {
                 CommandGroup(replacing: .appSettings) {
-                    Button(AppText.Common.settings) {
-                        BatteryModel.shared.selectedTab = "general"
-                        DashboardWindowController.shared.show(model: BatteryModel.shared)
-                    }.keyboardShortcut(",", modifiers: .command)
+                    Button(AppText.Common.settings) { open("general") }
+                        .keyboardShortcut(",", modifiers: .command)
+                }
+                CommandGroup(replacing: .help) {
+                    Button(AppText.AppSurface.help) { open("help") }
+                        .keyboardShortcut("?", modifiers: .command)
+                }
+                CommandMenu(AppText.AppSurface.go) {
+                    ForEach(Array(NavSection.all.prefix(9).enumerated()), id: \.element.id) { index, section in
+                        Button(section.title) { open(section.tabs.first?.id ?? section.id) }
+                            .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+                    }
+                }
+                CommandMenu(AppText.ReferenceLayout.battery) {
+                    Button(AppText.AppSurface.refreshNow) { Task { await copyModel.refresh() } }
+                        .keyboardShortcut("r", modifiers: .command)
+                    Divider()
+                    Button(AppText.StatusBarController.topUp) {
+                        Task { await copyModel.run(.init(action: .topUp)) }
+                    }.disabled(copyModel.menuTopUpBlocker != .none)
+                    let paused = copyModel.care?.paused == true
+                    Button(paused ? AppText.StatusBarController.startCharging : AppText.StatusBarController.stopCharging) {
+                        Task { await copyModel.run(.init(action: paused ? .resume : .stopCharging)) }
+                    }.disabled(copyModel.menuChargingBlocker != .none)
                 }
             }
     }

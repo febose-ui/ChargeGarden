@@ -11,7 +11,7 @@ extension NativeCheckContext {
         let freshClock = FakeClock(readoutStart)
         let freshReader = HeldBatteryReader([BatterySnapshot(), unpluggedReading])
         let freshFake = FakeBackend()
-        let freshModel = BatteryModel(backend: freshFake, store: StateStore(url: temp.appendingPathComponent("readout-fresh-failure.json")), startPolling: false, batteryReader: { await freshReader.next() }, now: { freshClock.now })
+        let freshModel = BatteryModel(backend: freshFake, store: StateStore(url: temp.appendingPathComponent("readout-fresh-failure.json")), startPolling: false, batteryReader: { await freshReader.next() }, now: { freshClock.now }, monotonicNow: { freshClock.now.timeIntervalSinceReferenceDate })
         freshModel.showReadoutForChecks()
         freshModel.recordBatterySnapshot(pluggedReading, at: readoutStart)
         let liveStateBeforeFailure = freshModel.liveState
@@ -41,6 +41,12 @@ extension NativeCheckContext {
         check((freshBar.menuBarToolTip ?? "").contains("latest refresh failed") && (freshBar.menuBarDescription ?? "").contains("latest refresh failed") && freshBar.menuBarTitle.contains("72"),
               "The menu bar tooltip and accessibility description state the failure without changing the sample")
         let freshFailureMenu = freshBar.makeContextMenu()
+        check(freshFailureMenu.items.contains { $0.action == #selector(StatusBarController.showSettings) },
+              "Settings remains reachable from the status menu")
+        check(freshFailureMenu.items.first { $0.action == #selector(StatusBarController.topUp) }?.isEnabled == (freshModel.menuTopUpBlocker == .none),
+              "Top Up respects the shared menu policy")
+        check(freshFailureMenu.items.first { $0.action == #selector(StatusBarController.toggleChargingAction) }?.isEnabled == (freshModel.menuChargingBlocker == .none),
+              "Pause and resume respect the shared menu policy")
         let freshFailureItem = freshFailureMenu.items.first { $0.action == #selector(StatusBarController.retryBatteryReading) }
         check(freshFailureItem?.isEnabled == true && freshFailureItem?.title == "Retry Battery Reading",
               "The menu bar exposes Retry even though the retained sample is recent")
@@ -101,7 +107,7 @@ extension NativeCheckContext {
         // claiming a failure that never happened, and still offer the read-only Retry.
         let emptyClock = FakeClock(readoutStart)
         let emptyReader = FixtureBatteryReader([pluggedReading])
-        let emptyModel = BatteryModel(backend: FakeBackend(), store: StateStore(url: temp.appendingPathComponent("readout-empty.json")), startPolling: false, batteryReader: { await emptyReader.next() }, now: { emptyClock.now })
+        let emptyModel = BatteryModel(backend: FakeBackend(), store: StateStore(url: temp.appendingPathComponent("readout-empty.json")), startPolling: false, batteryReader: { await emptyReader.next() }, now: { emptyClock.now }, monotonicNow: { emptyClock.now.timeIntervalSinceReferenceDate })
         emptyModel.showReadoutForChecks()
         let emptyBar = StatusBarController(model: emptyModel)
         emptyBar.update()
@@ -128,7 +134,7 @@ extension NativeCheckContext {
         let seventyTwoReading = BatterySnapshot.parse(["CurrentCapacity": 72, "ExternalConnected": true, "AppleRawExternalConnected": true, "IsCharging": true, "Amperage": NSNumber(value: Int64(1000)), "Voltage": 12000])
         let percentReader = FixtureBatteryReader([BatterySnapshot(), zeroReading, seventyTwoReading, BatterySnapshot()])
         let percentFake = FakeBackend()
-        let percentModel = BatteryModel(backend: percentFake, store: StateStore(url: temp.appendingPathComponent("readout-percent-placeholder.json")), startPolling: false, batteryReader: { await percentReader.next() }, now: { percentClock.now })
+        let percentModel = BatteryModel(backend: percentFake, store: StateStore(url: temp.appendingPathComponent("readout-percent-placeholder.json")), startPolling: false, batteryReader: { await percentReader.next() }, now: { percentClock.now }, monotonicNow: { percentClock.now.timeIntervalSinceReferenceDate })
         percentModel.showReadoutForChecks()
         percentModel.state.preferences.iconStyle = "battery"
         // The percentage always stays beside the main icon with separate items on; exercise that layout.
@@ -169,7 +175,7 @@ extension NativeCheckContext {
         check(coldCallCount == 0, "Rendering the placeholder does not call the battery provider")
         // The first cold read itself is unavailable: the placeholder stays and the existing
         // failure wording appears; no successful 0% is invented.
-        _ = await percentModel.refreshBatteryReadout()
+        _ = await percentModel.refreshBatteryReadout(allowReuse: false)
         let coldFailureCalls = await percentReader.callCount()
         percentBar.update()
         check(coldFailureCalls == 1 && percentModel.readoutAttemptFailed && !percentModel.readout.hasSuccessfulSample && percentModel.readoutStatus(now: percentClock.now) == .unavailable,
@@ -193,7 +199,7 @@ extension NativeCheckContext {
               "The header does not jump in height when the first real 0% arrives")
         percentWindow.orderOut(nil)
         // The next successful read is 72%; both surfaces follow it.
-        _ = await percentModel.refreshBatteryReadout()
+        _ = await percentModel.refreshBatteryReadout(allowReuse: false)
         let seventyTwoCalls = await percentReader.callCount()
         percentBar.update()
         let seventyTwoHeader = PopoverHeader(model: percentModel, showMain: {})
@@ -214,7 +220,7 @@ extension NativeCheckContext {
               "A wake event keeps the last known 72% with the existing delayed label")
         // A later failed read retains the last known 72% and adds the existing failure label.
         percentClock.advance(60)
-        _ = await percentModel.refreshBatteryReadout()
+        _ = await percentModel.refreshBatteryReadout(allowReuse: false)
         let failedPercentCalls = await percentReader.callCount()
         percentBar.update()
         let failedHeader = PopoverHeader(model: percentModel, showMain: {})

@@ -45,6 +45,12 @@ extension NativeCheckContext {
             if case .confirm = URLActionGate.decide(AutomationRequest(action: action).url) { return true }
             return false
         }, "Every state-changing URL action requires confirmation")
+        for shown in [false, true] {
+            check(URLActionGate.popoverTarget("open", shown: shown), "Open is idempotent")
+            check(!URLActionGate.popoverTarget("closed", shown: shown), "Closed is idempotent")
+            check(URLActionGate.popoverTarget(nil, shown: shown) != shown, "An unspecified state toggles")
+            check(URLActionGate.popoverTarget("invalid", shown: shown) == shown, "Unknown states leave the popover alone")
+        }
         if case .popover(let wantedState) = URLActionGate.decide(URL(string: "chargegarden://popover?state=open")!), wantedState == "open" { count += 1 }
         else { preconditionFailure("popover URL must stay ungated and keep its state query") }
         if case .confirm(let request) = URLActionGate.decide(URL(string: "chargegarden://action?name=setLimit&target=80")!), request.action == .setLimit, request.target == 80 { count += 1 }

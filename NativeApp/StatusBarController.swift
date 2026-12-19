@@ -6,6 +6,13 @@ import os
 @MainActor final class StatusBarController: NSObject, NSPopoverDelegate {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     var activePopover: NSPopover?
+    // NSPopover is absent from AXWindows. Expose its state on the actual disclosure button.
+    weak var popoverAnchorButton: NSStatusBarButton? {
+        didSet {
+            oldValue?.setAccessibilityExpanded(false)
+            popoverAnchorButton?.setAccessibilityExpanded(true)
+        }
+    }
     var closingPopover: NSPopover?
     var localEventMonitor: Any?
     var globalEventMonitor: Any?

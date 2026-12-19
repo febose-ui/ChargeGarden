@@ -9,6 +9,15 @@ enum URLActionGate {
         case invalid(String)                             // reject; carry a message to show the user
     }
 
+    static func popoverTarget(_ state: String?, shown: Bool) -> Bool {
+        switch state {
+        case "open": return true
+        case "closed": return false
+        case nil: return !shown
+        default: return shown
+        }
+    }
+
     static func decide(_ url: URL) -> Decision {
         if url.scheme == "chargegarden", url.host == "popover" {
             let state = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "state" }?.value

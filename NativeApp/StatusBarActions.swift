@@ -44,27 +44,14 @@ extension StatusBarController {
         let charging = model.care?.paused == true ? AppText.StatusBarController.startCharging : AppText.StatusBarController.stopCharging
         // The popover disables these when the helper, adapter, calibration or firmware cannot run
         // them; the menu bar must not silently attempt the same impossible action (relay7 R7-9).
-        let topUpBlocker = ChargeActionAvailability.topUpBlocker(
-            ready: model.ready, gardenReady: model.gardenReady, busy: model.busy,
-            calibrating: model.calibrationActive, calibrationStopped: model.calibrationStopped,
-            physicalAdapter: model.battery.physicalAdapter,
-            chargingControl: model.capabilities.chargingControl,
-            batteryMissing: model.batteryHardwareMissing)
-        let paused = model.care?.paused == true
-        let chargeBlocker = paused
-            ? ChargeActionAvailability.resumeBlocker(
-                ready: model.ready, gardenReady: model.gardenReady, busy: model.busy,
-                calibrating: model.calibrationActive, calibrationStopped: model.calibrationStopped,
-                batteryMissing: model.batteryHardwareMissing)
-            : ChargeActionAvailability.stopBlocker(
-                ready: model.ready, gardenReady: model.gardenReady, busy: model.busy,
-                calibrating: model.calibrationActive, calibrationStopped: model.calibrationStopped,
-                directControl: model.directControl, batteryMissing: model.batteryHardwareMissing)
+        let topUpBlocker = model.menuTopUpBlocker
+        let chargeBlocker = model.menuChargingBlocker
         let topUpReason = ChargeActionAvailability.message(topUpBlocker, for: .topUp)
         let chargeReason = ChargeActionAvailability.message(chargeBlocker, for: .stop)
         let lowPowerReason = model.lowPowerSupported ? nil : AppText.ActionCopy.lowPowerUnavailable
-        for (title, selector) in [(AppText.StatusBarController.topUp, #selector(topUp)), (charging, #selector(toggleChargingAction)), (AppText.StatusBarController.turnLowPowerMode(active: lowPowerActive), #selector(toggleLowPowerAction)), (AppText.StatusBarController.dashboard, #selector(showMain)), (AppText.StatusBarController.quit, #selector(quit))] {
+        for (title, selector) in [(AppText.StatusBarController.topUp, #selector(topUp)), (charging, #selector(toggleChargingAction)), (AppText.StatusBarController.turnLowPowerMode(active: lowPowerActive), #selector(toggleLowPowerAction)), (AppText.StatusBarController.dashboard, #selector(showMain)), (AppText.Common.settings, #selector(showSettings)), (AppText.StatusBarController.quit, #selector(quit))] {
             let action = NSMenuItem(title: title, action: selector, keyEquivalent: ""); action.target = self
+            if selector == #selector(showMain) || selector == #selector(quit) { menu.addItem(.separator()) }
             switch selector {
             case #selector(topUp):
                 action.isEnabled = topUpBlocker == .none
@@ -102,10 +89,42 @@ extension StatusBarController {
 
     @objc func topUp() { Task { await model.run(.init(action: .topUp)) } }
 
+    @objc func showSettings() {
+        closePopover(reason: "open settings")
+        model.settingsSearchTarget = nil
+        model.selectedTab = "general"
+        DashboardWindowController.shared.show(model: model)
+    }
+
     @objc func showMain() {
+        model.settingsSearchTarget = nil
         closePopover(reason: "open dashboard"); model.selectedTab = "dashboard"
         DashboardWindowController.shared.show(model: model)
     }
 
     @objc func quit() { NSApplication.shared.terminate(nil) }
+}
+
+
+// Both the app and status menus must respect the same hardware and operation state.
+extension BatteryModel {
+    var menuTopUpBlocker: ChargeActionAvailability.Blocker {
+        ChargeActionAvailability.topUpBlocker(
+            ready: ready, gardenReady: gardenReady, busy: busy,
+            calibrating: calibrationActive, calibrationStopped: calibrationStopped,
+            physicalAdapter: battery.physicalAdapter,
+            chargingControl: capabilities.chargingControl,
+            batteryMissing: batteryHardwareMissing)
+    }
+    var menuChargingBlocker: ChargeActionAvailability.Blocker {
+        care?.paused == true
+            ? ChargeActionAvailability.resumeBlocker(
+                ready: ready, gardenReady: gardenReady, busy: busy,
+                calibrating: calibrationActive, calibrationStopped: calibrationStopped,
+                batteryMissing: batteryHardwareMissing)
+            : ChargeActionAvailability.stopBlocker(
+                ready: ready, gardenReady: gardenReady, busy: busy,
+                calibrating: calibrationActive, calibrationStopped: calibrationStopped,
+                directControl: directControl, batteryMissing: batteryHardwareMissing)
+    }
 }

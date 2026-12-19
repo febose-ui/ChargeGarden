@@ -60,6 +60,7 @@ extension StatusBarController {
         guard let closed = notification.object as? NSPopover else { return }
         if closed === activePopover {
             activePopover = nil
+            popoverAnchorButton = nil
             stopPopoverMonitors()
             model.popoverShown = false
         }
@@ -128,6 +129,7 @@ extension StatusBarController {
         popoverRequested = CFAbsoluteTimeGetCurrent()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: PopoverLayout.preferredEdge(isFlipped: button.isFlipped))
         let ms = (CFAbsoluteTimeGetCurrent() - popoverRequested) * 1000
+        if activePopover === popover && popover.isShown { popoverAnchorButton = button }
         Self.perfLog.info("popover show() returned in \(ms, format: .fixed(precision: 1)) ms")
         if let popoverWindow = popover.contentViewController?.view.window {
             popoverWindow.collectionBehavior.insert([.canJoinAllSpaces, .fullScreenAuxiliary])
@@ -142,6 +144,7 @@ extension StatusBarController {
         guard let popover = activePopover else { return }
         Self.perfLog.info("closing popover: \(reason, privacy: .public)")
         activePopover = nil
+        popoverAnchorButton = nil
         closingPopover = popover
         model.popoverShown = false
         popover.performClose(nil)
