@@ -83,7 +83,7 @@ extension NativeCheckContext {
               "A sample that omitted Health keeps its own exact timestamp and ordinal")
         check(inspectHealthGraph.inspectionValueText(missingHealth) == "Did not report Health"
               && inspectHealthGraph.inspectionDetailText(missingHealth) == inspectHealthGraph.inspectionStamp(inspectPoints[2].time) + " · sample 3 of 11"
-              && inspectHealthGraph.inspectionAccessibilityText(missingHealth) == "Sample at " + inspectPoints[2].time.formatted(date: .abbreviated, time: .standard) + " did not report Health.",
+              && inspectHealthGraph.inspectionAccessibilityText(missingHealth) == "Sample at " + DisplayFormat.abbreviatedDateTime(inspectPoints[2].time, time: .standard) + " did not report Health.",
               "A missing Health sample shows the exact time and says the field was not reported")
         check(!inspectHealthGraph.inspectionValueText(missingHealth).contains("90")
               && !inspectHealthGraph.inspectionAccessibilityText(missingHealth).contains("90 %"),
@@ -229,10 +229,12 @@ extension NativeCheckContext {
         transitionHosting.layoutSubtreeIfNeeded()
         let activeHeight = transitionHosting.fittingSize.height
         inspectModel.state.preferences.graphMinutes = 15
+        transitionHosting.rootView = TelemetryGraph(model: inspectModel, history: transitionHistory, kind: "healthGraph", endTime: inspectEnd).frame(width: 328)
         spinMainRunLoop(0.4)
         transitionHosting.layoutSubtreeIfNeeded()
         let clearedHeight = transitionHosting.fittingSize.height
         inspectModel.state.preferences.graphMinutes = 60
+        transitionHosting.rootView = TelemetryGraph(model: inspectModel, history: transitionHistory, kind: "healthGraph", endTime: inspectEnd).frame(width: 328)
         spinMainRunLoop(0.4)
         transitionHosting.layoutSubtreeIfNeeded()
         let restoredHeight = transitionHosting.fittingSize.height

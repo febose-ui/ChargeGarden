@@ -97,7 +97,7 @@ extension NativeCheckContext {
             let mixedSegments = TelemetryGraph.plotSegments(kind: kind, points: mixedGraph.points) { kind == "healthGraph" ? $0.health : $0.cycles.map(Double.init) }
             check(mixedNote?.text == "Chart gaps: 1 gap with no recorded samples; 1 stretch where snapshots didn't report \(field).",
                   "The mixed \(kind) note names both causes on one line")
-            check(mixedNote?.accessibilityText == "The chart has 1 gap with no recorded samples and 1 stretch where snapshots didn't report \(field).",
+            check(mixedNote?.accessibilityText == "The chart has 1 gap with no recorded samples; 1 stretch where snapshots didn't report \(field).",
                   "The mixed \(kind) note joins both causes in the accessible sentence")
             check(mixedGraph.selectedWindow.gapStarts.count == 1 && mixedGraph.points.count == 56 && mixedSegments.count == 3,
                   "The mixed \(kind) fixture keeps both causes and three measured runs")

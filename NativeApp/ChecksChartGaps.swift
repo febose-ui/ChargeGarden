@@ -86,9 +86,9 @@ extension NativeCheckContext {
               "A measured sample on each side of a recording gap renders as two singleton dots")
         var flaggedLevelPoint = recordPoint(60, health: 90, cycles: 0)
         flaggedLevelPoint.breakBefore = true
-        let nonBreakSegments = TelemetryGraph.plotSegments(kind: "powerGraph", points: [recordPoint(0, health: 90, cycles: 0), flaggedLevelPoint]) { $0.percent }
-        check(nonBreakSegments.count == 1 && nonBreakSegments[0].count == 2,
-              "Non-break charts keep their existing single-series semantics despite the recording-gap flag")
+        let powerSegments = TelemetryGraph.plotSegments(kind: "powerGraph", points: [recordPoint(0, health: 90, cycles: 0), flaggedLevelPoint]) { $0.percent }
+        check(powerSegments.map(\.count) == [1, 1],
+              "Power charts also split at explicit recording gaps")
         // Dense irregular 24 h history: every adjacent raw interval is ordinary sampling, but the
         // 240-point stride makes adjacent sampled points minutes apart. Only raw cadence may
         // decide, so this stays one smooth line.

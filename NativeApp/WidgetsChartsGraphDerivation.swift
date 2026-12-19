@@ -166,12 +166,8 @@ extension TelemetryGraph {
         }
         return out
     }
-    /// Bounded Health/Cycles sampler used when the honest gap markers no longer fit the chart
-    /// budget. It keeps a subset of measured runs, samples each kept run evenly (including its
-    /// newest sample), and inserts one absent marker between kept runs. A run that begins after
-    /// a raw recording gap keeps both endpoints so the break stays exact. The marker is a real
-    /// history point, so no line bridges an unknown gap; the newest measured sample and the
-    /// newest window sample are always retained, and a real zero remains a measured value.
+    /// Keep bucket extrema, raw endpoints and the newest measurement. Preserve exact missing
+    /// intervals when space permits, otherwise retain break flags so no line crosses a gap.
     static func boundedBreakPoints(window: ArraySlice<TelemetryPoint>, value: @escaping (TelemetryPoint) -> Double?, gapOffsets: [Int] = []) -> [TelemetryPoint] {
         guard window.count > Self.chartPointBudget else { return Array(window) }
         let base = window.startIndex
@@ -208,6 +204,23 @@ extension TelemetryGraph {
         // The peak sampler already keeps both raw endpoints. Add the newest measured sample as its
         // own contract: an absent newest endpoint must not hide the latest real measurement.
         if let latestMeasured { offsets.insert(latestMeasured) }
+        // Min/max sampling alone drops the end of a flat run before an unreported field.
+        // Keep both measured edges and one real missing sample per run when they fit.
+        if missing.contains(true) {
+            var edges = offsets
+            for index in 1..<missing.count where missing[index] != missing[index - 1] {
+                edges.insert(index)
+                if missing[index] { edges.insert(index - 1) }
+                if edges.count > budget { break }
+            }
+            if edges.count <= budget {
+                offsets = edges
+            } else if let last = latestMeasured, offsets.count < budget,
+                      let gap = missing[..<last].lastIndex(of: true) {
+                // A short final run still needs its first point when older gaps exhaust the budget.
+                offsets.insert(gap + 1)
+            }
+        }
         let gapStarts = gapOffsets.map { $0 + base }
         return Self.sampledWithGaps(window: window, sampleOffsets: offsets, gapStarts: gapStarts, missingOffsets: missing)
     }

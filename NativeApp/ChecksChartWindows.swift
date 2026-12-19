@@ -68,7 +68,7 @@ extension NativeCheckContext {
                 if expectedLastKnown {
                     check(abs((headline.measuredAt?.timeIntervalSince(headlineStart) ?? 0) + 60) < 0.001,
                           "The \(kind) headline while \(scenario.name) dates the last measured sample")
-                    check(detailText == "Last known: " + headlineStart.addingTimeInterval(-60).formatted(date: .omitted, time: .standard),
+                    check(detailText == "Last known: " + DisplayFormat.time(headlineStart.addingTimeInterval(-60)),
                           "The \(kind) headline while \(scenario.name) labels the measured value and timestamp as last known")
                 } else {
                     check(detailText == nil, "The \(kind) headline while \(scenario.name) is not labelled last known")
@@ -140,11 +140,11 @@ extension NativeCheckContext {
         windowModel.state.preferences.graphMinutes = 60
         let twoRunLastMeasured = windowStart.addingTimeInterval(29 * 60)
         let isolatedExpected: (health: Double, cycles: Double, text: String, detail: String, style: [ChartMarkStyle]) =
-            (90, 0, "90 %", "Last known: " + windowStart.formatted(date: .omitted, time: .standard), [.point])
+            (90, 0, "90 %", "Last known: " + DisplayFormat.time(windowStart), [.point])
         let isolatedHealthSegments: [[Double]] = [[90]]
         let isolatedCycleSegments: [[Double]] = [[0]]
         let twoRunExpected: (health: Double, cycles: Double, text: String, detail: String, style: [ChartMarkStyle]) =
-            (119, 129, "119 %", "Last known: " + twoRunLastMeasured.formatted(date: .omitted, time: .standard), [.line, .line])
+            (119, 129, "119 %", "Last known: " + DisplayFormat.time(twoRunLastMeasured), [.line, .line])
         let twoRunHealthSegments = [(0...9).map { 90 + Double($0) }, (20...29).map { 90 + Double($0) }]
         let twoRunCycleSegments = [(0...9).map { Double(100 + $0) }, (20...29).map { Double(100 + $0) }]
         var windowRenders = 0

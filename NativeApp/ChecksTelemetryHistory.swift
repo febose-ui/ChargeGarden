@@ -31,8 +31,8 @@ extension NativeCheckContext {
                                           batteryReader: { await telemetryReader.next() }, now: { telemetryClock.now })
         let telemetryHistory = TelemetryHistory(file: telemetryURL)
         var telemetryReadings: [BatterySnapshot] = []
-        for _ in 0..<3 { telemetryReadings.append(await telemetryModel.refreshBatteryReadout()) }
-        for reading in telemetryReadings { telemetryHistory.append(reading, minimumSpacing: 0) }
+        for _ in 0..<3 { telemetryReadings.append(await telemetryModel.refreshBatteryReadout(allowReuse: false)) }
+        for (i, reading) in telemetryReadings.enumerated() { telemetryHistory.append(reading, minimumSpacing: 0, at: Date().addingTimeInterval(Double(i - 3))) }
         telemetryHistory.flush()
         let telemetryCalls = await telemetryReader.callCount()
         check(telemetryCalls == 3 && telemetryReadings.map(\.maximumHealth) == [94, 0, 93],
@@ -125,7 +125,7 @@ extension NativeCheckContext {
             let segments = TelemetryGraph.plotSegments(kind: kind, points: sampled) { kind == "healthGraph" ? $0.health : $0.cycles.map(Double.init) }
             let measuredValues = segments.flatMap { $0 }
             let newestMeasured = alternatingPoints.last(where: { kind == "healthGraph" ? $0.health != nil : $0.cycles != nil })
-            check(sampled.count == TelemetryGraph.chartPointBudget && sampled.count == Set(sampled.map(\.time)).count && zip(sampled, sampled.dropFirst()).allSatisfy { $0.time < $1.time },
+            check(sampled.count <= TelemetryGraph.chartPointBudget && sampled.count == Set(sampled.map(\.time)).count && zip(sampled, sampled.dropFirst()).allSatisfy { $0.time < $1.time },
                   "The alternating 24 h \(kind) fixture stays within the 240-point budget in time order")
             check(newestMeasured.map { newest in sampled.contains { $0.time == newest.time } } ?? false,
                   "The alternating 24 h \(kind) fixture keeps the newest measured sample")
@@ -139,7 +139,7 @@ extension NativeCheckContext {
             let expectedValue: Double = kind == "healthGraph" ? 90 : 0
             check(headline.value == expectedValue && headline.lastKnown && headline.measuredAt == alternatingNewestMeasured.time,
                   "The alternating 24 h \(kind) headline keeps the newest measured value as last known")
-            check(graph.headlineDetailText(headline) == "Last known: " + alternatingNewestMeasured.time.formatted(date: .omitted, time: .standard),
+            check(graph.headlineDetailText(headline) == "Last known: " + DisplayFormat.time(alternatingNewestMeasured.time),
                   "The alternating 24 h \(kind) headline keeps the exact last-known wording")
             check(graph.headlineEmptyText(headline) == nil, "The alternating 24 h \(kind) headline is not empty while a measurement exists")
             let normal = timedChart(graph, width: 408)
@@ -178,14 +178,14 @@ extension NativeCheckContext {
                   "A contiguous 24 h \(kind) chart stays one smooth segment within budget")
             let emptyGraph = TelemetryGraph(model: alternatingModel, history: emptyAlternatingHistory, kind: kind)
             let emptyHeadline = emptyGraph.headline
-            check(emptyGraph.points.isEmpty && emptyHeadline.value == nil && emptyGraph.headlineDetailText(emptyHeadline) == nil
+            check(emptyGraph.points.allSatisfy { emptyGraph.value($0) == nil } && emptyHeadline.value == nil && emptyGraph.headlineDetailText(emptyHeadline) == nil
                   && emptyGraph.headlineEmptyText(emptyHeadline) == (kind == "healthGraph" ? "No measured health in this window" : "No measured cycles in this window"),
                   "A fully absent 24 h \(kind) chart keeps the exact empty wording and plots nothing")
             let tailGraph = TelemetryGraph(model: alternatingModel, history: measuredTailHistory, kind: kind)
             let tailSegments = TelemetryGraph.plotSegments(kind: kind, points: tailGraph.points) { kind == "healthGraph" ? $0.health : $0.cycles.map(Double.init) }
             let tail = tailSegments.last ?? []
             let tailHeadline = tailGraph.headline
-            check(tailGraph.points.count == TelemetryGraph.chartPointBudget && tailGraph.points.last?.time == alternatingNow
+            check(tailGraph.points.count <= TelemetryGraph.chartPointBudget && tailGraph.points.last?.time == alternatingNow
                   && tailSegments.count <= TelemetryGraph.chartPointBudget / 2 && tail.count == 2
                   && tail.first?.time == alternatingPoints[alternatingPoints.count - 2].time && tail.last?.time == alternatingNow,
                   "A measured newest sample in a 24 h \(kind) chart keeps the newest measured point and its contiguous tail within budget")
