@@ -291,7 +291,8 @@ func designTokenSourceAudit() {
     // This is a ratchet, not an endorsement of new values: exact token matches are always errors above,
     // and the non-scale inventory must not grow without a deliberate design-token decision.
     // relay5 R5-6 removed two (charge-action HStack/VStack 6 → FlowLayout): 51 → 49.
-    expect(nonTokenSpacingCount == 49, "design token audit: non-scale stack spacing inventory is \(nonTokenSpacingCount), expected the audited 49")
+    // Replacing `ViewThatFits` with single-tree layouts removed four duplicated stacks: 49 → 45.
+    expect(nonTokenSpacingCount == 45, "design token audit: non-scale stack spacing inventory is \(nonTokenSpacingCount), expected the audited 45")
 }
 
 

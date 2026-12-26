@@ -210,7 +210,7 @@ struct PowerFlowBar: View {
                         Label(flow.neutralTitle, systemImage: flow.neutralSymbol).foregroundStyle(.secondary)
                     } else {
                         // Wide: three coloured nodes joined by connectors. Narrow: the plain one-line summary.
-                        ViewThatFits(in: .horizontal) {
+                        FirstFitting {
                             HStack(spacing: 10) {
                                 FlowNode(symbol: model.battery.plugged ? "powerplug.fill" : "powerplug", title: AppText.PowerFlow.adapter, value: flow.adapterWattsText,
                                          color: Hue.adapter, active: model.battery.plugged)
@@ -223,9 +223,10 @@ struct PowerFlowBar: View {
                                     Text(AppText.PowerFlow.socWatts(soc)).dsFont(style: .caption).monospacedDigit().foregroundStyle(stripMuted).fixedSize()
                                 }
                             }
-                            compactSummary(flow: flow, batColor: batColor, spacing: 14, showSoC: true)
-                            compactSummary(flow: flow, batColor: batColor, spacing: 8, showSoC: false)
-                            compactSummary(flow: flow, batColor: batColor, spacing: 5, showSoC: false).dsFont(style: .caption).monospacedDigit()
+                            .collapsible()
+                            compactSummary(flow: flow, batColor: batColor, spacing: 14, showSoC: true).collapsible()
+                            compactSummary(flow: flow, batColor: batColor, spacing: 8, showSoC: false).collapsible()
+                            compactSummary(flow: flow, batColor: batColor, spacing: 5, showSoC: false).dsFont(style: .caption).monospacedDigit().collapsible()
                         }
                     }
                     Spacer(minLength: 0)
@@ -266,7 +267,7 @@ struct PowerFlowBar: View {
         watts > 0.5 ? "battery.100percent.bolt" : model.battery.percent >= 63 ? "battery.75percent" : model.battery.percent >= 38 ? "battery.50percent" : "battery.25percent"
     }
 
-    /// The one-line summary. Every reading keeps its full width (no "25…"): `ViewThatFits`
+    /// The one-line summary. Every reading keeps its full width (no "25…"): `FirstFitting`
     /// tries this with less spacing, without the SoC reading, then in a smaller size.
     @ViewBuilder private func compactSummary(flow: PowerFlowModel, batColor: Color?, spacing: CGFloat, showSoC: Bool) -> some View {
         let dark = colorScheme == .dark

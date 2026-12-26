@@ -17,7 +17,9 @@ func uiDeslopRegression() {
     expect(hero.contains("GridItem(.adaptive(minimum: Self.minimumTileWidth(for: dynamicTypeSize))"),
            "deslop: dashboard stats use adaptive width rather than a fixed five-column row")
     let charge = source("WidgetCharge.swift")
-    expect(charge.contains(".frame(minWidth: 320)"),
+    let sideBySide = HeroControlsLayout.columns(width: 644, limitWidth: 300, presetWidth: 320, spacing: 24)
+    expect(charge.contains("HeroControlsLayout {") && sideBySide.map { $0.presets >= 320 && $0.limit >= 300 } == true
+           && HeroControlsLayout.columns(width: 643, limitWidth: 300, presetWidth: 320, spacing: 24) == nil,
            "deslop: the hero preset column claims enough width or moves below the slider")
     let features = source("FeatureDirectory.swift")
     expect(features.contains("if status != AppText.FeatureDirectory.available"),

@@ -69,12 +69,14 @@ struct ReferenceAppView: View {
                     Divider()
                     VStack(spacing: DS.Space.none) {
                         ScrollViewReader { proxy in
-                            ScrollView {
-                                page.padding(.horizontal, DS.Layout.pageHorizontal).padding(.top, DS.Layout.pageTop).padding(.bottom, DS.Layout.pageBottom)
-                                    .frame(maxWidth: 1120, alignment: .topLeading)
-                                    .frame(maxWidth: .infinity, alignment: .top)
-                                    .onAppear { scrollToSettingsTarget(proxy) }
-                                    .onChange(of: model.settingsSearchTarget) { _, _ in scrollToSettingsTarget(proxy) }
+                            FillingLayout {
+                                ScrollView {
+                                    page.padding(.horizontal, DS.Layout.pageHorizontal).padding(.top, DS.Layout.pageTop).padding(.bottom, DS.Layout.pageBottom)
+                                        .frame(maxWidth: 1120, alignment: .topLeading)
+                                        .frame(maxWidth: .infinity, alignment: .top)
+                                        .onAppear { scrollToSettingsTarget(proxy) }
+                                        .onChange(of: model.settingsSearchTarget) { _, _ in scrollToSettingsTarget(proxy) }
+                                }
                             }
                             .id(NavSection.canonical(model.selectedTab))
                             .transition(Motion.Transition.page)

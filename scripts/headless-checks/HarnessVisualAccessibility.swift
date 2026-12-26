@@ -232,7 +232,8 @@ func accessibilityPass4Checks() {
     expect(reference.contains("dynamicTypeSize.isAccessibilitySize ? 280 : 220") && reference.contains(".dsFont(size: DS.Font.sidebarRowSize"),
            "accessibility: sidebar labels scale and the sidebar widens at accessibility sizes")
     let primitivesHeader = (try? String(contentsOf: directory.appendingPathComponent("LayoutPrimitives.swift"), encoding: .utf8)) ?? ""
-    expect(primitivesHeader.contains("ViewThatFits(in: .horizontal)") && primitivesHeader.contains(".dsFont(size: DS.Font.pageTitleSize"),
+    expect(primitivesHeader.contains("AdaptiveRow(")
+           && AdaptiveRow.fitsInRow(widths: [300, 200], spacing: 36, available: 536) && !AdaptiveRow.fitsInRow(widths: [300, 200], spacing: 36, available: 535) && primitivesHeader.contains(".dsFont(size: DS.Font.pageTitleSize"),
            "accessibility: a page header reflows below the title and scales the title")
     let search = (try? String(contentsOf: directory.appendingPathComponent("SettingsSearch.swift"), encoding: .utf8)) ?? ""
     expect(search.contains(".dsFont(size: DS.Font.pageSubtitleSize)"), "accessibility: the settings search field scales")
@@ -244,7 +245,9 @@ func accessibilityPass4Checks() {
     expect(heroSource.contains(".dsFont(size: DS.Font.heroStatusSize, weight: .bold, design: .rounded)") && heroLabels.contains(".dsFont(size: DS.Font.sectionLabelSize, weight: .semibold)"),
            "accessibility: the hero status and section labels scale with large text")
     let insightsLayout = (try? String(contentsOf: directory.appendingPathComponent("Insights.swift"), encoding: .utf8)) ?? ""
-    expect(insightsLayout.contains("ViewThatFits(in: .horizontal)") && insightsLayout.contains(".dsFont(size: DS.Font.popoverValueSize, weight: .bold, design: .rounded)"),
+    expect(insightsLayout.contains("AdaptiveColumns(")
+           && AdaptiveColumns.columns(natural: [100, 100, 100], options: [3, 1], minColumnWidth: 0, spacing: 8, available: 316) == 3
+           && AdaptiveColumns.columns(natural: [100, 100, 100], options: [3, 1], minColumnWidth: 0, spacing: 8, available: 315) == 1 && insightsLayout.contains(".dsFont(size: DS.Font.popoverValueSize, weight: .bold, design: .rounded)"),
            "accessibility: health-window tiles stack and their delta scales at large text")
     let tabsSource = (try? String(contentsOf: directory.appendingPathComponent("ReferenceLayout.swift"), encoding: .utf8)) ?? ""
     expect(tabsSource.contains("PageTabs(tabs: section.tabs") && tabsSource.contains(".accessibilityAddTraits(tab.id == selection ? .isSelected : [])") && tabsSource.contains("FlowLayout(spacing: DS.Space.xs, lineSpacing: DS.Space.xs)"),

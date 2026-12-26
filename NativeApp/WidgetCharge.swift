@@ -95,16 +95,10 @@ struct ChargeWidget: View {
 
     private var fullControls: some View {
         CareCard(title: AppText.WidgetCharge.chargeLimit, symbol: "battery.75percent") {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 18) {
-                    chargeSummary.frame(minWidth: 185, idealWidth: 205, alignment: .leading)
-                    Divider().frame(height: 78)
-                    fullTargetControls.frame(minWidth: 330)
-                }
-                VStack(alignment: .leading, spacing: DS.Space.m) {
-                    chargeSummary
-                    fullTargetControls
-                }
+            SummaryControlsLayout {
+                chargeSummary
+                Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1, height: 78).collapsible().accessibilityHidden(true)
+                fullTargetControls
             }
             modeNotes
         }
@@ -137,24 +131,13 @@ struct ChargeWidget: View {
             .accessibilityElement(children: .contain)
             DashboardStats(model: model)
             Divider().opacity(0.7)
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: DS.Space.xl) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HeroSectionLabel(title: AppText.WidgetCharge.chargeLimitLabel)
-                        HStack(spacing: 10) { limitSlider; targetControls }
-                    }
-                    .frame(minWidth: 300)
-                    VStack(alignment: .leading, spacing: 10) {
-                        HeroSectionLabel(title: AppText.WidgetCharge.presets)
-                        ChargePresetBar(model: model, apply: applyLimit)
-                    }
-                    .frame(minWidth: 320)
-                }
+            HeroControlsLayout {
                 VStack(alignment: .leading, spacing: 10) {
                     HeroSectionLabel(title: AppText.WidgetCharge.chargeLimitLabel)
                     HStack(spacing: 10) { limitSlider; targetControls }
-                    ChargePresetBar(model: model, apply: applyLimit)
                 }
+                HeroSectionLabel(title: AppText.WidgetCharge.presets).collapsible()
+                ChargePresetBar(model: model, apply: applyLimit)
             }
             actions
             modeNotes

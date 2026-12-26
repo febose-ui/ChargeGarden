@@ -122,15 +122,9 @@ struct HelperMissingBanner: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: DS.Space.l) {
-                        HelperAvailabilityFact(symbol: "checkmark.circle", title: worksTitle, detail: worksDetail, color: Hue.charge)
-                        HelperAvailabilityFact(symbol: "pause.circle", title: pausedTitle, detail: pausedDetail, color: Hue.settings)
-                    }
-                    VStack(alignment: .leading, spacing: DS.Space.s) {
-                        HelperAvailabilityFact(symbol: "checkmark.circle", title: worksTitle, detail: worksDetail, color: Hue.charge)
-                        HelperAvailabilityFact(symbol: "pause.circle", title: pausedTitle, detail: pausedDetail, color: Hue.settings)
-                    }
+                AdaptiveColumns(columnOptions: [2, 1], spacing: DS.Space.l, rowSpacing: DS.Space.s, topAligned: true) {
+                    HelperAvailabilityFact(symbol: "checkmark.circle", title: worksTitle, detail: worksDetail, color: Hue.charge)
+                    HelperAvailabilityFact(symbol: "pause.circle", title: pausedTitle, detail: pausedDetail, color: Hue.settings)
                 }
             }
             HStack {

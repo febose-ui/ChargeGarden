@@ -230,49 +230,51 @@ struct PopoverView: View {
                     .padding(.horizontal, PopoverLayout.horizontalPadding)
                     .padding(.vertical, DS.Space.xs)
             }
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: PopoverLayout.sectionSpacing) {
-                    NoBatteryBanner(model: model, compact: true)
-                    HelperMissingBanner(model: model, compact: true)
-                    NoticeBanners(model: model)
-                    ActiveModesStrip(model: model).equatable()
-                    ChargeWidget(model: model, compact: true)
-                    ForEach(list, id: \.self) { id in
-                        VStack(alignment: .leading, spacing: DS.Space.xs) {
-                            if editing && widgetOrder.contains(id) {
-                                WidgetEditRow(id: id, title: PopoverCatalog.title(id), order: widgetOrder,
-                                              move: { model.movePopoverWidget($0, relativeTo: $1) },
-                                              remove: { model.customize { $0.popoverWidgets.removeAll { $0 == id } } })
-                                .transition(reduce ? .opacity : .move(edge: .top).combined(with: .opacity))
-                            }
-                            WidgetDashboard.widget(id, model: model)
-                            if editing && id == "specs" {
-                                SpecificationRowsEditor(model: model)
+            FillingLayout {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: PopoverLayout.sectionSpacing) {
+                        NoBatteryBanner(model: model, compact: true)
+                        HelperMissingBanner(model: model, compact: true)
+                        NoticeBanners(model: model)
+                        ActiveModesStrip(model: model).equatable()
+                        ChargeWidget(model: model, compact: true)
+                        ForEach(list, id: \.self) { id in
+                            VStack(alignment: .leading, spacing: DS.Space.xs) {
+                                if editing && widgetOrder.contains(id) {
+                                    WidgetEditRow(id: id, title: PopoverCatalog.title(id), order: widgetOrder,
+                                                  move: { model.movePopoverWidget($0, relativeTo: $1) },
+                                                  remove: { model.customize { $0.popoverWidgets.removeAll { $0 == id } } })
                                     .transition(reduce ? .opacity : .move(edge: .top).combined(with: .opacity))
+                                }
+                                WidgetDashboard.widget(id, model: model)
+                                if editing && id == "specs" {
+                                    SpecificationRowsEditor(model: model)
+                                        .transition(reduce ? .opacity : .move(edge: .top).combined(with: .opacity))
+                                }
+                                if editing && id == "powerMode" {
+                                    ScaledChoiceChips(title: AppText.Common.style, selection: model.preference(\.compactPowerMode), options: [
+                                        (title: AppText.Common.full, value: false),
+                                        (title: AppText.Common.compact, value: true)
+                                    ])
+                                        .transition(reduce ? .opacity : .move(edge: .top).combined(with: .opacity))
+                                }
                             }
-                            if editing && id == "powerMode" {
-                                ScaledChoiceChips(title: AppText.Common.style, selection: model.preference(\.compactPowerMode), options: [
-                                    (title: AppText.Common.full, value: false),
-                                    (title: AppText.Common.compact, value: true)
-                                ])
-                                    .transition(reduce ? .opacity : .move(edge: .top).combined(with: .opacity))
+                            .transition(reduce ? .opacity : .scale(scale: 0.96).combined(with: .opacity))
+                            .dropDestination(for: String.self) { items, _ in
+                                guard editing, let source = items.first, widgetOrder.contains(source), widgetOrder.contains(id) else { return false }
+                                return model.movePopoverWidget(source, relativeTo: id, placement: .atDestinationIndex)
                             }
                         }
-                        .transition(reduce ? .opacity : .scale(scale: 0.96).combined(with: .opacity))
-                        .dropDestination(for: String.self) { items, _ in
-                            guard editing, let source = items.first, widgetOrder.contains(source), widgetOrder.contains(id) else { return false }
-                            return model.movePopoverWidget(source, relativeTo: id, placement: .atDestinationIndex)
+                        if editing {
+                            PopoverAddSection(model: model)
+                                .transition(reduce ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                         }
                     }
-                    if editing {
-                        PopoverAddSection(model: model)
-                            .transition(reduce ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-                    }
+                    .padding(.horizontal, PopoverLayout.horizontalPadding).padding(.bottom, DS.Space.s)
+                    .environment(\.cardDensity, .compact)
+                    .animation(reduce ? nil : Motion.tab, value: editing)
+                    .animation(reduce ? nil : Motion.tab, value: list)
                 }
-                .padding(.horizontal, PopoverLayout.horizontalPadding).padding(.bottom, DS.Space.s)
-                .environment(\.cardDensity, .compact)
-                .animation(reduce ? nil : Motion.tab, value: editing)
-                .animation(reduce ? nil : Motion.tab, value: list)
             }
             // Press and hold the bottom edge to enter edit mode. While editing is already active
             // the strip keeps the same visual footprint but is inert and outside the focus chain;

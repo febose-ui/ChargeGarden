@@ -35,25 +35,16 @@ struct PageHeader<Accessory: View>: View {
     var color: Color? = nil
     @ViewBuilder var accessory: () -> Accessory
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: DS.Space.m) {
-                label
-                Spacer(minLength: DS.Space.m)
-                // Measure the whole accessory cluster at its intrinsic size. Leaving a tuple of
-                // controls unconstrained lets ViewThatFits race the first large-text measurement
-                // and occasionally choose a frame before the controls materialise.
-                HStack(spacing: DS.Space.m) { accessory() }
-                    .dsFont(size: DS.Font.pageSubtitleSize)
-                    .fixedSize()
-            }
-            VStack(alignment: .leading, spacing: DS.Space.s) {
-                label
-                HStack(spacing: DS.Space.m) { accessory() }
-                    .dsFont(size: DS.Font.pageSubtitleSize)
-                    .fixedSize()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
+        // Label, gap and accessory: the gap is the stack spacing on both sides of a spacer.
+        AdaptiveRow(spacing: DS.Space.m * 3, stackedSpacing: DS.Space.s, pinsLastToTrailing: true) {
+            label
+            // Measure the whole accessory cluster at its intrinsic size, so the row never
+            // compresses a control before moving it below the title.
+            HStack(spacing: DS.Space.m) { accessory() }
+                .dsFont(size: DS.Font.pageSubtitleSize)
+                .fixedSize()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
     private var label: some View {
         HStack(alignment: .center, spacing: DS.Space.m) {
@@ -139,7 +130,7 @@ struct StatTile: View {
 /// Placement is greedy in the given order, so card tops never move up as the order advances:
 /// the visual reading order stays the saved widget order, and VoiceOver (which follows the
 /// subview order) reads the same sequence. Below two comfortable columns it falls back to one.
-struct MasonryLayout: Layout {
+struct MasonryLayout: UnalignedLayout {
     var columns = 2
     var spacing: CGFloat = DS.Space.l
     /// Narrower than this per column and the layout uses fewer columns.
@@ -279,7 +270,7 @@ struct CollectingProgress: View {
 /// translated name ("Tempo até à carga completa / restante") truncates while short ones waste
 /// space; here a chip only ever gets less than its ideal width when it is wider than the whole
 /// line, and then it wraps rather than truncating. Subview order is reading order for VoiceOver.
-struct FlowLayout: Layout {
+struct FlowLayout: UnalignedLayout {
     var spacing: CGFloat = DS.Space.s
     var lineSpacing: CGFloat = DS.Space.s
 

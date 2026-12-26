@@ -66,12 +66,8 @@ struct InsightsPage: View {
                     StatTile(label: AppText.Insights.atOrAboveLimit(chargeLimit), value: ExposureSplitBar.hours(exposure.hoursAtOrAboveLimit), detail: nil, symbol: "arrow.up.to.line", color: Hue.heat),
                     StatTile(label: AppText.Insights.averageLevel, value: ExposureSplitBar.percent(exposure.averageLevel), detail: nil, symbol: "percent", color: Hue.charge)
                 ]
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: DS.Space.s) { ForEach(0..<tiles.count, id: \.self) { tiles[$0].frame(minWidth: 130) } }
-                    Grid(horizontalSpacing: DS.Space.s, verticalSpacing: DS.Space.s) {
-                        GridRow { tiles[0]; tiles[1] }
-                        GridRow { tiles[2]; tiles[3] }
-                    }
+                AdaptiveColumns(columnOptions: [4, 2], minColumnWidth: 130) {
+                    ForEach(0..<tiles.count, id: \.self) { tiles[$0] }
                 }
                 ExposureSplitBar(plugged: exposure.hoursPlugged, battery: exposure.hoursOnBattery, high: exposure.hoursAtOrAboveLimit)
                 Text(AppText.Insights.recordedExposure(hours: recorded))
@@ -131,16 +127,9 @@ struct InsightsPage: View {
                 EmptyState(symbol: "chart.line.uptrend.xyaxis", message: AppText.Insights.waitingForASecondMeasuredCapacityDay, hint: AppText.Insights.partialReadingsStayBlankAndAreNever)
             }
             Text(AppText.Insights.capacityChange).dsFont(style: .caption, weight: .semibold).foregroundStyle(.secondary)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: DS.Space.s) {
-                    ForEach([30, 90, 365], id: \.self) { window in
-                        healthWindowTile(entries, window: window)
-                    }
-                }
-                VStack(alignment: .leading, spacing: DS.Space.s) {
-                    ForEach([30, 90, 365], id: \.self) { window in
-                        healthWindowTile(entries, window: window)
-                    }
+            AdaptiveColumns(columnOptions: [3, 1]) {
+                ForEach([30, 90, 365], id: \.self) { window in
+                    healthWindowTile(entries, window: window)
                 }
             }
             let capacity = InsightsMath.capacityTrend(entries, now: model.now())

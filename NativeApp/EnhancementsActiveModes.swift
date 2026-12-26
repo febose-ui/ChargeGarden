@@ -72,13 +72,8 @@ struct ActiveModesStrip: View, Equatable {
 
     var body: some View {
         if !keys.isEmpty {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: DS.Space.s) {
-                    ForEach(keys, id: \.self) { chip($0) }
-                }
-                VStack(alignment: .leading, spacing: DS.Space.s) {
-                    ForEach(keys, id: \.self) { chip($0) }
-                }
+            AdaptiveRow(spacing: DS.Space.s, stackedSpacing: DS.Space.s) {
+                ForEach(keys, id: \.self) { chip($0) }
             }
             .animation(reduce ? nil : Motion.gentle, value: keys)
             .accessibilityElement(children: .combine)
