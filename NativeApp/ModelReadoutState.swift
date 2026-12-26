@@ -13,6 +13,8 @@ extension BatteryModel {
         let startedAt: Date
         let startedMonotonic: TimeInterval
         let task: Task<BatterySnapshot, Never>
+        /// Whether the surfaces have been told that this read is pending.
+        var announced = false
         init(generation: Int, startedAt: Date, startedMonotonic: TimeInterval, reader: @escaping @Sendable () async -> BatterySnapshot) {
             self.generation = generation
             self.startedAt = startedAt
@@ -41,11 +43,33 @@ extension BatteryModel {
         readoutRevision += 1
     }
 
-    /// A read started or the last shared flight finished. Both surfaces describe this one state:
+    /// The pending state of the shared read changed. Both surfaces describe this one state:
     /// the menu bar redraws its tooltip and the visible popover invalidates its Retry control.
     func readoutRefreshStateChanged() {
         invalidateVisibleReadout()
         readoutDidChange?()
+    }
+
+    /// How long a routine read may stay pending before the surfaces mention it.
+    static let quietReadDelay: Duration = .milliseconds(250)
+
+    /// Tells the surfaces that a read is pending. A requested read, or one that starts while the
+    /// readout is delayed or failed, is announced at once because Retry is on screen. A routine poll
+    /// usually finishes within milliseconds, so announcing it would redraw every visible view twice
+    /// per poll to flash "refreshing now"; it is mentioned only if it turns out to be slow.
+    func announceRead(_ flight: BatteryReadFlight, background: Bool) {
+        guard !flight.announced else { return }
+        if !background || readoutNeedsRetry() {
+            flight.announced = true
+            readoutRefreshStateChanged()
+        } else if uiVisible {
+            Task { @MainActor [weak self, weak flight] in
+                try? await Task.sleep(for: Self.quietReadDelay)
+                guard let self, let flight, self.inFlightRead === flight, !flight.announced else { return }
+                flight.announced = true
+                self.readoutRefreshStateChanged()
+            }
+        }
     }
 
     /// Records a wake or power-source transition before the coalesced refresh runs. Until a
@@ -76,10 +100,13 @@ extension BatteryModel {
     /// duplicate automatic trigger. Failed and pre-transition reads deliberately clear the reusable
     /// value: they never masquerade as a fresh successful post-transition snapshot.
     func completeReadoutFlight(_ flight: BatteryReadFlight, reading: BatterySnapshot, background: Bool) {
+        // Cleared before the result is published, so one publication carries both the new reading and
+        // the end of the read. A caller that joined a flight and resumes after its owner has already
+        // cleared it must not clear a newer read.
+        if inFlightRead === flight { inFlightRead = nil }
         recordBatterySnapshot(reading, at: flight.startedAt, generation: flight.generation, background: background, monotonic: flight.startedMonotonic)
         let postTransition = flight.generation >= readout.generation
         lastReusableRead = reading.available && postTransition ? (monotonicNow(), reading) : nil
-        finishRead(flight)
     }
 
     @discardableResult
@@ -91,6 +118,7 @@ extension BatteryModel {
         var lastReading = readout.snapshot
         while true {
             if let flight = inFlightRead {
+                announceRead(flight, background: background)
                 let reading = await flight.task.value
                 lastReading = reading
                 completeReadoutFlight(flight, reading: reading, background: background)
@@ -104,21 +132,13 @@ extension BatteryModel {
             guard readsStarted < 2 else { return lastReading }
             let flight = BatteryReadFlight(generation: readout.generation, startedAt: now(), startedMonotonic: monotonicNow(), reader: batteryReader)
             inFlightRead = flight
-            readoutRefreshStateChanged()
+            announceRead(flight, background: background)
             readsStarted += 1
             let reading = await flight.task.value
             lastReading = reading
             completeReadoutFlight(flight, reading: reading, background: background)
             if flight.generation >= readout.generation { return reading }
         }
-    }
-
-    /// Clears only the flight that is still current. A caller that joined a flight and resumes
-    /// after its owner has already cleared it must not clear a newer read or report it finished.
-    func finishRead(_ flight: BatteryReadFlight) {
-        guard inFlightRead === flight else { return }
-        inFlightRead = nil
-        readoutRefreshStateChanged()
     }
 
     @discardableResult

@@ -140,7 +140,6 @@ import os
         let hasReading = battery.available
         let featureBadge = StatusIcon.badge(heat: model.care?.heatHeld == true, topUp: model.care?.topUp == true, calibrating: model.calibrationActive, freshness: freshness, attemptFailed: failed, hasSample: hasReading)
         let readoutBadge = StatusIcon.badge(heat: false, topUp: false, calibrating: false, freshness: freshness, attemptFailed: failed, hasSample: hasReading)
-        let refreshing = model.readoutRefreshing
         let readoutText = MenuBarReadoutText(model: model, battery: battery, now: now)
         let description = readoutText.description
         // State transitions are useful even when the popover is not open: the status item is the
@@ -153,9 +152,10 @@ import os
         // Only touch the status item when its appearance changed; every assignment makes the menu bar
         // relayout and redraw. Availability is part of the key so the placeholder glyph is replaced
         // when the first reading arrives even if that reading is a real 0%.
-        let appearance = [preferences.iconStyle, state.rawValue, powerSource.state.rawValue, freshness.rawValue, failed ? "failed" : "", featureBadge ?? "", hasReading ? "read" : "noreading", String(battery.percent / 5), String(battery.charging), String(lowPowerOn && preferences.lowPowerTint), refreshing ? "refreshing" : "", String(darkMenuBar)].joined(separator: "|")
+        let appearance = [preferences.iconStyle, state.rawValue, powerSource.state.rawValue, freshness.rawValue, failed ? "failed" : "", featureBadge ?? "", hasReading ? "read" : "noreading", String(battery.percent / 5), String(battery.charging), String(lowPowerOn && preferences.lowPowerTint), String(darkMenuBar)].joined(separator: "|")
         if appearance != lastAppearance {
             lastAppearance = appearance
+            lastDescription = nil // a cached glyph still carries the description it was last shown with
             let iconTint: NSColor?
             if preferences.iconStyle == "colored" {
                 iconTint = !hasReading ? (darkMenuBar ? .white : .secondaryLabelColor)

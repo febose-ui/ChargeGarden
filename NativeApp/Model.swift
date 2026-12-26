@@ -208,7 +208,7 @@ enum HelperConnectionMessage: Equatable {
     /// action message automatically becomes transient even when assigned in another file.
     func setHelperConnectionMessage(_ kind: HelperConnectionMessage) {
         helperMessageKind = kind
-        message = helperConnectionMessageText(kind)
+        update(\.message, helperConnectionMessageText(kind))
     }
 
     func helperConnectionMessageText(_ kind: HelperConnectionMessage) -> String {

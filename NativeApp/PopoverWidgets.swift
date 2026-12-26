@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 /// The shared readout-freshness line. The model invalidates visible SwiftUI through
-/// readoutRevision whenever a read starts or finishes, and while the shared flight is pending
+/// readoutRevision whenever a read finishes or is announced as pending, and while it is pending
 /// both this line and the menu tooltip describe the same "refreshing now" state.
 struct BatteryReadoutLine: View {
     @ObservedObject var model: BatteryModel

@@ -16,13 +16,14 @@ extension BatteryModel {
     /// exists.
     func clearHelperReadings() {
         update(\.helperCurrent, false)
-        care = nil
-        config = [:]
-        calibration = [:]
-        calibrationReadFailed = false
-        careValues = [:]
-        powerModes = [:]
-        powerModesReadFailed = false
+        // This runs on every poll while the helper cannot be reached, so only real changes publish.
+        if care != nil { care = nil }
+        if !config.isEmpty { config = [:] }
+        if !calibration.isEmpty { calibration = [:] }
+        update(\.calibrationReadFailed, false)
+        if !careValues.isEmpty { careValues = [:] }
+        if !powerModes.isEmpty { powerModes = [:] }
+        update(\.powerModesReadFailed, false)
         lastConfigData = nil; lastCareData = nil; lastCalibrationData = nil; lastPowerData = nil
         lastHelperVersionCheckedFor = nil; lastHelperCurrent = false
         lastVersionPoll = .distantPast; lastCalibrationPoll = .distantPast; lastBackgroundHelperPoll = .distantPast; lastConfigPoll = .distantPast
