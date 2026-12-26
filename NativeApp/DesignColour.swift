@@ -24,8 +24,8 @@ enum Hue {
 
     /// A slightly deeper partner for gradients, so tiles read as lit from the top.
     static func deep(_ color: Color) -> Color {
-        let ns = NSColor(color).usingColorSpace(.sRGB) ?? .systemGray
-        return Color(red: ns.redComponent * 0.78, green: ns.greenComponent * 0.78, blue: ns.blueComponent * 0.86)
+        let rgb = Contrast.RGB(color)
+        return Color(red: rgb.r * 0.78, green: rgb.g * 0.78, blue: rgb.b * 0.86)
     }
 
     /// The colour of a card from what it shows. Titles disambiguate shared symbols.
@@ -91,7 +91,9 @@ enum Contrast {
             self.r = unit(r); self.g = unit(g); self.b = unit(b)
         }
         init(white: Double) { self.init(r: white, g: white, b: white) }
-        init(_ color: Color) {
+        init(_ color: Color) { self = ResolvedColours.shared.rgb(color) }
+        /// The uncached conversion, for the appearance now in effect.
+        init(resolving color: Color) {
             let ns = NSColor(color).usingColorSpace(.sRGB) ?? .gray
             self.init(r: Double(ns.redComponent), g: Double(ns.greenComponent), b: Double(ns.blueComponent))
         }
@@ -184,6 +186,9 @@ enum Contrast {
     /// inspection arrows and remove buttons were nearly invisible. The hue is kept and moved only
     /// as far as needed for text contrast on the plain card, the window and every tinted card.
     static func accentTint(_ accent: Color, dark: Bool) -> RGB {
+        ResolvedColours.shared.accentTint(accent, dark: dark)
+    }
+    static func computedAccentTint(_ accent: Color, dark: Bool) -> RGB {
         var ink = readable(RGB(accent), on: card(dark: dark), minimum: text, dark: dark)
         let surfaces = [window(dark: dark)] + Hue.all.map { cardBackground(hue: $0, dark: dark) }
         for surface in surfaces where ratio(ink, surface) < text {
@@ -208,6 +213,42 @@ enum Contrast {
 
     static let pillAlpha = (dark: 0.14, light: 0.10)
     static let tileAlpha = (dark: 0.085, light: 0.055)
+}
+
+/// Resolved palette colours and accent tints. Every coloured view asks for the same few on every
+/// update, and each answer costs a colour-space conversion or a contrast search over fourteen
+/// surfaces. System colours depend on the appearance, so it is part of the key, and on the accent
+/// and contrast chosen in System Settings, so a change there empties the cache.
+final class ResolvedColours: @unchecked Sendable {
+    static let shared = ResolvedColours()
+    private struct Key: Hashable { let color: Color; let appearance: NSAppearance.Name; let tintDark: Bool? }
+    private static let capacity = 256
+    private let lock = NSLock()
+    private var values: [Key: Contrast.RGB] = [:]
+    private var observer: NSObjectProtocol?
+
+    init() {
+        observer = NotificationCenter.default.addObserver(forName: NSColor.systemColorsDidChangeNotification, object: nil, queue: nil) { [weak self] _ in self?.removeAll() }
+    }
+    deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
+
+    func rgb(_ color: Color) -> Contrast.RGB {
+        value(Key(color: color, appearance: NSAppearance.currentDrawing().name, tintDark: nil)) { Contrast.RGB(resolving: color) }
+    }
+    func accentTint(_ accent: Color, dark: Bool) -> Contrast.RGB {
+        value(Key(color: accent, appearance: NSAppearance.currentDrawing().name, tintDark: dark)) { Contrast.computedAccentTint(accent, dark: dark) }
+    }
+    func removeAll() { lock.withLock { values.removeAll(keepingCapacity: true) } }
+
+    private func value(_ key: Key, _ make: () -> Contrast.RGB) -> Contrast.RGB {
+        if let cached = lock.withLock({ values[key] }) { return cached }
+        let made = make()
+        lock.withLock {
+            if values.count >= Self.capacity { values.removeAll(keepingCapacity: true) }
+            values[key] = made
+        }
+        return made
+    }
 }
 
 /// Root tint through `Contrast.accentTint`, resolved for the colour scheme actually in effect.
