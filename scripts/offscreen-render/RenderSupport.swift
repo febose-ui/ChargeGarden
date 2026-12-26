@@ -54,7 +54,7 @@ final class ReadOnlyHelper: ChargingBackend {
                 "status": "Maintaining charge limit",
                 "lastError": lastError,
             ]
-            return try JSONSerialization.data(withJSONObject: care)
+            return try JSONSerialization.data(withJSONObject: care, options: .sortedKeys) // byte-stable like the Go helper
         case "/garden/power": return Data(#"{"battery":"automatic","adapter":"low","lowSupported":true,"highSupported":false}"#.utf8)
         case "/garden/energy": return Data(#"{"processes":[{"pid":4242,"name":"Render Studio","impact":132},{"pid":4243,"name":"Browser","impact":46},{"pid":4244,"name":"backupd","impact":24}]}"#.utf8)
         default:

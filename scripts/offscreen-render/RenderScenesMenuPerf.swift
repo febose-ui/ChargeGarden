@@ -1,6 +1,23 @@
 import SwiftUI
 import AppKit
+import Combine
 
+
+/// Lets the poll measurement vary the synthetic wattage between reads. nil keeps the fixture exact.
+final class PollBatterySource: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Double?
+    var watts: Double? {
+        get { lock.lock(); defer { lock.unlock() }; return value }
+        set { lock.lock(); value = newValue; lock.unlock() }
+    }
+    func reading(from fixed: BatterySnapshot) -> BatterySnapshot {
+        guard let watts else { return fixed }
+        var reading = fixed; reading.watts = watts
+        return reading
+    }
+}
+let pollSource = PollBatterySource()
 
 /// Counts read-only battery-provider entries during the hosted idle measurement. The provider
 /// itself is a fixed synthetic snapshot; the count is the evidence that a timer/notification
@@ -271,6 +288,9 @@ extension RenderContext {
         // software rasterisation `cacheDisplay` performs: in the running app Core Animation
         // draws shadows and blurs on the GPU, so only the first number is main-thread work.
         func pump() { RunLoop.current.run(mode: .default, before: Date()) }
+        /// An offscreen window has no display link, so a live timeline otherwise re-enters layout as
+        /// fast as the run loop turns. One turn per 120 Hz tick reproduces the pace of a real screen.
+        func displayTick() { pump(); usleep(8_333) }
         func layout(_ host: NSView) { pump(); host.layoutSubtreeIfNeeded() }
         func raster(_ host: NSView) {
             if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) { host.cacheDisplay(in: host.bounds, to: rep) }
@@ -329,6 +349,111 @@ extension RenderContext {
         if ProcessInfo.processInfo.environment["CG_PERF_FOCUS"] == "dashupdate" {
             model.selectedTab = "dashboard"
             await update("dashboard live battery update (focus loop)", size: CGSize(width: 1000, height: 1300), runs: 400) { ReferenceAppView(model: model) }
+            exit(0)
+        }
+        // CG_PERF_FOCUS=poll drives whole production refreshes (battery read, helper reads, chip
+        // sample) and reports how many separate layout passes one poll costs. Properties published
+        // in one run-loop turn share a pass; publications split by an await each pay for their own.
+        if ProcessInfo.processInfo.environment["CG_PERF_FOCUS"] == "poll" {
+            for (name, dashboard) in [("dashboard", true), ("popover", false)] {
+                model.selectedTab = "dashboard"
+                let (h, w) = dashboard ? host(ReferenceAppView(model: model), size: CGSize(width: 1000, height: 1300))
+                                       : host(PopoverRoot(model: model), size: PopoverLayout.preferredSize)
+                layout(h); raster(h)
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                func field(_ view: NSView) -> NSTextField? {
+                    if let text = view as? NSTextField, text.isEditable, text.stringValue == String(model.chargeLimitTarget) { return text }
+                    return view.subviews.lazy.compactMap(field).first
+                }
+                let original = field(h)
+                // SwiftUI lays out from a run-loop observer while this function is suspended, so
+                // the honest number is all main-thread CPU spent during the poll's window.
+                var turns = 0, pending = false, pollTimes: [Double] = [], fieldKept = 0
+                let watch = model.objectWillChange.sink { _ in
+                    guard !pending else { return }
+                    pending = true; turns += 1
+                    DispatchQueue.main.async { pending = false }
+                }
+                let polls = 12
+                for run in 0..<polls {
+                    model.lastReusableRead = nil
+                    pollSource.watts = 6 + Double(run % 5) * 0.35
+                    let start = mainThreadTime()
+                    await model.refresh(background: true)
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                    layout(h)
+                    pollTimes.append((mainThreadTime() - start) * 1000)
+                    if let original, field(h) === original { fieldKept += 1 }
+                }
+                watch.cancel(); w.orderOut(nil)
+                report("\(name) whole poll · main-thread CPU", pollTimes)
+                print(String(format: "PERF %@ publishing turns per poll %.2f · charge field kept %d of %d polls", name as NSString, Double(turns) / Double(polls), fieldKept, polls))
+            }
+            exit(0)
+        }
+        // CG_PERF_FOCUS=interact measures what a user waits for: each frame of a live window resize,
+        // and opening every page from the sidebar.
+        if ProcessInfo.processInfo.environment["CG_PERF_FOCUS"] == "interact" {
+            model.selectedTab = "dashboard"
+            let loops = ProcessInfo.processInfo.environment["CG_PERF_LOOPS"].flatMap(Int.init) ?? 1 // more, to `sample`
+            // Unlike `host`, no fixed frame: the content must follow the window.
+            let h = NSHostingView(rootView: ReferenceAppView(model: model))
+            h.sizingOptions = []
+            let w = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 1000, height: 1300), styleMask: [.borderless], backing: .buffered, defer: false)
+            w.contentView = h; w.orderBack(nil)
+            layout(h); raster(h)
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            func resize(_ name: String) {
+                var frames: [Double] = []
+                for step in (0..<loops).flatMap({ _ in 0..<48 }) {
+                    let start = mainThreadTime()
+                    let width = 900 + 8 * CGFloat(step < 24 ? step : 48 - step)
+                    w.setContentSize(CGSize(width: width, height: 1300))
+                    layout(h)
+                    precondition(h.frame.width == width, "the hosted view did not follow the window")
+                    frames.append((mainThreadTime() - start) * 1000)
+                }
+                report("\(name) live resize · per frame", frames)
+            }
+            let only = ProcessInfo.processInfo.environment["CG_PERF_SURFACE"] // "resize" or one page
+            if only == nil || only == "resize" { resize("dashboard") }
+            for tab in only.map({ $0 == "resize" ? [] : [$0] }) ?? ["insights", "charge", "sleep", "energy", "schedule", "shortcuts", "menubar", "popover", "appearance", "magsafe", "general", "features", "dashboard"] {
+                var opens: [Double] = []
+                for _ in 0..<(5 * loops) {
+                    model.selectedTab = tab == "support" ? "general" : "support"
+                    layout(h); pump()
+                    let start = mainThreadTime()
+                    model.selectedTab = tab
+                    layout(h)
+                    opens.append((mainThreadTime() - start) * 1000)
+                }
+                report("open \(tab)", opens)
+                if tab == "insights", only == nil { resize("insights") }
+            }
+            w.orderOut(nil)
+            exit(0)
+        }
+        // CG_PERF_FOCUS=animate leaves the UI untouched and reports the main-thread share its
+        // continuous animations use. Needs a build whose timelines were not pinned for snapshots.
+        if ProcessInfo.processInfo.environment["CG_PERF_FOCUS"] == "animate" {
+            let only = ProcessInfo.processInfo.environment["CG_PERF_SURFACE"]
+            for (name, charging) in [("charging", true), ("on battery", false)] {
+                var reading = fixed
+                reading.percent = 64; reading.plugged = charging; reading.physicalAdapter = charging; reading.charging = charging; reading.watts = charging ? 22 : -9
+                _ = model.recordBatterySnapshot(reading, at: now)
+                for (surface, dashboard) in [("dashboard", true), ("popover", false)] where only.map({ surface == $0 }) ?? true {
+                    let (h, w) = dashboard ? host(ReferenceAppView(model: model), size: CGSize(width: 1000, height: 1300))
+                                           : host(PopoverRoot(model: model), size: PopoverLayout.preferredSize)
+                    layout(h)
+                    let settle = Date().addingTimeInterval(1)
+                    while Date() < settle { displayTick() }
+                    let start = mainThreadTime(), wall = Date()
+                    while Date().timeIntervalSince(wall) < 3 { displayTick() }
+                    print(String(format: "PERF animate %@ %@ main thread %.2f%%", surface as NSString, name as NSString, (mainThreadTime() - start) * 100 / Date().timeIntervalSince(wall)))
+                    w.orderOut(nil)
+                    w.contentView = nil // or its timelines keep running under the next measurement
+                }
+            }
             exit(0)
         }
         // CG_PERF_FOCUS=popovercold repeats only hosted popover creation/update/layout. It omits

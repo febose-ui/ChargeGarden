@@ -36,7 +36,7 @@ import AppKit
         let fixed = reading
         let helper = ReadOnlyHelper()
         let model = BatteryModel(backend: helper, store: StateStore(url: temp.appendingPathComponent("state.json")), startPolling: false, expectedHelperRelease: helper.bundled,
-                                 batteryReader: { fixed }, now: { now }, dailyStats: DailyStatsStore(url: temp.appendingPathComponent("daily.json")),
+                                 batteryReader: { pollSource.reading(from: fixed) }, now: { now }, dailyStats: DailyStatsStore(url: temp.appendingPathComponent("daily.json")),
                                  monotonicNow: { 0 }, socSampler: FixtureSoCSampler())
         model.state.preferences.onboardingCompleted = true
         model.state.preferences.restoreWindowLayout = false
