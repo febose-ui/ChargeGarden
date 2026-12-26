@@ -2,6 +2,8 @@
 | Agent | Files | Since |
 |---|---|---|
 
+- Claude performance note (2026-12-26 12:43): the Codex performance row (2026-12-19 15:10) was a week old with uncommitted work and no handoff. Claude takes it over and keeps those edits in place.
+
 - Codex consolidation takes over the expired relay9 and relay10 claims for this checkout.
 
 - relay10 note (2026-12-13 09:48): the relay9-popover-ax5 row belongs to the interrupted lane this relay is explicitly directed to finish; it had no STATUS: DONE and no active session. relay10 takes over those files plus the wider revolution scope in this worktree only.
@@ -17,6 +19,12 @@
 - relay9-localisation-site note (2026-12-12 15:48): the relay9-model-telemetry row was a completed-session leftover in the sequential chain; both model-telemetry and ui-a11y end with STATUS: DONE, so this lane takes over only its localisation/site files in this worktree.
 
 # Handoff log
+
+- Claude performance (2026-12-26 14:02): owner approved the native checks and install. `scripts/check-native.sh` exit 0, 1315/1315; `scripts/install-local.sh` installed 3.2.8 (same version number as before) and relaunched it; running binary matches `build/ChargeGarden.app`, signature verified, about 0.3% CPU over 30 s with the UI closed. This closes the native-check and install items in the entry below. Open: on-screen smoothness not measured. Owner then asked for everything to be committed: separate commits on local `master`, not pushed. Claim released.
+
+- Claude performance (2026-12-26 13:59): dashboard/popover speed pass, uncommitted, on top of the uncommitted Codex telemetry work (kept). `ViewThatFits` replaced by single-tree layouts in `NativeApp/AdaptiveLayouts.swift`; page and popover scroll views no longer size-probed; charts use `LinePlot`/`AreaPlot`; a routine poll publishes once (`ModelReadoutState.swift`), an unreachable helper no longer republishes; colour maths cached (`DesignColour.swift`); menu glyph not regenerated per poll. New offscreen modes `CG_PERF_FOCUS=poll|interact|animate`.
+- Verified: headless 2,389,709/0 plus production compile; native checks typecheck only; build-app exit 0, signature verified; docs and narrow renders 109/109 pixel-identical, chart audit/time/inspect/peak/empty and state renders identical. Preset captions differ only in overflowing contact sheets (`chargestates`, `uiaccessibility`, `controls`), where the old layout squeezed them. Offscreen main-thread medians, HEAD → now: dashboard poll 110 → 8 ms, open 235 → 102 ms, resize frame 53 → 15 ms.
+- Open: `scripts/check-native.sh` not run (opens windows; owner step), nothing checked on a real screen, installed app not replaced (`scripts/install-local.sh`), nothing committed. One of 17 `narrow` renders hit the renderer's readiness timeout and did not reproduce. Claim released.
 
 - Devin relay10-revolution (2026-12-13 22:29): R4 honest-number phase complete and committed through `0165f59` in this worktree. Final gate: 2,389,345/2,389,345 headless checks plus production compile; evidence matrix, red/green logs and EN/PT copy table in `docs/relay10/HANDOFF_chargegarden-revolution.md` and `docs/relay10/number-inventory.md`. R5 localisation is next; exact requirements are in prior history under `PHASE R5 - LOCALISATION THAT READS NATIVE (D6)`. Claim intentionally remains active.
 
@@ -447,3 +455,5 @@
 
 - Codex (2026-12-19 15:06) updated the running system helper from 0.8.0-chargegarden.4.5 to 0.8.0-chargegarden.4.6 via the installed app’s administrator flow. The daemon is running, its binary matches the bundle and its socket reports the new release and no error. Confirmed the limit of 80%, sailing delta 5, heat threshold 35 °C and battery/adapter modes low/automatic were preserved. No calibration, discharge, lid, reboot or MagSafe tests.
 - Release commits 5864ac5 through 58cdcd5 and this handoff are for an atomic push to both main and master. GitHub’s default remains master. The release build passed 1,315 native checks and 2,389,476 headless checks, 416 backend tests and 14 package results. Rechecked the installed app against the signed build, ran all 42 website checks again and confirmed the two-branch push dry run. Verify both remote refs against the handoff commit after publication.
+
+- Codex performance (2026-12-19 15:11) resumed the interrupted branch migration. Verified identical main and master tips, set GitHub default and origin/HEAD to master, retained main.
