@@ -109,6 +109,15 @@ struct TelemetryChart: View, Equatable {
     /// right mark there; zero-based level/power charts keep their area.
     static func areaVisible(for yDomain: ClosedRange<Double>?) -> Bool { yDomain == nil || (yDomain?.lowerBound ?? 0) <= 0 }
     private var showsArea: Bool { Self.areaVisible(for: yDomain) }
+    /// A sample with the run it belongs to. Runs are drawn as separate series.
+    struct PlottedSample: Equatable { let time: Date; let value: Double; let run: Int }
+    var plottedRuns: [PlottedSample] {
+        segments.enumerated().flatMap { run, segment in
+            markStyle(for: segment) == .point ? [] : segment.map { PlottedSample(time: $0.time, value: $0.value, run: run) }
+        }
+    }
+    /// One-sample runs, drawn as points.
+    var isolatedSamples: [ChartSample] { segments.filter { markStyle(for: $0) == .point }.flatMap { $0 } }
     private var chart: some View {
         let samples = segments.flatMap { $0 }
         return Chart {
@@ -117,30 +126,27 @@ struct TelemetryChart: View, Equatable {
                               yStart: .value(AppText.WidgetsChartsTelemetryChart.lower, band.lowerBound), yEnd: .value(AppText.WidgetsChartsTelemetryChart.upper, band.upperBound))
                     .foregroundStyle(color.opacity(0.10))
             }
-            ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
-                if segment.count == 1, let sample = segment.first, markStyle(for: segment) == .point {
-                    // A one-sample run has no line to draw; keep the real point.
-                    PointMark(x: .value(AppText.WidgetsChartsTelemetryChart.time, sample.time), y: .value(title, sample.value)).foregroundStyle(color)
-                } else {
-                    // Indexed identity: two samples can share a timestamp, and Charts' ForEach must
-                    // not collapse them by a duplicate id.
-                    ForEach(Array(segment.enumerated()), id: \.offset) { _, sample in
-                        // Unstacked: Charts stacks area marks that share an x value, so two
-                        // samples stored at one timestamp (8% and 9%) drew a 17% spike that was
-                        // never measured. Each sample's area must reach only its own value.
-                        // Split at a gap, each segment is its own area series, so the fill
-                        // stops where the line stops.
-                        if showsArea {
-                            AreaMark(x: .value(AppText.WidgetsChartsTelemetryChart.time, sample.time), y: .value(title, sample.value), series: .value(AppText.WidgetsChartsTelemetryChart.segment, index), stacking: .unstacked)
-                                .foregroundStyle(LinearGradient(colors: [color.opacity(0.22), color.opacity(0.01)], startPoint: .top, endPoint: .bottom))
-                                .interpolationMethod(.linear)
-                        }
-                        LineMark(x: .value(AppText.WidgetsChartsTelemetryChart.time, sample.time), y: .value(title, sample.value), series: .value(AppText.WidgetsChartsTelemetryChart.segment, index))
-                            .foregroundStyle(color)
-                            .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round, dash: lineDash))
-                            .interpolationMethod(.linear)
-                    }
-                }
+            // Vectorised plots (macOS 15) take a whole series at once. One mark per sample cost two
+            // values, two gradients and a stroke style each, for every sample, on every resize frame.
+            // Split at a gap, each run is its own series, so line and fill stop where the run stops.
+            let plotted = plottedRuns
+            if showsArea {
+                // Unstacked: Charts stacks areas that share an x value, so two samples stored at one
+                // timestamp (8% and 9%) drew a 17% spike that was never measured. Each sample's
+                // area must reach only its own value.
+                AreaPlot(plotted, x: .value(AppText.WidgetsChartsTelemetryChart.time, \.time), y: .value(title, \.value),
+                         series: .value(AppText.WidgetsChartsTelemetryChart.segment, \.run), stacking: .unstacked)
+                    .foregroundStyle(LinearGradient(colors: [color.opacity(0.22), color.opacity(0.01)], startPoint: .top, endPoint: .bottom))
+                    .interpolationMethod(.linear)
+            }
+            LinePlot(plotted, x: .value(AppText.WidgetsChartsTelemetryChart.time, \.time), y: .value(title, \.value),
+                     series: .value(AppText.WidgetsChartsTelemetryChart.segment, \.run))
+                .foregroundStyle(color)
+                .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round, dash: lineDash))
+                .interpolationMethod(.linear)
+            // A one-sample run has no line to draw; keep the real point.
+            ForEach(Array(isolatedSamples.enumerated()), id: \.offset) { _, sample in
+                PointMark(x: .value(AppText.WidgetsChartsTelemetryChart.time, sample.time), y: .value(title, sample.value)).foregroundStyle(color)
             }
             // A no-sample interval is shaded and labelled, never drawn as a value: it must not be
             // mistaken for a low or zero reading.
