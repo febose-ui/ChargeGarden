@@ -57,8 +57,8 @@ struct InsightsPage: View {
     private var exposureCard: some View {
         CareCard(title: AppText.Insights.chargingToday, symbol: "bolt.horizontal") {
             let now = model.now()
-            let exposure = InsightsMath.exposure(history.points, limit: chargeLimit, now: now)
-            if let exposure {
+            let summary = history.chargingSummary(limit: chargeLimit, now: now)
+            if let exposure = summary.exposure {
                 let recorded = exposure.recordedHours
                 let tiles = [
                     StatTile(label: AppText.Insights.pluggedIn, value: ExposureSplitBar.hours(exposure.hoursPlugged), detail: nil, symbol: "powerplug.fill", color: Hue.adapter),
@@ -81,7 +81,7 @@ struct InsightsPage: View {
             }
             Divider()
             Text(AppText.Insights.sessionsLastDayNewestFirst).dsFont(style: .subheadline, weight: .semibold)
-            let list = Array(InsightsMath.sessions(history.points, now: now).prefix(6))
+            let list = summary.sessions
             if list.isEmpty {
                 EmptyState(symbol: "bolt.horizontal", message: AppText.Insights.noChargingSessionRecordedYet)
             } else {

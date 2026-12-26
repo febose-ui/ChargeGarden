@@ -40,7 +40,7 @@ func measure(_ name: String, iterations: Int, _ body: () -> Void) -> Double {
     for _ in 0..<iterations { body() }
     let elapsed = Double(benchThreadNanoseconds() - start)
     let milliseconds = elapsed / Double(iterations) / 1_000_000
-    print(String(format: "%-62@ %10.4f ms", name as NSString, milliseconds))
+    print(String(format: "%-62@ %12.7f ms", name as NSString, milliseconds))
     fflush(stdout)
     benchMeasurements.append((name, milliseconds))
     return milliseconds
@@ -55,7 +55,7 @@ func measureAsync(_ name: String, iterations: Int, _ body: () async -> Void) asy
     for _ in 0..<iterations { await body() }
     let elapsed = Double(benchUptimeNanoseconds() - start)
     let milliseconds = elapsed / Double(iterations) / 1_000_000
-    print(String(format: "%-62@ %10.4f ms", name as NSString, milliseconds))
+    print(String(format: "%-62@ %12.7f ms", name as NSString, milliseconds))
     fflush(stdout)
     benchMeasurements.append((name, milliseconds))
     return milliseconds
@@ -192,6 +192,16 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
         }
 
         // Insights math over the same day.
+        let summaryHistory = TelemetryHistory(file: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("bench-summary.json"))
+        summaryHistory.points = rawDay
+        let summaryNow = base.addingTimeInterval(86_400)
+        measure("Charging summary, 8640 uncached", iterations: 50) {
+            benchConsume(InsightsMath.exposure(rawDay, limit: 80, now: summaryNow))
+            benchConsume(InsightsMath.sessions(rawDay, limit: 6, now: summaryNow))
+        }
+        measure("Charging summary, 8640 cache hit", iterations: 100_000) {
+            benchConsume(summaryHistory.chargingSummary(limit: 80, now: summaryNow))
+        }
         measure("InsightsMath.sessions, 8640", iterations: 50) {
             _ = InsightsMath.sessions(rawDay)
         }
@@ -430,6 +440,8 @@ final class BenchBatteryReadCounter: @unchecked Sendable {
             exit(1)
         }
         let benchBudgets: [String: Double] = [
+            "Charging summary, 8640 uncached": 2.0,
+            "Charging summary, 8640 cache hit": 0.005,
             "CopyText.tr, system": 0.0051,
             "CopyText.format one value, system": 0.0060,
             "DisplayFormat.percent, system": 0.0059,

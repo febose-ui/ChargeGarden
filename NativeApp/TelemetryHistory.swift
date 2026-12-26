@@ -22,20 +22,35 @@ import IOKit
     }
     /// Test clock for the coalescer. Production uses the wall clock.
     var publicationClock: () -> Date = { Date() }
-    var points: [TelemetryPoint] = [] {
-        willSet {
-            guard publishesChanges else { changedWhileHidden = true; return }
-            let now = publicationClock()
-            if now.timeIntervalSince(lastVisiblePublish) >= visiblePublishInterval {
-                lastVisiblePublish = now
-                changedWhileThrottled = false
-                objectWillChange.send()
-            } else {
-                changedWhileThrottled = true
-            }
+    private var storage: [TelemetryPoint] = []
+    var points: [TelemetryPoint] {
+        get { storage }
+        set {
+            announceMutation()
+            storage = newValue
+            contentRevision += 1
         }
-        didSet { contentRevision += 1 }
+        // Yield unique storage directly. A willSet observer would keep the old
+        // array alive and force a copy of the entire day on every append.
+        _modify {
+            announceMutation()
+            defer { contentRevision += 1 }
+            yield &storage
+        }
     }
+
+    private func announceMutation() {
+        guard publishesChanges else { changedWhileHidden = true; return }
+        let now = publicationClock()
+        if now.timeIntervalSince(lastVisiblePublish) >= visiblePublishInterval {
+            lastVisiblePublish = now
+            changedWhileThrottled = false
+            objectWillChange.send()
+        } else {
+            changedWhileThrottled = true
+        }
+    }
+
     /// Monotonic mutation count for memoized derived presentation. Unlike count+last-time it
     /// changes for compaction, restoration prepends and same-shape rewrites, so no stale chart
     /// series can survive any history edit.
@@ -51,6 +66,28 @@ import IOKit
             objectWillChange.send()
         }
     }
+    struct ChargingSummary {
+        let exposure: InsightsMath.Exposure?
+        let sessions: [InsightsMath.ChargingSession]
+    }
+    private var summaryCache: (revision: Int, limit: Double, summary: ChargingSummary)?
+
+    func chargingSummary(limit: Double, now: Date) -> ChargingSummary {
+        // Once the last sample is in the past, neither calculation changes
+        // until history or the limit changes. A clock rollback clips exposure
+        // continuously, so bypass the cache while there are future samples.
+        let complete = points.last.map { $0.time <= now } ?? true
+        if complete, let cache = summaryCache, cache.revision == contentRevision, cache.limit == limit {
+            return cache.summary
+        }
+        let summary = ChargingSummary(
+            exposure: InsightsMath.exposure(points, limit: limit, now: now),
+            sessions: InsightsMath.sessions(points, limit: 6, now: now)
+        )
+        if complete { summaryCache = (contentRevision, limit, summary) }
+        return summary
+    }
+
     /// Memo for the shared measured time-estimate rate window. The hero, Level chart and menu
     /// metric all ask for the same window after one telemetry mutation; caching by content revision
     /// and a five-second time bucket avoids three identical scans per refresh while keeping the
@@ -211,10 +248,21 @@ import IOKit
     func compact(before date: Date, spacing: TimeInterval) {
         let end = firstIndex(atOrAfter: date)
         guard end > 1 else { return }
-        var kept: [TelemetryPoint] = []; kept.reserveCapacity(end)
-        for point in points[..<end] where kept.last.map({ point.time.timeIntervalSince($0.time) >= spacing }) ?? true { kept.append(point) }
-        guard kept.count < end else { return }
-        points.replaceSubrange(..<end, with: kept)
+        // Most of the prefix was already compacted on the previous tick.
+        // Leave it in place and only allocate when we actually drop a row.
+        var firstDrop = 1
+        while firstDrop < end,
+              points[firstDrop].time.timeIntervalSince(points[firstDrop - 1].time) >= spacing {
+            firstDrop += 1
+        }
+        guard firstDrop < end else { return }
+        var last = points[firstDrop - 1].time
+        var kept: [TelemetryPoint] = []
+        for point in points[(firstDrop + 1)..<end] where point.time.timeIntervalSince(last) >= spacing {
+            kept.append(point)
+            last = point.time
+        }
+        points.replaceSubrange(firstDrop..<end, with: kept)
     }
     /// Binary search: index of the first point at or after `date` (points are time-ordered).
     func firstIndex(atOrAfter date: Date) -> Int {

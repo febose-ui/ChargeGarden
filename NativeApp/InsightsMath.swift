@@ -321,12 +321,15 @@ enum InsightsMath {
         // covers only ~50 minutes of a promised three-hour window. History is compacted, so
         // this scan stays a few hundred points. Rows after `now` (a clock jump) are outside
         // the window and must not raise the average, matching the runtime estimate.
-        let chargeWatts = TelemetryChronology.normalized(points).compactMap { point -> Double? in
-            guard point.time >= cutoff && point.time <= now, let watts = point.measuredBatteryWatts, watts > 1 else { return nil }
-            return watts
+        let ordered = TelemetryChronology.normalized(points)
+        var sum = 0.0, count = 0
+        for point in ordered where point.time >= cutoff && point.time <= now {
+            guard let watts = point.measuredBatteryWatts, watts > 1 else { continue }
+            sum += watts
+            count += 1
         }
-        guard chargeWatts.count >= 6 else { return nil }
-        let averageWatts = chargeWatts.reduce(0.0, +) / Double(chargeWatts.count)
+        guard count >= 6 else { return nil }
+        let averageWatts = sum / Double(count)
         // Full-cell energy is capacity(Ah) × voltage(V) watt-hours; percent per hour is
         // watts divided by that, times 100.
         return averageWatts / (Double(capacity) / 1000 * voltage) * 100

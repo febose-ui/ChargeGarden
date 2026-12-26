@@ -316,6 +316,36 @@ import Combine
     expect(publications == 2, "telemetry publication: hidden mutations do not redraw charts")
     history.publishesChanges = true
     expect(publications == 3, "telemetry publication: becoming visible flushes hidden history once")
+    let snapshot = history.points
+    history.points = (0...20).map { offset in
+        var sample = point(Double(offset - 20) * 60)
+        sample.plugged = offset.isMultiple(of: 2)
+        return sample
+    }
+    func checkSummary(_ limit: Double, _ now: Date) {
+        let summary = history.chargingSummary(limit: limit, now: now)
+        expect(summary.exposure == InsightsMath.exposure(history.points, limit: limit, now: now),
+               "charging summary: exposure matches uncached intervals")
+        expect(summary.sessions == Array(InsightsMath.sessions(history.points, now: now).prefix(6)),
+               "charging summary: six newest sessions match uncached transitions")
+    }
+    checkSummary(80, clock)
+    checkSummary(80, clock.addingTimeInterval(30))
+    checkSummary(65, clock)
+    checkSummary(65, clock.addingTimeInterval(-90))
+    checkSummary(65, clock.addingTimeInterval(-75))
+    let saved = history.points
+    history.points[19].percent = 40
+    history.points[19].plugged = true
+    checkSummary(65, clock)
+    expect(saved[19].percent == 70 && snapshot.count == 6, "telemetry mutation preserves prior snapshots")
+    let revision = history.contentRevision
+    history.compact(before: clock, spacing: 60)
+    expect(history.contentRevision == revision, "already compact history keeps cached revision")
+    history.compact(before: clock, spacing: 180)
+    expect(history.points.map(\.time) == [0, 3, 6, 9, 12, 15, 18, 20].map { saved[$0].time },
+           "compaction preserves the first row and exclusive cutoff")
+    checkSummary(65, clock)
     _ = cancellable
 
     expect(TelemetryHistory.visiblePublishInterval(pollInterval: 2) == 12,
